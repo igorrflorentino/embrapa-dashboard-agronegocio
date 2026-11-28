@@ -159,8 +159,8 @@ describe('ptBrLinearAxis / seriesMax (FINDING #9 — shared across charts)', () 
     expect(ax.ticktext.join(' ')).not.toMatch(/[GMk]/);
   });
 
-  it('falls back to the SI `~s` tickformat for a non-positive / unusable max', () => {
-    for (const bad of [0, -5, NaN, undefined]) {
+  it('falls back to the SI `~s` tickformat for a negative / unusable max', () => {
+    for (const bad of [-5, NaN, undefined]) {
       const ax = ptBrLinearAxis(bad);
       expect(ax).toEqual({ tickformat: '~s' });
     }
@@ -169,10 +169,43 @@ describe('ptBrLinearAxis / seriesMax (FINDING #9 — shared across charts)', () 
   it('seriesMax reads the max absolute value from numbers or rows', () => {
     expect(seriesMax([1, 9, 4])).toBe(9);
     expect(seriesMax([{ v: 2 }, { v: 7 }, { v: 3 }], (d) => d.v)).toBe(7);
-    // Non-finite / negative are ignored; empty → 0 (→ ptBrLinearAxis falls back).
-    expect(seriesMax([{ v: NaN }, { v: -5 }], (d) => d.v)).toBe(0);
-    expect(seriesMax([])).toBe(0);
-    expect(seriesMax(null)).toBe(0);
+    // No present value → NaN (→ ptBrLinearAxis falls back to `~s`, never a "0" axis).
+    expect(seriesMax([{ v: NaN }, { v: -5 }], (d) => d.v)).toBeNaN();
+    expect(seriesMax([])).toBeNaN();
+    expect(seriesMax(null)).toBeNaN();
+  });
+});
+
+// v1.108.24. A series that is zero wherever it was measured got the `~s` fallback, and
+// Plotly ranged it 0 to 1 in fifths: "200m … 800m cabeças" under codornas × AP, "R$ 500m"
+// under açaí × RS (measured 2026-11-28). "200m" is 0,2 written with the SI milli prefix.
+describe('ptBrLinearAxis / seriesMax — a series that is zero everywhere it was measured', () => {
+  it('gives a max of 0 its own axis: one tick, "0", with the range starting at zero', () => {
+    expect(ptBrLinearAxis(0)).toEqual({
+      tickmode: 'array', tickvals: [0], ticktext: ['0'], rangemode: 'tozero',
+    });
+  });
+
+  it('seriesMax answers 0 only for a MEASURED zero', () => {
+    expect(seriesMax([0, 0, 0])).toBe(0);
+    expect(seriesMax([{ v: null }, { v: 0 }, { v: undefined }], (d) => d.v)).toBe(0);
+  });
+
+  it('seriesMax answers NaN for a series with no figure: absence is not zero', () => {
+    // Number(null) is 0. Without the null check, an all-absent series is a "measured" zero
+    // and its chart would get an axis reading "0".
+    expect(seriesMax([null, null])).toBeNaN();
+    expect(seriesMax([{ v: null }, { v: undefined }, { v: NaN }], (d) => d.v)).toBeNaN();
+  });
+
+  it('seriesMax answers NaN when zeros sit beside negatives, so Plotly ticks the negative side', () => {
+    expect(seriesMax([0, -5, -3])).toBeNaN();
+    expect(ptBrLinearAxis(seriesMax([0, -5, -3]))).toEqual({ tickformat: '~s' });
+  });
+
+  it('a single positive value still decides the axis, zeros and negatives around it', () => {
+    expect(seriesMax([0, -5, 3, null])).toBe(3);
+    expect(ptBrLinearAxis(seriesMax([0, 0, 3])).ticktext).toEqual(['0', '1', '2', '3']);
   });
 });
 

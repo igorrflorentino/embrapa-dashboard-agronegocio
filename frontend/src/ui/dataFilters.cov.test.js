@@ -207,6 +207,21 @@ describe('applyFilters — national path', () => {
     expect(out.topProducts[0].color).toBeDefined();
   });
 
+  it('um produto com valor ZERO no ano não é fatia: vai para topProductsZero, e o ausente para nenhum dos dois (v1.108.24)', () => {
+    const snap = makeSnapshot();
+    snap.productTS.P2 = [
+      { y: 2020, v: 0, q: 0, family: 'mass' }, { y: 2021, v: 0, q: 0, family: 'mass' },
+    ];
+    snap.productTS.P3 = [
+      { y: 2020, v: null, q: 1, family: 'mass' }, { y: 2021, v: null, q: 1, family: 'mass' },
+    ];
+    installGlobals(snap);
+    const out = window.applyFilters({ basket: ['P1', 'P2', 'P3'] }, 'ibge_pevs');
+    expect(out.topProducts.map((p) => p.name)).toEqual(['Produto 1']);
+    expect(out.topProducts[0].share).toBe(1);
+    expect(out.topProductsZero.map((p) => p.name)).toEqual(['Produto 2']);
+  });
+
   it('a year window via startDate/endDate trims ts + qualityTs', () => {
     const out = window.applyFilters(
       { basket: null, startDate: '2021-01-01', endDate: '2021-12-31' },

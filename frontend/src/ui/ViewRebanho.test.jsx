@@ -411,3 +411,89 @@ describe('ViewRebanho — the Pico histórico is a year with a herd above zero',
     expect(pico([0, 30, 30, 10])).toEqual({ value: '30.000.000 cabeças', sub: 'em 2016' });
   });
 });
+
+// ── A species with no head is no part of the efetivo (v1.108.24) ──────────────────────────
+// PPM publishes a zeroed row for every município, so a species can have points in the window
+// and no head in any of them. Measured 2026-11-28 on prod, Amapá 2015–2024: "Espécies no
+// efetivo: 8" counted codornas (0 heads in every year), and the donut's legend listed them at
+// "0%" — a part of a total it adds nothing to.
+describe('ViewRebanho — a species with no head is out of the count and the composition', () => {
+  const CODORNAS = { code: '32794', name: 'Codornas', family: 'count', unit: 'un', measure_kind: 'stock', unit_native: 'Cabeças' };
+  const BUBALINO = { code: '2672', name: 'Bubalino', family: 'count', unit: 'un', measure_kind: 'stock', unit_native: 'Cabeças' };
+  const serie = (qs) => qs.map((q, i) => ({ y: 2020 + i, v: 0, q, family: 'count' }));
+  // The donut card's caption is read here, which the shared SectionHeader stub drops.
+  const comLegenda = () => {
+    window.SectionHeader = ({ overline, title, action }) => (
+      <div className="sh">
+        <span className="sh-ov">{overline}</span>
+        <span className="sh-title">{title}</span>
+        <span className="sh-action">{action}</span>
+      </div>
+    );
+  };
+  const renderCom = (products, extraTs) => {
+    stubGlobals({
+      ...FIXTURE,
+      products,
+      selectedProducts: products.map((p) => p.code),
+      allProductTS: { ...FIXTURE.allProductTS, ...extraTs },
+    });
+    comLegenda();
+    return render(
+      <ViewRebanho summary={{}} database="ibge_ppm" conventions={window.DEFAULT_CONVENTIONS} />,
+    ).container;
+  };
+  // The fixture's herds (Bovino, Suíno) plus the given species, each with its series.
+  const renderRb = (extra) => renderCom(
+    [...FIXTURE.products, ...extra.map(([p]) => p)],
+    Object.fromEntries(extra.map(([p, qs]) => [p.code, serie(qs)])),
+  );
+  const card = (c, label) => {
+    const k = [...c.querySelectorAll('.kpi')].find((e) => e.querySelector('.kpi-label').textContent === label);
+    return { value: k.querySelector('.kpi-value').textContent, sub: k.querySelector('.kpi-sub').textContent };
+  };
+  const legenda = (c) => [...c.querySelectorAll('.sh')]
+    .find((e) => e.querySelector('.sh-title').textContent === 'Participação por espécie (cabeças)')
+    .querySelector('.sh-action').textContent;
+
+  beforeEach(async () => { await import('./CollapsingNameList.jsx'); });
+
+  it('codornas at zero in every year are not counted, and the card names them', () => {
+    const c = renderRb([[CODORNAS, [0, 0]]]);
+    expect(card(c, 'Espécies no efetivo')).toEqual({ value: '2', sub: '2020–2021 · sem cabeças: Codornas' });
+  });
+
+  it('a species with no figure in the window is a different reason', () => {
+    const c = renderRb([[CODORNAS, [0, 0]], [BUBALINO, [null, null]]]);
+    expect(card(c, 'Espécies no efetivo'))
+      .toEqual({ value: '2', sub: '2020–2021 · sem cabeças: Codornas · sem dado: Bubalino' });
+  });
+
+  it('a species with heads in one year of the window is in the efetivo', () => {
+    const c = renderRb([[CODORNAS, [5, 0]]]);
+    expect(card(c, 'Espécies no efetivo')).toEqual({ value: '3', sub: '2020–2021' });
+  });
+
+  it('the donut draws only the species with heads, and names the others below it', () => {
+    const c = renderRb([[CODORNAS, [0, 0]], [BUBALINO, [3, null]]]);
+    expect(donutProps.data.map((d) => d.name)).toEqual(['Bovino', 'Suíno']);
+    expect(legenda(c)).toBe('2 espécies');
+    // One name each: the rule speaks of one species.
+    expect(c.textContent).toContain('Sem cabeças em 2021: Codornas. O efetivo dessa espécie é zero nesse ano, por isso não entra na composição.');
+    expect(c.textContent).toContain('Sem dado em 2021: Bubalino. A fonte não traz o efetivo dessa espécie nesse ano, por isso não entra na composição.');
+  });
+
+  it('a species keeps the colour of its line in the evolution chart beside the donut', () => {
+    // Codornas sit between Bovino and Suíno in the basket, and leave the donut only.
+    renderCom([FIXTURE.products[0], CODORNAS, FIXTURE.products[1]], { [CODORNAS.code]: serie([0, 0]) });
+    const cores = Object.fromEntries(multiLineProps.series.map((s) => [s.name, s.color]));
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Bovino', 'Codornas', 'Suíno']);
+    expect(donutProps.data.map((d) => [d.name, d.color]))
+      .toEqual([['Bovino', cores.Bovino], ['Suíno', cores['Suíno']]]);
+  });
+
+  it('one species with heads: the caption says "1 espécie"', () => {
+    const c = renderCom([FIXTURE.products[0], CODORNAS], { [CODORNAS.code]: serie([0, 0]) });
+    expect(legenda(c)).toBe('1 espécie');
+  });
+});

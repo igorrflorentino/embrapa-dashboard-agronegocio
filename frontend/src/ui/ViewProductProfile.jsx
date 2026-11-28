@@ -226,6 +226,12 @@ function ViewProductProfile({ families, summary, database, conventions }) {
 
   const last = win[win.length - 1] || { v: null, q: null };
   const prev = win[win.length - 2] || last;
+  // A window with no year of the series has no year to name. The cards read "undefined vs.
+  // undefined" (Efetivo, Quantidade) and "sem valor em undefined nesta convenção" (Valor), and
+  // the ficha técnica "Efetivo ()" — PPM, bovino, 1950–1960, a window before the survey
+  // begins (v1.108.24). They say "sem dados na janela", peakOf's words for the same absence.
+  const semAnos = win.length === 0;
+  const subPar = semAnos ? 'sem dados na janela' : `${last.y} vs. ${prev.y}`;
   const lastValAbs = window.scalePresent(last.v, 1e6 * cvf);
   const prevValAbs = window.scalePresent(prev.v, 1e6 * cvf);
   // A janela que termina num ano de reforma (1994, por exemplo) compararia duas moedas no
@@ -243,11 +249,13 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // No value in the last year, no variation to show: the card drops its '—' badge and the
   // subtitle carries the reason.
   const semValorNoUltimo = lastValAbs == null;
-  const porQueV = semValorNoUltimo
-    ? window.deltaWhyNot({ y: last.y, v: null }, { y: last.y, v: null }, null, motivo)
-    : window.deltaWhyNot({ y: prev.y, v: prevValAbs }, { y: last.y, v: lastValAbs }, eraBreaks, motivo);
-  const subValor = semValorNoUltimo ? porQueV
-    : porQueV ? `${last.y} vs. ${prev.y} · ${porQueV}` : `${last.y} vs. ${prev.y}`;
+  const porQueV = semAnos ? null
+    : semValorNoUltimo
+      ? window.deltaWhyNot({ y: last.y, v: null }, { y: last.y, v: null }, null, motivo)
+      : window.deltaWhyNot({ y: prev.y, v: prevValAbs }, { y: last.y, v: lastValAbs }, eraBreaks, motivo);
+  const subValor = semAnos ? subPar
+    : semValorNoUltimo ? porQueV
+      : porQueV ? `${subPar} · ${porQueV}` : subPar;
   const deltaQ = window.deltaPct(prev.q, last.q);
   // scalePresent, não `last.q * qtyMul`: em JS `null * fator === 0`, e a quantidade
   // AUSENTE (janela sem ponto algum — `last` cai no fallback `{v: null, q: null}`)
@@ -272,8 +280,14 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   const ufMedida = (u) => (isStock ? u.q_count : u.value);
   const ufLidas = ufRank.rows || [];
   const ufSemValor = ufLidas.filter(u => !Number.isFinite(ufMedida(u)));
-  const ufRows = ufLidas.filter(u => Number.isFinite(ufMedida(u)))
-    .sort((a, b) => ufMedida(b) - ufMedida(a)).slice(0, 10)
+  // A UF at zero is no bar either (v1.108.24). The reader returns every UF of the selection,
+  // and codornas × AP drew AP as a bar of 0 cabeças among the "10 maiores". topPositive
+  // keeps the order the sort gave (largest first, ties in reader order); the UFs at zero are
+  // named under the chart, as the UFs with no value are. The rule names no period: the
+  // reader ranks the latest year of the window, not the window.
+  const ufZero = ufLidas.filter(u => Number.isFinite(ufMedida(u)) && !(ufMedida(u) > 0))
+    .map(u => u.uf).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const ufRows = window.topPositive(ufLidas, ufMedida, 10)
     .map(u => ({ ...u, _m: isStock ? u.q_count * qtyMul : u.value }));
   const periodo = yearStart === yearEnd ? String(yearStart) : `${yearStart}–${yearEnd}`;
   // A flow with no value in ANY year of the window: the value, price and share charts would be
@@ -286,6 +300,24 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   );
   const ufScaled = window.scaleSeries(
     ufRows, Math.max(...ufRows.map(u => u._m), 0), conv, '_m', isStock ? unitAx : fx.symbol,
+  );
+
+  // The UFs left out of the bars, each list with its reason (CollapsingNameList draws nothing
+  // for an empty list).
+  const ufSemValorNota = (
+    <window.CollapsingNameList
+      titulo="Sem valor nesta convenção"
+      itens={ufSemValor.map(u => u.uf)}
+      substantivo="UFs"
+      regra={`Não têm valor nesta convenção em ${periodo}, por isso não entram no ranking por valor.`} />
+  );
+  const ufZeroNota = (
+    <window.CollapsingNameList
+      titulo={isStock ? 'Sem cabeças' : 'Valor zero'}
+      itens={ufZero}
+      substantivo="UFs"
+      regra={`A fonte ${ufZero.length === 1 ? 'a registra' : 'as registra'} com ${isStock ? 'efetivo' : 'valor'} zero, `
+        + `por isso não ${ufZero.length === 1 ? 'entra' : 'entram'} no ranking.`} />
   );
 
   // Quality for this product (may be absent from the curated subset)
@@ -328,7 +360,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             value={fmtQty(last.q)}
             delta={window.fmtSigned(deltaQ)}
             deltaPositive={window.deltaUp(deltaQ)}
-            sub={`${last.y} vs. ${prev.y}`}
+            sub={subPar}
             spark={presentes(win.slice(-12).map(d => ({ y: d.y, q: d.q })), 'q')}
             sparkKey="q"
             sparkColor={qColor}
@@ -362,7 +394,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
               : lastQtyScaled.toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' ' + unitAx}
             delta={window.fmtSigned(deltaQ)}
             deltaPositive={window.deltaUp(deltaQ)}
-            sub={`${last.y} vs. ${prev.y}`}
+            sub={subPar}
             spark={presentes(win.slice(-12).map(d => ({ y: d.y, q: d.q })), 'q')}
             sparkKey="q"
             sparkColor={qColor}
@@ -493,11 +525,20 @@ function ViewProductProfile({ families, summary, database, conventions }) {
           ) : ufRows.length ? (
             <>
               <window.BarChart data={ufScaled.data} valueKey="_m" color={isStock ? qColor : 'var(--viz-2)'} height={320} />
-              <window.CollapsingNameList
-                titulo="Sem valor nesta convenção"
-                itens={ufSemValor.map(u => u.uf)}
-                substantivo="UFs"
-                regra={`Não têm valor nesta convenção em ${periodo}, por isso não entram no ranking por valor.`} />
+              {ufSemValorNota}
+              {ufZeroNota}
+            </>
+          ) : ufZero.length ? (
+            // Rows came back and every one is at zero: the source registers the product
+            // there, with nothing to rank. "Sem dados por UF" would deny the rows exist.
+            <>
+              <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
+                {isStock
+                  ? 'Nenhuma UF registra cabeças, e o ranking é pelo efetivo.'
+                  : 'Nenhuma UF tem valor acima de zero, e o ranking é pelo valor.'}
+              </p>
+              {ufZeroNota}
+              {ufSemValorNota}
             </>
           ) : ufSemValor.length ? (
             // Rows came back, none with a value: the data exists, the convention does not reach
@@ -524,8 +565,8 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             {isStock && <><dt>Tipo de medida</dt><dd>Estoque (efetivo)</dd></>}
             <dt>Cobertura temporal</dt><dd className="tnum">{yearStart}–{yearEnd}</dd>
             {isStock
-              ? <><dt>Efetivo ({last.y})</dt><dd>{fmtQty(last.q)}</dd></>
-              : <><dt>Valor ({last.y})</dt><dd>{window.formatValue(window.scalePresent(last.v, 1e6), conv)}</dd></>}
+              ? <><dt>Efetivo{semAnos ? '' : ` (${last.y})`}</dt><dd>{fmtQty(last.q)}</dd></>
+              : <><dt>Valor{semAnos ? '' : ` (${last.y})`}</dt><dd>{window.formatValue(window.scalePresent(last.v, 1e6), conv)}</dd></>}
             <dt>{isStock ? 'Participação no efetivo' : 'Participação na cesta'}</dt><dd>{window.fmtPct(window.scalePresent(lastShare, 0.01))}</dd>
             {/* Since v1.49.0 'OK' means EXAMINED by the implied-price detector and cleared —
                 the rows it could not score left for 'UNSCORED'. This spec sheet was the last

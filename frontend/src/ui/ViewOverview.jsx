@@ -338,9 +338,30 @@ function ViewOverview({ families, summary, database, conventions }) {
             // PEVS que dividem o nome viram duas fatias com o MESMO rótulo — "Madeira em
             // tora 57%" e "Madeira em tora 7%" — e o leitor não sabe qual é qual. Não
             // funde nada (a chave é o índice), mas informa igualmente mal.
-            const donut = (fatias) => (
-              <window.Donut data={window.labelProductRows(fatias, database)} size={180} valueKey="share" />
-            );
+            // Os produtos com valor ZERO no ano não são fatia (compositionSlices) e ficam
+            // nomeados embaixo (v1.108.24): açaí × RS entrava como "Açaí 0%" ao lado da soja.
+            // Rotulados junto com as fatias, porque o nome que se repete entre as duas
+            // listas também precisa da metade do PEVS.
+            const donut = (fatias, zeros, ano) => {
+              const rotulados = window.labelProductRows([...fatias, ...(zeros || [])], database);
+              const nomesZero = rotulados.slice(fatias.length).map((p) => p.name || p.code)
+                .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+              return (
+                <>
+                  <window.Donut data={rotulados.slice(0, fatias.length)} size={180} valueKey="share" />
+                  {nomesZero.length > 0 && (
+                    <window.CollapsingNameList
+                      titulo={ano != null ? `Valor zero em ${ano}` : 'Valor zero'}
+                      itens={nomesZero}
+                      substantivo="produtos"
+                      regra={nomesZero.length === 1
+                        ? 'A fonte o registra nesse ano com valor zero, por isso não entra na composição.'
+                        : 'A fonte os registra nesse ano com valor zero, por isso não entram na composição.'}
+                    />
+                  )}
+                </>
+              );
+            };
             if (!recorteProds) {
               // Under a UF subset the slices are the selected UFs' (v1.108.3). While their read
               // is on its way, or after it failed, there is no slice to draw — the national
@@ -361,7 +382,7 @@ function ViewOverview({ families, summary, database, conventions }) {
                     ? aviso(porUf.texto)
                     : filtered.topProducts.length === 0
                       ? aviso(semFatias)
-                      : donut(filtered.topProducts)}
+                      : donut(filtered.topProducts, filtered.topProductsZero, compYearTag)}
                   {porUf && porUf.estado === 'nacional' && (
                     <window.NotApplicableNote note={{ porUf: porUf.texto }} />
                   )}
@@ -373,9 +394,11 @@ function ViewOverview({ families, summary, database, conventions }) {
             // herd is a stock with no value, so it is no slice of a value composition.
             const r = recorteProds;
             const fluxos = (r.products || []).filter((p) => p.measure_kind !== 'stock');
-            const fatias = window.compositionSlices(fluxos.map((p) => ({
+            const linhas = fluxos.map((p) => ({
               code: p.code, name: p.name, tabela: p.tabela, value: p.value,
-            })));
+            }));
+            const fatias = window.compositionSlices(linhas);
+            const zeros = window.compositionZeros(linhas);
             return (
               <>
                 <window.SectionHeader
@@ -395,7 +418,7 @@ function ViewOverview({ families, summary, database, conventions }) {
                     ? aviso(fluxos.length === 0
                       ? 'A cesta só tem efetivo de rebanho, que não tem valor monetário.'
                       : `Nenhum produto da cesta tem valor em ${r.year} na convenção escolhida.`)
-                  : donut(fatias)}
+                  : donut(fatias, zeros, r.year)}
               </>
             );
           })()}

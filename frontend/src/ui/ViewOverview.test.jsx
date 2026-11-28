@@ -21,6 +21,9 @@ import './RecorteNote.jsx';
 import './filtersSchema.js';
 // The REAL count rule: which counts may be added, and what each one is called.
 import './countUnits.js';
+// The REAL list that names what a chart leaves out (v1.108.24: the products at value zero
+// under the donut). A stub would hide the very names the test reads.
+import './CollapsingNameList.jsx';
 
 function stubGlobals(filtered) {
   window.applyFilters = () => filtered;
@@ -423,6 +426,19 @@ describe('ViewOverview — under a sub-UF recorte the composition and the map ar
     expect(pbm.mock.calls[0][3]).toEqual(['1505809']);
   });
 
+  it('a product at value zero in the recorte’s year is no slice, and is named under the donut (v1.108.24)', () => {
+    const c = renderWith({}, LIDO([
+      { code: 'L', name: 'Leite', measure_kind: 'flow', value: 4 },
+      { code: 'C', name: 'Casulos do bicho-da-seda', measure_kind: 'flow', value: 0 },
+      { code: 'X', name: 'Lã', measure_kind: 'flow', value: null }, // absent: no slice, not a zero
+    ]));
+    expect(rotulos(c)).toEqual(['Leite']);
+    expect(fatias(c)).toEqual([1]);
+    const card = cartao(c, 'Composição');
+    expect(card.textContent).toContain('Valor zero em 2020: Casulos do bicho-da-seda.');
+    expect(card.textContent).not.toContain('Lã');
+  });
+
   it('the recorte on its way: the composition waits, and nothing national stands in', () => {
     const c = renderWith({ subUfLoaded: false, subUfLoading: true, geoComboPending: true, muniYearlySeries: [] });
     expect(donut(c)).toBeNull();
@@ -570,6 +586,28 @@ describe('ViewOverview — under a UF subset the composition is the UFs’ own',
     expect(card.querySelector('.donut')).not.toBeNull();
     expect(card.querySelector('.na-note').textContent)
       .toContain('As séries por produto deste banco existem só para o Brasil inteiro');
+  });
+
+  it('a product at value zero is no slice, and is named under the donut (v1.108.24)', () => {
+    // PAM, açaí + soja × RS (measured 2026-11-28): RS records açaí at R$ 0, and the donut
+    // read "Soja (em grão) 100% · Açaí 0%", a part of a total it adds nothing to.
+    const linhas = [
+      { code: '40124', name: 'Soja (em grão)', value: 51 },
+      { code: '45982', name: 'Açaí', value: 0 },
+    ];
+    const c = renderWith({
+      topProducts: window.compositionSlices(linhas),
+      topProductsZero: window.compositionZeros(linhas),
+    });
+    const card = cartao(c, 'Composição');
+    expect(card.querySelector('.donut').getAttribute('data-rotulos')).toBe('Soja (em grão)');
+    expect(card.textContent).toContain('Valor zero em 2020: Açaí. A fonte o registra nesse ano com valor zero, '
+      + 'por isso não entra na composição.');
+  });
+
+  it('control: with no product at zero, no list is drawn', () => {
+    const c = renderWith({ topProducts: PARA, topProductsZero: [] });
+    expect(cartao(c, 'Composição').textContent).not.toContain('Valor zero');
   });
 
   it('resolved and empty: the UFs record none of the basket — said as such', () => {

@@ -128,6 +128,23 @@ function ViewRebanho({ summary, conventions, database }) {
     .find(g => g.total === 'stock') || null;
   const herdUnit = herdGroup && !herdGroup.mixed ? window.countGroupUnit(herdGroup, conv) : null;
 
+  // The species with a herd in the window (v1.108.24). PPM publishes a zeroed row for every
+  // município, so a species can have points in the window and no head in any of them:
+  // codornas × AP, 2015–2024, was one of "Espécies no efetivo: 8". peakOf's reason sorts the
+  // rest, every figure at zero or no figure at all, and the card names them. The chips still
+  // offer every species: a selector lists what the basket holds, as the map draws every UF.
+  const nameOf = (c) => filtered.products.find(x => x.code === c).name;
+  const herdWhy = Object.fromEntries(available.map(c => [c, window.peakOf(
+    filtered.allProductTS[c].filter(d => d.y >= yearStart && d.y <= yearEnd), (d) => d.q).why]));
+  const withHerd = available.filter(c => herdWhy[c] == null);
+  const speciesOut = [
+    ['sem cabeças', 'nenhum ano acima de zero'],
+    ['sem dado', 'sem dados na janela'],
+  ]
+    .map(([label, why]) => [label, available.filter(c => herdWhy[c] === why).map(nameOf)])
+    .filter(([, names]) => names.length)
+    .map(([label, names]) => `${label}: ${names.join(', ')}`);
+
   // Latest-year composition: each species' headcount share. A cross-species comparison
   // shown ONLY as relative composition (the caveat note makes the non-additivity explicit).
   const latestByCode = {};
@@ -140,14 +157,18 @@ function ViewRebanho({ summary, conventions, database }) {
   // has no share, rather than a counted zero.
   const totalLatest = window.sumPresent(
     available.map(c => window.scalePresent(latestByCode[c]?.q, qtyMul)));
-  const compData = !totalLatest ? [] : available
-    .map((c, i) => {
-      const p = filtered.products.find(x => x.code === c);
-      const q = window.scalePresent(latestByCode[c]?.q, qtyMul);
-      return { name: p.name, color: PALETTE[i % PALETTE.length],
-               share: window.ratioPresent(q, totalLatest), q };
-    })
-    .sort((a, b) => b.q - a.q);
+  // Colour by the species' place in `available`, before any filter, so a species keeps the
+  // colour of its line in the evolution chart beside the donut.
+  const compAll = available.map((c, i) => {
+    const q = window.scalePresent(latestByCode[c]?.q, qtyMul);
+    return { name: nameOf(c), color: PALETTE[i % PALETTE.length],
+             share: window.ratioPresent(q, totalLatest), q };
+  });
+  // A slice is a species with heads in the latest year (v1.108.24): codornas × AP sat in the
+  // legend at "0%", a part of a total it adds nothing to. The rest are named under the donut.
+  const compData = compAll.filter(d => d.q > 0).sort((a, b) => b.q - a.q);
+  const compSemCabecas = compAll.filter(d => Number.isFinite(d.q) && !(d.q > 0)).map(d => d.name);
+  const compSemDado = compAll.filter(d => !Number.isFinite(d.q)).map(d => d.name);
 
   // 50-year evolution — one line per species (absolute cabeças). NOT stacked: heads of
   // different species are not additive. Plotly zoom/hover handles the scale disparity
@@ -252,8 +273,8 @@ function ViewRebanho({ summary, conventions, database }) {
         />
         <window.KpiCardSpark
           label="Espécies no efetivo"
-          value={String(available.length)}
-          sub={`${yearStart}–${yearEnd}`}
+          value={String(withHerd.length)}
+          sub={[`${yearStart}–${yearEnd}`, ...speciesOut].join(' · ')}
         />
         {hasGeo && ufTop.length > 0 && (
           <window.KpiCardSpark
@@ -271,9 +292,31 @@ function ViewRebanho({ summary, conventions, database }) {
             <window.SectionHeader
               overline={`Composição do efetivo · ${yearEnd}`}
               title="Participação por espécie (cabeças)"
-              action={<span className="caption">{available.length} espécies</span>}
+              action={<span className="caption">
+                {compData.length} {compData.length === 1 ? 'espécie' : 'espécies'}
+              </span>}
             />
             <window.Donut data={compData} size={180} valueKey="share" />
+            {compSemCabecas.length > 0 && (
+              <window.CollapsingNameList
+                titulo={`Sem cabeças em ${yearEnd}`}
+                itens={compSemCabecas}
+                substantivo="espécies"
+                regra={compSemCabecas.length === 1
+                  ? 'O efetivo dessa espécie é zero nesse ano, por isso não entra na composição.'
+                  : 'O efetivo dessas espécies é zero nesse ano, por isso não entram na composição.'}
+              />
+            )}
+            {compSemDado.length > 0 && (
+              <window.CollapsingNameList
+                titulo={`Sem dado em ${yearEnd}`}
+                itens={compSemDado}
+                substantivo="espécies"
+                regra={compSemDado.length === 1
+                  ? 'A fonte não traz o efetivo dessa espécie nesse ano, por isso não entra na composição.'
+                  : 'A fonte não traz o efetivo dessas espécies nesse ano, por isso não entram na composição.'}
+              />
+            )}
           </div>
           <div className="card">
             <window.SectionHeader
