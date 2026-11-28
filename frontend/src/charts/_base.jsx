@@ -191,24 +191,52 @@ export function verticalColorbarUnit(unit) {
  *  degenerate axes still tick. Spread the result over the axis object:
  *    yaxis: { title: …, rangemode: 'tozero', ...ptBrLinearAxis(ymax) }
  *  Keeping the SI fallback here (not at each call site) means a future card that
- *  feeds an absolute-magnitude series gets pt-BR ticks automatically. */
+ *  feeds an absolute-magnitude series gets pt-BR ticks automatically.
+ *
+ *  A max of exactly 0 is a series that is ZERO wherever it was measured (seriesMax tells
+ *  it apart from a series with no figure at all), and its axis has one tick, "0".
+ *  Plotly ranges such a series 0 to 1 and ticks it in fifths, which the `~s` fallback
+ *  wrote with the SI milli prefix: "200m … 800m cabeças" under codornas × AP and "R$ 500m"
+ *  under açaí × RS (measured 2026-11-28). "200m" is 0,2, and reads as 200 mil or 200
+ *  milhões; nothing finer than zero was measured, so the axis says only zero (v1.108.24).
+ *  `rangemode: 'tozero'` keeps the line on the floor of the plot on the charts that do not
+ *  set it themselves (MultiLineChart): without it the range is −1 to 1. */
 export function ptBrLinearAxis(max) {
+  if (max === 0) {
+    return { tickmode: 'array', tickvals: [0], ticktext: ['0'], rangemode: 'tozero' };
+  }
   const ticks = ptBrValueTicks(max);
   return ticks
     ? { tickmode: 'array', tickvals: ticks.tickvals, ticktext: ticks.ticktext }
     : { tickformat: '~s' };
 }
 
-/** The max absolute value across a chart's series, for ptBrLinearAxis. Accepts a
- *  flat number list or rows + a value accessor. Non-finite/negative values are
- *  ignored; returns 0 for empty input (→ ptBrLinearAxis falls back to `~s`). */
+/** The largest value across a chart's series, for ptBrLinearAxis. Accepts a flat
+ *  number list or rows + a value accessor. Absent (null/undefined) and non-finite
+ *  values are skipped. Three answers:
+ *   - the max, when some value is above zero;
+ *   - 0, when every present value is exactly zero: a MEASURED zero, whose axis reads "0";
+ *   - NaN, when no value is present, or the only values besides zero are negative.
+ *     ptBrLinearAxis then falls back to `~s`: a chart with no figure must not get an axis
+ *     claiming zero (absence is not zero), and a negative series keeps Plotly's own ticks,
+ *     which cover its negative side.
+ *  The null check comes first because `Number(null)` is 0: an absent point would count as
+ *  a zero (until v1.108.24 it could not matter, since 0 never raised the max). */
 export function seriesMax(rows, pick) {
   let m = 0;
+  let zero = false;
+  let negative = false;
   for (const r of rows || []) {
-    const v = Number(pick ? pick(r) : r);
-    if (Number.isFinite(v) && v > m) m = v;
+    const raw = pick ? pick(r) : r;
+    if (raw == null) continue;
+    const v = Number(raw);
+    if (!Number.isFinite(v)) continue;
+    if (v > m) m = v;
+    else if (v === 0) zero = true;
+    else if (v < 0) negative = true;
   }
-  return m;
+  if (m > 0) return m;
+  return zero && !negative ? 0 : NaN;
 }
 
 /** X-axis config for an ANNUAL (year) series: integer year labels whose COUNT

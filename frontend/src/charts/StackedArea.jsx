@@ -6,7 +6,7 @@
 // caller already renders its own legend for the same series (e.g. ViewQuality's
 // qa-legend row, ViewCuratedAnalyses' Legend/pc-legend) so they don't duplicate.
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor, vizPalette, yearAxis } from './_base';
+import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
 
 function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, showLegend = true }) {
   const palette = vizPalette();
@@ -29,14 +29,17 @@ function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, sh
   // pt-BR magnitude ticks ("15 bi" not the SI "15G"), consistent across cards
   // (FINDING #9). The axis is STACKED, so its max is the per-year SUM across series
   // (not any single series' peak). Falls back to `~s` when there is no usable max.
+  // An absent point adds no year: `Number(null)` is 0, and a chart with no figure would
+  // have summed to a measured zero, whose axis reads "0" (seriesMax, v1.108.24).
   const stackTotals = {};
   (series || []).forEach((sr) => {
     (sr.data || []).forEach((d) => {
+      if (d[valueKey] == null) return;
       const v = Number(d[valueKey]);
       if (Number.isFinite(v)) stackTotals[d.y] = (stackTotals[d.y] || 0) + v;
     });
   });
-  const ymax = Math.max(0, ...Object.values(stackTotals));
+  const ymax = seriesMax(Object.values(stackTotals));
   const layout = baseLayout({
     showlegend: showLegend,
     legend: { orientation: 'h', y: -0.18, x: 0, font: { size: 11 } },

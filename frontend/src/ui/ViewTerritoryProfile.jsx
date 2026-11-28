@@ -46,25 +46,47 @@ function tpGrains(database) {
 //   semValor — a flow with no value in this convention over the whole window (PAM and PPM
 //              in IPCA before 1980). Absent, not zero: a zero-length bar would claim a
 //              measurement that was never made.
-// Names are disambiguated over everything the card SHOWS (bars + both lists), because
+//   valorZero  — a flow whose value is zero in every year of the window that has one.
+//   semCabecas — a herd with no head in any year of the window.
+//              PAM and PPM publish a zeroed row for every município, so a place "has"
+//              products it never made: açaí × RS was a bar of R$ 0, and Amapá's PPM drew
+//              three (bicho-da-seda, ovos de codorna, lã) and listed codornas, 0 heads in
+//              every year, among its herds. Zero is not production (topPositive, v1.108.22),
+//              and these two lists name them instead (v1.108.24).
+// Names are disambiguated over everything the card SHOWS (bars + the lists), because
 // labelProductRows adds the PEVS half only when a name repeats in the displayed set. The
 // lists are alphabetical: they have no value to rank by, and ranking the herd by head
 // count would compare species, which cabeças cannot do.
 function tpComposition(products, database, limit = 12) {
   const todos = products || [];
-  const rebanho = todos.filter((p) => p.measure_kind === 'stock');
+  const rebanhoTodo = todos.filter((p) => p.measure_kind === 'stock');
   const fluxos = todos.filter((p) => p.measure_kind !== 'stock');
+  // A herd's q_count is its heads summed over the window, so above zero means some year has
+  // a head. The serializer zeroes an absent count (a COUNT, not a measure, `_num`), so a herd
+  // with no figure at all lands in semCabecas too.
+  const rebanho = rebanhoTodo.filter((p) => p.q_count > 0);
+  const semCabecas = rebanhoTodo.filter((p) => !(p.q_count > 0));
   const semValor = fluxos.filter((p) => p.value == null);
-  const comValor = fluxos.filter((p) => p.value != null)
-    .sort((a, b) => b.value - a.value).slice(0, limit);
-  const rotulados = window.labelProductRows([...comValor, ...rebanho, ...semValor], database);
+  const comValor = window.topPositive(fluxos, (p) => p.value, limit);
+  const valorZero = fluxos.filter((p) => Number.isFinite(p.value) && !(p.value > 0));
+  const grupos = [comValor, rebanho, semValor, valorZero, semCabecas];
+  const rotulados = window.labelProductRows(grupos.flat(), database);
   const nomes = (rows) => rows.map((p) => p.name || p.code)
     .sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const corte = comValor.length + rebanho.length;
+  // Cut the labelled rows back into their groups, in the order they were joined.
+  let inicio = 0;
+  const [barras, ...listas] = grupos.map((g) => {
+    const parte = rotulados.slice(inicio, inicio + g.length);
+    inicio += g.length;
+    return parte;
+  });
+  const [rebanhoRot, semValorRot, valorZeroRot, semCabecasRot] = listas.map(nomes);
   return {
-    barras: rotulados.slice(0, comValor.length),
-    rebanho: nomes(rotulados.slice(comValor.length, corte)),
-    semValor: nomes(rotulados.slice(corte)),
+    barras,
+    rebanho: rebanhoRot,
+    semValor: semValorRot,
+    valorZero: valorZeroRot,
+    semCabecas: semCabecasRot,
   };
 }
 
@@ -300,12 +322,24 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
   // ufYearlySeries is narrowed only by SUB-UF facets, never by the state filter; under
   // a sub-UF narrowing there is no country-wide ordering to place anyone in.
   const rankable = !combined && !filtered.subUfActive;
+  // Only the UFs with a value above zero in the window are placed (v1.108.24): PAM publishes
+  // a zeroed row for every município, so every UF reaches the grid, and açaí × RS read "24º
+  // de 27 UFs" — a place among the UFs that never produced it, in the order they happened
+  // to arrive. Zero is not production (topPositive, v1.108.22). A UF outside the ranking
+  // reads "—", with peakOf's reason over its own years: no year above zero, or no figure.
   const countryOrder = useTPMemo(
-    () => [...ufTotals.entries()].sort((a, b) => b[1] - a[1]).map(([code]) => code),
+    () => window.topPositive([...ufTotals.entries()], ([, total]) => total, Infinity)
+      .map(([code]) => code),
     [ufTotals],
   );
   const rank = rankable ? countryOrder.indexOf(uf) + 1 : 0;
   const rankUniverse = countryOrder.length;
+  const rankWhy = rankable && !rank
+    ? window.peakOf(
+      ufYearly.filter((r) => r.uf === uf && r.year >= yearStart && r.year <= yearEnd),
+      (r) => r.value,
+    ).why
+    : null;
 
   // The years each multi-year SUM on this screen actually adds (v1.105.0), read off the rows
   // it sums — the window's years with a value in the convention (window.faixaComValor), not
@@ -462,7 +496,9 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
         />
         <window.KpiCardSpark
           label="Participação no país"
-          value={gradeEstado.loadError ? '—' : gradeEstado.loading ? '…' : (share != null ? window.fmtPct(share) : '—')}
+          // fmtPctSig, not fmtPct: a share under 0,05% read "0,0%" — Amapá's PPM, R$ 18 mi a
+          // year, sat beside "Posição 27º" as if it had no share at all (v1.108.24).
+          value={gradeEstado.loadError ? '—' : gradeEstado.loading ? '…' : (share != null ? window.fmtPctSig(share) : '—')}
           sub={gradeEstado.loadError
             ? 'indisponível: o recorte sub-UF não carregou'
             : gradeEstado.loading
@@ -479,7 +515,9 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
             : gradeEstado.loading
               ? 'carregando o recorte sub-UF…'
               : rankable
-                ? `de ${rankUniverse} UFs no banco · por valor · ${somaNacional || 'na janela'}`
+                ? (rank
+                  ? `de ${rankUniverse} UFs com valor acima de zero · ${somaNacional || 'na janela'}`
+                  : rankWhy)
                 : (combined ? 'uma soma de territórios não tem posição' : 'indisponível sob recorte sub-UF')}
         />
         <window.KpiCardSpark
@@ -544,6 +582,7 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
                 }} />
               )
               : !prodRows.length && !comp.rebanho.length && !comp.semValor.length
+                && !comp.valorZero.length && !comp.semCabecas.length
                 ? <window.EmptyCard>Sem produtos registrados para este território na seleção atual.</window.EmptyCard>
                 : (
                   <>
@@ -572,6 +611,22 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
                       itens={comp.semValor}
                       substantivo="produtos"
                       regra="Nenhum ano da janela selecionada tem valor nesta convenção para eles, por isso não entram na composição por valor."
+                    />
+                    <window.CollapsingNameList
+                      titulo="Valor zero na janela"
+                      itens={comp.valorZero}
+                      substantivo="produtos"
+                      regra={comp.valorZero.length === 1
+                        ? 'Nenhum ano da janela selecionada tem valor acima de zero para ele, por isso não entra na composição por valor.'
+                        : 'Nenhum ano da janela selecionada tem valor acima de zero para eles, por isso não entram na composição por valor.'}
+                    />
+                    <window.CollapsingNameList
+                      titulo="Sem cabeças na janela"
+                      itens={comp.semCabecas}
+                      substantivo="espécies"
+                      regra={comp.semCabecas.length === 1
+                        ? 'Nenhum ano da janela selecionada registra cabeças desse rebanho, por isso não entra no efetivo dos rebanhos.'
+                        : 'Nenhum ano da janela selecionada registra cabeças desses rebanhos, por isso não entram no efetivo dos rebanhos.'}
                     />
                   </>
                 )}

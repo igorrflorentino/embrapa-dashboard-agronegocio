@@ -22,7 +22,7 @@ import './productOrigin.js';
 //   , startDate, endDate   // 'YYYY-MM-01'
 //   }
 //
-// Output: { ts, productTS, ufData, regionData, topMunis, topProducts,
+// Output: { ts, productTS, ufData, regionData, topMunis, topProducts, topProductsZero,
 //           qualityFlags, qualityFlagsFull, qualityTs, selectedProducts, yearStart, yearEnd,
 //           notFilteredByBasket, _shares }
 
@@ -132,7 +132,10 @@ import './productOrigin.js';
       // convenção escolhida não alcança o ano) não é uma fatia de tamanho zero — ele
       // não é fatia nenhuma. Deixá-lo entrar como 0 fazia o Donut listar produtos com
       // "0%" como se tivessem sido medidos e não tivessem produzido nada.
-      .filter(p => Number.isFinite(p.value))
+      // Nem o produto com valor ZERO medido (v1.108.24): ele não produziu, e zero não é
+      // produção (topPositive, v1.108.22). Açaí × RS entrava como "Açaí 0%" ao lado da
+      // soja. Ele sai das fatias e a tela o nomeia (compositionZeros, abaixo).
+      .filter(p => Number.isFinite(p.value) && p.value > 0)
       .sort((a, b) => b.value - a.value);
     // Sem `|| 1`: ele fabricava o denominador. Com total não-positivo não há composição
     // a mostrar — um donut de zeros rotula "0%" em cada fatia (Donut.jsx desenha o
@@ -154,6 +157,14 @@ import './productOrigin.js';
       { name: 'Outros', value: tailVal, share: window.ratioPresent(tailVal, total),
         color: 'var(--pres-gray-200)', muted: true },
     ];
+  };
+
+  // The rows compositionSlices leaves out because their value is ZERO, in input order: the
+  // source registers them that year, with nothing produced. The screen names them under the
+  // donut (v1.108.24), so a product of the basket never vanishes from the card in silence.
+  // An ABSENT value is not here: that is a different answer, and not a zero.
+  window.compositionZeros = function compositionZeros(rows) {
+    return (rows || []).filter(p => Number.isFinite(p.value) && !(p.value > 0));
   };
 
   window.applyFilters = function (summary, bancoId) {
@@ -694,6 +705,8 @@ import './productOrigin.js';
     // sub-UF recorte the Visão geral reads the recorte's own products instead
     // (recorteProducts.js) and slices them the same way.
     const topProducts = window.compositionSlices(compositionRaw);
+    // What the donut leaves out at value zero, for the card to name (v1.108.24).
+    const topProductsZero = window.compositionZeros(compositionRaw);
 
     // ── Quality flag distribution ─────────────────────────────────────
     const qualityFlagsAll = QUALITY_T;
@@ -831,7 +844,7 @@ import './productOrigin.js';
       : null;
 
     return {
-      ts, productTS, ufData, regionData, topMunis, topProducts,
+      ts, productTS, ufData, regionData, topMunis, topProducts, topProductsZero,
       qualityFlags,
       // A lista SEM o corte por flag — como `ufDataFull`, e pelo mesmo motivo: um total do
       // acervo ("X de Y linhas", "% do valor examinado") não pode encolher porque o leitor

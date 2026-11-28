@@ -8,8 +8,18 @@
 // body; a module-scope helper is both allowed and independently testable.
 // Returns [{ full, d, fill }] in input order.
 // Coerce each datum's value (Number(…) || 0) so a missing/non-numeric valueKey can't
-// produce NaN% slices, a blank ring, or a "NaN%" legend row.
+// produce NaN% slices or a blank ring. The geometry only: the legend reads legendShare.
 const sliceValue = (d, valueKey) => Number(d[valueKey]) || 0;
+
+// The legend's figure (v1.108.24). It printed `(share × 100).toFixed(0)%`, so a positive
+// share under 0,5% read "0%": ovinos and caprinos in the Amapá herd of 2024 (2.007 and 1.970
+// heads) sat in the legend as "0%", beside a species with none. fmtPctSig keeps the first
+// significant digit below 1% ("0,4%") and whole percentages above it, as before. An absent
+// share reads "—", not the "0%" the geometry's coercion used to lend it.
+const legendShare = (d, valueKey) => {
+  const v = d[valueKey];
+  return window.fmtPctSig(v == null ? NaN : Number(v), 0);
+};
 
 export function donutSlices(data, valueKey, r, ir) {
   const val = (d) => sliceValue(d, valueKey);
@@ -62,7 +72,7 @@ function Donut({ data = [], size = 160, valueKey = 'share' }) {
           <li key={i}>
             <span className="ldot" style={{ background: d.color }}></span>
             <span className="lname">{d.name}</span>
-            <span className="lval tnum">{(sliceValue(d, valueKey) * 100).toFixed(0)}%</span>
+            <span className="lval tnum">{legendShare(d, valueKey)}</span>
           </li>
         ))}
       </ul>

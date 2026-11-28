@@ -12,6 +12,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 
+// The REAL fmtPct (data.js, loaded by vitest.setup.js), kept before stubGlobals replaces it:
+// the share test of v1.108.24 reads the digits it prints.
+const REAL_FMT_PCT = window.fmtPct;
+
 // O registro REAL de origem + `labelProductRows`. Dublá-lo deixaria o teste concordar com
 // uma regra que o produto não tem — e a regra aqui é justamente qual rótulo cada barra leva.
 import './filtersSchema.js';
@@ -355,8 +359,10 @@ describe('ViewTerritoryProfile — a composição só afirma o que mediu', () =>
     // a lista chega em ordem arbitrária e a tela a põe em ordem alfabética.
     stubGlobals(BASE, {
       productsByUf: () => MEDIDO([
-        { code: '2675', name: 'Suíno', tabela: '3939', measure_kind: 'stock', value: null },
-        { code: '2670', name: 'Bovino', tabela: '3939', measure_kind: 'stock', value: null },
+        // q_count: the heads the API always sends (serialize_products_by_uf). Without them
+        // a herd has no head in the window, and since v1.108.24 it leaves the efetivo.
+        { code: '2675', name: 'Suíno', tabela: '3939', measure_kind: 'stock', value: null, q_count: 42 },
+        { code: '2670', name: 'Bovino', tabela: '3939', measure_kind: 'stock', value: null, q_count: 21 },
       ]),
     });
     const { container } = render(
@@ -572,7 +578,7 @@ describe('ViewTerritoryProfile — os anos de cada soma e o mês de cada leitura
     stubGlobals(COM_LACUNA);
     const { container } = render(<View summary={{}} database="ibge_pevs" conventions={CONV} />);
     expect(sub(container, 'Participação')).toBe('Pará sobre o total das UFs · soma de 2019 a 2021');
-    expect(sub(container, 'Posição')).toBe('de 2 UFs no banco · por valor · soma de 2019 a 2021');
+    expect(sub(container, 'Posição')).toBe('de 2 UFs com valor acima de zero · soma de 2019 a 2021');
   });
 
   it('a composição diz os anos da trajetória do lugar, não os do país', () => {
@@ -821,5 +827,95 @@ describe('ViewTerritoryProfile — the Pico histórico is a year with a value ab
 
   it('counter-proof: a territory that produced keeps its peak', () => {
     expect(pico(comRS([0, 0, 0]), 'PA')).toEqual({ value: 'val:300000000', sub: 'em 2021' });
+  });
+});
+
+// ── Zero is not production: the ranking, the composition and the share (v1.108.24) ────────
+// PAM and PPM publish a zeroed row for every município, so every UF reaches the grid and every
+// product of the basket reaches the composition. Measured 2026-11-28 on prod: açaí × RS read
+// "Posição no ranking 24º de 27 UFs" and drew a bar of R$ 0; Amapá's PPM drew three (bicho-da-
+// seda, ovos de codorna, lã), listed codornas (0 heads) among its herds, and read "Participação
+// no país 0,0%" for R$ 18 mi a year.
+describe('ViewTerritoryProfile — zero is not production (v1.108.24)', () => {
+  const comUf = (uf, name, valores) => ({
+    ...BASE,
+    ufDataFull: [...BASE.ufDataFull, { uf, name }],
+    ufYearlySeries: [...BASE.ufYearlySeries,
+      ...valores.map((value, i) => ({ year: 2019 + i, uf, value }))],
+  });
+  const ver = (fixture, uf, database = 'ibge_pam', opts = {}) => {
+    stubGlobals(fixture, opts);
+    return render(<View summary={{ states: [uf] }} database={database} conventions={CONV} />).container;
+  };
+  const cartao = (c, label) => {
+    const k = kpi(c, label);
+    return { value: k.querySelector('.kpi-value').textContent, sub: k.querySelector('.kpi-sub').textContent };
+  };
+  const composicao = (c) => [...c.querySelectorAll('.sh')]
+    .find((h) => h.textContent.includes('Composição')).parentElement;
+
+  it('a UF at value zero in every year has no place in the ranking, and the card says why', () => {
+    expect(cartao(ver(comUf('RS', 'Rio Grande do Sul', [0, 0, 0]), 'RS'), 'Posição'))
+      .toEqual({ value: '—', sub: 'nenhum ano acima de zero' });
+  });
+
+  it('a UF with no figure in the window: "sem dados na janela"', () => {
+    expect(cartao(ver(comUf('RS', 'Rio Grande do Sul', [null, null, null]), 'RS'), 'Posição'))
+      .toEqual({ value: '—', sub: 'sem dados na janela' });
+  });
+
+  it('the UFs at zero are out of the universe: PA is 1º of 2, not of 3', () => {
+    expect(cartao(ver(comUf('RS', 'Rio Grande do Sul', [0, 0, 0]), 'PA'), 'Posição'))
+      .toEqual({ value: '1º', sub: 'de 2 UFs com valor acima de zero · soma de 2019 a 2021' });
+  });
+
+  it('counter-proof: a UF that produced in one year is placed among the producers', () => {
+    // RS 100 < SP 400 < PA 600.
+    expect(cartao(ver(comUf('RS', 'Rio Grande do Sul', [0, 50, 50]), 'RS'), 'Posição'))
+      .toEqual({ value: '3º', sub: 'de 3 UFs com valor acima de zero · soma de 2019 a 2021' });
+  });
+
+  it('a share under 0,05% keeps its first significant digit instead of reading "0,0%"', () => {
+    const fixture = comUf('AP', 'Amapá', [0.1, 0.1, 0.2]);   // 0,4 of 1.000,4
+    stubGlobals(fixture);
+    window.fmtPct = REAL_FMT_PCT;
+    const c = render(<View summary={{ states: ['AP'] }} database="ibge_ppm" conventions={CONV} />).container;
+    expect(cartao(c, 'Participação').value).toBe('0,04%');
+  });
+
+  it('a product at value zero is no bar: it is named under "Valor zero na janela"', () => {
+    const c = ver(BASE, 'PA', 'ibge_ppm', { productsByUf: () => MEDIDO([
+      { code: '2682', name: 'Leite', tabela: '74', measure_kind: 'flow', value: 125 },
+      { code: '2687', name: 'Lã', tabela: '74', measure_kind: 'flow', value: 0 },
+      { code: '2686', name: 'Casulos do bicho-da-seda', tabela: '74', measure_kind: 'flow', value: 0 },
+    ]) });
+    const card = composicao(c);
+    expect(card.querySelector('.bar-chart').getAttribute('data-cats')).toBe('Leite');
+    expect(card.textContent).toContain('Valor zero na janela: Casulos do bicho-da-seda, Lã. Nenhum ano da janela '
+      + 'selecionada tem valor acima de zero para eles, por isso não entram na composição por valor.');
+  });
+
+  it('a herd with no head in any year leaves the efetivo, named under "Sem cabeças na janela"', () => {
+    const c = ver(BASE, 'PA', 'ibge_ppm', { productsByUf: () => MEDIDO([
+      { code: '2670', name: 'Bovino', tabela: '3939', measure_kind: 'stock', value: null, q_count: 0.58 },
+      { code: '32794', name: 'Codornas', tabela: '3939', measure_kind: 'stock', value: null, q_count: 0 },
+      { code: '2682', name: 'Leite', tabela: '74', measure_kind: 'flow', value: 125 },
+    ]) });
+    const card = composicao(c);
+    expect(card.textContent).toContain('Efetivo dos rebanhos: Bovino.');
+    expect(card.textContent).toContain('Sem cabeças na janela: Codornas. Nenhum ano da janela selecionada '
+      + 'registra cabeças desse rebanho, por isso não entra no efetivo dos rebanhos.');
+  });
+
+  it('only zeros: no chart, the card says why below, and names them — never "sem produtos"', () => {
+    const c = ver(BASE, 'PA', 'ibge_pam', { productsByUf: () => MEDIDO([
+      { code: '45982', name: 'Açaí', tabela: '5457', value: 0 },
+    ]) });
+    const card = composicao(c);
+    expect(card.querySelector('.bar-chart')).toBeNull();
+    expect(card.textContent).toContain('Nenhum produto deste território tem valor a mostrar');
+    expect(card.textContent).toContain('Valor zero na janela: Açaí. Nenhum ano da janela selecionada tem '
+      + 'valor acima de zero para ele, por isso não entra na composição por valor.');
+    expect(card.textContent).not.toContain('Sem produtos registrados');
   });
 });

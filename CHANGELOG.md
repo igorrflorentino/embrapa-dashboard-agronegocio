@@ -7,6 +7,169 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.24] - 2026-11-28
+
+**O zero deixa de contar como produção nos rankings, contagens e composições que ainda o
+contavam, e uma participação acima de zero deixa de ser escrita como "0%".** Fecha as pendências
+das Notas da v1.108.23. A PAM e a PPM publicam uma linha zerada para cada município, e a tela a
+tratava como produção: uma posição no ranking, uma barra de R$ 0, uma fatia de "0%", uma espécie
+contada. A regra é a das v1.108.21 a v1.108.23: os desenhos (linhas, mapas) mostram tudo; as
+contagens, os rankings e as composições mostram só o que está acima de zero e nomeiam o resto,
+com o motivo. Os seletores continuam listando tudo o que a cesta tem.
+
+### Corrigido
+- **Perfil do território: uma UF sem valor acima de zero não tem posição no ranking.**
+  - Exemplo: PAM, açaí × RS. O RS não tem valor de açaí em ano nenhum da janela, e o indicador
+    dizia "Posição no ranking: 24º de 27 UFs no banco". Agora diz "—" e, embaixo, "nenhum ano
+    acima de zero".
+  - Uma UF sem número nenhum na janela também ganhava posição: a ausência entrava na soma como
+    zero. Agora diz "—" e "sem dados na janela". São os dois motivos de `window.peakOf`.
+  - O universo conta só as UFs com valor acima de zero: o subtítulo passa de "de 27 UFs no
+    banco · por valor" para "de N UFs com valor acima de zero".
+- **Perfil do território, "O que <UF> produz": sem barra de R$ 0.**
+  - Açaí × RS desenhava uma barra de R$ 0. Na PPM, o AP (2015–2024) desenhava três: casulos do
+    bicho-da-seda, ovos de codorna e lã. Agora esses produtos são nomeados embaixo, em "Valor
+    zero na janela".
+  - O efetivo dos rebanhos, no mesmo cartão, listava as codornas do AP, com zero cabeças em
+    todos os anos. Agora elas ficam em "Sem cabeças na janela".
+  - Quando só há zeros, o cartão não desenha gráfico, diz por quê e nomeia os produtos. Nunca
+    diz "sem produtos".
+- **Rebanho: uma espécie sem cabeças não entra no efetivo.**
+  - Exemplo: PPM, AP, 2015–2024. "Espécies no efetivo: 8" contava as codornas. Agora diz "7" e,
+    no subtítulo, "2015–2024 · sem cabeças: Codornas". Uma espécie sem número nenhum na janela
+    aparece como "sem dado".
+  - A composição do efetivo não desenha mais as codornas a "0%". Ela as nomeia embaixo, em "Sem
+    cabeças em 2024", e o cartão diz "7 espécies".
+  - Cada espécie mantém a cor da sua linha no gráfico da evolução, ao lado.
+- **Visão geral: a composição não tem fatia de zero.**
+  - Exemplo: PAM, açaí + soja × RS. A legenda dizia "Açaí 0%" ao lado de "Soja 100%". Agora a
+    composição desenha só a soja e diz "Valor zero em 2025: Açaí."
+  - A regra vive em `compositionSlices` (`frontend/src/ui/dataFilters.js`). A nova
+    `compositionZeros` devolve os nomes.
+- **Perfil do produto: o ranking "Onde X é criado" não desenha UF em zero.** Achado ao conferir
+  esta versão, pela mesma regra.
+  - Codornas × AP desenhava o AP como uma barra de 0 cabeças entre os "10 maiores". Agora o
+    cartão diz "Nenhuma UF registra cabeças, e o ranking é pelo efetivo." e nomeia o AP em "Sem
+    cabeças".
+  - Com UFs acima de zero, as de zero saem das barras e são nomeadas embaixo. Vale também para
+    o ranking por valor de um produto ("Valor zero").
+- **Uma participação acima de zero nunca é escrita como "0%".** É a regra espelho de "zero não é
+  produção".
+  - Legenda das composições (`frontend/src/charts/Donut.jsx`): arredondava para a porcentagem
+    inteira. No efetivo do AP em 2024, ovinos (2.007 cabeças) e caprinos (1.970) apareciam com
+    "0%". Agora aparecem com "0,4%".
+  - Abaixo de 1%, a legenda mostra o primeiro algarismo significativo (`window.fmtPctSig`);
+    acima, a porcentagem inteira, como antes.
+  - Uma participação ausente aparece como "—", não mais como "0%".
+  - Perfil do território, "Participação no país": o AP na PPM, com R$ 18 mi por ano, aparecia
+    com "0,0%". Agora aparece com "0,02%".
+- **Eixo de uma série só de zeros: uma marca só, "0".**
+  - O Plotly estende uma série constante em zero de 0 a 1 e a marca em quintos. O formato de
+    reserva escrevia as frações com o prefixo de milésimo: "200m … 800m cabeças" (Perfil do
+    produto, codornas × AP) e "R$ 500m" (Perfil do território, açaí × RS). "200m" quer dizer
+    0,2, e se lê como 200 mil ou 200 milhões.
+  - A regra está no núcleo de todos os gráficos de valor (`ptBrLinearAxis` e `seriesMax`, em
+    `frontend/src/charts/_base.jsx`): linha, várias linhas, área empilhada e barras.
+  - Ausência não é zero. Um gráfico sem número nenhum não ganha um eixo que afirma zero, e fica
+    com as marcas do próprio Plotly, como antes. Zeros ao lado de valores negativos também.
+  - Na área empilhada, um ponto ausente deixa de entrar na soma do ano como zero.
+- **Perfil do produto numa janela sem nenhum ano da série** (PPM, bovino, 1950–1960; a PPM
+  começa em 1974):
+  - "Efetivo" e "Quantidade" diziam "undefined vs. undefined". "Valor" dizia "sem valor em
+    undefined nesta convenção". Agora os três dizem "sem dados na janela", como o "Pico
+    histórico" já dizia.
+  - A ficha técnica dizia "Efetivo ()" e "Valor ()". Agora diz "Efetivo" e "Valor", sem ano.
+- As frases das listas concordam em número com os nomes. Com um nome: "o efetivo dessa espécie
+  é zero nesse ano, por isso não entra". Com vários: "dessas espécies… não entram". O precedente
+  é `ViewProductCompare.jsx`.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-11-28, com o código do
+  `main` e o desta versão:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | Rebanho, PPM · AP, 2015–2024 | "Espécies no efetivo: 8"; legenda com Ovino 0%, Caprino 0% e Codornas 0%; "8 espécies" | "7", "sem cabeças: Codornas"; Ovino 0,4%, Caprino 0,4%; "7 espécies"; "Sem cabeças em 2024: Codornas." |
+  | Visão geral, PAM · açaí + soja × RS | "Soja 100%", "Açaí 0%" | "Soja 100%"; "Valor zero em 2025: Açaí." |
+  | Perfil do território, PAM · açaí × RS | "24º", "de 27 UFs no banco · por valor"; eixo "R$ 500m"; barra "Açaí 0" | "—", "nenhum ano acima de zero"; eixo "0"; sem barra, "Valor zero na janela: Açaí." |
+  | Perfil do território, PPM · AP, 2015–2024 | "Participação no país: 0,0%"; barras de R$ 0 para casulos, ovos de codorna e lã; codornas no efetivo | "0,02%"; três barras (leite, mel, ovos de galinha); "Valor zero na janela: …"; "Sem cabeças na janela: Codornas." |
+  | Perfil do produto, PPM · codornas × AP, 2015–2024 | eixo "200m … 800m … 1"; barra "AP 0" | eixo "0"; "Nenhuma UF registra cabeças…"; "Sem cabeças: AP." |
+  | Perfil do produto, PPM · bovino, 1950–1960 | "undefined vs. undefined"; ficha "Efetivo ()" | "sem dados na janela"; ficha "Efetivo" |
+
+  - Controle: no AP da PPM, onde as 27 UFs têm valor, a posição é "27º de 27 UFs com valor
+    acima de zero". Sem UF em zero, o universo é o mesmo de antes.
+- Nada muda na API, no BFF nem no dbt. O merge não dispara a reconstrução da base analítica.
+
+### Testes
+- vitest, 41 testes novos:
+  - 9 em `frontend/src/charts/zeroAxis.test.jsx` (arquivo novo):
+    - linha, várias linhas, área empilhada e barras, cada uma só de zeros: uma marca, "0";
+    - zeros com anos ausentes no meio: continua sendo um zero medido;
+    - série sem número nenhum: as marcas do Plotly, como antes;
+    - controles: com um valor acima de zero, a escala de antes.
+  - 5 em `_base.test.jsx`, sobre `ptBrLinearAxis` e `seriesMax`: o eixo do zero; zero medido;
+    nenhum número; zeros ao lado de negativos; série mista.
+  - 2 em `Donut.test.jsx`: o primeiro algarismo significativo abaixo de 1%; um zero de verdade
+    continua "0%".
+  - 3 em `ViewOverview.test.jsx` e 1 em `dataFilters.cov.test.js`: o produto com valor zero não
+    é fatia e é nomeado, e o ausente não vai para nenhuma das duas listas.
+  - 8 em `ViewTerritoryProfile.cov.test.jsx`: posição de uma UF em zero e de uma UF sem número;
+    o universo sem as UFs em zero; uma UF que produziu em um ano só entra entre as produtoras; a
+    participação com algarismo significativo; as duas listas novas da composição; só zeros.
+  - 6 em `ViewRebanho.test.jsx`: a contagem das espécies, com os dois motivos; a composição sem
+    as espécies sem cabeças; a cor de cada espécie; "1 espécie".
+  - 7 em `ViewProductProfile.test.jsx`: a janela sem nenhum ano (rebanho e fluxo, mais um
+    controle) e o ranking por UF (só zeros, rebanho, fluxo, mais um controle).
+- 5 testes ajustados, de propósito:
+  - 3 do `Donut` (uma participação ausente aparece como "—", não mais "0%");
+  - 1 de `_base` (`seriesMax` de uma lista vazia devolve `NaN`, não mais 0);
+  - 1 do Perfil do território (o subtítulo novo da posição).
+  - Um fixture do Perfil do território ganhou `q_count`, que a API sempre manda. Sem ele, o
+    rebanho não teria cabeças e sairia do efetivo.
+- Contraprova com o código do `main` (as telas de lá, com os testes novos):
+  - 30 dos 41 testes novos falham, e os 5 ajustados também;
+  - o que o `main` imprime, nos que falham:
+    - Rebanho: "3" espécies, com "2020–2021", contando as codornas;
+    - Perfil do território, UF em zero: "3º"; UF sem número: "3º de 3 UFs no banco"; a
+      participação: "0,0%";
+    - Perfil do produto, janela sem ano: "undefined vs. undefined" e "sem valor em undefined
+      nesta convenção"; ranking: barras `MT, GO, RS, SC` e `MT, RS`;
+    - legenda: `65%, 0%, 0%`; eixo: o formato de reserva `~s`;
+    - composição: `Produto 1, Produto 2`; na Visão geral, `compositionZeros` não existe.
+  - Os 11 que passam no `main` são os controles: valores acima de zero, séries sem número nenhum,
+    um zero de verdade. A regra nova não muda nada que já estava certo. Um 12º controle falha no
+    `main` só pela redação nova do subtítulo: a posição e o universo são os mesmos.
+- vitest: 2.318 passando em 111 arquivos (41 a mais que na v1.108.23), com a
+  cobertura acima dos mínimos, numa rodada só e sem tempo limite estourado. pytest:
+  2.656 passando (15 pulados no Windows, que só rodam no Linux), cobertura
+  de 99,33%. `npm run lint`, `npm run build`, `uv lock --check`, `ruff check` e
+  `ruff format --check` passam.
+
+### Notas
+- Achados vizinhos, fora desta versão, medidos na mesma prévia:
+  - **Janela de um ano só** (de 2024 a 2024):
+    - "+0,0% · 2024 vs. 2024" na Visão geral, no Perfil do produto, no Rebanho e na
+      Produtividade;
+    - "Variação acumulada: +0%" na Visão geral, e "CAGR +0,0% · 2024–2024" na Produtividade;
+    - o eixo de anos repete marcas ("2023 2024 2024 2025 2025");
+    - a Produtividade, enquanto carrega, mostra o quadro em zeros ("0 kg/ha — 0 vs. 0",
+      "safra 0").
+  - **Janela sem nenhum ano da série** (Perfil do produto, bovino, 1950–1960): os gráficos do
+    efetivo e da participação desenham quadros vazios, com o eixo de anos em "0, 2, 4, 6".
+  - **Gráfico de participação sem participação** (Perfil do produto, codornas × AP): com o
+    efetivo total zero, a participação não existe, e o cartão desenha um quadro vazio de 0 a 4.
+    Para um fluxo sem valor na janela, a tela já troca esse quadro por uma frase
+    (`semValorNaJanela`). Falta o mesmo para o estoque.
+  - **Rankings da Geografia com barra de zero.** "Maiores estados produtores · 2025" (PAM,
+    açaí, AP + RS) desenha o RS com R$ 0 ao lado do AP, com R$ 92 mi. Ali o valor ausente já vira
+    0 antes do ranking (`u[valueKey] * mul`), então a correção precisa separar as duas coisas,
+    nos rankings por UF, por região e por município.
+  - **O ranking por UF do Perfil do produto mede o último ano da janela, e o cartão nomeia a
+    janela inteira.** O leitor (`fetch_production_by_uf`, com `latest_year_only=True`) fixa o ano
+    mais recente. O cartão diz "Ranking de UFs criadoras · 2015–2024", e o MT aparece com
+    32.853.368 cabeças: o efetivo de 2024, não uma soma. O mapa do Rebanho lê o mesmo endereço
+    (`/api/product-uf`) com o mesmo tipo de rótulo. A correção precisa que a API devolva o ano.
+  - A composição da Visão geral continua deixando de fora, sem nomear, os produtos sem valor no
+    ano (ausentes, não zero). É um defeito anterior, mantido como está nesta versão.
+
 ## [1.108.23] - 2026-11-28
 
 **O indicador "Pico histórico" passa a nomear só um ano acima de zero, nas quatro perspectivas que o

@@ -456,3 +456,92 @@ describe('ViewProductProfile — the Pico histórico is a year with a herd above
       .toEqual({ value: '30.000.000 cabeças', sub: 'em 2017' });
   });
 });
+
+// ── A window with no year of the series names no year (v1.108.24) ─────────────────────────
+// PPM begins in 1974. With the window at 1950–1960 the cards read "undefined vs. undefined"
+// (Efetivo, Quantidade) and "sem valor em undefined nesta convenção" (Valor), and the ficha
+// técnica "Efetivo ()" — measured 2026-11-28 on prod, bovino. They say what the Pico histórico
+// already said there: "sem dados na janela".
+describe('ViewProductProfile — a window with no year of the series names no year (v1.108.24)', () => {
+  const fora = (product, series) => {
+    stubWidgets({ ...profileOf(product, series), yearStart: 1950, yearEnd: 1960 });
+    return render(<window.ViewProductProfile summary={{}} database="ibge_ppm" conventions={conv()} />).container;
+  };
+  const subDe = (c, prefixo) => [...c.querySelectorAll('.kpi')]
+    .find((k) => k.querySelector('.kpi-label').textContent.startsWith(prefixo))
+    .querySelector('.kpi-sub').textContent;
+  const termos = (c) => [...c.querySelectorAll('.pp-spec dt')].map((e) => e.textContent);
+  const impresso = (c) => [...c.querySelectorAll('.kpi-sub, .pp-spec dt, .pp-spec dd')]
+    .map((e) => e.textContent).join(' | ');
+
+  it('a herd: the Efetivo says "sem dados na janela", and the ficha names no year', () => {
+    const c = fora(BOVINO, BOVINO_TS);
+    expect(subDe(c, 'Efetivo')).toBe('sem dados na janela');
+    expect(termos(c)).toContain('Efetivo');
+    expect(ficha(c, 'Efetivo')).toBe('—');
+    expect(impresso(c)).not.toMatch(/undefined|\(\)/);
+  });
+
+  it('a flow product: the Valor and the Quantidade say the same, and the ficha names no year', () => {
+    const c = fora(OVOS, OVOS_TS);
+    expect(subDe(c, 'Valor')).toBe('sem dados na janela');
+    expect(subDe(c, 'Quantidade')).toBe('sem dados na janela');
+    expect(termos(c)).toContain('Valor');
+    expect(ficha(c, 'Valor')).toBe('—');
+    expect(impresso(c)).not.toMatch(/undefined|\(\)/);
+  });
+
+  it('control: a window with years keeps the pair of years and the year in the ficha', () => {
+    const c = renderProfile(OVOS, OVOS_TS);
+    expect(subDe(c, 'Quantidade')).toBe('2023 vs. 2022');
+    expect(termos(c)).toContain('Valor (2023)');
+  });
+});
+
+// ── A UF at zero is no bar of the ranking (v1.108.24) ─────────────────────────────────────
+// The per-UF reader returns every UF of the selection, a zero included. Measured 2026-11-28 on
+// prod: codornas × AP, 2015–2024, drew AP as a bar of 0 cabeças under "Onde Codornas é criado
+// · 10 maiores". The UFs at zero are named under the chart instead.
+describe('ViewProductProfile — a UF at zero is no bar of the ranking (v1.108.24)', () => {
+  const lidas = (rows) => {
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ uf: rows }) }));
+  };
+  const herd = (sigla, q) => ({ uf: sigla, name: sigla, region: 'N', value: null, q_mass: 0, q_vol: 0, q_count: q });
+  const flow = (sigla, value) => ({ uf: sigla, name: sigla, region: 'S', value, q_mass: 0, q_vol: 0, q_count: 2 });
+  const barras = () => barCharts[barCharts.length - 1].data.map((d) => d.uf);
+
+  it('codornas × AP: no UF has a head — no bar, and the card says so and names the UF', async () => {
+    lidas([herd('AP', 0)]);
+    const CODORNAS = { ...BOVINO, code: '2680', name: 'Codornas' };
+    const c = renderProfile(CODORNAS, [{ y: 2023, v: 0, q: 0 }, { y: 2024, v: 0, q: 0 }]);
+    await waitFor(() => expect(c.textContent).toContain('Nenhuma UF registra cabeças, e o ranking é pelo efetivo.'));
+    expect(barCharts).toEqual([]);
+    expect(c.textContent).toContain('Sem cabeças: AP. A fonte a registra com efetivo zero, por isso não entra no ranking.');
+    expect(c.textContent).not.toContain('Sem dados por UF');
+  });
+
+  it('a herd: the UFs at zero leave the bars and are named; the largest herd leads', async () => {
+    lidas([herd('RS', 0), herd('GO', 20), herd('SC', 0), herd('MT', 30)]);
+    const c = renderProfile(BOVINO, BOVINO_TS);
+    await waitFor(() => expect(barCharts.length).toBeGreaterThan(0));
+    expect(barras()).toEqual(['MT', 'GO']);
+    expect(c.textContent).toContain('Sem cabeças: RS, SC. A fonte as registra com efetivo zero, por isso não entram no ranking.');
+  });
+
+  it('a flow: a UF at value zero is no bar, and one with no value keeps its own list', async () => {
+    lidas([flow('MT', 5), flow('RS', 0), flow('AC', null)]);
+    const c = renderProfile(OVOS, OVOS_TS);
+    await waitFor(() => expect(barCharts.length).toBeGreaterThan(0));
+    expect(barras()).toEqual(['MT']);
+    expect(c.textContent).toContain('Valor zero: RS. A fonte a registra com valor zero, por isso não entra no ranking.');
+    expect(c.textContent).toContain('Sem valor nesta convenção: AC.');
+  });
+
+  it('control: every UF above zero draws as before, with no list under the chart', async () => {
+    lidas([herd('GO', 20), herd('MT', 30)]);
+    const c = renderProfile(BOVINO, BOVINO_TS);
+    await waitFor(() => expect(barCharts.length).toBeGreaterThan(0));
+    expect(barras()).toEqual(['MT', 'GO']);
+    expect(c.textContent).not.toContain('Sem cabeças');
+  });
+});
