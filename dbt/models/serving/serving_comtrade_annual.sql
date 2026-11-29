@@ -56,6 +56,21 @@ with comtrade as (
         -- key. Every Gold row thus carries a single family and this GROUP BY adds
         -- no rows (which is why the YAML uniqueness test omits family).
         family,
+        -- Which of the summed measures these Gold rows lack, IN the grain like in every
+        -- mart (macros/absent_measures.sql). Here it adds no row and cannot: a group is ONE
+        -- Gold row, so its rows always agree. It is carried anyway so the pairing holds by
+        -- construction if Gold ever stops being 1:1 with this grain, not by that accident;
+        -- the YAML uniqueness test leaves it out for the same reason it leaves out family,
+        -- and would fail first if a group ever held two Gold rows.
+        {{ absent_measures([
+            'qty_native', 'qty_base',
+            'val_yearfx_brl', 'val_yearfx_usd', 'val_yearfx_eur',
+            'val_real_ipca_brl', 'val_real_ipca_usd', 'val_real_ipca_eur',
+            'val_real_igpm_brl', 'val_real_igpm_eur',
+            'val_real_igpdi_brl', 'val_real_igpdi_eur',
+            'val_real_cpi_usd', 'val_real_hicp_eur',
+            'net_weight_kg'
+        ]) }}                          as absent_measures,
         any_value(hs_chapter)       as hs_chapter,
         any_value(cmd_description)  as cmd_description,
         any_value(reporter_name)    as reporter_name,
@@ -109,7 +124,9 @@ with comtrade as (
         max(fx_eur_base_date)       as fx_eur_base_date
     from {{ ref('gold_comtrade_flows') }}
     where {{ hidden_code_predicate('comtrade', 'cmd_code') }}
-    group by reference_year, flow, customs_code, cmd_code, tabela, reporter_code, partner_code, family
+    group by
+        reference_year, flow, customs_code, cmd_code, tabela, reporter_code, partner_code, family,
+        absent_measures
 
 )
 
@@ -160,6 +177,7 @@ select
     ct.val_real_hicp_eur,
     ct.net_weight_kg,
     ct.source_rows,
+    ct.absent_measures,
     ct.ipca_base_month,
     ct.igpm_base_month,
     ct.igpdi_base_month,

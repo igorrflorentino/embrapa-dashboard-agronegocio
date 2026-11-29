@@ -20,6 +20,7 @@ models:
               - product_code
               - tabela
               - family
+              - absent_measures
     columns:
       - name: reference_year
         tests: [not_null]
@@ -46,6 +47,9 @@ models:
         description: "PTAX day the cross column val_real_ipca_usd converts at (Gold's fx_usd_base_date; constant)."
       - name: fx_eur_base_date
         description: "PTAX day the cross columns val_real_{ipca,igpm,igpdi}_eur convert at (Gold's fx_eur_base_date; constant)."
+      - name: absent_measures
+        description: "Which of the row's summed measures its Gold rows lack, ', '-separated in the order the model sums them; '' when they carry them all. In the grain, so every Gold row under a mart row agrees on which measures it has and a value ÷ quantity read at the mart row pairs the same Gold rows (macros/absent_measures.sql). Adds a row only while some Gold rows of a key lack a measure others carry; a uniform absence splits nothing."
+        tests: [not_null]
 
   - name: serving_pam_annual
     description: |
@@ -68,6 +72,7 @@ models:
               - product_code
               - tabela
               - family
+              - absent_measures
     columns:
       - name: reference_year
         tests: [not_null]
@@ -92,6 +97,9 @@ models:
         description: "PTAX day the cross column val_real_ipca_usd converts at (Gold's fx_usd_base_date; constant)."
       - name: fx_eur_base_date
         description: "PTAX day the cross columns val_real_{ipca,igpm,igpdi}_eur convert at (Gold's fx_eur_base_date; constant)."
+      - name: absent_measures
+        description: "Which of the row's summed measures its Gold rows lack, ', '-separated in the order the model sums them; '' when they carry them all. In the grain, so every Gold row under a mart row agrees on which measures it has and a value ÷ quantity read at the mart row pairs the same Gold rows (macros/absent_measures.sql). Adds a row only while some Gold rows of a key lack a measure others carry; a uniform absence splits nothing."
+        tests: [not_null]
 
   - name: serving_ppm_annual
     description: |
@@ -112,6 +120,7 @@ models:
               - product_code
               - tabela
               - family
+              - absent_measures
     columns:
       - name: reference_year
         tests: [not_null]
@@ -141,6 +150,9 @@ models:
         description: "PTAX day the cross column val_real_ipca_usd converts at (Gold's fx_usd_base_date; constant)."
       - name: fx_eur_base_date
         description: "PTAX day the cross columns val_real_{ipca,igpm,igpdi}_eur convert at (Gold's fx_eur_base_date; constant)."
+      - name: absent_measures
+        description: "Which of the row's summed measures its Gold rows lack, ', '-separated in the order the model sums them; '' when they carry them all. In the grain, so every Gold row under a mart row agrees on which measures it has and a value ÷ quantity read at the mart row pairs the same Gold rows (macros/absent_measures.sql). Adds a row only while some Gold rows of a key lack a measure others carry; a uniform absence splits nothing."
+        tests: [not_null]
 
   - name: serving_comex_annual
     description: |
@@ -177,6 +189,7 @@ models:
               # it here made the test FALSELY fail on exactly that NCM; include it so
               # the tested key equals the actual grain (matches serving_pevs_annual).
               - family
+              - absent_measures
     columns:
       - name: reference_year
         tests: [not_null]
@@ -198,6 +211,9 @@ models:
         description: "PTAX day the cross column val_real_ipca_usd converts at (Gold's fx_usd_base_date; constant)."
       - name: fx_eur_base_date
         description: "PTAX day the cross columns val_real_{ipca,igpm,igpdi}_eur convert at (Gold's fx_eur_base_date; constant)."
+      - name: absent_measures
+        description: "Which of the row's summed measures its Gold rows lack, ', '-separated in the order the model sums them; '' when they carry them all. In the grain, so every Gold row under a mart row agrees on which measures it has and a value ÷ quantity read at the mart row pairs the same Gold rows (macros/absent_measures.sql). Adds a row only while some Gold rows of a key lack a measure others carry; a uniform absence splits nothing."
+        tests: [not_null]
 
   - name: serving_comex_seasonality
     description: |
@@ -227,6 +243,7 @@ models:
               - ncm_code
               - tabela
               - state_acronym
+              - absent_measures
     columns:
       - name: reference_month
         tests:
@@ -252,6 +269,9 @@ models:
         description: "PTAX day the cross column val_real_ipca_usd converts at (Gold's fx_usd_base_date; constant)."
       - name: fx_eur_base_date
         description: "PTAX day the cross columns val_real_{ipca,igpm,igpdi}_eur convert at (Gold's fx_eur_base_date; constant)."
+      - name: absent_measures
+        description: "Which of the row's summed measures its Gold rows lack, ', '-separated in the order the model sums them; '' when they carry them all. In the grain, so every Gold row under a mart row agrees on which measures it has and a value ÷ quantity read at the mart row pairs the same Gold rows (macros/absent_measures.sql). Adds a row only while some Gold rows of a key lack a measure others carry; a uniform absence splits nothing."
+        tests: [not_null]
 
   - name: serving_comtrade_annual
     description: |
@@ -285,6 +305,9 @@ models:
               - tabela
               - reporter_code
               - partner_code
+              # `absent_measures` is in the model's GROUP BY but NOT here, like `family`:
+              # a group is one Gold row, so neither can add a row, and the key without
+              # them is the stronger test: it fails if a group ever holds two Gold rows.
     columns:
       - name: reference_year
         tests: [not_null]
@@ -319,6 +342,9 @@ models:
         description: "PTAX day the cross column val_real_ipca_usd converts at (Gold's fx_usd_base_date; constant)."
       - name: fx_eur_base_date
         description: "PTAX day the cross columns val_real_{ipca,igpm,igpdi}_eur convert at (Gold's fx_eur_base_date; constant)."
+      - name: absent_measures
+        description: "Which of the row's summed measures its Gold rows lack, ', '-separated in the order the model sums them; '' when they carry them all. In the grain, so every Gold row under a mart row agrees on which measures it has and a value ÷ quantity read at the mart row pairs the same Gold rows (macros/absent_measures.sql). A group is one Gold row here, so it never adds a row."
+        tests: [not_null]
 
   - name: serving_quality_by_source
     description: |
@@ -399,3 +425,82 @@ models:
         description: "As in serving_quality_by_source at that build."
       - name: value_share
         description: "As in serving_quality_by_source at that build (NULL where it was NULL)."
+
+unit_tests:
+  # ── The presence key: a mart row only sums Gold rows that agree on which measures
+  # they have (macros/absent_measures.sql). The BFF divides two sums of a mart row under
+  # one condition taken at that row (sql._priced_pair); these fixtures are the shapes where
+  # a row that merged disagreeing Gold rows made that condition pass over two different
+  # populations. Each expectation keeps the TOTALS too: the key splits a group and must
+  # never change what a sum over the split rows adds up to.
+
+  # The month whose deflator is not published yet. Gold leaves its val_real_* NULL and
+  # keeps its weight and its nominal dollars, and COMEX lands before the IPCA in most
+  # months. Without the key the three months fold into ONE row: IPCA value of August and
+  # September over the weight of all three, and the reader's paired price comes out at
+  # 80000 / 7000 = 11.43 per kg where the months that have both give 80000 / 3000 = 26.67.
+  - name: test_comex_annual_month_without_its_deflator_does_not_join_the_pair
+    model: serving_comex_annual
+    given:
+      - input: ref('gold_comex_flows')
+        rows:
+          - {reference_year: 2026, reference_month: 8,  flow: "export", ncm_code: "09011110", tabela: "ncm", state_acronym: "MG", country_code: "249", family: "massa", transport_route_code: "01", net_weight_kg: 1000, val_yearfx_usd: 5000,  val_real_ipca_brl: 30000}
+          - {reference_year: 2026, reference_month: 9,  flow: "export", ncm_code: "09011110", tabela: "ncm", state_acronym: "MG", country_code: "249", family: "massa", transport_route_code: "01", net_weight_kg: 2000, val_yearfx_usd: 9000,  val_real_ipca_brl: 50000}
+          - {reference_year: 2026, reference_month: 10, flow: "export", ncm_code: "09011110", tabela: "ncm", state_acronym: "MG", country_code: "249", family: "massa", transport_route_code: "01", net_weight_kg: 4000, val_yearfx_usd: 16000, val_real_ipca_brl: }
+      - input: ref('dim_produto_visibility')
+        rows: []
+      - input: ref('dim_geo_br')
+        rows: []
+      - input: ref('gold_produto_agrupamento')
+        rows: []
+    expect:
+      rows:
+        # The months that have both: the IPCA pair is whole here.
+        - {reference_year: 2026, ncm_code: "09011110", source_rows: 2, net_weight_kg: 3000, val_yearfx_usd: 14000, val_real_ipca_brl: 80000}
+        # October on its own: a weight, nominal dollars, no corrected value. The nominal
+        # pair still reads it (14000 + 16000 over 3000 + 4000 kg, the year's whole total).
+        - {reference_year: 2026, ncm_code: "09011110", source_rows: 1, net_weight_kg: 4000, val_yearfx_usd: 16000, val_real_ipca_brl: }
+
+  # A município that reports a quantity and no value. Without the key it folds into its
+  # state's row, and the paired price divides the value of A and B by the quantity of A,
+  # B and C: 400 / 100 = 4 per t, where the municípios that have both give 400 / 40 = 10.
+  - name: test_pevs_annual_municipio_with_quantity_and_no_value_gets_its_own_row
+    model: serving_pevs_annual
+    given:
+      - input: ref('gold_pevs_production')
+        rows:
+          - {reference_year: 2020, state_acronym: "PA", city_code: "1500107", product_code: "3404", tabela: "289", family: "massa", unit_native: "Toneladas", base_unit: "t", qty_native: 10, qty_base: 10, val_yearfx_brl: 100, val_yearfx_usd: 100, val_yearfx_eur: 100, val_real_ipca_brl: 100, val_real_ipca_usd: 100, val_real_ipca_eur: 100, val_real_igpm_brl: 100, val_real_igpm_eur: 100, val_real_igpdi_brl: 100, val_real_igpdi_eur: 100, val_real_cpi_usd: 100, val_real_hicp_eur: 100}
+          - {reference_year: 2020, state_acronym: "PA", city_code: "1500206", product_code: "3404", tabela: "289", family: "massa", unit_native: "Toneladas", base_unit: "t", qty_native: 30, qty_base: 30, val_yearfx_brl: 300, val_yearfx_usd: 300, val_yearfx_eur: 300, val_real_ipca_brl: 300, val_real_ipca_usd: 300, val_real_ipca_eur: 300, val_real_igpm_brl: 300, val_real_igpm_eur: 300, val_real_igpdi_brl: 300, val_real_igpdi_eur: 300, val_real_cpi_usd: 300, val_real_hicp_eur: 300}
+          - {reference_year: 2020, state_acronym: "PA", city_code: "1500305", product_code: "3404", tabela: "289", family: "massa", unit_native: "Toneladas", base_unit: "t", qty_native: 60, qty_base: 60}
+      - input: ref('dim_produto_visibility')
+        rows: []
+      - input: ref('dim_geo_br')
+        rows: []
+      - input: ref('gold_produto_agrupamento')
+        rows: []
+    expect:
+      rows:
+        # A row that carries every measure lists none; n_cities partitions (2 + 1 = 3).
+        - {reference_year: 2020, product_code: "3404", absent_measures: "", n_cities: 2, source_rows: 2, qty_base: 40, val_yearfx_brl: 400, val_real_ipca_brl: 400}
+        - {reference_year: 2020, product_code: "3404", absent_measures: "val_yearfx_brl, val_yearfx_usd, val_yearfx_eur, val_real_ipca_brl, val_real_ipca_usd, val_real_ipca_eur, val_real_igpm_brl, val_real_igpm_eur, val_real_igpdi_brl, val_real_igpdi_eur, val_real_cpi_usd, val_real_hicp_eur", n_cities: 1, source_rows: 1, qty_base: 60, val_yearfx_brl: , val_real_ipca_brl: }
+
+  # A herd is STOCK: no município carries a value, by design. The absence is uniform, so
+  # the key splits nothing — the herd stays ONE row, which is why adding the key left every
+  # mart's row count as it was. It is not a defect and the key does not read as one: it only
+  # names what the rows lack.
+  - name: test_ppm_annual_herd_with_no_value_stays_one_row
+    model: serving_ppm_annual
+    given:
+      - input: ref('gold_ppm_production')
+        rows:
+          - {reference_year: 2020, state_acronym: "MT", city_code: "5100102", product_code: "2670", tabela: "3939", measure_kind: "stock", family: "contagem", unit_native: "Cabeças", base_unit: "un", qty_native: 1000, qty_base: 1000}
+          - {reference_year: 2020, state_acronym: "MT", city_code: "5100201", product_code: "2670", tabela: "3939", measure_kind: "stock", family: "contagem", unit_native: "Cabeças", base_unit: "un", qty_native: 2000, qty_base: 2000}
+      - input: ref('dim_produto_visibility')
+        rows: []
+      - input: ref('dim_geo_br')
+        rows: []
+      - input: ref('dim_produto_catalog')
+        rows: []
+    expect:
+      rows:
+        - {reference_year: 2020, product_code: "2670", measure_kind: "stock", absent_measures: "val_yearfx_brl, val_yearfx_usd, val_yearfx_eur, val_real_ipca_brl, val_real_ipca_usd, val_real_ipca_eur, val_real_igpm_brl, val_real_igpm_eur, val_real_igpdi_brl, val_real_igpdi_eur, val_real_cpi_usd, val_real_hicp_eur", n_cities: 2, source_rows: 2, qty_base: 3000, val_yearfx_brl: }

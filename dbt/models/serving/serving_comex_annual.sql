@@ -31,7 +31,9 @@
 -- BFF scales to display units per the data contract.
 --
 -- Grain: one row per
--- (reference_year, flow, ncm_code, state_acronym, country_code, family).
+-- (reference_year, flow, ncm_code, state_acronym, country_code, family, absent_measures).
+-- The last key adds a row only while some Gold rows of a key lack a measure others carry
+-- (macros/absent_measures.sql); every other day the grain is the first six.
 -- ────────────────────────────────────────────────────────────────────────────
 
 with comex as (
@@ -50,6 +52,21 @@ with comex as (
         -- WITHIN a family; an NCM maps to one family in the common case, so this
         -- adds no rows there and correctly splits the rare mixed-unit NCM.
         family,
+        -- Which of the summed measures these Gold rows lack, IN the grain: every Gold row
+        -- under a mart row then agrees on which measures it has, so a reader's value ÷
+        -- quantity, conditioned at the mart row, pairs the same Gold rows
+        -- (macros/absent_measures.sql). It splits a group only where its rows disagree:
+        -- here, the months of the current year whose deflator had not been published yet,
+        -- which Gold leaves with a weight and no corrected value.
+        {{ absent_measures([
+            'qty_native', 'qty_base',
+            'val_yearfx_brl', 'val_yearfx_usd', 'val_yearfx_eur',
+            'val_real_ipca_brl', 'val_real_ipca_usd', 'val_real_ipca_eur',
+            'val_real_igpm_brl', 'val_real_igpm_eur',
+            'val_real_igpdi_brl', 'val_real_igpdi_eur',
+            'val_real_cpi_usd', 'val_real_hicp_eur',
+            'net_weight_kg', 'val_freight_usd', 'val_insurance_usd'
+        ]) }}                          as absent_measures,
         any_value(hs_chapter)       as hs_chapter,
         any_value(ncm_description)  as ncm_description,
         any_value(country_name)     as country_name,
@@ -105,7 +122,9 @@ with comex as (
         max(fx_eur_base_date)       as fx_eur_base_date
     from {{ ref('gold_comex_flows') }}
     where {{ hidden_code_predicate('comex', 'ncm_code') }}
-    group by reference_year, flow, ncm_code, tabela, state_acronym, country_code, family
+    group by
+        reference_year, flow, ncm_code, tabela, state_acronym, country_code, family,
+        absent_measures
 
 )
 
@@ -147,6 +166,7 @@ select
     c.val_freight_usd,
     c.val_insurance_usd,
     c.source_rows,
+    c.absent_measures,
     c.ipca_base_month,
     c.igpm_base_month,
     c.igpdi_base_month,

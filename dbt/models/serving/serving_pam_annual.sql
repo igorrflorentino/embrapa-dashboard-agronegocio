@@ -23,7 +23,9 @@
 -- (year × UF × product × family), dropping the municipality grain. Area columns
 -- are summed (additive across cities); yield is intentionally NOT carried (a
 -- ratio is not summable — recompute as qty/area in the future área/rendimento
--- expansion). Grain: one row per (reference_year, state_acronym, product_code, family).
+-- expansion). Grain: one row per (reference_year, state_acronym, product_code, family,
+-- absent_measures); the last key adds a row only while some Gold rows of a key lack a
+-- measure others carry (macros/absent_measures.sql).
 -- ────────────────────────────────────────────────────────────────────────────
 
 with pam as (
@@ -37,6 +39,19 @@ with pam as (
         -- mart tem a MESMA forma em todos e o consumidor não ramifica por banco.
         tabela,
         family,
+        -- Which of the summed measures these Gold rows lack, IN the grain: every Gold row
+        -- under a mart row then agrees on which measures it has, so a reader's value ÷
+        -- quantity, or quantity ÷ harvested area, conditioned at the mart row, pairs the
+        -- same Gold rows (macros/absent_measures.sql). A uniform absence — IPCA before
+        -- 1980, the dollar before 1994 — splits nothing.
+        {{ absent_measures([
+            'qty_native', 'qty_base', 'area_planted_ha', 'area_harvested_ha',
+            'val_yearfx_brl', 'val_yearfx_usd', 'val_yearfx_eur',
+            'val_real_ipca_brl', 'val_real_ipca_usd', 'val_real_ipca_eur',
+            'val_real_igpm_brl', 'val_real_igpm_eur',
+            'val_real_igpdi_brl', 'val_real_igpdi_eur',
+            'val_real_cpi_usd', 'val_real_hicp_eur'
+        ]) }}                              as absent_measures,
         any_value(product_description)  as product_description,
         any_value(base_unit)            as base_unit,
         any_value(unit_native)          as unit_native,
@@ -87,7 +102,7 @@ with pam as (
         max(fx_eur_base_date)           as fx_eur_base_date
     from {{ ref('gold_pam_production') }}
     where {{ hidden_code_predicate('pam', 'product_code') }}
-    group by reference_year, state_acronym, product_code, tabela, family
+    group by reference_year, state_acronym, product_code, tabela, family, absent_measures
 
 ),
 
@@ -157,6 +172,7 @@ select
     p.val_real_hicp_eur,
     p.n_cities,
     p.source_rows,
+    p.absent_measures,
     p.ipca_base_month,
     p.igpm_base_month,
     p.igpdi_base_month,

@@ -32,6 +32,8 @@
 -- functionally dependent on a column already in the key and every pre-existing row
 -- count and total is unchanged by its presence. Until v1.46.0 this carried the prose
 -- `tabela` instead; the human name of each half is now derived from the id.
+-- `absent_measures` IS in the grain (macros/absent_measures.sql): it adds a row only while
+-- some Gold rows of a key lack a measure others carry.
 -- ────────────────────────────────────────────────────────────────────────────
 
 with pevs as (
@@ -42,6 +44,21 @@ with pevs as (
         product_code,
         tabela,
         family,
+        -- Which of the summed measures these Gold rows lack, IN the grain: every Gold row
+        -- under a mart row then agrees on which measures it has, so a reader's value ÷
+        -- quantity, conditioned at the mart row, pairs the same Gold rows
+        -- (macros/absent_measures.sql). A uniform absence (the dollar before 1994, the
+        -- euro before 1999) splits nothing; a município that reports a quantity and no
+        -- value gets a row of its own instead of diluting its state's price. A value with
+        -- no quantity was split already: Gold leaves its family NULL.
+        {{ absent_measures([
+            'qty_native', 'qty_base',
+            'val_yearfx_brl', 'val_yearfx_usd', 'val_yearfx_eur',
+            'val_real_ipca_brl', 'val_real_ipca_usd', 'val_real_ipca_eur',
+            'val_real_igpm_brl', 'val_real_igpm_eur',
+            'val_real_igpdi_brl', 'val_real_igpdi_eur',
+            'val_real_cpi_usd', 'val_real_hicp_eur'
+        ]) }}                              as absent_measures,
         any_value(product_description)  as product_description,
         any_value(base_unit)            as base_unit,
         any_value(unit_native)          as unit_native,
@@ -92,7 +109,7 @@ with pevs as (
         max(fx_eur_base_date)           as fx_eur_base_date
     from {{ ref('gold_pevs_production') }}
     where {{ hidden_code_predicate('pevs', 'product_code') }}
-    group by reference_year, state_acronym, product_code, tabela, family
+    group by reference_year, state_acronym, product_code, tabela, family, absent_measures
 
 )
 
@@ -127,6 +144,7 @@ select
     p.val_real_hicp_eur,
     p.n_cities,
     p.source_rows,
+    p.absent_measures,
     p.ipca_base_month,
     p.igpm_base_month,
     p.igpdi_base_month,

@@ -7,6 +7,135 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.36] - 2026-11-29
+
+**As tabelas pré-agregadas passam a parear valor e quantidade por construção.** Fecha o terceiro
+achado das Notas da v1.108.13 ("O par vale sobre as tabelas pré-agregadas"). Cada linha de uma
+tabela pré-agregada soma várias linhas da base analítica, e o servidor divide duas dessas somas
+(valor ÷ quantidade) com uma condição tomada na linha da tabela: as duas somas presentes. Essa
+condição só pareia as mesmas linhas da base quando todas concordam sobre quais medidas têm. Agora
+concordam por construção: a coluna nova `absent_measures`, as medidas que faltam nas linhas
+somadas, entra no agrupamento das seis tabelas, e linhas que discordam caem em linhas separadas.
+Nenhum total muda, nenhum leitor do servidor muda, e na base de hoje nenhuma linha se divide.
+
+### Corrigido
+- **COMEX, ano corrente: o preço corrigido entre a chegada do mês e a do índice.**
+  - A base analítica corrige cada mês do COMEX pelo índice do próprio mês e deixa o valor
+    corrigido vazio enquanto o índice não sai. De maio a outubro de 2026, em cinco dos seis
+    meses, o COMEX chegou antes do IPCA do mês (de 4,5 a 7 dias) e do IGP-DI (de 1 a 8,5 dias). O
+    IGP-M chegou sempre antes.
+  - Nesse intervalo, a linha anual juntava os meses com valor corrigido e o mês sem ele: o valor
+    corrigido de N−1 meses dividido pelo peso de N. A parcela do valor com preço (`pricedShare`)
+    seguia em 100%, porque o mês sem índice não tem valor corrigido para ficar de fora, e a nota
+    de cobertura não aparecia.
+  - De junho a agosto de 2026, a produção serviu esse estado por cerca de 17,6 dias sob o IPCA e
+    10,6 dias sob o IGP-DI. Na janela de outubro (de 9 a 16/11) nenhum build de produção terminou:
+    os sete agendados de 26/10 a 16/11 falharam.
+  - Refeita a janela de outubro sobre a base de hoje (só o valor corrigido de outubro apagado), o
+    preço de exportação de 2026 sob IPCA, IGP-DI e CPI saía entre 0,51 e 1,00 do preço pareado
+    (mediana 0,92), em 75 NCMs pelo peso líquido e em 57 pela quantidade em massa.
+  - Agora o mês sem índice fica numa linha só dele. O preço corrigido lê só os meses que têm as
+    duas medidas, e o valor nominal em dólar, que não depende de índice, segue lendo o ano inteiro.
+- **As outras cinco tabelas pré-agregadas: a mesma regra, antes de o dado precisar dela.**
+  - Medido na produção (build de 27/11): nenhuma linha de nenhuma das seis tabelas juntava linhas
+    da base que discordam, em nenhuma medida. A imunidade vinha do dado e do calendário, não da
+    construção.
+  - Num banco do IBGE, um município com quantidade e sem valor ficaria numa linha só dele, em vez
+    de diluir o preço da UF. Um valor sem quantidade já ficava à parte: nesse caso a base analítica
+    deixa a família vazia.
+  - Uma ausência uniforme não divide nada: o dólar antes de 1994, o euro antes de 1999, o IPCA
+    antes de 1980, o frete e o seguro, que a exportação não registra, e o rebanho do PPM, que é
+    estoque e não tem valor em linha nenhuma, por desenho. A coluna só nomeia o que falta; não
+    marca defeito.
+  - No COMTRADE, cada linha da tabela pré-agregada é uma linha da base, então lá a coluna nunca
+    divide nada. Ela está presente para que o par continue certo se isso deixar de valer.
+
+### Alterado
+- **Coluna nova `absent_measures` nas seis tabelas pré-agregadas** (`serving_pevs_annual`,
+  `serving_pam_annual`, `serving_ppm_annual`, `serving_comex_annual`, `serving_comex_seasonality`
+  e `serving_comtrade_annual`).
+  - É a lista, separada por vírgula, das medidas somadas que faltam nas linhas da base reunidas
+    naquela linha, na ordem em que a tabela as soma, e fica vazia quando não falta nenhuma.
+  - A regra mora num lugar só, a macro `absent_measures` (`dbt/macros/absent_measures.sql`).
+  - O teste de unicidade de cinco tabelas inclui a coluna. O do COMTRADE não, de propósito: lá
+    cada grupo é uma linha da base, e a chave sem a coluna é o teste mais forte.
+  - A grade da perspectiva Estrutura de dados mostra a coluna. Nenhum leitor do servidor a
+    seleciona: a condição que ele já aplica na linha (as duas somas presentes) passa a parear as
+    mesmas linhas da base.
+
+### Testes
+- dbt, 3 testes unitários novos em `_serving.yml`:
+  - COMEX: três meses, o último sem valor corrigido. Saem duas linhas. O par sob o IPCA soma
+    80.000 sobre 3.000 kg (26,67/kg), e não sobre 7.000 kg (11,43/kg); o valor nominal em dólar
+    das duas linhas soma o ano inteiro.
+  - PEVS: um município com quantidade e sem valor ganha linha própria; `n_cities` se reparte
+    (2 + 1) e os totais não mudam.
+  - PPM: um rebanho sem valor continua numa linha só, com a coluna nomeando os doze valores.
+- pytest, `tests/test_serving_presence_grain.py`, 21 casos. Toda tabela pré-agregada que soma
+  valor e quantidade agrupa pela coluna; a lista da macro é exatamente a das medidas somadas, na
+  mesma ordem; a coluna está no GROUP BY e no teste de unicidade (salvo a exceção declarada do
+  COMTRADE, que falha se ficar obsoleta). A varredura acha as tabelas pelo SQL: uma tabela nova
+  que some valor e quantidade cai na regra sem que alguém precise se lembrar dela.
+- Contraprova com o código do `main`:
+  - o teste do COMEX falha pelo motivo esperado: uma linha só, com 7.000 kg contra o valor
+    corrigido de dois meses;
+  - os do PEVS e do PPM falham porque a coluna não existe. Sem a coluna na expectativa, o do PEVS
+    falha pelo motivo esperado (uma linha, 100 t contra o valor de 40 t) e o do PPM passa, como
+    deve: a ausência uniforme também não dividia nada antes;
+  - 19 dos 21 casos do pytest falham; os 2 que passam são as âncoras da varredura. Cada uma de
+    quatro falhas injetadas nesta versão (uma medida fora da lista, a coluna fora do GROUP BY, a
+    coluna fora do teste de unicidade, a exceção do COMTRADE obsoleta) derruba exatamente um caso.
+- Build de dev das seis tabelas sobre a base de produção (`--defer`): 46 de 46 passam (6
+  modelos, 36 testes de dados e 3 unitários), inclusive `assert_serving_conserved_gold`.
+- **Comparação dev × produção, coluna por coluna**, numa junção completa pela chave anterior:
+  - as mesmas linhas nas seis tabelas (9.891, 18.158, 19.628, 127.417, 136.168 e 2.550.537),
+    nenhuma linha só de um lado e nenhuma chave dividida;
+  - nenhuma coluna fora da tolerância: 10⁻⁹ relativo nas somas de ponto flutuante, igualdade
+    exata no resto;
+  - cinco tabelas são idênticas bit a bit. Na `serving_comex_annual`, cerca de 20 mil somas
+    diferem nos últimos bits (no máximo 6,3×10⁻¹⁶ relativo). O SQL do próprio `main`, rodado de
+    novo sobre a mesma base, difere da produção do mesmo jeito (cerca de 22 mil, no máximo
+    6,2×10⁻¹⁶): é a ordem da soma em paralelo no BigQuery, não esta versão.
+- pytest: 2.685 passando (15 pulados no Windows, que só rodam no Linux), cobertura de 99,33% (o
+  piso é 98%). São os 21 casos novos e mais um do `test_ratio_same_rows_guard.py`, que varre todo
+  arquivo SQL do dbt e passa a ler a macro nova. Nenhum teste existente foi ajustado. `ruff check`,
+  `ruff format --check`, `uv lock --check` e o `sqlfluff` das seis tabelas passam. O vitest não
+  rodou: no painel muda só o número de versão.
+
+### Custo (BigQuery)
+- **Build: nenhum byte a mais.** O `--dry_run` do SQL compilado das seis tabelas dá 2,930 GiB no
+  `main` e nesta versão: a coluna lê só as colunas que as somas já liam. Os testes novos de não
+  nulo e as chaves de unicidade com uma coluna a mais custam no máximo o piso de 10 MB por
+  consulta.
+- **Leituras do painel: nenhuma mudança.** Nenhum leitor seleciona a coluna. Cada tabela ganha 2
+  bytes por linha (a coluna vazia), mais o texto das linhas com ausência.
+- O trabalho desta versão faturou 8,94 GiB: a medição na produção, 2,88; o build de dev, 3,46; a
+  comparação, 2,48; o controle do COMEX, 0,12; a conferência do frete por fluxo, 0,01; os testes
+  unitários, nada.
+
+### Notas
+- O merge **dispara um build de produção do dbt**: o push muda `dbt/**`, e a impressão digital do
+  build (v1.97.0) muda com o SQL compilado das seis tabelas e com as descrições novas. É o build
+  completo de todo merge em `dbt/**`, sem custo a mais por esta versão (acima). As seis tabelas,
+  que são reconstruídas a cada build, saem com a coluna nova e os mesmos números. O painel e o
+  servidor não mudam de comportamento; a imagem sai de novo pelo número de versão. Muda o dbt (com
+  tag, pela política de release).
+- Fora desta versão, para os leitores (os arquivos são de outra frente):
+  - **Dois leitores ainda dividem somas independentes, sem condição na linha.** O de
+    produtividade (`serving/sql.py`, `productivity`) divide `sum(qty_native)` por
+    `sum(area_harvested_ha)`, e o valor adicionado (`webapi/seam_attribute_engineering.py`,
+    `_value_added_accumulate`) junta uma série de valor e outra de peso. Com as linhas da tabela
+    agora homogêneas, a forma `_priced_pair` aplicada a eles fica exata. Hoje estão imunes pelo
+    dado: no PAM nenhuma linha tem quantidade sem área nem área sem quantidade.
+  - Dois leitores contam linhas da tabela para escolher a unidade e a família de um produto
+    (`unit_rows` e `family_rows`, em `products` e `product_timeseries`). Uma linha dividida soma
+    um a essa contagem. Não muda escolha nenhuma: onde a divisão pode acontecer, cada código tem
+    uma unidade só (no COMEX, `assert_comex_single_stat_unit_per_ncm`; no IBGE, uma unidade por
+    produto), e o COMTRADE nunca divide. Uma contagem nova deve usar `sum(source_rows)`.
+  - A descrição do grão das seis tabelas na Estrutura de dados (`_INSPECT_TABLES`, em
+    `serving/gateway.py`) não cita a coluna nova. Só faz diferença enquanto alguma chave está
+    dividida.
+
 ## [1.108.30] - 2026-11-29
 
 **A perspectiva Rebanho segue a cesta de produtos.** Fecha o achado das Notas da v1.108.29. A
