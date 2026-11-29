@@ -834,13 +834,14 @@ gcloud iam service-accounts remove-iam-policy-binding \
   --member=user:${DEPARTING_EMAIL} \
   --role=roles/iam.serviceAccountTokenCreator
 
-# Immediate effect - no new tokens can be generated
+# Immediate effect: they can no longer impersonate the account
 ```
 
 This revokes impersonation, and only that. A copy of the user-managed key that
 `sa-secret-reader-prod` still holds keeps working whatever this binding says. While that
 key exists ([Step 8](#step-8-credential-rotation)), offboarding someone who may have had
-it means retiring the key too.
+it means retiring the key too. The same holds for the sandbox key (§2.5) and anyone who
+could read the sandbox's environment.
 
 Verify removal:
 ```bash

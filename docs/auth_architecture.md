@@ -54,7 +54,8 @@ OAuth 2.0 with service account impersonation:
 │  │                                                         │  │
 │  │ 1. sa-secret-reader-prod                               │  │
 │  │    ├─ Impersonation target for developers              │  │
-│  │    ├─ No JSON keyfile distributed                      │  │
+│  │    ├─ Needs no keyfile, yet holds one user-managed key │  │
+│  │    │  that never expires: see iam_setup.md Step 8      │  │
 │  │    ├─ Used by dbt (BigQuery) and developer workflows   │  │
 │  │    └─ Access granted via Token Creator role            │  │
 │  │                                                         │  │
@@ -108,7 +109,9 @@ The trust relationship flows downward:
         (impersonate via OAuth with Token Creator role)
 ```
 
-**Key Principle:** No JSON keyfiles are distributed to developers. All identities are accessed via impersonation (OAuth) with audit trails for every operation. The `sa-secret-reader-prod` service account exists purely as an impersonation target for developer workflows (dbt, BigQuery queries).
+**Key Principle:** Developers need no JSON keyfile. All identities are accessed via impersonation (OAuth) with audit trails for every operation. The `sa-secret-reader-prod` service account is meant purely as an impersonation target for developer workflows (dbt, BigQuery queries).
+
+**It nevertheless holds one user-managed key** (`c684d07d…`, created 2026-05-20, before impersonation landed, and it never expires). A copy of that key reaches everything the account can, with none of the grants in this chain. [iam_setup.md Step 8](iam_setup.md#step-8-credential-rotation) has the inventory and the commands to retire it.
 
 ## Authentication Flow
 
@@ -204,7 +207,7 @@ Role on sa-secret-reader-prod:
 
 | Service Account | Roles | Purpose |
 |---|---|---|
-| `sa-secret-reader-prod` | `roles/bigquery.dataEditor`<br/>`roles/bigquery.jobUser`<br/>`roles/storage.objectViewer`<br/>**NOT** `secretmanager.secretAccessor`, despite the name ([iam_setup §2.1](iam_setup.md)) | Impersonation target for developers (dbt + ad-hoc queries) |
+| `sa-secret-reader-prod` | `roles/bigquery.dataEditor`<br/>`roles/bigquery.user`<br/>`roles/storage.objectViewer`<br/>`roles/serviceusage.serviceUsageConsumer`<br/>**NOT** `secretmanager.secretAccessor`, despite the name ([iam_setup §2.1](iam_setup.md)) | Impersonation target for developers (dbt + ad-hoc queries). The roles are the live project grants, read 2026-11-29. |
 | `sa-data-pipeline-prod` | `roles/storage.objectCreator`<br/>`roles/bigquery.dataEditor`<br/>`roles/bigquery.jobUser` | Ingest data (IBGE, BCB) |
 | `sa-web-dashboard-prod` | `roles/bigquery.dataViewer` **on `serving`**<br/>`roles/bigquery.dataEditor` **on `research_inputs`**<br/>`roles/bigquery.jobUser` (project) | Dataset-scoped least privilege for the Cloud Run dashboard: read marts, append curation log — **not** project-wide on Gold. Looker Studio uses end-user OAuth, not this SA. |
 | `sa-ai-agent-admin-prod` | `roles/bigquery.dataViewer` (project, read-only)<br/>`roles/bigquery.jobUser` (project)<br/>`roles/bigquery.dataEditor` **on one sandbox dataset only**<br/>`roles/storage.objectCreator` | Read-only analysis; writes confined to a report sandbox (never Gold prod / the curation log) |
@@ -295,14 +298,32 @@ Console → Security → IAP ("Get JWT audience code") for the Cloud Run resourc
 
 ## Credential Management
 
-**There are no long-lived JSON keyfiles in the data pipeline or dashboard
-runtime.** (One acknowledged exception: the optional `sa-claude-code-web-dev`
-sandbox SA created by `scripts/setup-claude-code-web-sa.sh` for the Claude Code
-web UI uses a long-lived key — scoped read-only to data plus a dev-only write
-sandbox, never prod write. Rotate it at least every 90 days.) Developers
-authenticate with their personal Google account (`gcloud auth
+**The data pipeline and the dashboard runtime hold no long-lived key.**
+`sa-data-pipeline-prod`, `sa-web-dashboard-prod` and the CI identities have no
+user-managed key (measured 2026-11-29).
+Developers authenticate with their personal Google account (`gcloud auth
 application-default login`) and impersonate `sa-secret-reader-prod` for
 their daily work.
+
+**Two user-managed keys do exist, and neither expires** (`validBeforeTime`
+9999-12-31, measured 2026-11-29). Until v1.108.32 this section named only the
+second one. [iam_setup.md Step 8](iam_setup.md#step-8-credential-rotation) has
+the inventory, how their use was measured, and the commands to retire them.
+
+| Account | Key | What a copy of it reaches |
+|---|---|---|
+| `sa-secret-reader-prod`, the developer impersonation target | `c684d07d…`, created 2026-05-20, most likely the key of the legacy `.gcp-credentials.json` (the dates suggest it; nothing proves it) | project-wide `bigquery.dataEditor`: write and delete in every dataset, `research_inputs` included |
+| `sa-claude-code-web-dev`, the optional sandbox for the Claude Code web UI, created by `scripts/setup-claude-code-web-sa.sh` | `490bfb9a…`, created 2026-05-21 | read on every dataset; write on `dbt_dev_*`; read, write and delete on the datalake bucket's objects |
+
+- **The `sa-secret-reader-prod` key has no part in this architecture.**
+  Impersonation never uses a key of the target account, so retiring this one
+  (disable first, then delete) leaves developer access untouched.
+- **Rotate the sandbox key at least every 90 days.** It has never been rotated:
+  created 2026-05-21, it fell due on 2026-08-19. Rotating it breaks the sandbox
+  until a human pastes the replacement
+  ([iam_setup §2.5](iam_setup.md#25-claude-code-web-dev-sa)).
+- Cloud Monitoring records no authentication with either key between
+  2026-08-27, the oldest day it still returned, and 2026-11-29.
 
 ### Granting Access (Admin Task)
 
@@ -319,8 +340,10 @@ credential file to manage.
 
 ### Rotation
 
-Nothing to rotate manually — OAuth tokens are short-lived (~1 hour) and
-refreshed automatically by gcloud. There is no static secret to expire.
+Nothing the architecture issues needs rotating: OAuth tokens are short-lived
+(~1 hour) and gcloud refreshes them. The two user-managed keys above are the
+exception, since neither expires on its own: the `sa-secret-reader-prod` key
+should be retired, and the sandbox key rotated (overdue since 2026-08-19).
 
 ## Audit & Compliance
 
@@ -361,9 +384,15 @@ gcloud iam service-accounts remove-iam-policy-binding \
   --member=user:departed@gmail.com \
   --role=roles/iam.serviceAccountTokenCreator
 
-# Immediate effect - no new credentials can be generated
-# No need to rotate the keyfile itself
+# Immediate effect: they can no longer impersonate the account
 ```
+
+This revokes impersonation, and only that. A copy of a user-managed key keeps
+working whatever the binding says. While the `sa-secret-reader-prod` key
+(`c684d07d…`) exists, offboarding someone who may have had it means retiring
+that key too; the same holds for the sandbox key and anyone who could read the
+sandbox's environment. The commands are in
+[iam_setup.md Step 8](iam_setup.md#step-8-credential-rotation).
 
 ## Migration from Keyfile to Impersonation
 
@@ -386,7 +415,12 @@ If you have a pre-existing `.gcp-credentials.json`:
 
 3. **Existing keyfile remains:**
    - Only used as a fallback when impersonation isn't available
-   - Can be safely deleted once impersonation is validated
+   - Delete it once impersonation is validated. Deleting the file does not
+     retire its key, which stays valid in GCP until it is disabled or deleted
+     there: ask the admin to retire it
+     ([iam_setup.md Step 8](iam_setup.md#step-8-credential-rotation)). The
+     `sa-secret-reader-prod` key still enabled on 2026-11-29 is most likely this
+     file's.
    - Still in `.gitignore` (never committed)
 
 ### For New Developers
@@ -415,7 +449,7 @@ New developers should:
 ## FAQ
 
 **Q: Do I need a JSON keyfile?**
-A: No. The enterprise setup uses OAuth via `gcloud auth` or browser login. If you have an existing keyfile, you can delete it (it's in .gitignore).
+A: No. The enterprise setup uses OAuth via `gcloud auth` or browser login. If you have an existing keyfile, you can delete it (it's in .gitignore). Deleting the file does not retire the key inside it, though: ask the admin to retire it in GCP ([iam_setup.md Step 8](iam_setup.md#step-8-credential-rotation)).
 
 **Q: How does dbt authenticate?**
 A: dbt uses the `oauth` method in `profiles.yml`. It reads a cached OAuth token from gcloud and uses it to call BigQuery, impersonating `sa-secret-reader-prod`.
@@ -427,7 +461,7 @@ A: The setup script will warn you. Install the Cloud SDK from https://cloud.goog
 A: Yes. See `iam_setup.md` for CI/CD integration using Workload Identity Federation (no service account keys in GitHub Secrets).
 
 **Q: What if I lose my laptop?**
-A: No problem. Your OAuth token is cached locally (in `~/.config/gcloud/` on Unix, `AppData\gcloud\` on Windows). Remove your IAM role on `sa-secret-reader-prod`, and that laptop can no longer access GCP.
+A: Your OAuth token is cached locally (in `~/.config/gcloud/` on Unix, `AppData\gcloud\` on Windows). Have the admin remove your IAM role on `sa-secret-reader-prod`, and that laptop can no longer impersonate it. While the `sa-secret-reader-prod` key (`c684d07d…`) exists, that is not enough unless you know the laptop never held a copy of it (for instance the legacy `.gcp-credentials.json`): a key works without any role on the account, so the admin must retire it too ([iam_setup.md Step 8](iam_setup.md#step-8-credential-rotation)).
 
 **Q: Is this faster than keyfile auth?**
 A: Slightly. OAuth tokens are cached, so subsequent API calls don't require a round-trip to get a token. Keyfile auth also caches, but the token generation step is implicit.

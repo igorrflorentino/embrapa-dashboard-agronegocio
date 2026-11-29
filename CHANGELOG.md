@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ## [1.108.32] - 2026-11-29
 
-**Uma dependência de desenvolvimento, dois documentos de operação e dois comentários de workflow.**
+**Uma dependência de desenvolvimento, três documentos de operação e dois comentários de workflow.**
 Resolve o que as Notas das v1.108.12, v1.105.0 e v1.74.2 deixaram para o repositório; o que é ação
 de IAM continua com o operador (Notas, abaixo). No caminho, acha uma pendência que ninguém tinha
 registrado: a segunda chave de service account do projeto, a de maior alcance. Nenhuma tela, número
@@ -61,6 +61,25 @@ resto é documentação e comentário.
   - O texto agora traz o inventário, como foi medido (os dois comandos só de leitura, conferidos
     exatamente como estão escritos) e o que aposentar exige: desativar primeiro, o que é
     reversível, e apagar depois.
+- **`docs/auth_architecture.md` repetia a mesma afirmação e agora concorda com o Passo 8 do
+  `iam_setup.md`.**
+  - O diagrama e o "Key Principle" diziam que a `sa-secret-reader-prod` não tinha chave. Agora
+    registram a `c684d07d…`.
+  - "Credential Management" listava como exceção só a chave do *sandbox*. Agora traz as duas, com
+    o que uma cópia de cada uma alcança. A seção pedia para rotacionar a chave do *sandbox* a cada
+    90 dias, e isso nunca foi feito: o prazo venceu em 2026-08-19. Dizia também que essa chave
+    nunca escreve em produção, e ela grava e apaga objetos no bucket do projeto, onde ficam o
+    arquivo bruto e os backups (§2.5 do `iam_setup.md`).
+  - "Rotation" dizia que não havia segredo estático para expirar.
+  - **O desligamento de um desenvolvedor e a pergunta sobre o notebook perdido** respondiam que
+    tirar o papel na `sa-secret-reader-prod` bastava. Enquanto a chave existir, não basta, e as
+    duas respostas agora incluem aposentá-la. A seção de migração e a pergunta sobre o keyfile
+    dizem que apagar o arquivo não aposenta a chave.
+  - A tabela de papéis dava à `sa-secret-reader-prod` o `bigquery.jobUser`. Os papéis no ar (lidos
+    em 2026-11-29) são `bigquery.dataEditor`, `bigquery.user`, `storage.objectViewer` e
+    `serviceusage.serviceUsageConsumer`, como na §2.1 do `iam_setup.md`.
+  - O Passo 9 do `iam_setup.md` ganhou a mesma ressalva para a chave do *sandbox*: quem pôde ler o
+    ambiente dele pode ter uma cópia.
 - **O exemplo de WIF do Passo 7 não batia com o projeto.** O pool se chama `github`, não
   `github-pool`. O provider mapeia só `google.subject` e `attribute.repository` e tem condição de
   atributo. E o exemplo vinculava o GitHub à `sa-data-pipeline-prod`, que não tem esse vínculo
@@ -109,14 +128,6 @@ resto é documentação e comentário.
   lista o próprio arquivo em `paths:`, e o bump de versão (`pyproject.toml`, `uv.lock`,
   `frontend/**`) também está nesses filtros. O build de produção do dbt não roda: nada muda em
   `dbt/**`, em `src/embrapa_dashboard/config.py` nem no próprio workflow.
-- **Achado, não corrigido aqui:** `docs/auth_architecture.md` repete a afirmação que este PR
-  corrige no `iam_setup.md`.
-  - Diz que não há chave nas linhas 57 e 111.
-  - Na 298–302, lista como exceção só a do *sandbox* (e pede para rotacioná-la a cada 90 dias, prazo
-    vencido em 2026-08-19).
-  - Na 322–323 diz que "não há segredo estático".
-  - Na pergunta sobre o notebook perdido (linha 430), responde que tirar o papel na
-    `sa-secret-reader-prod` basta. Enquanto a chave existir, não basta.
 
 ---
 
