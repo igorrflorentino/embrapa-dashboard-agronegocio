@@ -806,3 +806,54 @@ describe('productTSByUf — the selected UFs’ per-product series, in four stat
     expect(urlOf(f)).not.toMatch(/codes=|y0=|y1=/);
   });
 });
+
+// ── An empty basket asks nothing (v1.108.31) ─────────────────────────────────────────────────
+// The API reads an empty code list as no filter (routes._csv_param('') → [] → every product), so
+// until v1.108.31 the menu's "Nenhum" (`pb=-`) answered with the whole banco wherever a reader took
+// the basket: under COMEX, Fluxos summed R$ 3.794 bi and Parceiros put China at R$ 1.729 bi. The
+// screens no longer draw it (MainScreen), and the readers refuse at their own level too: a
+// selection with no product has no row anywhere, and that is known without a request.
+describe('an empty basket asks nothing, and answers measured-empty (v1.108.31)', () => {
+  const VAZIA = { basket: [] };
+  const CONV = { currency: 'BRL', correction: 'Nominal' };
+
+  it('the two cubes', async () => {
+    const f = vi.fn(() => jsonRes({ ufYearly: [{ year: 2024, uf: 'PA', value: 1 }] }));
+    const w = await loadAll(f);
+    w.bancoById = () => ({ provides: ['geo'] });
+    expect(w.geoYearly('ibge_pevs', VAZIA))
+      .toEqual({ rows: [], priceBase: null, loading: false, loadError: null });
+    expect(w.municipioYearly('ibge_pevs', VAZIA, ['1500107']))
+      .toEqual({ rows: [], priceBase: null, loading: false, loadError: null });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('the trade readers: Fluxos, Parceiros and Sazonalidade', async () => {
+    const f = vi.fn(() => jsonRes({ nodes: [{ id: 'x' }], links: [{ v: 1 }], partners: [{ name: 'China' }] }));
+    const w = await loadAll(f);
+    expect(w.flowData('mdic_comex', VAZIA))
+      .toMatchObject({ preview: false, nodes: [], links: [], loadError: null });
+    expect(w.partnerData('mdic_comex', VAZIA, 'value'))
+      .toMatchObject({ preview: false, partners: [], loadError: null });
+    expect(w.monthlyData('mdic_comex', VAZIA))
+      .toMatchObject({ preview: false, loadError: null, years: [], series: [] });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('the per-product breakdowns of a UF and of municípios', async () => {
+    const f = vi.fn(() => jsonRes({ products: [{ code: '40124' }], available: true }));
+    const w = await loadAll(f);
+    const nada = { products: [], loading: false, unavailable: false, loadError: null };
+    expect(w.productsByUf('ibge_pam', { ...VAZIA, states: ['PA'] }, CONV)).toEqual(nada);
+    expect(w.productsByMunicipio('ibge_pam', VAZIA, CONV, ['1500107'])).toEqual(nada);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('no basket is every product, and still asks', async () => {
+    const f = vi.fn(() => jsonRes({}));
+    const w = await loadAll(f);
+    w.flowData('mdic_comex', { basket: null });
+    expect(f).toHaveBeenCalledTimes(1);
+    expect(urlOf(f)).not.toContain('codes=');
+  });
+});

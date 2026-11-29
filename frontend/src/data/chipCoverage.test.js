@@ -113,10 +113,19 @@ describe('resolveChipBasket — the basket the products chip counts', () => {
     expect(resolveChipBasket({ snapLoaded: false, basket, applied: { products: [] } })).toBe(basket);
   });
 
-  it('a code the banco no longer has is dropped, and a basket of only such codes is "Todos"', () => {
+  it('a code the banco no longer has is dropped, and a basket of only such codes is EMPTY ("Nenhum")', () => {
     expect(resolveChipBasket({ snapLoaded: true, basket: ['3403', '9999'], applied: sob(PEVS) }))
       .toEqual(['3403']);
-    expect(resolveChipBasket({ snapLoaded: true, basket: ['9999'], applied: sob(PEVS) })).toBeNull();
+    // v1.108.31: the screen draws nothing for it (applyFilters' emptySelection 'not-in-banco'),
+    // so "Todos" — what null writes — was the wrong claim. Until then this returned null.
+    expect(resolveChipBasket({ snapLoaded: true, basket: ['9999'], applied: sob(PEVS) })).toEqual([]);
+  });
+
+  it('the menu’s "Nenhum" (an empty basket, `pb=-`) stays EMPTY before and after the snapshot', () => {
+    // Until v1.108.31 the chip read "Nenhum" until the snapshot landed and "Todos (N)" after.
+    expect(resolveChipBasket({ snapLoaded: false, basket: [], applied: { products: [] } })).toEqual([]);
+    expect(resolveChipBasket({ snapLoaded: true, basket: [], applied: sob(PEVS) })).toEqual([]);
+    expect(resolveChipBasket({ snapLoaded: true, basket: [], applied: sob(EXTRACAO) })).toEqual([]);
   });
 
   it('under an origin, keeps only the origin’s produtos', () => {

@@ -3,6 +3,13 @@
 //
 // status: 'live' → component exists and renders real data.
 //         'soon' → planned; router shows a perspective placeholder.
+// readsBasket: true → every number on the screen comes from the product selection, so a
+//         selection with no product (the menu's "Nenhum", `pb=-`, a link whose codes the banco
+//         does not have) shows window.EmptySelectionNote in the screen's place (v1.108.31).
+//         Left out on purpose: Produtividade (its own crop selector; the basket does not apply),
+//         Qualidade dos dados (the banco's whole acervo, by design; its per-product card says
+//         "Nenhum produto selecionado" itself), Estrutura de dados, Glossário, and the cross-banco
+//         and curated perspectives (their own agrupamento and series selectors).
 //
 // Adding a perspective = add an entry here (+ its component when live).
 
@@ -12,11 +19,11 @@ window.VIEW_GROUPS = [
     label: 'Análise agregada',
     hint: 'cesta de produtos',
     views: [
-      { id: 'overview', label: 'Visão geral',   status: 'live', exportable: true, requires: [],
+      { id: 'overview', label: 'Visão geral',   status: 'live', readsBasket: true, exportable: true, requires: [],
         desc: 'Resumo consolidado: KPIs, série de valor, composição e distribuição geográfica resumida.' },
-      { id: 'value',    label: 'Valor e volume', status: 'live', exportable: true, requires: [],
+      { id: 'value',    label: 'Valor e volume', status: 'live', readsBasket: true, exportable: true, requires: [],
         desc: 'Séries históricas de valor e quantidade da cesta, segregadas por família de unidades.' },
-      { id: 'rebanho',  label: 'Rebanho', status: 'live', exportable: false, requires: ['herd'],
+      { id: 'rebanho',  label: 'Rebanho', status: 'live', readsBasket: true, exportable: false, requires: ['herd'],
         desc: 'O efetivo dos rebanhos (estoque em cabeças, por espécie): composição do efetivo, evolução de 50 anos por espécie e distribuição por UF da espécie em foco. Exclusivo da Pesquisa da Pecuária Municipal (IBGE PPM) — cabeças não têm valor monetário e não se somam entre espécies.',
         planned: ['Composição do efetivo por espécie', 'Evolução de 50 anos por espécie', 'Mapa de cabeças por UF', 'Pico histórico e UF líder'] },
     ],
@@ -26,10 +33,10 @@ window.VIEW_GROUPS = [
     label: 'Análise por produto',
     hint: 'produto individual',
     views: [
-      { id: 'product_profile', label: 'Perfil do produto', status: 'live', exportable: true, requires: ['product'],
+      { id: 'product_profile', label: 'Perfil do produto', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
         desc: 'Mergulho em um único produto: série de valor e quantidade, preço médio implícito (valor ÷ quantidade), evolução da participação na cesta e ranking histórico de UFs produtoras.',
         planned: ['Preço médio implícito por ano', 'Participação do produto na cesta', 'Ranking de UFs produtoras ao longo do tempo', 'Ficha técnica (código, unidade, espécie, cobertura)'] },
-      { id: 'product_compare', label: 'Comparativo entre produtos', status: 'live', exportable: true, requires: ['product'],
+      { id: 'product_compare', label: 'Comparativo entre produtos', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
         desc: 'Selecione 2 a 4 produtos e compare lado a lado: séries normalizadas (base 100), variação acumulada, CAGR e correlação cruzada.',
         planned: ['Séries normalizadas base 100', 'CAGR por produto', 'Correlação cruzada entre produtos', 'Tabela comparativa de métricas'] },
       // exportable:false — csvExport.buildRows has no 'productivity' case (this view is
@@ -47,10 +54,10 @@ window.VIEW_GROUPS = [
     label: 'Análise de fluxos',
     hint: 'origem → destino',
     views: [
-      { id: 'flows_territorial', label: 'Fluxos territoriais', status: 'live', requires: ['flow'], selfData: true,
+      { id: 'flows_territorial', label: 'Fluxos territoriais', status: 'live', readsBasket: true, requires: ['flow'], selfData: true,
         desc: 'Reconstituição da cadeia: extração (PEVS) → comércio interno (SEFAZ) → exportação (MDIC) → comércio internacional (UN Comtrade). Diagrama Sankey origem → destino.',
         planned: ['Diagrama Sankey origem → destino', 'Cadeia extração → interno → externo', 'Saldo líquido por UF', 'Filtro por elo da cadeia'] },
-      { id: 'flows_partners', label: 'Parceiros comerciais', status: 'live', requires: ['partner'], selfData: true,
+      { id: 'flows_partners', label: 'Parceiros comerciais', status: 'live', readsBasket: true, requires: ['partner'], selfData: true,
         desc: 'Rankings de UFs e países de origem/destino, fluxos bilaterais e participação de cada parceiro no total comercializado.',
         planned: ['Maiores parceiros (país / UF)', 'Fluxos bilaterais', 'Evolução de participação por parceiro', 'Mapa de fluxos internacionais'] },
     ],
@@ -60,21 +67,21 @@ window.VIEW_GROUPS = [
     label: 'Análise de distribuição',
     hint: 'espacial',
     views: [
-      { id: 'geo',           label: 'Geografia', status: 'live', exportable: true, requires: ['geo'],
+      { id: 'geo',           label: 'Geografia', status: 'live', readsBasket: true, exportable: true, requires: ['geo'],
         desc: 'Distribuição territorial por valor, massa e volume, em região, UF ou município. Mapas, mapas de calor e rankings.' },
       // The TRANSPOSE of 'product_profile': that one drills into a single produto
       // across places; this one drills into a single PLACE across produtos. Kept a
       // perspective of its own rather than folded into Geografia, because Geografia
       // answers "how is it spread ACROSS places" and this answers "what happens in
       // THIS one" — same data, opposite question.
-      { id: 'territory_profile', label: 'Perfil do território', status: 'live', exportable: false, requires: ['geo'],
+      { id: 'territory_profile', label: 'Perfil do território', status: 'live', readsBasket: true, exportable: false, requires: ['geo'],
         desc: 'Raio-x de um território: o que uma UF ou um município produz, a trajetória do lugar, sua composição por produto, seu peso no país e a qualidade do dado ali.',
         planned: ['Composição por produto do território', 'Trajetória histórica do lugar', 'Peso e posição no ranking nacional', 'Principais municípios (quando o banco tem grão municipal)'] },
       // The pair of 'product_compare': that one compares produtos over a fixed place, this
       // one compares PLACES over a fixed set of produtos, at any mix of levels.
-      { id: 'territory_compare', label: 'Comparativo entre territórios', status: 'live', exportable: true, requires: ['geo'],
+      { id: 'territory_compare', label: 'Comparativo entre territórios', status: 'live', readsBasket: true, exportable: true, requires: ['geo'],
         desc: 'Coloque lado a lado até 8 territórios de qualquer nível (regiões, estados e municípios): evolução em valores ou em índice, crescimento, participação no país e correlação.' },
-      { id: 'concentration', label: 'Concentração e desigualdade', status: 'live', exportable: true, requires: [],
+      { id: 'concentration', label: 'Concentração e desigualdade', status: 'live', readsBasket: true, exportable: true, requires: [],
         desc: 'Quão concentrada é a atividade: curva de Lorenz, índice de Gini e HHI (Herfindahl-Hirschman) por geografia e por produto.',
         planned: ['Curva de Lorenz', 'Índice de Gini ao longo do tempo', 'HHI por UF e por produto', 'Participação dos 5 maiores produtores'] },
     ],
@@ -84,7 +91,7 @@ window.VIEW_GROUPS = [
     label: 'Análise temporal',
     hint: 'ciclos',
     views: [
-      { id: 'seasonality', label: 'Sazonalidade e tendências', status: 'live', requires: ['monthly'], selfData: true,
+      { id: 'seasonality', label: 'Sazonalidade e tendências', status: 'live', readsBasket: true, requires: ['monthly'], selfData: true,
         desc: 'Padrões temporais além da tendência: mapa de calor mês × ano, decomposição tendência/sazonalidade/ruído e detecção de quebras estruturais. Mais informativa com dados mensais (MDIC, SEFAZ).',
         planned: ['Mapa de calor mês × ano', 'Decomposição tendência + sazonal + ruído', 'Detecção de quebras estruturais', 'Box-plot por mês'] },
     ],

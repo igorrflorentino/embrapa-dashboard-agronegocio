@@ -136,6 +136,254 @@ Nenhum total muda, nenhum leitor do servidor muda, e na base de hoje nenhuma lin
     `serving/gateway.py`) não cita a coluna nova. Só faz diferença enquanto alguma chave está
     dividida.
 
+## [1.108.32] - 2026-11-29
+
+**Uma dependência de desenvolvimento, três documentos de operação e dois comentários de workflow.**
+Resolve o que as Notas das v1.108.12, v1.105.0 e v1.74.2 deixaram para o repositório; o que é ação
+de IAM continua com o operador (Notas, abaixo). No caminho, acha uma pendência que ninguém tinha
+registrado: a segunda chave de service account do projeto, a de maior alcance. Nenhuma tela, número
+ou comportamento muda (sem tag, pela política de release): o `zod` só roda dentro do ESLint, e o
+resto é documentação e comentário.
+
+### Segurança (só desenvolvimento)
+- **`zod` 4.4.3 → 4.6.7** no lock do painel (`frontend/package-lock.json`). Fecha o aviso de
+  gravidade alta GHSA-mrhx-c7xc-m3w5 (consumo de memória sem limite ao validar coleções grandes com
+  restrição), corrigido no 4.6.6. O 4.6.7 é a versão mais recente da linha 4.
+  - O `zod` chega só pelo `eslint-plugin-react-hooks`, que pede `^3.25.0 || ^4.0.0`, faixa que já
+    admite o 4.6.7. Por isso o `package.json` não muda: bastou `npm update zod`.
+  - **O lock inteiro, nos dois sentidos:** das 585 entradas, uma sobe (`zod`); nenhuma desce, entra
+    ou sai; nenhum outro campo muda. A única outra alteração é a versão do próprio projeto. O
+    `zod-validation-error` 4.0.2 continua igual e passa a usar o mesmo 4.6.7 (deduplicado).
+  - `npm audit`: de 1 aviso alto para 0. `npm audit --omit=dev`: 0 antes e 0 depois. As contagens
+    de dependências não mudam (235 de produção, 349 de desenvolvimento).
+  - Ele não chega ao navegador: nenhum arquivo de `frontend/src` o importa, e nenhum arquivo de
+    texto do `dist` (JS, CSS, HTML e JSON) contém o nome.
+  - O Dependabot não abriria PR para isso: o alerta do GitHub (#34) foi descartado automaticamente
+    por ser de desenvolvimento.
+
+### Corrigido (documentação)
+- **`docs/iam_setup.md` dizia que não existia chave estática de service account. Existem duas, e
+  nenhuma expira.** O Passo 8 afirmava isso enquanto a §2.5 do mesmo arquivo registrava a chave da
+  `sa-claude-code-web-dev`. Inventário medido em 2026-11-29 nas dez service accounts do projeto,
+  com `keys list --managed-by=user` em cada uma:
+
+  | conta | chave | criada (UTC) | validade | o que uma cópia alcança |
+  |---|---|---|---|---|
+  | `sa-secret-reader-prod` | `c684d07d…` | 2026-05-20 22:29 | 9999-12-31 | `bigquery.dataEditor` no projeto inteiro: escrita e exclusão em todo dataset, `research_inputs` inclusive |
+  | `sa-claude-code-web-dev` | `490bfb9a…` | 2026-05-21 14:30 | 9999-12-31 | leitura em tudo; escrita só nos `dbt_dev_*` e nos objetos do bucket |
+
+  - **A primeira não estava registrada em lugar nenhum.** Foi criada 3,6 h antes de a
+    impersonação chegar ao repositório (`3415fed`, 2026-05-21 02:05 UTC), quando o único modo do
+    bootstrap era o arquivo `.gcp-credentials.json`. Provavelmente é a chave desse arquivo: as
+    datas sugerem, nada prova. O arquivo não está no checkout principal desta máquina (conferido
+    pelo nome, sem abrir nada).
+  - **Nenhuma das duas autenticou desde 2026-08-27**, o dia mais antigo que o Cloud Monitoring
+    ainda devolve. O contador por chave (`iam.googleapis.com/service_account/key/authn_events_count`)
+    não tem série nenhuma; o contador por conta, que serve de controle, tem.
+    - A `sa-secret-reader-prod` está em uso: o dbt local a impersona. Nada disso passou pela chave,
+      e aposentar a chave não afeta a impersonação.
+    - A `sa-claude-code-web-dev` não autentica de jeito nenhum desde 2026-09-09.
+  - O GitHub não guarda nenhuma das duas: o repositório não tem nenhum segredo de Actions.
+  - **O Passo 9 (desligar um desenvolvedor) dizia que não era preciso rotacionar chave nenhuma.**
+    Tirar o Token Creator corta a impersonação, não uma cópia da chave. Enquanto ela existir, o
+    desligamento inclui aposentá-la.
+  - O texto agora traz o inventário, como foi medido (os dois comandos só de leitura, conferidos
+    exatamente como estão escritos) e o que aposentar exige: desativar primeiro, o que é
+    reversível, e apagar depois.
+- **`docs/auth_architecture.md` repetia a mesma afirmação e agora concorda com o Passo 8 do
+  `iam_setup.md`.**
+  - O diagrama e o "Key Principle" diziam que a `sa-secret-reader-prod` não tinha chave. Agora
+    registram a `c684d07d…`.
+  - "Credential Management" listava como exceção só a chave do *sandbox*. Agora traz as duas, com
+    o que uma cópia de cada uma alcança. A seção pedia para rotacionar a chave do *sandbox* a cada
+    90 dias, e isso nunca foi feito: o prazo venceu em 2026-08-19. Dizia também que essa chave
+    nunca escreve em produção, e ela grava e apaga objetos no bucket do projeto, onde ficam o
+    arquivo bruto e os backups (§2.5 do `iam_setup.md`).
+  - "Rotation" dizia que não havia segredo estático para expirar.
+  - **O desligamento de um desenvolvedor e a pergunta sobre o notebook perdido** respondiam que
+    tirar o papel na `sa-secret-reader-prod` bastava. Enquanto a chave existir, não basta, e as
+    duas respostas agora incluem aposentá-la. A seção de migração e a pergunta sobre o keyfile
+    dizem que apagar o arquivo não aposenta a chave.
+  - A tabela de papéis dava à `sa-secret-reader-prod` o `bigquery.jobUser`. Os papéis no ar (lidos
+    em 2026-11-29) são `bigquery.dataEditor`, `bigquery.user`, `storage.objectViewer` e
+    `serviceusage.serviceUsageConsumer`, como na §2.1 do `iam_setup.md`.
+  - O Passo 9 do `iam_setup.md` ganhou a mesma ressalva para a chave do *sandbox*: quem pôde ler o
+    ambiente dele pode ter uma cópia.
+- **O exemplo de WIF do Passo 7 não batia com o projeto.** O pool se chama `github`, não
+  `github-pool`. O provider mapeia só `google.subject` e `attribute.repository` e tem condição de
+  atributo. E o exemplo vinculava o GitHub à `sa-data-pipeline-prod`, que não tem esse vínculo
+  (medido). Os comandos agora reproduzem o que está no ar, lido com `describe` em 2026-11-29, e o
+  texto registra:
+  - a condição aceita só o nome atual
+    (`assertion.repository == 'igorrflorentino/embrapa-dashboard-agronegocio'`), ou seja, o
+    estreitamento que fecha o rename da v1.52.0 já foi feito;
+  - os quatro vínculos `workloadIdentityUser`, um membro cada, todos com o nome atual;
+  - nenhum principal de WIF concedido direto em outro lugar: nem no projeto, nem nos dois
+    repositórios do Artifact Registry, nem no serviço e no Job do Cloud Run, nem no bucket.
+  - **Um rename hoje mexe em cinco lugares, não nos seis que o `CLAUDE.md` ainda conta**: a
+    `sa-dashboard-smoke-ci` foi apagada em 2026-09-07.
+- **`docs/looker_studio_setup.md` passa a listar as sete colunas da base de preços** da v1.105.0:
+  `{ipca,igpm,igpdi,cpi,hicp}_base_month` e `fx_{usd,eur}_base_date`. Conferidas como DATE nas
+  cinco tabelas Gold de produção, e presentes também nas seis tabelas pré-agregadas de valor.
+  - O texto diz como atualizar os campos de cada fonte do Looker Studio, qual base vale para cada
+    `val_real_*`, e como rotular: "a preços de outubro de 2026", nunca "valor presente".
+  - A tabela de campos ganhou também os `val_real_igpdi_*`, o `val_real_cpi_usd` e o
+    `val_real_hicp_eur`, que nunca tinha listado.
+  - O aviso da v1.103.1 (o valor corrigido até 1994 é indicativo) já estava na página e continua;
+    a nota nova remete a ele.
+- **Comentários de cabeçalho de `ingestion-job-deploy.yml` e `webapi-deploy.yml`** citavam a
+  `sa-dashboard-smoke-ci`, apagada em 2026-09-07, como exemplo da convenção de uma conta por
+  finalidade. Agora citam contas que existem e apontam para o inventário em `docs/iam_setup.md`. Só
+  o comentário muda; a lógica dos workflows, não.
+
+### Validação
+Tudo rodado de novo depois do merge do `main` (v1.108.31).
+- Painel: `npm ci` limpo a partir do lock final; `vitest run --coverage --maxWorkers=2` com 2.544
+  testes em 113 arquivos passando (cobertura de 92,13% das linhas); `npm run build` sem erro. Os 33
+  testes e o arquivo a mais em relação à primeira versão do PR vêm do `main`.
+- ESLint limpo. É ele que executa o `zod`: ao carregar, o `eslint-plugin-react-hooks` carrega 96
+  módulos de `node_modules/zod`, versão 4.6.7, e expõe as suas 29 regras.
+- Python: `ruff` limpo (check e format, 258 arquivos); 2.663 testes passando e 15 pulados,
+  cobertura de 99,33% (o piso é 98%); `uv lock --check` sem divergência.
+- Toda consulta ao GCP foi só de leitura. Nenhuma chave, vínculo, provider ou API foi criado,
+  alterado ou ativado. A API do Policy Analyzer, que daria a última autenticação de cada chave antes
+  de 2026-08-27, está desativada e continua assim.
+
+### Notas
+- **Fica com o operador (ação de IAM):**
+  - aposentar a chave `c684d07d…` da `sa-secret-reader-prod`: desativar, esperar, apagar;
+  - decidir o destino da `490bfb9a…` da `sa-claude-code-web-dev`.
+  Os comandos estão no Passo 8 do `docs/iam_setup.md`. No Looker Studio, "Atualizar campos" em cada
+  fonte.
+- **O merge dispara os dois deploys** (`webapi-deploy.yml` e `ingestion-job-deploy.yml`): cada um
+  lista o próprio arquivo em `paths:`, e o bump de versão (`pyproject.toml`, `uv.lock`,
+  `frontend/**`) também está nesses filtros. O build de produção do dbt não roda: nada muda em
+  `dbt/**`, em `src/embrapa_dashboard/config.py` nem no próprio workflow.
+
+---
+
+## [1.108.31] - 2026-11-29
+
+**Uma seleção sem produto não mostra mais o banco inteiro.** Fecha o achado das Notas da v1.108.30
+e os vizinhos que a mesma prévia mediu. Com a cesta vazia (o "Nenhum" do menu de produtos, `pb=-`
+no link), a seleção ativa dizia "Produtos 0 / 14", o filtro dizia "Produtos: Todos (14)", e seis
+perspectivas desenhavam o banco inteiro. Os Fluxos territoriais do COMEX somavam R$ 3.794 bi; a
+Visão geral da PPM punha Minas Gerais em R$ 29 bi no mapa. O mesmo acontecia com um link cujos
+códigos o banco não tem e, no PEVS, com uma cesta sem nenhum produto da origem escolhida. A causa é
+a regra que o `CLAUDE.md` já registra: para quem lê, uma lista de códigos vazia quer dizer "sem
+filtro". A grade por UF da tela caía na grade de todos os produtos, e os leitores que recebem a
+cesta pediam o banco inteiro à API.
+
+### Corrigido
+- **A seleção sem produto tem um motivo.** `applyFilters` diz por que a seleção ficou vazia
+  (`emptySelection`):
+  - nada selecionado (`none`);
+  - nenhum código do filtro existe neste banco: um link de outro banco, ou produtos que a
+    Curadoria marcou como indisponíveis depois (`not-in-banco`);
+  - no PEVS, nenhum produto da cesta é da origem escolhida (`outside-origin`).
+
+  Com qualquer um dos três, a grade por UF sai vazia, nunca a do banco inteiro, e a tela não pede
+  a leitura da cesta por UF nem por município.
+- **Os leitores recusam a cesta vazia: a segunda guarda.** Os sete leitores que recebem a cesta
+  não fazem pedido algum para uma cesta vazia e respondem "medido, vazio". São as leituras por UF e
+  por município, Fluxos, Parceiros, Sazonalidade e os produtos de uma UF e de municípios. Antes, a
+  lista vazia chegava à API como "sem filtro".
+- **A perspectiva diz o motivo no lugar dos números.** As 12 perspectivas cujos números vêm da
+  seleção (`readsBasket` em `views.js`) mostram uma frase no lugar da tela, uma por motivo:
+  - "Nenhum produto selecionado nos filtros. Escolha ao menos um produto em Editar filtros.";
+  - "Nenhum produto do filtro existe neste banco: os códigos vêm de outro banco ou de produtos
+    que a Curadoria marcou como indisponíveis. Escolha os produtos deste banco em Editar
+    filtros.";
+  - "Nenhum dos produtos selecionados é da origem escolhida nos filtros: Extração vegetal
+    (nativa). Escolha um produto dessa origem, ou outra origem, em Editar filtros."
+
+  As notas sobre os números (o índice que não alcança a janela, a inflação alta até 1994, as duas
+  bases de preço) saem junto com eles. Os filtros e as convenções ficam acima, porque a frase
+  aponta para eles.
+- **O filtro de produtos diz "Nenhum".** Vale para a cesta vazia antes e depois da leitura do
+  banco (até aqui, o "Nenhum" virava "Todos (14)" quando a leitura chegava) e para uma cesta sem
+  nenhum código do banco.
+- **O CSV recusa pelo mesmo motivo.** As perspectivas exportáveis que leem a seleção abrem "Nada
+  para baixar" com a frase do motivo. Antes:
+  - Geografia e Concentração baixavam o banco inteiro, com "cesta selecionada" em todas as linhas;
+  - Visão geral e Valor e volume baixavam 52 anos de valor vazio e quantidade 0;
+  - Perfil do produto e Comparativo entre produtos recusavam pelo motivo genérico, "Amplie o
+    período, os produtos ou a geografia".
+- **Sem mudança.** A Qualidade dos dados mostra o acervo inteiro do banco, por desenho, e o seu
+  cartão por produto já diz "Nenhum produto selecionado". A Produtividade tem o seu seletor de
+  lavoura. A Estrutura de dados, o Glossário e as perspectivas entre bancos também não mudam. Com
+  produtos na cesta, nada muda.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-11-29, com o código do
+  `main` e o desta versão:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | PPM, Visão geral, `pb=-` | mapa do banco inteiro (MG R$ 29 bi, PR R$ 16 bi…); filtro "Produtos: Todos (14)" | "Nenhum produto selecionado nos filtros. …"; filtro "Produtos: Nenhum" |
+  | PPM, Visão geral, `pb=9999` | igual à linha acima | "Nenhum produto do filtro existe neste banco: …" |
+  | PPM, Geografia, `pb=-` | distribuição por região do banco inteiro, de R$ 5,8 bi a R$ 45 bi | a frase |
+  | COMEX, Fluxos territoriais, `pb=-` | "Fluxo total" de R$ 3.794 bi, o banco inteiro | a frase, sem pedido de fluxo |
+  | COMEX, Parceiros comerciais, `pb=-` | China em 1º, R$ 1.729,0 bi | a frase |
+  | COMEX, Sazonalidade, `pb=-` | pico em maio, R$ 15,2 bi (média) | a frase |
+  | PPM, Perfil do território, SC, `pb=-` | R$ 10.575.529.000, o banco inteiro | a frase |
+  | PPM, Concentração, `pb=-` | Gini por UF de 0,61 ao lado de "de 0 produtos na cesta" | a frase |
+  | PPM, Valor e volume, `pb=-` | "Nenhum ano do período tem valor em BRL · nominal na correção escolhida…" (motivo errado) | a frase |
+  | COMEX, Visão geral, `pb=-` | "sem valor em 1997 nesta convenção" (motivo errado) e o mapa do banco inteiro (MT R$ 103 bi) | a frase |
+  | PEVS, Visão geral, origem Extração vegetal, cesta só de silvicultura | "— —", "0 t", "0 m³" e "moeda mudou 4×" (motivo errado) | "Nenhum dos produtos selecionados é da origem escolhida nos filtros: Extração vegetal (nativa). …" |
+  | CSV da Geografia e da Concentração, PPM, `pb=-` | 5 e 27 linhas do banco inteiro, com "cesta selecionada" | "Nada para baixar", com o motivo |
+  | CSV da Visão geral e de Valor e volume, PPM, `pb=-` | 52 linhas `1974;;0;0` … | "Nada para baixar", com o motivo |
+  | CSV do Perfil do produto e do Comparativo entre produtos, PPM, `pb=-` | "O recorte atual não deixou nenhuma linha. Amplie o período, os produtos ou a geografia…" | "Nada para baixar", com o motivo |
+
+  Controles nesta versão: com uma cesta só de leite, a Geografia da PPM desenha as regiões de
+  R$ 3,9 bi a R$ 31 bi e o CSV sai com 5 linhas; com a cesta vazia, a Qualidade dos dados mostra o
+  acervo inteiro e exporta 6 linhas, e a Produtividade e a Estrutura de dados abrem como sempre.
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 33 testes novos:
+  - `dataFilters.cov.test.js` (6): os três motivos; os casos sem motivo; antes da leitura do
+    banco; a grade vazia sem leitura da cesta; com UFs escolhidas; com recorte abaixo da UF, sem
+    leitura de municípios;
+  - `producers.test.js` (4): as leituras por UF e por município, os leitores de comércio e os
+    produtos de UF e de municípios não fazem pedido; e o controle, `{basket: null}`, que ainda
+    pede, sem `codes=`;
+  - `MainScreen.cov.test.jsx` (4): a frase no lugar da perspectiva e das notas; um motivo, uma
+    frase; com produto, a tela de antes; a Qualidade, como antes;
+  - `RecorteNote.test.jsx` (8): `emptySelectionText` e `EmptySelectionNote`;
+  - `csvExport.cov.test.js` (4) e `CsvExportModal.test.jsx` (1): o motivo de cada recusa e a
+    sua frase; nada é gravado; a Qualidade e uma cesta com produto exportam;
+  - `chipCoverage.test.js` (1): o "Nenhum" do menu continua "Nenhum" depois da leitura do banco;
+  - `readsBasket.test.js` (5, arquivo novo): toda perspectiva de um banco lê a seleção ou está
+    numa lista de exceções com o motivo; uma exceção obsoleta reprova.
+- 4 testes existentes ajustados, cada um por uma mudança de propósito:
+  - `chipCoverage.test.js`: uma cesta só com códigos que o banco não tem esperava "Todos"
+    (`null`). Agora espera "Nenhum" (`[]`), porque a tela não desenha nada para ela.
+  - `CsvExportModal.test.jsx`: a varredura que exige uma frase para cada motivo do CSV não
+    enxergava motivos guardados num mapa (`const MOTIVO_…`). Passou a ler esses mapas, e a lista
+    esperada ganhou os três motivos novos.
+  - `productOrigin.test.js`: uma cesta só de silvicultura sob "Extração vegetal" pedia a leitura
+    da cesta por UF, e o vazio que voltava era a resposta. Agora a resposta é conhecida sem
+    leitura, e o teste exige que nada seja pedido. O mapa continua vazio.
+  - `rowsInView.test.js`: com UFs escolhidas e a cesta vazia, a série somava a grade de todos os
+    produtos, e o teste registrava isso como um fato à parte. Agora a grade sai vazia, e a série
+    também. A lista de anos com linhas continua vazia, como antes.
+- Contraprova com o código do `main` (os testes desta versão sobre o código de lá): 29 reprovam,
+  os 25 novos que descrevem o comportamento corrigido e os 4 ajustados. Os 8 novos que passam lá
+  são os controles (com produto, a Qualidade, `{basket: null}`) e as guardas da varredura
+  (nenhuma exceção obsoleta, nenhuma perspectiva entre bancos marcada).
+- vitest: 2.544 passando em 113 arquivos (33 a mais que na v1.108.30), com a cobertura acima dos
+  mínimos (89,66% das instruções, 81,44% dos ramos, 87,97% das funções, 92,13% das linhas),
+  numa rodada só. pytest: 2.663 passando (15 pulados no Windows, que só rodam no Linux),
+  cobertura de 99,33%, sem mudança no Python. `npm run lint`, `npm run build`, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **Uma leitura continua, sem número errado.** Com UFs escolhidas, as séries por produto das UFs
+  (`/api/product-ts`) ainda são lidas sob a cesta vazia. Elas não dependem da cesta, que as
+  filtra no navegador, vêm de uma tabela pré-agregada e não desenham nada nessa tela.
+- O Rebanho tinha a sua frase para a cesta vazia desde a v1.108.30, "Nenhum produto selecionado
+  nos filtros.". A frase de agora é a mesma, com a ação. A frase da própria perspectiva continua
+  valendo quando a seleção tem produto e nenhum rebanho.
+
 ## [1.108.30] - 2026-11-29
 
 **A perspectiva Rebanho segue a cesta de produtos.** Fecha o achado das Notas da v1.108.29. A

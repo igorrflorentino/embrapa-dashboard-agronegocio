@@ -129,3 +129,79 @@ describe('CestaPorUfNote — the alert above the geographic cards', () => {
     expect(n.textContent).not.toContain('Os mapas e os rankings');
   });
 });
+
+// ── A selection with no product (v1.108.31) ─────────────────────────────────────────────────
+// The perspectives that read the selection (views.js `readsBasket`) show this in their place
+// through MainScreen; until v1.108.31 they drew the whole banco under "Produtos 0 / 14".
+const ORIGENS = [
+  { value: 'all', label: 'Ambas' },
+  { value: '289', label: 'Extração vegetal (nativa)' },
+  { value: '291', label: 'Silvicultura (plantada)' },
+];
+
+describe('emptySelectionText — one reason, one sentence', () => {
+  beforeEach(() => { window.tabelaOptionsFor = () => ORIGENS; });
+  afterEach(() => { delete window.tabelaOptionsFor; });
+
+  it('nothing to say while there is a selection', () => {
+    expect(window.emptySelectionText(null)).toBeNull();
+    expect(window.emptySelectionText({})).toBeNull();
+    expect(window.emptySelectionText({ emptySelection: null })).toBeNull();
+  });
+
+  it('nothing selected', () => {
+    expect(window.emptySelectionText({ emptySelection: 'none' })).toEqual({
+      texto: 'Nenhum produto selecionado nos filtros.', acao: 'Escolha ao menos um produto',
+    });
+  });
+
+  it('codes this banco does not have: from another banco, or marked unavailable since', () => {
+    const r = window.emptySelectionText({ emptySelection: 'not-in-banco' });
+    expect(r.texto).toBe('Nenhum produto do filtro existe neste banco: os códigos vêm de outro '
+      + 'banco ou de produtos que a Curadoria marcou como indisponíveis.');
+    expect(r.acao).toBe('Escolha os produtos deste banco');
+  });
+
+  it('none of the chosen origin’s, which it names', () => {
+    const r = window.emptySelectionText({ emptySelection: 'outside-origin' }, 'ibge_pevs', { tabela: '291' });
+    expect(r.texto).toBe('Nenhum dos produtos selecionados é da origem escolhida nos filtros: '
+      + 'Silvicultura (plantada).');
+    expect(r.acao).toBe('Escolha um produto dessa origem, ou outra origem,');
+  });
+
+  it('an origin it cannot name is not invented: the sentence stops before it', () => {
+    delete window.tabelaOptionsFor;
+    expect(window.emptySelectionText({ emptySelection: 'outside-origin' }, 'ibge_pevs', { tabela: '289' }).texto)
+      .toBe('Nenhum dos produtos selecionados é da origem escolhida nos filtros.');
+  });
+
+  it('no reason says the numbers are the whole banco’s, or that the banco has no data', () => {
+    for (const emptySelection of ['none', 'not-in-banco', 'outside-origin']) {
+      const r = window.emptySelectionText({ emptySelection }, 'ibge_pevs', { tabela: '289' });
+      expect(`${r.texto} ${r.acao}`, emptySelection).not.toMatch(/todos os produtos|sem dados|não há dados/);
+    }
+  });
+});
+
+describe('EmptySelectionNote — the card in the perspective’s place', () => {
+  beforeEach(() => {
+    window.EmptyCard = ({ children }) => <div className="empty-card">{children}</div>;
+    window.tabelaOptionsFor = () => ORIGENS;
+  });
+  afterEach(() => { cleanup(); delete window.EmptyCard; delete window.tabelaOptionsFor; });
+  const cartao = (filtered, database, summary) => render(
+    <window.EmptySelectionNote filtered={filtered} database={database} summary={summary} />
+  ).container.querySelector('.empty-card');
+
+  it('renders nothing while there is a selection', () => {
+    expect(cartao({ emptySelection: null })).toBeNull();
+    expect(cartao(undefined)).toBeNull();
+  });
+
+  it('says the reason and points to the button that fixes it', () => {
+    const c = cartao({ emptySelection: 'outside-origin' }, 'ibge_pevs', { tabela: '289' });
+    expect(c.textContent).toBe('Nenhum dos produtos selecionados é da origem escolhida nos filtros: '
+      + 'Extração vegetal (nativa). Escolha um produto dessa origem, ou outra origem, em Editar filtros.');
+    expect(c.querySelector('strong').textContent).toBe('Editar filtros');
+  });
+});
