@@ -105,3 +105,56 @@ describe('Donut — a positive share is never printed as "0%"', () => {
     expect(legendPercents(container)).toEqual(['45%', '55%', '0%']);
   });
 });
+
+// v1.108.29. The legend guarded only the zero end (fmtPctSig, above): a slice from 99,5% on read
+// "100%" beside one above zero. The values below are prod's nominal R$, read 2026-11-29, as the
+// Visão geral's "Composição" draws them.
+describe('Donut — a slice short of the whole is never printed as "100%"', () => {
+  const shares = (...values) => {
+    const total = values.reduce((s, v) => s + v, 0);
+    return values.map((v) => v / total);
+  };
+
+  it('PAM, Brasil, 2025, soja and castanha de caju: "99,8%" and "0,2%", not "100%" and "0,2%"', () => {
+    const [soja, caju] = shares(315194933000, 572430000);
+    const { container } = render(
+      <Donut data={[{ name: 'Soja (em grão)', share: soja }, { name: 'Castanha de caju', share: caju }]} />,
+    );
+    expect(legendPercents(container)).toEqual(['99,8%', '0,2%']);
+  });
+
+  it('PPM, Brasil, 2025, leite and lã: "99,9%" and "0,05%"', () => {
+    const [leite, la] = shares(89486968000, 45825000);
+    const { container } = render(
+      <Donut data={[{ name: 'Leite', share: leite }, { name: 'Lã', share: la }]} />,
+    );
+    expect(legendPercents(container)).toEqual(['99,9%', '0,05%']);
+  });
+
+  it('PEVS, Amazonas, 1990, every product: madeira em tora, 99,87%, reads "99,9%"', () => {
+    const [madeira, castanha, carvao, lenha] = shares(22637.615, 29.613, 0.0727, 0.0596);
+    const { container } = render(
+      <Donut data={[
+        { name: 'Madeira em tora · extração', share: madeira },
+        { name: 'Castanha-do-pará', share: castanha },
+        { name: 'Carvão vegetal · extração', share: carvao },
+        { name: 'Lenha · extração', share: lenha },
+      ]} />,
+    );
+    expect(legendPercents(container)).toEqual(['99,9%', '0,1%', '0,0003%', '0,0003%']);
+  });
+
+  it('as many decimals as the remainder needs', () => {
+    const { container } = render(
+      <Donut data={[{ name: 'A', share: 0.99996 }, { name: 'B', share: 0.00004 }]} />,
+    );
+    expect(legendPercents(container)).toEqual(['99,996%', '0,004%']);
+  });
+
+  it('below 99,5% the largest slice stays a whole percentage', () => {
+    const { container } = render(
+      <Donut data={[{ name: 'A', share: 0.994 }, { name: 'B', share: 0.006 }]} />,
+    );
+    expect(legendPercents(container)).toEqual(['99%', '0,6%']);
+  });
+});

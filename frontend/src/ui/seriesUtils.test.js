@@ -432,6 +432,50 @@ describe('fmtPctPart — a part of a whole', () => {
   });
 });
 
+// ── The floor of decimals, for a display of whole percentages (v1.108.29) ─────────────────
+// The donut's legend prints whole percentages, so its high end is 99,5%, not 99,95%: in the
+// Visão geral, a basket of soja and castanha de caju read "100%" and "0,2%" (PAM, Brasil, 2025,
+// prod, 2026-11-29). Soja holds 99,819% of the basket's value.
+describe('fmtPctCum and fmtPctPart — minDigits, the floor of decimals', () => {
+  it('fmtPctCum from 0 decimals: whole percentages, and the decimals short of the whole', () => {
+    expect(window.fmtPctSig(0.99819, 0)).toBe('100%'); // what the legend printed
+    expect(window.fmtPctCum(0.99819, false, 0)).toBe('99,8%');
+    expect(window.fmtPctCum(0.99996, false, 0)).toBe('99,996%');
+    expect(window.fmtPctCum(0.6789, false, 0)).toBe('68%');
+  });
+
+  it('fmtPctCum with every unit added: the whole, with the floor of decimals', () => {
+    expect(window.fmtPctCum(1, true, 0)).toBe('100%');
+    expect(window.fmtPctCum(0.75, true, 0)).toBe('75%');
+  });
+
+  it('fmtPctPart from 0 decimals guards both ends, and is whole between them', () => {
+    expect(window.fmtPctPart(0.0003782, 0)).toBe('0,04%');
+    expect(window.fmtPctPart(0.004, 0)).toBe('0,4%');
+    expect(window.fmtPctPart(0.6537, 0)).toBe('65%');
+    expect(window.fmtPctPart(0.994, 0)).toBe('99%');
+    expect(window.fmtPctPart(0.99819, 0)).toBe('99,8%');
+  });
+
+  it('the whole, the half and the zero, as they are, with no decimal', () => {
+    expect(window.fmtPctPart(1, 0)).toBe('100%');
+    expect(window.fmtPctPart(0.5, 0)).toBe('50%');
+    expect(window.fmtPctPart(0, 0)).toBe('0%');
+  });
+
+  it('never "0%" above zero nor "100" short of the whole, from 10⁻⁹ to 1 − 10⁻⁹', () => {
+    for (let e = 1; e <= 9; e += 0.1) {
+      expect(window.fmtPctPart(10 ** -e, 0)).not.toBe('0%');
+      expect(window.fmtPctPart(1 - 10 ** -e, 0)).not.toMatch(/^100/);
+    }
+  });
+
+  it('absence is a dash, never a share', () => {
+    expect(window.fmtPctCum(null, false, 0)).toBe('—');
+    expect(window.fmtPctPart(NaN, 0)).toBe('—');
+  });
+});
+
 // ── A ranking holds only rows that produced (v1.108.22) ──────────────────────────────────
 // Visão geral and Rebanho sorted every UF row, and PAM publishes a zeroed row for every
 // município: açaí × RS read "3 maiores: RS" with RS at R$ 0 in every year.

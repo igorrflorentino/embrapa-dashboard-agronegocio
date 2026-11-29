@@ -191,13 +191,14 @@ window.fmtPctSig = (x, minDigits = 1) => {
 // (Concentração, PAM · açaí, 2025: "100,0%" at #9 of 16 UFs, v1.108.27). Short of the whole it
 // adds decimals until the rounding stays below 100%; `complete` (every unit added) prints the
 // whole as it is. Below 5·10⁻¹³ % the remainder is past what a double tells apart from the
-// whole, and the plain rounding stands.
-window.fmtPctCum = (x, complete) => {
+// whole, and the plain rounding stands. `minDigits` is the floor, as in fmtPctSig: 0 for a
+// display of whole percentages (the donut's legend, v1.108.29), where 99,5% already reads "100%".
+window.fmtPctCum = (x, complete, minDigits = 1) => {
   if (!Number.isFinite(x)) return '—';
-  if (complete || !(x < 1)) return window.fmtPct(x);
-  let digits = 1;
+  if (complete || !(x < 1)) return window.fmtPct(x, minDigits);
+  let digits = minDigits;
   while (digits < 12 && Number((x * 100).toFixed(digits)) >= 100) digits += 1;
-  return Number((x * 100).toFixed(digits)) >= 100 ? window.fmtPct(x) : window.fmtPct(x, digits);
+  return Number((x * 100).toFixed(digits)) >= 100 ? window.fmtPct(x, minDigits) : window.fmtPct(x, digits);
 };
 
 // A part of a whole (one quality marca's share of the acervo, one segment of a 100%-stacked
@@ -208,8 +209,12 @@ window.fmtPctCum = (x, complete) => {
 // quality views write every marca's share through it (v1.108.28). Measured on prod 2026-11-29
 // with every marca selected: every banco has product segments above zero and under 0,05% (the
 // PEVS chart alone draws 26), and none has one between 99,95% and 100% — that end is reached
-// by narrowing the marcas, which renormalizes each product's bar.
-window.fmtPctPart = (x) => (Number.isFinite(x) && x >= 0.5 ? window.fmtPctCum(x) : window.fmtPctSig(x));
+// by narrowing the marcas, which renormalizes each product's bar. `minDigits` is the floor of
+// both guards (0 in the donut's legend, v1.108.29, whose whole percentages put the high end at
+// 99,5%): the two then agree between 1% and 99,5%, where a whole percentage prints as before.
+window.fmtPctPart = (x, minDigits = 1) => (Number.isFinite(x) && x >= 0.5
+  ? window.fmtPctCum(x, false, minDigits)
+  : window.fmtPctSig(x, minDigits));
 
 // Diferença entre duas medidas, preservando a ausência. Para grandezas que já são
 // percentuais (uma participação de mercado, por exemplo), onde a variação se declara em
