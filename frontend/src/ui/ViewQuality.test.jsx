@@ -14,6 +14,10 @@ import { cleanup, render } from '@testing-library/react';
 let flagBarsProps;
 let flagBarsCalls;
 
+// The REAL fmtPct (data.js, loaded by vitest.setup.js), kept before stubGlobals replaces it:
+// the flag-card test of v1.108.28 reads the digits it prints.
+const REAL_FMT_PCT = window.fmtPct;
+
 function stubGlobals(filtered) {
   window.applyFilters = () => filtered;
   window.fmtPct = (x) => `${Math.round((x || 0) * 100)}%`;
@@ -264,5 +268,35 @@ describe('ViewQuality — o corte por legibilidade age sobre a SELEÇÃO', () =>
     const { container } = render(<ViewQuality summary={{}} database="mdic_comex" />);
     expect(container.textContent).toContain('2 de 40 produtos');
     expect(container.textContent).not.toContain('não exibidos');
+  });
+});
+
+// A PEVS em produção (serving_quality_by_source, 2026-11-29): quatro marcas abaixo de 0,05%,
+// que o cartão de cada marca escrevia "0,0%" sobre a própria contagem.
+const PEVS_MARCAS = [
+  { id: 'OK', label: 'Sem ressalva', color: 'var(--ok)', share: 0.2258701, count: 312426 },
+  { id: 'OUTLIER_QUANTITY', label: 'Quantidade muito alta', color: 'var(--viz-3)', share: 0.00016194, count: 224 },
+  { id: 'ISOLATED_SPIKE', label: 'Pico num único ano', color: 'var(--viz-1)', share: 0.0000629, count: 87 },
+  { id: 'PROBLEMATIC_VALUE', label: 'Valor provavelmente errado', color: 'var(--err)', share: 0.00001229, count: 17 },
+  { id: 'PROBLEMATIC_QUANTITY', label: 'Quantidade provavelmente errada', color: 'var(--viz-9)', share: 0.00000723, count: 10 },
+];
+
+describe('ViewQuality — o cartão de cada marca guarda um algarismo da participação (v1.108.28)', () => {
+  it('"0,001%" sobre "17 linhas", não "0,0%"', () => {
+    stubGlobals({ ...FIXTURE, qualityFlags: PEVS_MARCAS });
+    window.fmtPct = REAL_FMT_PCT;
+    const { container } = render(<ViewQuality summary={{}} database="ibge_pevs" />);
+    const cartoes = [...container.querySelectorAll('.qa-flag-card')].map((c) => [
+      c.querySelector('.qa-flag-label').textContent,
+      c.querySelector('.qa-flag-val').textContent,
+      c.querySelector('.qa-flag-sub').textContent,
+    ]);
+    expect(cartoes).toEqual([
+      ['Sem ressalva', '22,6%', '312.426 linhas'],
+      ['Quantidade muito alta', '0,02%', '224 linhas'],
+      ['Pico num único ano', '0,006%', '87 linhas'],
+      ['Valor provavelmente errado', '0,001%', '17 linhas'],
+      ['Quantidade provavelmente errada', '0,0007%', '10 linhas'],
+    ]);
   });
 });

@@ -200,6 +200,17 @@ window.fmtPctCum = (x, complete) => {
   return Number((x * 100).toFixed(digits)) >= 100 ? window.fmtPct(x) : window.fmtPct(x, digits);
 };
 
+// A part of a whole (one quality marca's share of the acervo, one segment of a 100%-stacked
+// bar) that rounds neither to zero nor to the whole: below half it keeps the first significant
+// digit (fmtPctSig), from half on the digits that keep it short of 100% while another part is
+// above zero (fmtPctCum). Each guard alone covers one end: through fmtPctSig alone, a product
+// at 99,98% "Sem ressalva" would read "100,0%". The two agree between 1% and 99,95%. The
+// quality views write every marca's share through it (v1.108.28). Measured on prod 2026-11-29
+// with every marca selected: every banco has product segments above zero and under 0,05% (the
+// PEVS chart alone draws 26), and none has one between 99,95% and 100% — that end is reached
+// by narrowing the marcas, which renormalizes each product's bar.
+window.fmtPctPart = (x) => (Number.isFinite(x) && x >= 0.5 ? window.fmtPctCum(x) : window.fmtPctSig(x));
+
 // Diferença entre duas medidas, preservando a ausência. Para grandezas que já são
 // percentuais (uma participação de mercado, por exemplo), onde a variação se declara em
 // PONTOS PERCENTUAIS e não em variação relativa — deltaPct responderia outra pergunta.

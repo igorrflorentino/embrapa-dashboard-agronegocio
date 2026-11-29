@@ -311,11 +311,14 @@ window.numBR = (v, d = 0) =>
 window.pctBR = (v, d = 1) => (v == null ? '—' : window.numBR(v, d) + '%');
 
 // Compact row-counter label (mi / mil) for provenance "Linhas" readouts.
-// Shared by MainScreen + ViewHealth (was duplicated verbatim in both). Deliberately a
-// 2-tier SUBSET of magnitude.js (no 'bi' — row counts never reach 1e9), so it keeps its
-// own ladder (DEDUP-7).
+// Shared by MainScreen + ViewHealth (was duplicated verbatim in both), and since v1.108.28
+// by the Visão geral quality card and its KPI. Deliberately a 2-tier SUBSET of magnitude.js
+// (no 'bi' — row counts never reach 1e9), so it keeps its own ladder (DEDUP-7).
+// The mi tier starts where the mil tier would round up to a thousand (v1.108.28): from
+// 999.500 on, `toFixed(0)` wrote "1000 mil", a million in the wrong tier. COMTRADE's
+// "Sem ressalva" had 943.735 rows on 2026-11-29, and it grows with every load.
 window.fmtRows = (n) => {
-  if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.', ',') + ' mi';
+  if (n >= 999500) return (n / 1e6).toFixed(1).replace('.', ',') + ' mi';
   if (n >= 1e3) return (n / 1e3).toFixed(0) + ' mil';
   return n.toLocaleString('pt-BR');
 };

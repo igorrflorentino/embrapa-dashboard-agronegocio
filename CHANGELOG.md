@@ -7,6 +7,110 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.28] - 2026-11-29
+
+**O cartão de qualidade da Visão geral não escreve mais "0k 0,0%" para uma marca que tem linhas,
+e nenhuma participação de marca arredonda para zero nem para o todo.** Fecha o achado das Notas
+da v1.108.27. A contagem de cada marca saía em milhares sem casa decimal e a participação com uma
+casa, então uma marca com menos de 500 linhas e menos de 0,05% do acervo parecia vazia. Na PAM,
+na PEVS, na PPM e no COMEX, toda marca de "provavelmente errado" (os prováveis erros de
+digitação, as linhas que mais pedem um olhar) estava nesse caso; só o COMTRADE as tem acima de
+mil linhas. A perspectiva Qualidade tinha o mesmo "0,0%" nos cartões das marcas e no gráfico por
+produto. A correção segue a regra das versões anteriores: um arredondamento não cria
+um zero nem um todo que o dado não tem.
+
+### Corrigido
+- **Visão geral, cartão "Qualidade dos dados": a contagem e a participação de cada marca.**
+  - Medido na produção em 2026-11-29: 12 marcas em quatro bancos saíam "0k 0,0%". Na PEVS,
+    "Quantidade muito alta" (224 linhas), "Pico num único ano" (87), "Valor provavelmente errado"
+    (17) e "Quantidade provavelmente errada" (10); na PAM, 4; na PPM, 2; no COMEX, 2.
+  - A contagem passa ao contador de linhas do painel (`fmtRows`, o mesmo de "Linhas" na seleção
+    ativa e da Saúde do sistema): abaixo de mil, o número inteiro ("224"); depois, "312 mil" e
+    "1,1 mi". Uma contagem ausente sai "—", não "NaNk".
+  - A participação passa à regra nova para a parte de um todo (`fmtPctPart`, abaixo): "0,02%",
+    "0,006%", "0,001%", "0,0007%".
+- **Visão geral, indicador "Linhas examinadas sem ressalva".**
+  - A contagem saía em milhões com uma casa: as 312.426 linhas da PEVS diziam "0,3 mi linhas", ao
+    lado do cartão com "312 mil", e abaixo de 50 mil linhas o indicador diria "0,0 mi". Agora usa
+    `fmtRows`, como o cartão.
+  - As três participações do indicador (a das linhas, a do valor examinado e a das linhas sem base
+    para avaliar) passam a `fmtPctPart`. Nenhum banco chega hoje perto de uma das pontas: o mais
+    perto é o valor examinado da PAM, 99,938%, a 0,012 ponto de onde uma casa o arredondaria para
+    "100,0%".
+- **Qualidade: os cartões das marcas.** A participação saía com uma casa, e "0,0%" ficava logo
+  acima de "224 linhas", "87 linhas", "17 linhas" e "10 linhas" (PEVS). Agora usa `fmtPctPart`.
+- **Qualidade: o gráfico "Por produto", no texto ao passar o mouse e no eixo.**
+  - O texto ao passar o mouse tinha uma casa (`%{x:.1%}`): um segmento abaixo de 0,05% dizia
+    "0,0%", e um acima de 99,95%, "100,0%". Agora o gráfico entrega o texto pronto, por
+    `fmtPctPart`, sobre a fração que a barra desenha (a soma das marcas da linha como base); uma
+    linha sem nenhuma das marcas escolhidas não tem base, e o texto diz "—". Na
+    PEVS, com todas as marcas, o gráfico desenha 26 segmentos acima de zero e abaixo de 0,05%; um
+    deles, ampliado, diz "Madeira em tora · extração · Valor provavelmente errado: 0,003%". Nenhum
+    banco tem, com todas as marcas, um segmento entre 99,95% e 100%: essa ponta aparece ao
+    estreitar as marcas, porque cada barra se recalcula sobre as marcas escolhidas.
+  - Esses segmentos têm menos de um pixel de largura, e para chegar a eles é preciso ampliar a
+    ponta da barra. Na ampliação, o eixo escrevia "100%" em todas as marcas (formato `.0%`). Agora
+    (`.4~%`) a barra inteira segue com "0% … 100%", e a ampliação mostra as casas que a faixa
+    pede: "99,85% · 99,9% · 99,95% · 100%".
+- **O contador de linhas não escreve mais "1000 mil".** De 999.500 a 999.999, `fmtRows`
+  arredondava os milhares para "1000 mil", um milhão na faixa errada; a faixa "mi" agora começa
+  ali ("1,0 mi"). Nenhuma contagem do painel está nessa faixa hoje (o "Sem ressalva" do COMTRADE
+  tinha 943.735 linhas em 2026-11-29); quem a achou foram os dados de teste desta versão. Vale
+  também para "Linhas" na seleção ativa e para a Saúde do sistema, que usam o mesmo contador.
+- **A regra para a participação de uma parte num todo (`fmtPctPart`, em `seriesUtils.js`).**
+  Abaixo da metade, guarda o primeiro dígito significativo (`fmtPctSig`, v1.108.24); da metade em
+  diante, as casas que a mantêm abaixo de 100% enquanto outra parte está acima de zero
+  (`fmtPctCum`, v1.108.27). Cada guarda sozinha cobre uma ponta só: por `fmtPctSig` apenas, um
+  produto com 99,98% "Sem ressalva" sairia "100,0%". As duas concordam entre 1% e 99,95%, e ali a
+  participação sai como antes.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-11-29, com o código do
+  `main` e o desta versão:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | Visão geral, cartão "Qualidade dos dados", PEVS | "1.069k 77,3%", "312k 22,6%", "1k 0,1%"; "0k 0,0%" nas outras quatro marcas | "1,1 mi 77,3%", "312 mil 22,6%", "1 mil 0,10%", "224 0,02%", "87 0,006%", "17 0,001%", "10 0,0007%" |
+  | Visão geral, indicador, PEVS | "22,6%" e "0,3 mi linhas · acervo do banco · 99,7% do valor examinado · 77,3% das linhas sem base para avaliar" | "22,6%" e "312 mil linhas · acervo do banco · 99,7% do valor examinado · 77,3% das linhas sem base para avaliar" |
+  | Qualidade, cartões das marcas, PEVS | "0,1%" sobre 1.379 linhas; "0,0%" sobre 224, 87, 17 e 10 linhas | "0,10%", "0,02%", "0,006%", "0,001%", "0,0007%" |
+  | Qualidade, "Por produto", PEVS, ampliado de 99,806% a 100% | eixo "100% · 100% · 100% · 100%" | eixo "99,85% · 99,9% · 99,95% · 100%" |
+
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 17 testes novos:
+  - 7 em `ViewOverview.test.jsx`: as quatro marcas pequenas da PEVS, com a contagem inteira e um
+    algarismo da participação; as três grandes, no contador do painel; a contagem ausente; o
+    indicador com "312 mil linhas"; o valor examinado abaixo do todo; a parcela pequena sem base
+    para avaliar; e 1 controle, com todo o valor examinado;
+  - 5 em `seriesUtils.test.js` (`fmtPctPart`: perto do zero; perto do todo; o todo, a metade e o
+    zero; uma varredura de 10⁻⁹ a 1 − 10⁻⁹; e a ausência);
+  - 3 em `FlagBars.test.jsx`: o texto ao passar o mouse, com "0,02%" e "99,98%"; a fração que a
+    barra desenha numa linha que não soma 1, e "—" numa linha sem nenhuma das marcas escolhidas;
+    e o formato do eixo;
+  - 1 em `ViewQuality.test.jsx` (os cartões das marcas da PEVS) e 1 em
+    `formatterContracts.test.js` (`fmtRows` em 999.499, 999.500, 999.999 e 1.000.000).
+- Nenhum teste existente foi ajustado.
+- Contraprova com o código do `main` (os testes desta versão sobre as telas de lá): 16 dos 17
+  novos falham, cada um pelo motivo esperado, e o que passa é o controle. Os 134 testes que esses
+  cinco arquivos têm no `main` passam nos dois códigos.
+- vitest: 2.489 passando em 112 arquivos (17 a mais que na v1.108.27), com a cobertura acima dos
+  mínimos, numa rodada só e sem tempo limite estourado. pytest: 2.663 passando (15 pulados no
+  Windows, que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
+  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- Achado vizinho, fora desta versão, medido na produção em 2026-11-29:
+  - **A legenda da rosca escreve "100%" para uma fatia entre 99,5% e 100% ao lado de outra acima
+    de zero.** A legenda (`Donut.jsx`) usa `fmtPctSig(v, 0)`, que guarda só a ponta do zero
+    (v1.108.24), com porcentagens inteiras por desenho. São três roscas: as espécies do rebanho
+    por cabeças (Rebanho), os produtos da cesta por valor (Visão geral) e a do Valor agregado. Com
+    o rebanho inteiro, as 8 espécies, nenhum dos 1.454 pares de ano e UF (Brasil incluído) chega
+    lá: o maior de 2025 é o PR, com 96,5% de galináceos. Com todos os produtos do banco, por valor
+    nominal, há um caso em toda a história de PAM, PEVS e PPM: PEVS × AM, 1990, madeira em tora
+    com 99,87% ao lado de outros três produtos. Uma cesta de duas espécies chega lá com
+    facilidade: em 2025, 148 das 777 cestas de duas espécies com cabeças (cada par, em cada UF e no
+    Brasil) dariam "100%" à maior. No Brasil, galináceos e bubalinos dariam 100% aos galináceos e
+    0,1% aos bubalinos; em SC, bovinos e bubalinos, 100% e 0,3%.
+
 ## [1.108.27] - 2026-11-29
 
 **Um arredondamento não cria mais um zero nem um todo que o dado não tem, a Geografia só diz que
