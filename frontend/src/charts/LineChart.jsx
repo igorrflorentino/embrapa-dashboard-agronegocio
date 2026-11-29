@@ -53,7 +53,8 @@ function LineChart({ data = [], height = 200, color = 'var(--viz-1)', label = ''
   const layout = baseLayout({
     margin: { l: 56, r: 12, t: 18, b: 28 },
     yaxis,
-    xaxis: yearAxis(xClip),
+    // The years it draws: a short window gets one tick per year, an empty one none (yearAxis).
+    xaxis: yearAxis(xClip, data.map((d) => d.y)),
   });
   return <Plot traces={traces} layout={layout} height={height} />;
 }

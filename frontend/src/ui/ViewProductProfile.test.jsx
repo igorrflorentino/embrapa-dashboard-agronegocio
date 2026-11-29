@@ -352,8 +352,9 @@ describe('ViewProductProfile — a product with no value in the window is still 
   const POR_QUE = 'sem valor em 1979 nesta convenção — a série do IPCA não alcança esse ano (o IGP-DI alcança)';
   const rotulos = (c) => [...c.querySelectorAll('.kpi-label')].map((e) => e.textContent);
   const spark = (c, label) => JSON.parse(kpiCard(c, label).getAttribute('data-spark'));
-  const ufRows = (rows) => {
-    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ uf: rows }) }));
+  // `year` is the one year the reader ranks, as /api/product-uf returns it (v1.108.25).
+  const ufRows = (rows, year = null) => {
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ uf: rows, year }) }));
   };
   const uf = (sigla, value) => ({ uf: sigla, name: sigla, region: 'S', value, q_mass: 3.5, q_vol: 0, q_count: 0 });
 
@@ -415,21 +416,22 @@ describe('ViewProductProfile — a product with no value in the window is still 
   it('no UF has a value in the window: no bar of zero, and the card says the ranking is by value', async () => {
     // On main the crop read as a herd, ranked the UFs on q_count — 0 for a crop — and drew
     // "PR 0, RS 0" under "Onde Soja (em grão) é criado".
-    ufRows([uf('PR', null), uf('RS', null)]);
+    ufRows([uf('PR', null), uf('RS', null)], 1979);
     const c = renderProfile(SOJA, [S1978, S1979], IPCA(), 'ibge_pam');
     await waitFor(() => expect(c.textContent)
-      .toContain('Nenhuma UF tem valor nesta convenção em 1978–1979, e o ranking é pelo valor.'));
+      .toContain('Nenhuma UF tem valor nesta convenção em 1979, e o ranking é pelo valor.'));
     expect(barCharts).toEqual([]);
     expect(c.textContent).not.toContain('Sem dados por UF');
   });
 
   it('a UF with no value is left out of the bars and named, never a bar of zero', async () => {
-    ufRows([uf('PR', 3000), uf('AC', null), uf('RS', 2000)]);
+    ufRows([uf('PR', 3000), uf('AC', null), uf('RS', 2000)], 1981);
     const c = renderProfile(SOJA, [S1980, S1981], IPCA(), 'ibge_pam');
     await waitFor(() => expect(barCharts.length).toBeGreaterThan(0));
     expect(barCharts[barCharts.length - 1].data.map((d) => d.uf)).toEqual(['PR', 'RS']);
+    // One UF: the rule agrees in number, and names the year the reader ranks.
     expect(c.textContent).toContain(
-      'Sem valor nesta convenção: AC. Não têm valor nesta convenção em 1980–1981, por isso não entram no ranking por valor.');
+      'Sem valor nesta convenção: AC. Não tem valor nesta convenção em 1981, por isso não entra no ranking por valor.');
   });
 });
 
@@ -503,20 +505,20 @@ describe('ViewProductProfile — a window with no year of the series names no ye
 // prod: codornas × AP, 2015–2024, drew AP as a bar of 0 cabeças under "Onde Codornas é criado
 // · 10 maiores". The UFs at zero are named under the chart instead.
 describe('ViewProductProfile — a UF at zero is no bar of the ranking (v1.108.24)', () => {
-  const lidas = (rows) => {
-    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ uf: rows }) }));
+  const lidas = (rows, year = null) => {
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ uf: rows, year }) }));
   };
   const herd = (sigla, q) => ({ uf: sigla, name: sigla, region: 'N', value: null, q_mass: 0, q_vol: 0, q_count: q });
   const flow = (sigla, value) => ({ uf: sigla, name: sigla, region: 'S', value, q_mass: 0, q_vol: 0, q_count: 2 });
   const barras = () => barCharts[barCharts.length - 1].data.map((d) => d.uf);
 
   it('codornas × AP: no UF has a head — no bar, and the card says so and names the UF', async () => {
-    lidas([herd('AP', 0)]);
+    lidas([herd('AP', 0)], 2024);
     const CODORNAS = { ...BOVINO, code: '2680', name: 'Codornas' };
     const c = renderProfile(CODORNAS, [{ y: 2023, v: 0, q: 0 }, { y: 2024, v: 0, q: 0 }]);
-    await waitFor(() => expect(c.textContent).toContain('Nenhuma UF registra cabeças, e o ranking é pelo efetivo.'));
+    await waitFor(() => expect(c.textContent).toContain('Nenhuma UF registra cabeças em 2024, e o ranking é pelo efetivo.'));
     expect(barCharts).toEqual([]);
-    expect(c.textContent).toContain('Sem cabeças: AP. A fonte a registra com efetivo zero, por isso não entra no ranking.');
+    expect(c.textContent).toContain('Sem cabeças em 2024: AP. A fonte a registra com efetivo zero, por isso não entra no ranking.');
     expect(c.textContent).not.toContain('Sem dados por UF');
   });
 
@@ -543,5 +545,51 @@ describe('ViewProductProfile — a UF at zero is no bar of the ranking (v1.108.2
     await waitFor(() => expect(barCharts.length).toBeGreaterThan(0));
     expect(barras()).toEqual(['MT', 'GO']);
     expect(c.textContent).not.toContain('Sem cabeças');
+  });
+});
+
+// ── The UF ranking names the year it measures (v1.108.25) ─────────────────────────────────
+// /api/product-uf sums ONE year, the latest of the period with data for the product, and the
+// card named the period. Measured 2026-11-28 on prod: bovino, 2015–2024, read "Ranking de UFs
+// criadoras · 2015–2024" over Mato Grosso's 32.853.368 cabeças, the 2024 herd alone.
+describe('ViewProductProfile — the UF ranking names the year it measures (v1.108.25)', () => {
+  const lido = (rows, year) => {
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ uf: rows, year }) }));
+  };
+  const herd = (sigla, q) => ({ uf: sigla, name: sigla, region: 'C', value: null, q_mass: 0, q_vol: 0, q_count: q });
+  const JANELA = [{ y: 2015, v: 0, q: 215 }, { y: 2020, v: 0, q: 218 }, { y: 2024, v: 0, q: 238 }];
+  const rotulo = (c) => [...c.querySelectorAll('.sh-overline')]
+    .map((e) => e.textContent).find((t) => t.startsWith('Ranking de UFs'));
+  afterEach(() => { delete window.dataStore; });
+
+  it('bovino, 2015–2024: the card names 2024, the year the reader ranks, not the period', async () => {
+    lido([herd('MT', 32853368), herd('GO', 24000000)], 2024);
+    const c = renderProfile(BOVINO, JANELA);
+    await waitFor(() => expect(barCharts.length).toBeGreaterThan(0));
+    expect(rotulo(c)).toBe('Ranking de UFs criadoras · 2024');
+  });
+
+  it('a partial latest year is marked, as the Visão geral marks it', async () => {
+    window.dataStore = { meta: () => ({ latest: { yearComplete: false, completeYear: 2023, monthsInLatestYear: 8 } }) };
+    lido([herd('MT', 30)], 2024);
+    const c = renderProfile(BOVINO, JANELA);
+    await waitFor(() => expect(barCharts.length).toBeGreaterThan(0));
+    expect(rotulo(c)).toBe('Ranking de UFs criadoras · 2024 (parcial)');
+  });
+
+  it('a reply with no year (a server older than the field): no year is written, never the period', async () => {
+    lido([herd('RS', 0)], undefined);
+    const c = renderProfile(BOVINO, JANELA);
+    await waitFor(() => expect(c.textContent)
+      .toContain('Nenhuma UF registra cabeças no ano mais recente do período, e o ranking é pelo efetivo.'));
+    expect(rotulo(c)).toBe('Ranking de UFs criadoras');
+    expect(c.textContent).toContain('Sem cabeças: RS.');
+  });
+
+  it('while the read is on its way, the card names no year yet', () => {
+    global.fetch = vi.fn(() => new Promise(() => {}));
+    const c = renderProfile(BOVINO, JANELA);
+    expect(c.textContent).toContain('Carregando distribuição por UF…');
+    expect(rotulo(c)).toBe('Ranking de UFs criadoras');
   });
 });

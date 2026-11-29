@@ -78,13 +78,18 @@ function StackedPanels({ series = [], panelHeight = 150 }) {
   // One x axis per row (the grid needs a matched pair per cell). Only the bottom
   // row shows tick labels, so the panels read as a single shared year axis;
   // matches:'x' locks every panel's year range together on zoom/pan.
+  // Every panel's years go to every axis (they match): a short window gets one tick per
+  // year (v1.108.25). The bottom row labels them, unless there is no year to label: an
+  // empty axis would read "0, 2, 4, 6".
+  const years = series.flatMap((s) => (s.data || []).map((d) => d.y));
+  const temAnos = years.some((y) => Number.isFinite(Number(y)));
   const xaxes = {};
   series.forEach((s, si) => {
     const axisKey = si === 0 ? 'xaxis' : `xaxis${si + 1}`;
     xaxes[axisKey] = yearAxis({
-      showticklabels: si === n - 1,
+      showticklabels: si === n - 1 && temAnos,
       ...(si === 0 ? {} : { matches: 'x' }),
-    });
+    }, years);
   });
 
   const layout = baseLayout({

@@ -137,7 +137,8 @@ describe('MultiLineChart — the isolated point', () => {
     expect(reactState.traces).toHaveLength(1);
     expect(reactState.traces[0].legendgroup).toBeUndefined();
     expect(reactState.layout.legend).toEqual({ orientation: 'h', y: 1.12, x: 0, font: { size: 11 } });
-    expect(reactState.layout.xaxis).toEqual(baseLayout({ xaxis: yearAxis() }).xaxis);
+    // The axis of the years drawn (v1.108.25), with nothing of the isolated point's clip.
+    expect(reactState.layout.xaxis).toEqual(baseLayout({ xaxis: yearAxis({}, [2000, 2001]) }).xaxis);
   });
 
   it('keeps the trend lines in their place and draws the markers last', () => {

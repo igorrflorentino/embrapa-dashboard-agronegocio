@@ -56,11 +56,11 @@ function ViewRebanho({ summary, conventions, database }) {
   // `null` (no UF filter) is kept distinct from '' (explicitly none selected) —
   // the same null-vs-empty contract the other producers honour.
   const ufScopeKey = summary?.states == null ? null : summary.states.join(',');
-  const [ufRank, setUfRank] = useRbState({ rows: null, loading: true });
+  const [ufRank, setUfRank] = useRbState({ rows: null, year: null, loading: true });
   useRbEffect(() => {
     if (!activeFocus || !hasGeo) return undefined;
     let alive = true;
-    setUfRank({ rows: null, loading: true });
+    setUfRank({ rows: null, year: null, loading: true });
     const qs = new URLSearchParams({
       banco: database, code: activeFocus, currency: conv.currency, correction: conv.correction,
     });
@@ -75,8 +75,17 @@ function ViewRebanho({ summary, conventions, database }) {
       // Distinguish a LOAD FAILURE from a legitimately empty ranking (else "Sem dados por UF
       // para esta espécie" would read as a false claim when the fetch merely failed).
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then(d => { if (alive) setUfRank({ rows: (d && d.uf) || [], loading: false, error: false }); })
-      .catch(() => { if (alive) setUfRank({ rows: null, loading: false, error: true }); });
+      // `year` is the one year the map draws (the latest of the period with data for the
+      // species), never the period: the card names it (v1.108.25).
+      .then(d => {
+        if (alive) {
+          setUfRank({
+            rows: (d && d.uf) || [], year: Number.isFinite(d && d.year) ? d.year : null,
+            loading: false, error: false,
+          });
+        }
+      })
+      .catch(() => { if (alive) setUfRank({ rows: null, year: null, loading: false, error: true }); });
     return () => { alive = false; };
     // `states` joined, not the array: a fresh array identity every render would
     // refetch on every render, while omitting it entirely would never refetch when
@@ -147,11 +156,21 @@ function ViewRebanho({ summary, conventions, database }) {
 
   // Latest-year composition: each species' headcount share. A cross-species comparison
   // shown ONLY as relative composition (the caveat note makes the non-additivity explicit).
+  // ONE year for the composition (v1.108.25): the latest of the window in which a species has a
+  // point (every species in `available` has one, so there always is a year here). Each species
+  // took its own last point up to the window's end, under a card labelled with that END: a
+  // window past the survey's latest year named a year with no herd, and a species whose series
+  // stops earlier entered with an older year beside the others.
+  const compYear = available.reduce((ano, c) => filtered.allProductTS[c]
+    .filter(d => d.y >= yearStart && d.y <= yearEnd)
+    .reduce((a, d) => (a == null || d.y > a ? d.y : a), ano), null);
   const latestByCode = {};
   available.forEach(c => {
-    const s = filtered.allProductTS[c].filter(d => d.y <= yearEnd);
-    latestByCode[c] = s.length ? s[s.length - 1] : null;
+    latestByCode[c] = compYear == null ? null
+      : (filtered.allProductTS[c].find(d => d.y === compYear) || null);
   });
+  const compAno = window.rotuloDoAno(database, compYear);
+  const periodo = yearStart === yearEnd ? String(yearStart) : `${yearStart}–${yearEnd}`;
   // Idem: rebanho todo zerado não é "0% de cada espécie", é ausência de composição.
   // scalePresent: a species with no headcount in the latest year adds nothing to the total and
   // has no share, rather than a counted zero.
@@ -193,9 +212,12 @@ function ViewRebanho({ summary, conventions, database }) {
   // pesquisa) não tem efetivo ZERO, tem efetivo desconhecido. Medido na tela com
   // 1950–1960: "Efetivo = 0 un" e "Pico histórico = 0 un em 1960" — duas afirmações
   // sobre um período que a PPM não cobre. formatCountQty já devolve '—' para null.
-  const fLast = focusWin[focusWin.length - 1] || { y: yearEnd, q: null };
-  const fPrev = focusWin[focusWin.length - 2] || fLast;
-  const fDelta = window.deltaPct(fPrev.q, fLast.q);
+  // No point in the window, no year either: the stub's `y: yearEnd` read "1960 vs. 1960" on a
+  // window the survey does not reach. The year before the last is null with one year in the
+  // window, where it fell back to the last and read "+0,0% · 2024 vs. 2024" (v1.108.25).
+  const fLast = focusWin[focusWin.length - 1] || { y: null, q: null };
+  const fPrev = focusWin.length >= 2 ? focusWin[focusWin.length - 2] : null;
+  const fDelta = window.deltaPctOf(fPrev, fLast, 'q');
   // The peak among the years with a herd above zero (v1.108.23). The old reduce started from
   // the window's first point, so a window of zeros named its first year: codornas × AP,
   // 2015–2024, read "0 cabeças em 2015".
@@ -207,12 +229,16 @@ function ViewRebanho({ summary, conventions, database }) {
   const ufMapRows = (ufRank.rows || [])
     .map(u => {
       const pos = UF_POS[u.uf];
-      return pos ? { uf: u.uf, col: pos.col, row: pos.row, region: pos.region, value: (u.q_count || 0) * qtyMul } : null;
+      // scalePresent: a UF with no headcount is a tile with no figure ("—"), not a herd of zero.
+      return pos ? { uf: u.uf, col: pos.col, row: pos.row, region: pos.region, value: window.scalePresent(u.q_count, qtyMul) } : null;
     })
     .filter(Boolean);
   // Only UFs where the species is raised: a herd of zero (or no figure) neither enters the
   // "3 maiores" nor becomes the "UF líder" (v1.108.22). The map still draws every UF.
   const ufTop = window.topPositive(ufMapRows, (u) => u.value, 3);
+  // The year the map draws, as the card names it (v1.108.25): the reader sums ONE year, and the
+  // card named the period ("Distribuição por UF · Bovino · 2015–2024" over the 2024 herd).
+  const ufAno = window.rotuloDoAno(database, ufRank.year);
 
   return (
     <>
@@ -256,9 +282,9 @@ function ViewRebanho({ summary, conventions, database }) {
         <window.KpiCardSpark
           label={<>Efetivo · {focusProd.name}</>}
           value={window.formatCountQty(fLast.q, conv, focusUnit)}
-          delta={window.fmtSigned(fDelta)}
+          delta={fPrev ? window.fmtSigned(fDelta) : null}
           deltaPositive={window.deltaUp(fDelta)}
-          sub={`${fLast.y} vs. ${fPrev.y}`}
+          sub={window.subVsAnterior(fPrev, fLast)}
           spark={focusWin.slice(-12).map(d => ({ y: d.y, q: d.q }))}
           sparkKey="q"
           sparkColor="var(--viz-9)"
@@ -280,7 +306,7 @@ function ViewRebanho({ summary, conventions, database }) {
           <window.KpiCardSpark
             label={<>UF líder · {focusProd.name}</>}
             value={ufTop[0].uf}
-            sub={`${ufTop[0].value.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} ${focusUnit}`}
+            sub={`${ufTop[0].value.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} ${focusUnit}${ufAno ? ` em ${ufAno}` : ''}`}
           />
         )}
       </div>
@@ -290,16 +316,23 @@ function ViewRebanho({ summary, conventions, database }) {
         <div className="grid-2">
           <div className="card">
             <window.SectionHeader
-              overline={`Composição do efetivo · ${yearEnd}`}
+              overline={compAno ? `Composição do efetivo · ${compAno}` : 'Composição do efetivo'}
               title="Participação por espécie (cabeças)"
               action={<span className="caption">
                 {compData.length} {compData.length === 1 ? 'espécie' : 'espécies'}
               </span>}
             />
-            <window.Donut data={compData} size={180} valueKey="share" />
+            {compData.length ? <window.Donut data={compData} size={180} valueKey="share" />
+              // A year with points and no head in any of them: no slice to draw, and the lists
+              // below name each species with its reason.
+              : (
+                <p className="caption" style={{ padding: '24px 4px', textAlign: 'center' }}>
+                  Nenhuma espécie tem cabeças em {compAno}.
+                </p>
+              )}
             {compSemCabecas.length > 0 && (
               <window.CollapsingNameList
-                titulo={`Sem cabeças em ${yearEnd}`}
+                titulo={`Sem cabeças em ${compAno}`}
                 itens={compSemCabecas}
                 substantivo="espécies"
                 regra={compSemCabecas.length === 1
@@ -309,7 +342,7 @@ function ViewRebanho({ summary, conventions, database }) {
             )}
             {compSemDado.length > 0 && (
               <window.CollapsingNameList
-                titulo={`Sem dado em ${yearEnd}`}
+                titulo={`Sem dado em ${compAno}`}
                 itens={compSemDado}
                 substantivo="espécies"
                 regra={compSemDado.length === 1
@@ -337,7 +370,7 @@ function ViewRebanho({ summary, conventions, database }) {
       {hasGeo && (
         <div className="card">
           <window.SectionHeader
-            overline={`Distribuição por UF · ${focusProd.name} · ${yearStart}–${yearEnd}`}
+            overline={`Distribuição por UF · ${focusProd.name}${ufAno ? ` · ${ufAno}` : ''}`}
             title={`Onde ${focusProd.name} é criado`}
             action={
               // "…" while the per-UF read is on its way, as the card's body says; "—" when it
@@ -361,8 +394,9 @@ function ViewRebanho({ summary, conventions, database }) {
           ) : ufMapRows.length ? (
             <window.BrazilTileMap data={ufMapRows} valueKey="value" label={focusUnit} />
           ) : (
+            // An empty read has no year: what it says holds for the whole period.
             <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
-              Sem dados por UF para esta espécie.
+              Sem dados por UF para esta espécie em {periodo}.
             </p>
           )}
         </div>

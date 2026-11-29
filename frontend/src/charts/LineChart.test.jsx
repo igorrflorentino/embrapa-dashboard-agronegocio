@@ -23,8 +23,9 @@ vi.mock('./plotlyBundle', () => ({
 import LineChart from './LineChart.jsx';
 import { baseLayout, yearAxis } from './_base';
 
-// The year axis the chart always had: what it gets whenever no point is isolated.
-const plainYearAxis = () => baseLayout({ xaxis: yearAxis() }).xaxis;
+// The year axis the chart always had: what it gets whenever no point is isolated. It is
+// built from the years the chart draws (v1.108.25): a short span ticks once per year.
+const plainYearAxis = (years) => baseLayout({ xaxis: yearAxis({}, years) }).xaxis;
 
 beforeAll(() => {
   globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -64,7 +65,7 @@ describe('LineChart — the isolated point', () => {
     // The year axis stays where the line put it, 2000–2001: Plotly's padding around the
     // marker is clipped back, and the marker is drawn whole at the edge.
     expect(reactState.layout.xaxis).toEqual({
-      ...plainYearAxis(),
+      ...plainYearAxis([2000, 2001]),
       autorangeoptions: { clipmin: 2000, clipmax: 2001 },
     });
   });
@@ -73,8 +74,10 @@ describe('LineChart — the isolated point', () => {
     render(<LineChart data={[{ y: 2001, v: 5 }]} color={RED} />);
     expect(markersOf(reactState.traces)).toHaveLength(1);
     expect(markersOf(reactState.traces)[0].x).toEqual([2001]);
-    // A single year: Plotly centres the axis on it, as it always did.
-    expect(reactState.layout.xaxis).toEqual(plainYearAxis());
+    // A single year: Plotly centres the axis on it, and the year is its only tick (v1.108.25),
+    // where the auto ticks every half year read "2000 2001 2001 2002 2002".
+    expect(reactState.layout.xaxis).toEqual(plainYearAxis([2001]));
+    expect(reactState.layout.xaxis).toMatchObject({ tickmode: 'array', tickvals: [2001], ticktext: ['2001'] });
   });
 
   it('marks only the points without a present neighbour, and leaves every gap open', () => {
@@ -125,7 +128,7 @@ describe('LineChart — the isolated point', () => {
         name: 't',
       },
     ]);
-    expect(reactState.layout.xaxis).toEqual(plainYearAxis());
+    expect(reactState.layout.xaxis).toEqual(plainYearAxis([2001, 2002, 2003]));
   });
 
   it('leaves the fill, the hover and the trend as they were, and draws the marker last', () => {

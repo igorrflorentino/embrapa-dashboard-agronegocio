@@ -903,8 +903,14 @@ def test_serialize_productivity_handles_zero_area_and_empty():
     )
     assert empty["preview"] is False
     assert empty["series"] == [] and empty["byUF"] == []
-    # national carries every contracted field, zeroed, even with no data.
-    assert empty["national"] == {"yieldKgHa": 0.0, "areaHa": 0.0, "prodT": 0.0, "yieldCagr": 0.0}
+    # national carries every contracted field even with no data, each one ABSENT (v1.108.25):
+    # an empty frame has no totals and no growth rate, and the zeros were claims.
+    assert empty["national"] == {
+        "yieldKgHa": None,
+        "areaHa": None,
+        "prodT": None,
+        "yieldCagr": None,
+    }
     # Área colhida zero: o rendimento é INDEFINIDO, não zero (ver o teste dedicado abaixo).
     zero = s.serialize_productivity(
         {
@@ -996,8 +1002,23 @@ def test_serialize_productivity_cagr_nao_estoura_com_rendimento_ausente():
         {"crops": [{"code": "1", "name": "X"}], "active": "1", "active_name": "X", "rows": linhas}
     )
     assert out["series"][0]["yieldKgHa"] is None
-    # Sem os dois extremos não há taxa a declarar; o contrato mantém o 0.0 do default.
-    assert out["national"]["yieldCagr"] == 0.0
+    # Sem os dois extremos não há taxa a declarar: None, não o 0.0 que o default dava até a
+    # v1.108.24 e que a tela lia como "CAGR +0,0%".
+    assert out["national"]["yieldCagr"] is None
+
+
+def test_serialize_productivity_one_year_has_no_growth_rate():
+    """Uma janela de um ano só tem um rendimento e nenhuma taxa de crescimento.
+
+    O default 0.0 fazia a tela da Produtividade escrever "CAGR do rendimento +0,0% · 2024–2024"
+    (medido na prévia sobre a produção, 2026-11-28): uma estabilidade que ninguém mediu. Os
+    totais do ano seguem presentes; só a taxa é ausente."""
+    payload = _productivity_payload()
+    payload["rows"] = payload["rows"][payload["rows"]["reference_year"] == 2024]
+    out = s.serialize_productivity(payload)
+    assert [d["y"] for d in out["series"]] == [2024]
+    assert out["national"]["yieldKgHa"] == pytest.approx(4000.0)
+    assert out["national"]["yieldCagr"] is None
 
 
 def test_uf_data_emits_per_family_quantities():
@@ -2002,12 +2023,12 @@ def test_serialize_products_by_uf_says_whether_the_banco_has_a_reader():
 def test_serialize_product_uf_carries_per_family_quantities():
     """serialize_product_uf feeds the herd-by-UF map + ranking (ViewProductProfile +
     ViewRebanho). A value-less stock must rank by q_count, so the per-family quantities
-    ride along (same ÷1e3/÷1e6 scaling as ufData). Empty df → {uf: []}.
+    ride along (same ÷1e3/÷1e6 scaling as ufData). Empty df → {uf: [], year: None}.
 
     The reader is the cross-product one, which returns the count in TWO totals (herd /
     counted production). For ONE product only one of them can be non-empty, so the payload
     keeps its single ``q_count``: the herd's heads, or the eggs, never both."""
-    assert s.serialize_product_uf(None) == {"uf": []}
+    assert s.serialize_product_uf(None) == {"uf": [], "year": None}
     df = pd.DataFrame(
         [
             {
@@ -2054,6 +2075,32 @@ def test_serialize_product_uf_carries_per_family_quantities():
         )
     )["uf"]
     assert ovos["q_count"] == 3740.0  # 3.74 bi eggs → 3740 mi un
+
+
+def test_serialize_product_uf_names_the_year_it_ranks():
+    """The reader pins the LATEST year of the window, and the payload says which (v1.108.25).
+
+    Perfil do produto labelled this ranking "Ranking de UFs criadoras · 2015–2024" while it
+    ranked 2024 alone (measured on prod, PPM bovino: Mato Grosso at 32.853.368 cabeças, the
+    2024 herd), and the Rebanho map the same. Without the year in the payload no screen
+    could say it.
+    """
+    linha = {
+        "state_acronym": "MT",
+        "state_name": "Mato Grosso",
+        "region_abbrev": "CO",
+        "total_value": None,
+        "q_count_stock": 32_853_368,
+        "q_count_flow": float("nan"),
+    }
+    assert s.serialize_product_uf(pd.DataFrame([{**linha, "reference_year": 2024}]))["year"] == 2024
+    # A numpy integer from BigQuery becomes a JSON int.
+    payload = s.serialize_product_uf(
+        pd.DataFrame([{**linha, "reference_year": 2024}]).astype({"reference_year": "Int64"})
+    )
+    assert payload["year"] == 2024 and type(payload["year"]) is int
+    # A frame without the column (a window-cumulative read) names no year.
+    assert s.serialize_product_uf(pd.DataFrame([linha]))["year"] is None
 
 
 def test_serialize_table_page_shapes_columns_rows_total():

@@ -372,6 +372,65 @@ describe('ViewRebanho — the leader and the 3 maiores raise the species', () =>
     expect(legenda(c)).toBe('—');
     expect(lider(c)).toBeNull();
   });
+
+  // The map draws every UF; one with no figure is a tile with no number, never a herd of zero
+  // (v1.108.25 — `(u.q_count || 0) * qtyMul` made it one).
+  it('a UF with no figure is a tile with no number on the map, and one at zero keeps its zero', async () => {
+    renderRb(lido([{ uf: 'RS', q_count: 0 }, { uf: 'PA', q_count: null }, { uf: 'MT', q_count: 30 }]));
+    await waitFor(() => expect(tileMapProps).toBeTruthy());
+    const tile = (sigla) => tileMapProps.data.find((u) => u.uf === sigla);
+    expect(tile('PA').value).toBeNull();
+    expect(tile('RS').value).toBe(0);
+    expect(tile('MT').value).toBe(30000000);
+  });
+});
+
+// ── The map and the leader name the year they measure (v1.108.25) ─────────────────────────
+// /api/product-uf sums ONE year, the latest of the period with data for the species, and the
+// card named the period: "Distribuição por UF · Bovino · 2015–2024" over the 2024 herd alone.
+describe('ViewRebanho — the map and the leader name the year they measure (v1.108.25)', () => {
+  const renderRb = (resposta) => {
+    stubGlobals(FIXTURE);
+    global.fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(resposta) }));
+    return render(
+      <ViewRebanho summary={{}} database="ibge_ppm" conventions={window.DEFAULT_CONVENTIONS} />,
+    ).container;
+  };
+  const rotulo = (c) => [...c.querySelectorAll('.sh-ov')]
+    .map((e) => e.textContent).find((t) => t.startsWith('Distribuição por UF'));
+  const liderSub = (c) => {
+    const card = [...c.querySelectorAll('.kpi')]
+      .find((k) => k.querySelector('.kpi-label').textContent.startsWith('UF líder'));
+    return card ? card.querySelector('.kpi-sub').textContent : null;
+  };
+  afterEach(() => { delete window.dataStore; });
+
+  it('the card and the leader name the year the reader returns, not the period', async () => {
+    const c = renderRb({ uf: [{ uf: 'MT', q_count: 30 }, { uf: 'GO', q_count: 20 }], year: 2021 });
+    await waitFor(() => expect(tileMapProps).toBeTruthy());
+    expect(rotulo(c)).toBe('Distribuição por UF · Bovino · 2021');
+    expect(liderSub(c)).toBe('30.000.000 cabeças em 2021');
+  });
+
+  it('a partial latest year is marked, as the Visão geral marks it', async () => {
+    window.dataStore = { meta: () => ({ latest: { yearComplete: false, completeYear: 2020, monthsInLatestYear: 8 } }) };
+    const c = renderRb({ uf: [{ uf: 'MT', q_count: 30 }], year: 2021 });
+    await waitFor(() => expect(tileMapProps).toBeTruthy());
+    expect(rotulo(c)).toBe('Distribuição por UF · Bovino · 2021 (parcial)');
+  });
+
+  it('a reply with no year: neither the card nor the leader writes one, never the period', async () => {
+    const c = renderRb({ uf: [{ uf: 'MT', q_count: 30 }] });
+    await waitFor(() => expect(tileMapProps).toBeTruthy());
+    expect(rotulo(c)).toBe('Distribuição por UF · Bovino');
+    expect(liderSub(c)).toBe('30.000.000 cabeças');
+  });
+
+  it('an empty read has no year, and the sentence names the period it covers', async () => {
+    const c = renderRb({ uf: [], year: null });
+    await waitFor(() => expect(c.textContent).toContain('Sem dados por UF para esta espécie em 2020–2021.'));
+    expect(rotulo(c)).toBe('Distribuição por UF · Bovino');
+  });
 });
 
 // ── A maximum of zeros is no maximum (v1.108.23) ──────────────────────────────────────────
@@ -495,5 +554,46 @@ describe('ViewRebanho — a species with no head is out of the count and the com
   it('one species with heads: the caption says "1 espécie"', () => {
     const c = renderCom([FIXTURE.products[0], CODORNAS], { [CODORNAS.code]: serie([0, 0]) });
     expect(legenda(c)).toBe('1 espécie');
+  });
+});
+
+// ── The composition is ONE year of the window (v1.108.25) ──────────────────────────────────
+// Each species took its own last point up to the window's end, under a card labelled with
+// that END: a window past the survey's latest year named a year with no herd, and a species
+// whose series stops earlier entered with an older year beside the others.
+describe('ViewRebanho — the composition is one year of the window (v1.108.25)', () => {
+  const renderJanela = (yearStart, yearEnd, ts = {}) => {
+    stubGlobals({ ...FIXTURE, yearStart, yearEnd, allProductTS: { ...FIXTURE.allProductTS, ...ts } });
+    return render(
+      <ViewRebanho summary={{}} database="ibge_ppm" conventions={window.DEFAULT_CONVENTIONS} />,
+    ).container;
+  };
+  const rotulo = (c) => [...c.querySelectorAll('.sh-ov')]
+    .map((e) => e.textContent).find((t) => t.startsWith('Composição do efetivo'));
+  const ponto = (y, q) => ({ y, v: 0, q, family: 'count' });
+
+  beforeEach(async () => { await import('./CollapsingNameList.jsx'); });
+
+  it('a species whose series stops earlier does not enter with its older year', () => {
+    // Suíno stops in 2020: it entered the 2021 composition with its 2020 herd.
+    const c = renderJanela(2020, 2021, { '2675': [ponto(2020, 40)] });
+    expect(rotulo(c)).toBe('Composição do efetivo · 2021');
+    expect(donutProps.data.map((d) => d.name)).toEqual(['Bovino']);
+    expect(c.textContent).toContain('Sem dado em 2021: Suíno. A fonte não traz o efetivo dessa espécie nesse ano');
+  });
+
+  it('a window past the data names the year of the herd it draws, not the window’s end', () => {
+    const c = renderJanela(2020, 2023);
+    expect(rotulo(c)).toBe('Composição do efetivo · 2021');
+    expect(donutProps.data.map((d) => [d.name, d.q])).toEqual([['Bovino', 234000000], ['Suíno', 42000000]]);
+  });
+
+  it('a year whose herds are all at zero: a sentence instead of an empty donut, and the list names them', () => {
+    const c = renderJanela(2020, 2021, {
+      '2670': [ponto(2020, 200), ponto(2021, 0)], '2675': [ponto(2020, 40), ponto(2021, 0)],
+    });
+    expect(donutProps).toBeUndefined();
+    expect(c.textContent).toContain('Nenhuma espécie tem cabeças em 2021.');
+    expect(c.textContent).toContain('Sem cabeças em 2021: Bovino, Suíno. O efetivo dessas espécies é zero nesse ano');
   });
 });

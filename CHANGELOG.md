@@ -7,6 +7,226 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.25] - 2026-11-28
+
+**Cada número diz o ano que mede, e uma janela de um ano só deixa de comparar o ano consigo
+mesmo.** Fecha os seis achados das Notas da v1.108.24. Uma janela de um ano escrevia "+0,0% ·
+2024 vs. 2024" e "CAGR +0,0%" onde não há o que comparar; uma janela sem nenhum ano da série
+desenhava quadros vazios; o ranking por UF do Perfil do produto e o mapa do Rebanho mediam o
+último ano e escreviam a janela inteira; e a composição da Visão geral juntava anos diferentes e
+deixava produtos de fora sem nomeá-los. A regra segue a das v1.108.21 a v1.108.24: os desenhos
+mostram tudo; as contagens, os rankings e as composições mostram só o que está acima de zero e
+nomeiam o resto, com o motivo.
+
+### Corrigido
+- **Janela de um ano só: o ano não é mais comparado consigo mesmo.**
+  - Exemplo: PPM, 2024–2024. A Visão geral dizia "2024 vs. 2024" nos quatro indicadores e
+    "Variação acumulada: +0%"; o Rebanho, "+0,0% · 2024 vs. 2024" ao lado do efetivo. Agora os
+    indicadores dizem "2024 · único ano da série na janela", sem variação, e a série diz
+    "Variação acumulada: — · único ano da série na janela".
+  - Produtividade (PAM, 2024–2024): o "CAGR do rendimento" dizia "+0,0% · ganho de
+    produtividade · 2024–2024". Agora diz "—" e "2024 · único ano da série na janela". O
+    servidor deixou de mandar a taxa 0,0 quando não há dois anos (`serialize_productivity`), e a
+    tela recusa também uma resposta antiga, guardada em cache, que ainda traga o zero.
+  - Comparativo entre produtos (PAM, soja, 2024–2024): a tabela dizia "+0%" e "+0,0%". Agora as
+    duas colunas ficam em "—", e a tabela diz "2024 é o único ano da série na janela: a variação
+    acumulada e o CAGR medem a mudança entre dois anos, e não há um segundo ano para comparar."
+    O gráfico dizia "1 produtos"; agora diz "1 produto".
+  - A mesma recusa, com a mesma frase, no Comparativo entre territórios, no Cruzamento de fontes
+    (com os dois seletores no mesmo ano) e no indicador "Valor" do Perfil do território, que
+    escrevia só o ano ("2021").
+  - A regra mora em `frontend/src/ui/seriesUtils.js`:
+    - `deltaPctIn` recusa dois extremos no mesmo ano;
+    - `cagrPct` e `accumPct` recusam um intervalo de zero anos, que um `|| 1` transformava em um
+      ano, e `spanYears` devolve 0 para um ponto só;
+    - `window.subVsAnterior` escreve o subtítulo: "2025 vs. 2024", "2024 · único ano da série na
+      janela" ou "sem dados na janela";
+    - `deltaWhyNot` dá o motivo da recusa.
+  - O eixo de anos repetia marcas ("2023 2024 2024 2025 2025"), porque o Plotly escolhia meio
+    ano de intervalo. Agora os sete gráficos com eixo de anos passam os anos que desenham
+    (`yearAxis`, em `frontend/src/charts/_base.jsx`): um ano só tem uma marca; até 5 anos, uma
+    marca por ano; sem ano nenhum, nenhuma marca.
+- **A Produtividade, enquanto carrega, não mostra zeros.**
+  - Por cerca de um segundo, a faixa dizia "0 kg/ha · 0 vs. 0", "0 ha · safra 0", "0 t · safra
+    0" e "ganho de produtividade · 0–0": o quadro provisório do produtor (`producers.js`) era
+    feito de zeros. Agora cada indicador diz "…" e "carregando a série…", e cada gráfico diz
+    "Carregando a série…".
+  - Se a leitura falhou: "não foi possível carregar a série". Numa janela sem ano da lavoura:
+    "sem dados na janela".
+  - O gráfico da área colhida arredonda com `roundPresent`, como o do rendimento ao lado: uma
+    área ausente não vira colheita zero. Hoje a API sempre manda a área como número; a regra
+    vale para quando não mandar.
+- **Janela sem nenhum ano da série** (Perfil do produto, PPM, bovino, 1950–1960; a PPM começa em
+  1974):
+  - Os gráficos do efetivo e da participação desenhavam quadros vazios, com o eixo em "0, 2, 4,
+    6". Agora cada um diz "Nenhum ano de 1950–1960 tem dados de Bovino."
+  - O ranking por UF dizia "Sem dados por UF para este produto." Agora termina com "em
+    1950–1960".
+  - Achados ao corrigir, pela mesma causa (o ponto de reserva de uma série vazia):
+    - na Visão geral, as quantidades diziam "0 t" e "0 m³": o ponto de reserva zerava as
+      medidas. Agora dizem "—";
+    - no Rebanho, o indicador do efetivo dizia "1960 vs. 1960" numa janela que a pesquisa não
+      alcança: o ponto de reserva levava o último ano da janela. Agora diz "sem dados na
+      janela";
+    - `deltaWhyNot` escrevia "sem valor em null nesta convenção". Agora diz "série sem
+      extremos".
+- **Um gráfico de participação sem participação** (Perfil do produto, PPM, codornas × AP,
+  2015–2024): com o efetivo da cesta em zero em todos os anos, a participação não existe, e o
+  cartão desenhava um quadro vazio de 0 a 4. Agora diz "Nenhum ano de 2015–2024 tem efetivo
+  acima de zero na cesta, e sem efetivo não há participação."
+- **Geografia: os rankings mostram só quem produziu e nomeiam o resto.**
+  - Exemplo: PAM, açaí, AP + RS. "Maiores estados produtores · 2025" desenhava o RS com R$ 0 ao
+    lado do AP, com R$ 92 mi. Agora o cartão diz "Estado produtor · 2025", desenha o AP e diz
+    embaixo "Valor zero em 2025: RS. A fonte a registra com valor zero, por isso não entra no
+    ranking."
+  - O valor ausente virava 0 antes do ranking (`u[valueKey] * mul`). Agora a ausência chega ao
+    ranking (`scalePresent`), e cada UF de fora é nomeada com o seu motivo: sem valor nesta
+    convenção, ou valor zero.
+  - Soma por região: "2 macrorregiões · Norte (parcial) · Sul (parcial)", com o Sul em R$ 0,
+    agora é "1 macrorregião · Norte · R$ 92,5 mi" e "Valor zero em 2025: Sul." Uma região cujas
+    UFs não têm valor fica sem valor, e não em zero: `regionData` soma com `addPresent`.
+  - A lista de municípios mostra só quem produziu, nomeia o resto e segue a métrica da tela.
+    Antes, ordenava pelo valor mesmo com a tela em quantidade.
+  - A base de dados do estado não desenha produto em zero: nomeia-o e conta "1 produto". Só com
+    zeros, diz por quê em vez de desenhar barras vazias.
+  - O mapa de calor deixa em branco o ano sem valor. Antes o pintava com a cor do menor valor.
+  - Com só o RS escolhido, "Mapa de calor · ano × município (12 maiores)" desenhava os 12
+    primeiros municípios em ordem alfabética, todos em zero, numa escala de −0,4 a 0,4 R$. Achado
+    ao conferir esta versão. Agora:
+    - os "maiores" são só os que têm valor acima de zero, e um empate no ano do mapa se desfaz
+      pelo pico da janela;
+    - sem nenhum acima de zero, o cartão diz "Nenhum município de RS tem valor acima de zero em
+      1974–2025.";
+    - com a seleção dentro do limite, desenha todas e o título diz quantas ("2 UFs"), não
+      "maiores".
+- **O ranking por UF diz o ano que mede.**
+  - O leitor por UF (`/api/product-uf`) soma o ano mais recente da janela com dado do produto. O
+    Perfil do produto dizia "Ranking de UFs criadoras · 2015–2024" sobre o efetivo de 2024 só
+    (PPM, bovino: MT com 32.853.368 cabeças), e o mapa do Rebanho, "Distribuição por UF · … ·
+    2015–2024".
+  - A API agora devolve o ano: `{"uf": [...], "year": 2024}`, e `null` numa leitura vazia. Os
+    dois cartões e a "UF líder" do Rebanho escrevem "· 2024", com "(parcial)" se o ano estiver
+    incompleto. Uma resposta sem o campo (de um servidor anterior a esta versão) não leva ano
+    nenhum ao cartão, e nunca a janela.
+  - O ano sai do mesmo `SELECT` que ranqueia (`max(reference_year)`, em `serving/sql.py`).
+- **A composição da Visão geral é de um ano só e nomeia o que deixa de fora.**
+  - O cartão escrevia o último ano da janela e pegava, de cada produto, o último ano que ele
+    tinha. Na PAM, 2020–2026, dizia "Composição · 2026" sobre dados de 2025; agora diz "· 2025".
+    No Rebanho, na mesma janela, "Composição do efetivo · 2026" e o mapa "· 2020–2026" agora
+    dizem "· 2025".
+  - No COMEX (US$), "Composição · 2026 (parcial)" somava 35 produtos com o último ano de cada
+    um: US$ 29,6 mi de US$ 66.728 mi (0,04%). Por exemplo, o óleo de soja refinado de 1999
+    (US$ 16,7 mi), as tangerinas de 2016 (US$ 7,6 mi) e a madeira de coníferas serrada de 2017
+    (US$ 3,7 mi). Agora eles ficam fora e são nomeados: "Sem dado em 2026 (parcial): 35
+    produtos. A fonte não traz esses produtos nesse ano, por isso não entram na composição."
+  - Cada produto de fora é nomeado com o seu motivo: valor zero, sem valor nesta convenção, sem
+    dado no ano, ou efetivo de rebanho. Na PPM os oito rebanhos saíam calados; agora: "Efetivo
+    de rebanho: Bovino, Bubalino, Caprino, Codornas, Equino, Galináceos - total, Ovino, Suíno -
+    total. O efetivo é um estoque, sem valor monetário, e não entra na composição."
+  - Vale também para o recorte abaixo da UF, e para a composição do efetivo no Rebanho: um ano
+    só e, com todas as espécies em zero, uma frase em vez de um gráfico vazio.
+- No mapa do Rebanho, uma UF sem número fica sem número; uma UF em zero mantém o zero.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-11-28, com o código do
+  `main` e o desta versão:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | Visão geral, PPM, 2024–2024 | "2024 vs. 2024" nos 4 indicadores; "Variação acumulada: +0%"; eixo "2023 2024 2024 2025"; os 8 rebanhos fora da composição, calados | "2024 · único ano da série na janela" nos 4; "Variação acumulada: — · único ano da série na janela"; eixo "2024"; "Efetivo de rebanho: Bovino, …" |
+  | Rebanho, PPM, 2024–2024 | "+0,0% · 2024 vs. 2024"; mapa "· 2024–2024" | "2024 · único ano da série na janela"; mapa "· 2024" |
+  | Rebanho, PPM, 2020–2026 | "Composição do efetivo · 2026" sobre 2025; mapa "· 2020–2026" | "· 2025" nos dois |
+  | Produtividade, PAM, 2024–2024 | "+0,0% · 2024 vs. 2024"; "CAGR +0,0% · 2024–2024"; ao carregar, "0 kg/ha · 0 vs. 0" e "safra 0" | "2024 · único ano da série na janela"; CAGR "—"; ao carregar, "…" e "carregando a série…" |
+  | Comparativo entre produtos, PAM · soja, 2024–2024 | "1 produtos"; "+0%" e "+0,0%" | "1 produto"; "—" e "—", com a frase do ano único |
+  | Perfil do produto, PPM · bovino, 1950–1960 | dois quadros vazios, eixo "0 2 4 6"; "Sem dados por UF para este produto." | "Nenhum ano de 1950–1960 tem dados de Bovino."; "… em 1950–1960." |
+  | Perfil do produto, PPM · codornas × AP, 2015–2024 | participação: quadro vazio de 0 a 4; "Ranking de UFs criadoras · 2015–2024" | "Nenhum ano de 2015–2024 tem efetivo acima de zero na cesta…"; "· 2024" |
+  | Perfil do produto, PPM · bovino, 2015–2024 | "Ranking de UFs criadoras · 2015–2024" | "· 2024"; a API responde `"year": 2024` (e `null` em 1950–1960) |
+  | Geografia, PAM · açaí, AP + RS | "Maiores estados produtores · 2025": AP 92 mi e RS 0; "2 macrorregiões", Sul em R$ 0 | "Estado produtor · 2025": AP; "Valor zero em 2025: RS."; "1 macrorregião", Norte; "Valor zero em 2025: Sul." |
+  | Geografia, PAM · açaí × RS | mapa de calor "(12 maiores)": 12 municípios em zero, escala de −0,4 a 0,4; "Sul · R$ 0" | "Nenhum município de RS tem valor acima de zero em 1974–2025."; "Nenhuma macrorregião do recorte tem valor acima de zero em 2025." |
+  | Visão geral, PAM, 2020–2026 | "Composição · 2026" | "Composição · 2025" |
+  | Visão geral, COMEX (US$) | 35 produtos de anos anteriores dentro da composição de 2026 (parcial) | "Sem dado em 2026 (parcial): 35 produtos. …" |
+
+- A API muda num ponto: `/api/product-uf` devolve `year`. O dbt não muda, e o merge não dispara a
+  reconstrução da base analítica; o painel é publicado sozinho no merge. Documentado em
+  `docs/frontend_data_contract.md` §3.4 e em `PLANS/react_migration_contract_map.md`.
+
+### Testes
+- vitest, 70 testes novos:
+  - 19 em `ViewGeography.cov.test.jsx`: os rankings por UF, por região e por município; a base de
+    dados do estado; o mapa de calor (o ano sem valor em branco; os "maiores" acima de zero; o
+    empate; a seleção dentro do limite; só zeros; só ausência; por município).
+  - 10 em `ViewOverview.test.jsx`: a composição de um ano, marcado se parcial; cada produto de
+    fora com o seu motivo; a concordância de número; os rebanhos; um ano sem fatia; nenhum
+    ponto na janela; o recorte.
+  - 8 em `ViewRebanho.test.jsx`: o ano do mapa e da UF líder (parcial, ausente, leitura vazia);
+    a composição de um ano; a UF sem número no mapa.
+  - 6 em `ViewProductivity.cov.test.jsx` (um ano, carregando, falha, janela sem dado, área
+    ausente e um controle) e 1 em `producers.test.js` (o quadro provisório diz que carrega).
+  - 6 em `dataFilters.cov.test.js` e 1 em `absenceOfMeasure.test.js` (`rotuloDoAno`).
+  - 5 em `_base.test.jsx`: `yearAxis` com um ano, com até 5, com mais, sem ano (ou com anos
+    inválidos) e com o pedido de quem chama.
+  - 4 em `ViewProductProfile.test.jsx`: o ano do ranking, parcial, ausente e enquanto carrega.
+  - 3 em `ViewProductCompare.cov.test.jsx`, 2 em `ViewTerritoryCompare.test.jsx`, 2 em
+    `ViewCrossSource.cov.test.jsx` e 2 em `ViewTerritoryProfile.cov.test.jsx`: a janela de um ano,
+    cada um com um controle de dois anos.
+  - 1 em `seriesUtils.cov.test.js` (`accumPct` recusa zero anos).
+- 10 testes ajustados, de propósito:
+  - 2 de `seriesUtils.test.js`: `spanYears` devolve 0 para um ponto só, e não mais 1; um CAGR
+    sobre zero anos é `null`;
+  - 3 de `ViewProductProfile.test.jsx` e 1 de `ViewProductProfile.cov.test.jsx`: o ranking leva
+    o ano que mede, e a frase sem dados, o período;
+  - 1 de `ViewOverview.test.jsx` e 1 de `dataFilters.cov.test.js`: um produto ausente também é
+    nomeado;
+  - 1 de `LineChart.test.jsx`: o eixo é montado com os anos desenhados, e um ano só é a sua
+    única marca;
+  - 1 de `absenceGuard.test.js`: saem da lista de exceções as duas chamadas que esta versão
+    removeu, o `|| 1` de `spanYears` e o `|| 0` da largura das barras da lista de municípios da
+    Geografia. Uma exceção sem a chamada correspondente reprova a varredura.
+- pytest, 4 casos novos e 4 ajustados:
+  - novos: os leitores por UF fixados no último ano devolvem o ano (`production_by_uf` e
+    `comex_by_uf`); `serialize_product_uf` leva o ano; uma janela de um ano não tem taxa de
+    crescimento na Produtividade;
+  - ajustados: o quadro vazio da Produtividade e uma taxa sem os dois extremos mandam `null`, e
+    não `0.0` (2); a resposta vazia do ranking por UF leva `"year": null`, no serializador e na
+    rota (2).
+- Contraprova com o código do `main` (as telas e o servidor de lá, com os testes novos):
+  - vitest: 63 dos 70 testes novos falham, e os 10 ajustados também;
+  - os 7 que passam no `main` são os controles: dois anos na janela (5), uma região com valor
+    que soma o que está presente, e o eixo de uma janela longa. A regra nova não muda nada que
+    já estava certo;
+  - o que o `main` imprime, nos que falham:
+    - Produtividade: `0 kg/ha`, `—`, `0 vs. 0` ao carregar e na falha; `0 t`, `safra 0` sem dado;
+      `+0,0%` com um ano; a área ausente desenhada como `0`;
+    - Comparativo entre produtos, entre territórios e Cruzamento de fontes: `+0%`; "1 produtos";
+    - Perfil do território: "2021"; o produtor: `loading` indefinido;
+  - pytest: os 4 novos e os 4 ajustados falham com o `src` do `main` (o módulo carregado foi
+    conferido), e os outros 481 dos arquivos tocados passam.
+- vitest: 2.388 passando em 111 arquivos (70 a mais que na v1.108.24), com a cobertura acima dos
+  mínimos, numa rodada só e sem tempo limite estourado. pytest: 2.660 passando (15 pulados no
+  Windows, que só rodam no Linux), cobertura de 99,33%. `npm run lint`, `npm run build`,
+  `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- Achados vizinhos, fora desta versão, medidos na mesma prévia:
+  - **A Produtividade, enquanto carrega, some com a lavoura** (cerca de um segundo): o seletor
+    desaparece e os títulos perdem o nome ("· produtividade nacional", "Onde  rende mais"). O
+    quadro provisório do produtor não traz a lavoura nem a lista (`crop: { code: '', name: '' }`,
+    `crops: []`).
+  - **A ficha técnica repete a janela sem dado**: no Perfil do produto, bovino em 1950–1960, diz
+    "Cobertura temporal: 1950–1960", e a PPM começa em 1974.
+  - **A legenda do "Efetivo ao longo do tempo"** (Rebanho) cobre o começo das séries a 1280 px,
+    com barra de rolagem. O `main` faz o mesmo.
+  - **Valores do banco inteiro sob a cesta, por alguns segundos**: na Geografia, PAM, açaí,
+    AP + RS, com o cubo frio, o RS aparece com R$ 51 bi e o AP com R$ 243 mi por 5 a 15 s, antes
+    do AP com R$ 92 mi. Também visto no Perfil do território (Notas da v1.108.23).
+  - **O mapa de UFs (`BrazilTileMap`) escreve "—" para o zero e para a ausência.** A cor já os
+    distingue; o texto, não.
+  - **Quantidade ausente vira zero no servidor**: `serialize_products_by_uf` e
+    `serialize_productivity` mandam as quantidades por `_num`, que troca a ausência por 0. Na
+    base de dados da Geografia em massa ou volume, um produto sem quantidade seria nomeado como
+    "zero".
+  - **A lista de municípios da Geografia** pode medir um ano diferente do que o mapa escreve, e o
+    corte em 100 municípios não é dito.
+  - **A composição de um recorte** não nomeia os produtos da cesta que o recorte não produz.
+
 ## [1.108.24] - 2026-11-28
 
 **O zero deixa de contar como produção nos rankings, contagens e composições que ainda o

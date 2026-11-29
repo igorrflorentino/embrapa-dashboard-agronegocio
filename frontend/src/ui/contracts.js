@@ -142,7 +142,8 @@
 // @property {string}  areaUnit          e.g. 'ha'.
 // @property {{code:string,name:string}}   crop
 // @property {{code:string,name:string}[]} crops
-// @property {{yieldKgHa:number,areaHa:number,prodT:number,yieldCagr:number}} national
+// @property {boolean} [loading]          Only on the producer's frame while the read is on its way (no series yet); a failed read has `loadError` instead.
+// @property {{yieldKgHa:(number|null),areaHa:(number|null),prodT:(number|null),yieldCagr:(number|null)}} national   The latest year's totals and the yield CAGR. null when the rows do not give them (v1.108.25): an empty window has no totals, and ONE year has no growth rate — the 0.0 defaults read "CAGR +0,0%".
 // @property {{y:number,yieldKgHa:number,areaHa:number,prodT:number}[]} series   prodT = yieldKgHa × areaHa ÷ 1000.
 // @property {{uf:string,name:string,region:string,col:number,row:number,yieldKgHa:number,areaHa:number,prodT:number}[]} byUF   col/row decorated client-side (decorateUfRows).
 //

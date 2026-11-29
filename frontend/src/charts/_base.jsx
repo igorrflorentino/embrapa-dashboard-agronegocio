@@ -253,9 +253,31 @@ export function seriesMax(rows, pick) {
  *  resize. `tickformat: 'd'` keeps the labels integer years. Spread `over` last so
  *  subplot panels can add `showticklabels` / `matches` etc.:
  *    xaxis: yearAxis()                              // single chart
- *    xaxis: yearAxis({ showticklabels: false })     // stacked-panel row */
-export function yearAxis(over = {}) {
-  return { tickformat: 'd', ...over };
+ *    xaxis: yearAxis({ showticklabels: false })     // stacked-panel row
+ *
+ *  `years` — the x values the chart draws, every point's year whether or not it has a value
+ *  (Plotly autoranges x over all of them) — fixes the two spans where the auto ticks lie
+ *  (v1.108.25):
+ *    - A SHORT span. The auto step is range ÷ (5 to 10 ticks, by width), rounded up to 1, 2 or
+ *      5 × 10^k, so up to 5 years it can fall to half a year. One year autoranges to ±1 and
+ *      gets a tick every 0,5, which `tickformat 'd'` rounds into "2023 2024 2024 2025 2025".
+ *      Up to SHORT_YEAR_SPAN years the axis gets one tick per year; one year, that year alone.
+ *    - NO year at all. Plotly's empty axis is [-1, 6], labelled "0, 2, 4, 6" under a frame
+ *      that measures nothing: no tick labels.
+ *  Without `years` (null), the auto ticks as before. */
+export const SHORT_YEAR_SPAN = 5;
+export function yearAxis(over = {}, years = null) {
+  const ax = { tickformat: 'd' };
+  if (years != null) {
+    // A missing year is no year: Number(null) and Number('') are 0, which would put the axis
+    // at year 0.
+    const ys = [...new Set(years.filter((y) => y != null && y !== '').map(Number).filter(Number.isFinite))]
+      .sort((a, b) => a - b);
+    if (!ys.length) ax.showticklabels = false;
+    else if (ys.length === 1) Object.assign(ax, { tickmode: 'array', tickvals: ys, ticktext: ys.map(String) });
+    else if (ys[ys.length - 1] - ys[0] <= SHORT_YEAR_SPAN) Object.assign(ax, { tickmode: 'linear', tick0: ys[0], dtick: 1 });
+  }
+  return { ...ax, ...over };
 }
 
 /** Base layout shared by all charts — transparent bg, DS fonts/colors, light

@@ -816,16 +816,21 @@ window.productivityData = function productivityData(bancoId, crop, summary) {
   );
   const data = get(key);
   if (!data) {
+    // The frame of a read on its way (or failed): `loading` tells the view which, and the
+    // rate is absent. `yieldCagr: 0` read "CAGR +0,0%" beside "0 kg/ha · 0 vs. 0" until the
+    // series arrived (v1.108.25).
+    const loadError = errorOf(key);
     return {
       preview: false,
-      loadError: errorOf(key),
+      loading: !loadError,
+      loadError,
       notApplicable,
       crop: { code: '', name: '' },
       crops: [],
       yieldUnit: 'kg/ha',
       areaUnit: 'ha',
       series: [],
-      national: { yieldCagr: 0 },
+      national: { yieldCagr: null },
       states: [],
       byUF: [],
     };

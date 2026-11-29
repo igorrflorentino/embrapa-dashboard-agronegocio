@@ -208,8 +208,9 @@ function Heatmap({ rows = [], valueKey = 'v', valueLabel = '', height }) {
     // numeric axis renders the heatmap cells identically (centred on each year, width
     // 1) while letting yearAxis() THIN the labels to fit the width — a category axis
     // pinned all ~39 years and crushed them into "198619871988…" on a wide card
-    // (audit AXIS-2). yearAxis = integer ticks, Plotly auto-density by width.
-    xaxis: yearAxis(),
+    // (audit AXIS-2). yearAxis = integer ticks, Plotly auto-density by width — and, over a
+    // short span, one tick per year (v1.108.25: one year read "2023 2024 2024 2025 2025").
+    xaxis: yearAxis({}, x),
     yaxis: { type: 'category', autorange: 'reversed', automargin: true },
   });
 

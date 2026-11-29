@@ -54,14 +54,23 @@ describe('VIZ_SCALE — a rampa categórica compartilhada', () => {
 
 describe('accumPct — variação acumulada', () => {
   it('accumPct is the total percent change, NULL when the base cannot answer', () => {
-    expect(window.accumPct(100, 150)).toBeCloseTo(50, 6);
+    expect(window.accumPct(100, 150, 3)).toBeCloseTo(50, 6);
     // Base ausente ou não-positiva: a razão é INDEFINIDA. Devolver 0 aqui (o que este
     // teste afirmava até a v1.49.0) fazia a tela dizer "não variou" para uma série que
     // saiu de R$ 0,47 bi para R$ 4,72 bi — o defeito estava fixado pelo próprio teste.
-    expect(window.accumPct(0, 150)).toBeNull();
-    expect(window.accumPct(-5, 150)).toBeNull();
-    expect(window.accumPct(null, 150)).toBeNull();
-    expect(window.accumPct(100, null)).toBeNull();
+    expect(window.accumPct(0, 150, 3)).toBeNull();
+    expect(window.accumPct(-5, 150, 3)).toBeNull();
+    expect(window.accumPct(null, 150, 3)).toBeNull();
+    expect(window.accumPct(100, null, 3)).toBeNull();
+  });
+
+  // The span is the same argument cagrPct takes (v1.108.25): over zero years, the two extremes
+  // are one point, and "Variação acumulada +0%" claimed a stability nobody measured.
+  it('accumPct refuses a span of zero years, as cagrPct does', () => {
+    expect(window.accumPct(260, 260, 0)).toBeNull();
+    expect(window.accumPct(100, 150, 0)).toBeNull();
+    expect(window.accumPct(100, 150)).toBeNull();
+    expect(window.accumPct(100, 150, 1)).toBeCloseTo(50, 6);
   });
 
 

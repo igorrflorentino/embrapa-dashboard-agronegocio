@@ -59,7 +59,8 @@ function DualAxisLineChart({ series = [], height = 200, showLegend = true }) {
     margin: { l: 56, r: 60, t: 18, b: 30 },
     showlegend: showLegend,
     legend: { orientation: 'h', x: 0, y: 1.08, font: { size: 11 }, ...legendOrder },
-    xaxis: yearAxis(xClip),
+    // Every series' years: a short window gets one tick per year, an empty one none.
+    xaxis: yearAxis(xClip, series.flatMap((s) => (s.data || []).map((d) => d.y))),
     yaxis: {
       title: { text: leftUnit || '', font: { size: 11 }, standoff: 8 },
       ...ptBrLinearAxis(maxForUnit(leftUnit)),

@@ -18,6 +18,14 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 // duas metades do PEVS com o mesmo nome em silêncio.
 import './filtersSchema.js';
 
+// The REAL growth helpers (seriesUtils.js and data.js, loaded by vitest.setup.js), kept before
+// any stubGlobals call replaces them: the one-year tests at the end check the rule, and the
+// stand-ins below know nothing of a span of zero years.
+const REAL_GROWTH = {
+  accumPct: window.accumPct, cagrPct: window.cagrPct, spanYears: window.spanYears,
+  fmtSigned: window.fmtSigned,
+};
+
 let multiLineProps;
 
 function stubGlobals(filtered) {
@@ -534,5 +542,51 @@ describe('ViewProductCompare — under a UF subset the series are the UFs’ own
     expect(multiLineProps.series).toHaveLength(3);
     expect(c.querySelector('.na-note').textContent)
       .toContain('As séries por produto deste banco existem só para o Brasil inteiro');
+  });
+});
+
+// ── A window of one year (v1.108.25) ─────────────────────────────────────────────────────────
+// PAM, soja, 2024–2024: the table read "+0%" and "+0,0%" (the base year was the last, and a
+// `|| 1` made up a one-year span), and the chart's header counted "1 produtos".
+describe('ViewProductCompare — a window of one year (v1.108.25)', () => {
+  const soja = (overrides = {}) => ({
+    selectedProducts: ['P1'],
+    allProductTS: { P1: [{ y: 2023, v: 240, q: 150 }, { y: 2024, v: 260, q: 144 }] },
+    products: [{ code: 'P1', name: 'Soja (em grão)', family: 'mass' }],
+    yearStart: 2024,
+    yearEnd: 2024,
+    ...overrides,
+  });
+  const renderReal = (fx) => {
+    stubGlobals(fx);
+    Object.assign(window, REAL_GROWTH);
+    return render(<ViewProductCompare summary={{}} conventions={{}} database="ibge_pam" />).container;
+  };
+  // [produto, magnitude, variação acumulada, CAGR, família] of the table's first row.
+  const row = (c) => [...c.querySelector('.pc-table tbody tr').cells].map((td) => td.textContent.trim());
+  const chartAction = (c) => [...c.querySelectorAll('.sh')]
+    .find((sh) => sh.querySelector('.sh-ov').textContent.startsWith('Séries normalizadas'))
+    .querySelector('.sh-action').textContent;
+
+  it('the two growth columns have no number, and the table says why', () => {
+    const c = renderReal(soja());
+    const [, , accum, cagr] = row(c);
+    expect(accum).toBe('—');
+    expect(cagr).toBe('—');
+    expect(c.textContent).toContain(
+      '2024 é o único ano da série na janela: a variação acumulada e o CAGR medem a mudança '
+      + 'entre dois anos, e não há um segundo ano para comparar.');
+  });
+
+  it('one product is "1 produto"', () => {
+    expect(chartAction(renderReal(soja()))).toBe('1 produto');
+  });
+
+  it('control: with a second year the columns measure again, and the note is gone', () => {
+    const c = renderReal(soja({ yearStart: 2023 }));
+    const [, , accum, cagr] = row(c);
+    expect(accum).toBe('+8%'); // 240 → 260
+    expect(cagr).toBe('+8,3%');
+    expect(c.textContent).not.toContain('único ano');
   });
 });

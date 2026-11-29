@@ -49,13 +49,13 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // `null` (no UF filter) is kept distinct from '' (explicitly none selected) —
   // the same null-vs-empty contract the other producers honour.
   const ufScopeKey = summary?.states == null ? null : summary.states.join(',');
-  const [ufRank, setUfRank] = usePPState({ rows: null, loading: true });
+  const [ufRank, setUfRank] = usePPState({ rows: null, year: null, loading: true });
   React.useEffect(() => {
     // Only fetch when the UF card will actually render (hasGeo) — skip the needless
     // request for non-geo bancos (e.g. COMTRADE) where the card is gated off.
     if (!activeCode || !hasGeo) return undefined;
     let alive = true;
-    setUfRank({ rows: null, loading: true });
+    setUfRank({ rows: null, year: null, loading: true });
     const qs = new URLSearchParams({
       banco: database,
       code: activeCode,
@@ -76,10 +76,17 @@ function ViewProductProfile({ families, summary, database, conventions }) {
       // which would read as a false analytical claim (the product has no UF breakdown).
       .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then((d) => {
-        if (alive) setUfRank({ rows: (d && d.uf) || [], loading: false, error: false });
+        // `year` is the one year the reader ranks (the latest of the period with data for the
+        // product), never the period: the card names it (v1.108.25).
+        if (alive) {
+          setUfRank({
+            rows: (d && d.uf) || [], year: Number.isFinite(d && d.year) ? d.year : null,
+            loading: false, error: false,
+          });
+        }
       })
       .catch(() => {
-        if (alive) setUfRank({ rows: null, loading: false, error: true });
+        if (alive) setUfRank({ rows: null, year: null, loading: false, error: true });
       });
     return () => {
       alive = false;
@@ -225,19 +232,24 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   const shareSeries = win.map(d => ({ y: d.y, v: parte(d) }));
 
   const last = win[win.length - 1] || { v: null, q: null };
-  const prev = win[win.length - 2] || last;
+  // The year before the last, or null when the window holds one year of the series: it fell
+  // back to `last`, and the cards compared a year with itself, "+0,0% · 2024 vs. 2024"
+  // (v1.108.25).
+  const prev = win.length >= 2 ? win[win.length - 2] : null;
   // A window with no year of the series has no year to name. The cards read "undefined vs.
   // undefined" (Efetivo, Quantidade) and "sem valor em undefined nesta convenção" (Valor), and
   // the ficha técnica "Efetivo ()" — PPM, bovino, 1950–1960, a window before the survey
   // begins (v1.108.24). They say "sem dados na janela", peakOf's words for the same absence.
   const semAnos = win.length === 0;
-  const subPar = semAnos ? 'sem dados na janela' : `${last.y} vs. ${prev.y}`;
+  const subPar = window.subVsAnterior(prev, semAnos ? null : last);
   const lastValAbs = window.scalePresent(last.v, 1e6 * cvf);
-  const prevValAbs = window.scalePresent(prev.v, 1e6 * cvf);
+  const prevValAbs = prev ? window.scalePresent(prev.v, 1e6 * cvf) : null;
   // A janela que termina num ano de reforma (1994, por exemplo) compararia duas moedas no
   // último par: a mesma recusa do Visão geral (deltaPctIn), com o motivo no subtítulo.
   const eraBreaks = window.valueEraBreaksFor ? window.valueEraBreaksFor(database) : [];
-  const deltaV = window.deltaPctIn({ y: prev.y, v: prevValAbs }, { y: last.y, v: lastValAbs }, eraBreaks);
+  const deltaV = prev
+    ? window.deltaPctIn({ y: prev.y, v: prevValAbs }, { y: last.y, v: lastValAbs }, eraBreaks)
+    : null;
   // WHY the value card has no number, or no variation. The snapshot knows which years the
   // convention does not reach and which other correction does (valueGap.coveredBy), and the
   // card says it in the words of the "Variação acumulada" refusal (deltaWhyNot): "sem valor em
@@ -249,14 +261,18 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // No value in the last year, no variation to show: the card drops its '—' badge and the
   // subtitle carries the reason.
   const semValorNoUltimo = lastValAbs == null;
+  // With one year in the window and a value in it, subPar already says why there is no
+  // variation; there is no second reason to add.
   const porQueV = semAnos ? null
     : semValorNoUltimo
       ? window.deltaWhyNot({ y: last.y, v: null }, { y: last.y, v: null }, null, motivo)
-      : window.deltaWhyNot({ y: prev.y, v: prevValAbs }, { y: last.y, v: lastValAbs }, eraBreaks, motivo);
+      : prev
+        ? window.deltaWhyNot({ y: prev.y, v: prevValAbs }, { y: last.y, v: lastValAbs }, eraBreaks, motivo)
+        : null;
   const subValor = semAnos ? subPar
     : semValorNoUltimo ? porQueV
       : porQueV ? `${subPar} · ${porQueV}` : subPar;
-  const deltaQ = window.deltaPct(prev.q, last.q);
+  const deltaQ = window.deltaPctOf(prev, last, 'q');
   // scalePresent, não `last.q * qtyMul`: em JS `null * fator === 0`, e a quantidade
   // AUSENTE (janela sem ponto algum — `last` cai no fallback `{v: null, q: null}`)
   // aparecia como "0 t", afirmando que o produto não rendeu nada. É o defeito da
@@ -283,19 +299,44 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // A UF at zero is no bar either (v1.108.24). The reader returns every UF of the selection,
   // and codornas × AP drew AP as a bar of 0 cabeças among the "10 maiores". topPositive
   // keeps the order the sort gave (largest first, ties in reader order); the UFs at zero are
-  // named under the chart, as the UFs with no value are. The rule names no period: the
-  // reader ranks the latest year of the window, not the window.
+  // named under the chart, as the UFs with no value are. The list's title names the year the
+  // reader ranks (the latest of the window with data), never the window.
   const ufZero = ufLidas.filter(u => Number.isFinite(ufMedida(u)) && !(ufMedida(u) > 0))
     .map(u => u.uf).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const ufRows = window.topPositive(ufLidas, ufMedida, 10)
     .map(u => ({ ...u, _m: isStock ? u.q_count * qtyMul : u.value }));
   const periodo = yearStart === yearEnd ? String(yearStart) : `${yearStart}–${yearEnd}`;
+  // The year the UF ranking measures, as the card names it (v1.108.25). The reader sums ONE
+  // year, the latest of the period with data for the product, and the card named the period:
+  // Mato Grosso's 32.853.368 cabeças of 2024 read as a 2015–2024 sum. With no year to name (a
+  // server older than the field), the sentences say "no ano mais recente do período".
+  const ufAno = window.rotuloDoAno(database, ufRank.year);
+  const ufEmAno = ufAno ? `em ${ufAno}` : 'no ano mais recente do período';
   // A flow with no value in ANY year of the window: the value, price and share charts would be
   // empty plots with an axis that measures nothing ("0 a 4 R$"). Each card says so instead.
   const semValorNaJanela = !isStock && !win.some(d => Number.isFinite(d.v));
   const graficoSemValor = (
     <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
       Nenhum ano de {periodo} tem valor nesta convenção.
+    </p>
+  );
+  // A window with no year of the series has nothing to draw in ANY card, and each one drew an
+  // empty frame with its year axis at "0, 2, 4, 6" — PPM, bovino, 1950–1960 (v1.108.25). It
+  // comes before the convention's sentence: there the convention is not what is missing.
+  const graficoSemAnos = (
+    <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
+      Nenhum ano de {periodo} tem dados de {prod.name}.
+    </p>
+  );
+  // A share needs a basket total above zero. With none in any year there is no share to draw:
+  // codornas × AP, 2015–2024, a basket whose efetivo is zero every year, drew an empty frame
+  // with a 0–4 axis (v1.108.25). A flow with no value at all has its own sentence above.
+  const semParticipacao = !semAnos && !shareSeries.some(d => Number.isFinite(d.v));
+  const graficoSemParticipacao = (
+    <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
+      {isStock
+        ? `Nenhum ano de ${periodo} tem efetivo acima de zero na cesta, e sem efetivo não há participação.`
+        : `Nenhum ano de ${periodo} tem valor acima de zero na cesta, e sem valor não há participação.`}
     </p>
   );
   const ufScaled = window.scaleSeries(
@@ -309,11 +350,12 @@ function ViewProductProfile({ families, summary, database, conventions }) {
       titulo="Sem valor nesta convenção"
       itens={ufSemValor.map(u => u.uf)}
       substantivo="UFs"
-      regra={`Não têm valor nesta convenção em ${periodo}, por isso não entram no ranking por valor.`} />
+      regra={`${ufSemValor.length === 1 ? 'Não tem' : 'Não têm'} valor nesta convenção ${ufEmAno}, `
+        + `por isso não ${ufSemValor.length === 1 ? 'entra' : 'entram'} no ranking por valor.`} />
   );
   const ufZeroNota = (
     <window.CollapsingNameList
-      titulo={isStock ? 'Sem cabeças' : 'Valor zero'}
+      titulo={`${isStock ? 'Sem cabeças' : 'Valor zero'}${ufAno ? ` em ${ufAno}` : ''}`}
       itens={ufZero}
       substantivo="UFs"
       regra={`A fonte ${ufZero.length === 1 ? 'a registra' : 'as registra'} com ${isStock ? 'efetivo' : 'valor'} zero, `
@@ -358,7 +400,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
           <window.KpiCardSpark
             label={<>Efetivo · {famTag}</>}
             value={fmtQty(last.q)}
-            delta={window.fmtSigned(deltaQ)}
+            delta={prev ? window.fmtSigned(deltaQ) : null}
             deltaPositive={window.deltaUp(deltaQ)}
             sub={subPar}
             spark={presentes(win.slice(-12).map(d => ({ y: d.y, q: d.q })), 'q')}
@@ -369,7 +411,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
           <window.KpiCardSpark
             label={`Valor · ${monLabel}`}
             value={window.formatValue(window.scalePresent(last.v, 1e6), conv)}
-            delta={semValorNoUltimo ? null : window.fmtSigned(deltaV)}
+            delta={semValorNoUltimo || !prev ? null : window.fmtSigned(deltaV)}
             deltaPositive={window.deltaUp(deltaV)}
             sub={subValor}
             spark={presentes(win.slice(-12).map(d => ({ y: d.y, v: d.v })), 'v')}
@@ -392,7 +434,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             value={lastQtyScaled == null
               ? '—'
               : lastQtyScaled.toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' ' + unitAx}
-            delta={window.fmtSigned(deltaQ)}
+            delta={prev ? window.fmtSigned(deltaQ) : null}
             deltaPositive={window.deltaUp(deltaQ)}
             sub={subPar}
             spark={presentes(win.slice(-12).map(d => ({ y: d.y, q: d.q })), 'q')}
@@ -433,14 +475,17 @@ function ViewProductProfile({ families, summary, database, conventions }) {
                 overline={<>Série do efetivo · {famTag}</>}
                 title={`${prod.name} · efetivo (${qtyScaled.label})`}
               />
-              <window.LineChart data={qtyScaled.data} label={qtyScaled.label} valueKey="q" color={qColor} height={230} trend />
+              {semAnos ? graficoSemAnos
+                : <window.LineChart data={qtyScaled.data} label={qtyScaled.label} valueKey="q" color={qColor} height={230} trend />}
             </div>
             <div className="card">
               <window.SectionHeader
                 overline="Participação no efetivo · % do total da cesta"
                 title={`Participação de ${prod.name} no efetivo`}
               />
-              <window.LineChart data={shareSeries} label="% do efetivo" valueKey="v" color="var(--viz-5)" height={230} />
+              {semAnos ? graficoSemAnos
+                : semParticipacao ? graficoSemParticipacao
+                  : <window.LineChart data={shareSeries} label="% do efetivo" valueKey="v" color="var(--viz-5)" height={230} />}
             </div>
           </div>
           <p className="caption" style={{ margin: '4px 2px 0' }}>
@@ -457,15 +502,17 @@ function ViewProductProfile({ families, summary, database, conventions }) {
                 overline={`Série de valor · ${monLabel}`}
                 title={`${prod.name} · valor (${valScaled.label})`}
               />
-              {semValorNaJanela ? graficoSemValor
-                : <window.LineChart data={valScaled.data} label={valScaled.label} valueKey="v" color="var(--viz-1)" height={230} />}
+              {semAnos ? graficoSemAnos
+                : semValorNaJanela ? graficoSemValor
+                  : <window.LineChart data={valScaled.data} label={valScaled.label} valueKey="v" color="var(--viz-1)" height={230} />}
             </div>
             <div className="card">
               <window.SectionHeader
                 overline={<>Série de quantidade · {famTag}</>}
                 title={`${prod.name} · quantidade (${qtyScaled.label})`}
               />
-              <window.LineChart data={qtyScaled.data} label={qtyScaled.label} valueKey="q" color={qColor} height={230} />
+              {semAnos ? graficoSemAnos
+                : <window.LineChart data={qtyScaled.data} label={qtyScaled.label} valueKey="q" color={qColor} height={230} />}
             </div>
           </div>
 
@@ -476,8 +523,9 @@ function ViewProductProfile({ families, summary, database, conventions }) {
                 overline="Preço médio implícito · valor ÷ quantidade"
                 title={`${fx.symbol} por ${perUnit} · ${yearStart}–${yearEnd}`}
               />
-              {semValorNaJanela ? graficoSemValor
-                : <window.LineChart data={priceSeries} label={fx.symbol + '/' + perUnit} valueKey="v" color="var(--viz-7)" height={220} trend />}
+              {semAnos ? graficoSemAnos
+                : semValorNaJanela ? graficoSemValor
+                  : <window.LineChart data={priceSeries} label={fx.symbol + '/' + perUnit} valueKey="v" color="var(--viz-7)" height={220} trend />}
               {/* The price stands on the rows with both measures; a year where they hold too
                   little of the value says so, by name, as Parceiros does for a partner. */}
               <window.CollapsingNameList
@@ -498,8 +546,10 @@ function ViewProductProfile({ families, summary, database, conventions }) {
                 overline="Participação na cesta · % do valor total"
                 title={`Participação de ${prod.name} na cesta`}
               />
-              {semValorNaJanela ? graficoSemValor
-                : <window.LineChart data={shareSeries} label="% da cesta" valueKey="v" color="var(--viz-5)" height={220} />}
+              {semAnos ? graficoSemAnos
+                : semValorNaJanela ? graficoSemValor
+                  : semParticipacao ? graficoSemParticipacao
+                    : <window.LineChart data={shareSeries} label="% da cesta" valueKey="v" color="var(--viz-5)" height={220} />}
             </div>
           </div>
         </>
@@ -510,7 +560,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
         {hasGeo && (
         <div className="card">
           <window.SectionHeader
-            overline={`Ranking de UFs ${isStock ? 'criadoras' : 'produtoras'} · ${yearStart}–${yearEnd}`}
+            overline={`Ranking de UFs ${isStock ? 'criadoras' : 'produtoras'}${ufAno ? ` · ${ufAno}` : ''}`}
             title={`Onde ${prod.name} ${isStock ? 'é criado' : 'é produzido'}`}
             action={<span className="caption">10 maiores · {ufScaled.label}</span>}
           />
@@ -534,8 +584,8 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             <>
               <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
                 {isStock
-                  ? 'Nenhuma UF registra cabeças, e o ranking é pelo efetivo.'
-                  : 'Nenhuma UF tem valor acima de zero, e o ranking é pelo valor.'}
+                  ? `Nenhuma UF registra cabeças ${ufEmAno}, e o ranking é pelo efetivo.`
+                  : `Nenhuma UF tem valor acima de zero ${ufEmAno}, e o ranking é pelo valor.`}
               </p>
               {ufZeroNota}
               {ufSemValorNota}
@@ -544,11 +594,12 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             // Rows came back, none with a value: the data exists, the convention does not reach
             // it. "Sem dados por UF" would say the product has no distribution at all.
             <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
-              Nenhuma UF tem valor nesta convenção em {periodo}, e o ranking é pelo valor.
+              Nenhuma UF tem valor nesta convenção {ufEmAno}, e o ranking é pelo valor.
             </p>
           ) : (
+            // An empty read has no year: what it says holds for the whole period.
             <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
-              Sem dados por UF para este produto.
+              Sem dados por UF para este produto em {periodo}.
             </p>
           )}
         </div>

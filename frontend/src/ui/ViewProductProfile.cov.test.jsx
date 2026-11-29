@@ -279,7 +279,8 @@ describe('ViewProductProfile — flow product render', () => {
       <ViewProductProfile families={['mass']} summary={{}} database="ibge_pevs" conventions={CONV} />
     );
     await waitFor(() => {
-      expect(container.textContent).toContain('Sem dados por UF para este produto.');
+      // An empty read names no year: the sentence holds for the period asked (v1.108.25).
+      expect(container.textContent).toContain('Sem dados por UF para este produto em 2019–2020.');
     });
   });
 });

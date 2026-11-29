@@ -207,7 +207,7 @@ describe('applyFilters — national path', () => {
     expect(out.topProducts[0].color).toBeDefined();
   });
 
-  it('um produto com valor ZERO no ano não é fatia: vai para topProductsZero, e o ausente para nenhum dos dois (v1.108.24)', () => {
+  it('um produto com valor ZERO no ano não é fatia: vai para topProductsZero, e o ausente para a lista dele (v1.108.24/25)', () => {
     const snap = makeSnapshot();
     snap.productTS.P2 = [
       { y: 2020, v: 0, q: 0, family: 'mass' }, { y: 2021, v: 0, q: 0, family: 'mass' },
@@ -220,6 +220,54 @@ describe('applyFilters — national path', () => {
     expect(out.topProducts.map((p) => p.name)).toEqual(['Produto 1']);
     expect(out.topProducts[0].share).toBe(1);
     expect(out.topProductsZero.map((p) => p.name)).toEqual(['Produto 2']);
+    // The absent one is in a list of its own (v1.108.25), never with the zeros.
+    expect(out.topProductsLeftOut.zero.map((p) => p.name)).toEqual(['Produto 2']);
+    expect(out.topProductsLeftOut.semValor.map((p) => p.name)).toEqual(['Produto 3']);
+  });
+
+  it('a composição é de UM ano: o mais recente da janela com ponto de um produto de valor (v1.108.25)', () => {
+    const snap = makeSnapshot();
+    // A série de P2 para em 2020: ela entrava com o ponto de 2020 ao lado do 2021 de P1, sob
+    // um cartão rotulado 2021.
+    snap.productTS.P2 = [{ y: 2020, v: 99, q: 1, family: 'mass' }];
+    installGlobals(snap);
+    const out = window.applyFilters({ basket: ['P1', 'P2'] }, 'ibge_pevs');
+    expect(out.compositionYear).toBe(2021);
+    expect(out.topProducts.map((p) => [p.name, p.share])).toEqual([['Produto 1', 1]]);
+    expect(out.topProductsLeftOut.semDado.map((p) => p.name)).toEqual(['Produto 2']);
+  });
+
+  it('o ano da composição respeita a janela: com fim em 2020, é 2020', () => {
+    installGlobals(makeSnapshot());
+    const out = window.applyFilters(
+      { basket: ['P1', 'P2'], startDate: '2020-01-01', endDate: '2020-12-31' }, 'ibge_pevs');
+    expect(out.compositionYear).toBe(2020);
+    expect(out.topProducts.map((p) => p.value)).toEqual([20, 10]);
+  });
+
+  it('um rebanho não é fatia, não define o ano da composição e é nomeado como tal (v1.108.25)', () => {
+    const snap = makeSnapshot();
+    snap.products.push({ code: 'B', name: 'Bovino', family: 'count', measure_kind: 'stock' });
+    // O rebanho tem 2022; os produtos de valor param em 2021.
+    snap.productTS.B = [
+      { y: 2021, v: null, q: 230, family: 'count' }, { y: 2022, v: null, q: 234, family: 'count' },
+    ];
+    installGlobals(snap);
+    const out = window.applyFilters(
+      { basket: ['P1', 'B'], startDate: '2020-01-01', endDate: '2022-12-31' }, 'ibge_pevs');
+    expect(out.compositionYear).toBe(2021);
+    expect(out.topProducts.map((p) => p.name)).toEqual(['Produto 1']);
+    expect(out.topProductsLeftOut.rebanho.map((p) => p.name)).toEqual(['Bovino']);
+    expect(out.topProductsLeftOut.semValor).toEqual([]);
+  });
+
+  it('sem ponto de produto de valor na janela: sem ano e sem fatia, e o produto fica em "sem dado"', () => {
+    installGlobals(makeSnapshot());
+    const out = window.applyFilters(
+      { basket: ['P1'], startDate: '2030-01-01', endDate: '2031-12-31' }, 'ibge_pevs');
+    expect(out.compositionYear).toBeNull();
+    expect(out.topProducts).toEqual([]);
+    expect(out.topProductsLeftOut.semDado.map((p) => p.name)).toEqual(['Produto 1']);
   });
 
   it('a year window via startDate/endDate trims ts + qualityTs', () => {
@@ -558,5 +606,36 @@ describe('applyFilters — a count is two totals, the herd and the counted produ
   it('a basket with no count product has no count group', () => {
     installGlobals(countSnapshot());
     expect(window.applyFilters({ basket: ['M'] }, 'ibge_pevs').countGroups).toEqual([]);
+  });
+});
+
+// ── A region of absences is absent, not R$ 0 (v1.108.25) ─────────────────────
+// `ufs.reduce((s, u) => s + u.value, 0)` summed a region whose UFs had no value in the
+// convention to 0 (in JS `0 + null === 0`), and Geografia drew a bar of nothing for it.
+describe('applyFilters — regionData keeps an absent value absent', () => {
+  const ufRow = (uf, region, value) => ({
+    uf, name: uf, region, value, q_mass: 1, q_vol: 0, q_count_stock: 0, q_count_flow: 0,
+  });
+
+  it('a region whose UFs all lack the value has no value, and still counts its UFs', () => {
+    const snap = makeSnapshot();
+    snap.ufData = [ufRow('PA', 'N', null), ufRow('AM', 'N', null), ufRow('SP', 'SE', 3)];
+    installGlobals(snap);
+    const out = window.applyFilters({ basket: null }, 'ibge_pevs');
+    const norte = out.regionData.find((r) => r.id === 'N');
+    expect(norte.value).toBeNull();
+    expect(norte.ufs).toBe(2);
+    // The quantity is a number in every UF and still sums.
+    expect(norte.q_mass).toBe(2);
+    expect(out.regionData.find((r) => r.id === 'SE').value).toBe(3);
+  });
+
+  it('control: a region with one UF valued sums what is present, and a zero stays a zero', () => {
+    const snap = makeSnapshot();
+    snap.ufData = [ufRow('PA', 'N', null), ufRow('AM', 'N', 2), ufRow('SP', 'SE', 0)];
+    installGlobals(snap);
+    const out = window.applyFilters({ basket: null }, 'ibge_pevs');
+    expect(out.regionData.find((r) => r.id === 'N').value).toBe(2);
+    expect(out.regionData.find((r) => r.id === 'SE').value).toBe(0);
   });
 });

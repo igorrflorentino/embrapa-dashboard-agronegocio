@@ -81,8 +81,11 @@ function ViewCrossSource({ value, onChange }) {
     // `?? null`, não `|| 0`: um extremo AUSENTE virava 0, e o último ponto zerado publicava
     // "−100%" de variação e de CAGR, uma queda que ninguém mediu. Ausente, accumPct e
     // cagrPct recusam, e fmtV já escreve '—'.
+    // One span for both columns: a series with one year in the window has none, and both
+    // refuse instead of reading "+0%" (v1.108.25).
     const v0 = pts[0]?.v ?? null, vT = pts[pts.length - 1]?.v ?? null;
-    return { ...s, v0, vT, cagr: window.cagrPct(v0, vT, window.spanYears(pts)), accum: window.accumPct(v0, vT) };
+    const anos = window.spanYears(pts);
+    return { ...s, v0, vT, cagr: window.cagrPct(v0, vT, anos), accum: window.accumPct(v0, vT, anos) };
   });
 
   // ── Pairwise correlation on YoY growth, aligned BY YEAR (point.y), not array
@@ -321,6 +324,14 @@ function ViewCrossSource({ value, onChange }) {
             </tbody>
           </table>
         </div>
+        {/* A window of one year (both selectors on it) has no span: the growth columns refuse,
+            and the table says why (v1.108.25). */}
+        {effY0 === effY1 && (
+          <p className="caption" style={{ margin: '8px 2px 0' }}>
+            <strong>{effY1}</strong> é o único ano da janela: a variação acumulada e o CAGR medem a
+            mudança entre dois anos, e não há um segundo ano para comparar.
+          </p>
+        )}
       </div>
 
       {/* Ratio / coefficient panel — same unit, exactly 2 series */}

@@ -61,6 +61,28 @@ function rankMunisFromCube(cube, mesh, yearStart, yearEnd) {
 // How many municípios the RANKING lists. Display-only: the map always draws every
 // município that has a row, or the ones past the cut would read as "sem produção".
 const MUNI_LIST_CAP = 100;
+// How many UFs or municípios the heatmap draws when the selection has more ("12 maiores").
+const HEAT_CAP = 12;
+const HEAT_EMPTY = { linhas: [], candidatas: [], corte: false };
+// What the heatmap draws out of its candidates, every place of the selection with a year in
+// the window (v1.108.25). The order is the ranking's: the value in the map year, largest
+// first. Ties are broken by the peak of the window. Before, among places at zero in the map
+// year, the code order of the cube decided.
+//   - A place with nothing above zero in the window is never one of the "maiores". With every
+//     município at zero (PAM, açaí × RS), the card drew the first 12 IBGE codes of the UF as
+//     "12 maiores", over a colour scale of −0,4 to 0,4.
+//   - When the selection fits under the cap there is no cut, and every candidate is drawn: a
+//     drawing shows everything.
+//   - With nothing above zero anywhere, nothing is drawn, and the card says so.
+function heatCut(candidatas, cap) {
+  const pico = (r) => r.values.reduce((m, d) => (d.v > m ? d.v : m), 0);
+  const ordem = (r) => (Number.isFinite(r.rankValue) ? r.rankValue : -Infinity);
+  // -Infinity − -Infinity is NaN, which falls through to the peak.
+  const ordenadas = candidatas.slice().sort((a, b) => (ordem(b) - ordem(a)) || (pico(b) - pico(a)));
+  if (!ordenadas.some((r) => pico(r) > 0)) return { linhas: [], candidatas: ordenadas, corte: false };
+  if (ordenadas.length <= cap) return { linhas: ordenadas, candidatas: ordenadas, corte: false };
+  return { linhas: ordenadas.filter((r) => pico(r) > 0).slice(0, cap), candidatas: ordenadas, corte: true };
+}
 // Per-value compact magnitude (e.g. 113_008_308 → "113,0 mi") — the SAME rule the
 // choropleth popup and tile map already apply per-cell, reused here so the
 // município ranking stops showing raw, unscaled figures ("113.008.308,7 R$")
@@ -73,6 +95,55 @@ function fmtCompact(v) {
     return mp.suffix ? `${txt} ${mp.suffix}` : txt;
   }
   return (v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+}
+
+// The places a ranking of this view leaves out, in two lists that never merge (v1.108.25):
+// a measure at zero is a measurement of no production; an absent one was never measured
+// (in a currency convention, usually an index that does not reach the year). Until then the
+// absence became 0 on the way in (`u[valueKey] * mul`) and both were bars of nothing.
+// `genero` agrees the pronouns with the place: 'f' for UF and região, 'm' for município.
+// `soma` marks a place that is a SUM of UFs (a região): the source wrote no zero for it.
+// CollapsingNameList draws nothing for an empty list.
+function ForaDoRanking({ zero, semMedida, dim, ano, genero, substantivo, soma = false }) {
+  const um = (lista) => lista.length === 1;
+  const entra = (lista) => (um(lista) ? 'entra' : 'entram');
+  const pron = (lista) => (genero === 'm' ? (um(lista) ? 'o' : 'os') : (um(lista) ? 'a' : 'as'));
+  const ele = (lista) => (genero === 'm' ? (um(lista) ? 'ele' : 'eles') : (um(lista) ? 'ela' : 'elas'));
+  const porValor = dim.id === 'value';
+  const rebanho = !!(dim.group && dim.group.total === 'stock');
+  // What the source wrote for them, and what it did not bring.
+  const medidaZero = porValor ? 'valor zero' : rebanho ? 'efetivo zero' : 'quantidade zero';
+  const medidaAusente = rebanho ? 'o efetivo' : 'a quantidade';
+  const zeroTitulo = dim.group
+    ? `Sem ${dim.group.plural} em ${ano}`
+    : `${porValor ? 'Valor' : 'Quantidade'} zero em ${ano}`;
+  return (
+    <>
+      <window.CollapsingNameList
+        titulo={zeroTitulo}
+        itens={zero}
+        substantivo={substantivo}
+        regra={soma
+          ? `${um(zero) ? 'A soma das UFs dela no recorte é zero' : 'Em cada uma, a soma das UFs do recorte é zero'}, por isso não ${entra(zero)} no ranking.`
+          : `A fonte ${pron(zero)} registra com ${medidaZero}, por isso não ${entra(zero)} no ranking.`} />
+      <window.CollapsingNameList
+        titulo={porValor ? 'Sem valor nesta convenção' : `Sem dado em ${ano}`}
+        itens={semMedida}
+        substantivo={substantivo}
+        regra={porValor
+          ? `${um(semMedida) ? 'Não tem' : 'Não têm'} valor nesta convenção em ${ano}, por isso não ${entra(semMedida)} no ranking.`
+          : `A fonte não traz ${medidaAusente} para ${ele(semMedida)} nesse ano, por isso não ${entra(semMedida)} no ranking.`} />
+    </>
+  );
+}
+
+// The rows a ranking leaves out, split by reason and named (sorted, pt-BR).
+function foraDoRanking(rows, valueKey, nome) {
+  const nomes = (rs) => rs.map(nome).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return {
+    zero: nomes(rows.filter((r) => Number.isFinite(r[valueKey]) && !(r[valueKey] > 0))),
+    semMedida: nomes(rows.filter((r) => !Number.isFinite(r[valueKey]))),
+  };
 }
 
 function ViewGeography({ families, conventions, summary, database, territoryCompare = null, setTerritoryCompare = null }) {
@@ -329,17 +400,21 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
     };
   }, [scope, activeMuniRows, muniExportRead]);
 
-  // Scale geo datasets according to active dimension's multiplier
+  // Scale geo datasets according to active dimension's multiplier. scalePresent, not
+  // `u[valueKey] * mul`: in JS `null * mul === 0`, so a UF with no value in this convention
+  // came out as a UF at R$ 0, and "Maiores estados produtores" drew it as a bar of nothing
+  // (PAM, açaí, AP + RS: RS at R$ 0 beside AP, v1.108.25). The maps already told the two
+  // apart (null → "sem dado"); the rankings below can now too.
   const scaledUFs = useGeoMemo(
-    () => realUfData.map(u => ({ ...u, [valueKey]: u[valueKey] * mul })),
+    () => realUfData.map(u => ({ ...u, [valueKey]: window.scalePresent(u[valueKey], mul) })),
     [valueKey, mul, realUfData]
   );
   const scaledRegions = useGeoMemo(
-    () => filtered.regionData.map(r => ({ ...r, [valueKey]: r[valueKey] * mul })),
+    () => filtered.regionData.map(r => ({ ...r, [valueKey]: window.scalePresent(r[valueKey], mul) })),
     [valueKey, mul, filtered]
   );
   const scaledMunis = useGeoMemo(
-    () => activeMuniRows.map(m => ({ ...m, [valueKey]: (m[valueKey] || 0) * mul })),
+    () => activeMuniRows.map(m => ({ ...m, [valueKey]: window.scalePresent(m[valueKey], mul) })),
     [valueKey, mul, activeMuniRows]
   );
 
@@ -359,27 +434,32 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   // heatmap (silently wrong) with no on-screen warning once the basket note had
   // cleared. Reading the SAME source the map reads makes the two agree by
   // construction — there is only one (UF × year) grid in this view now.
-  const heatRows = useGeoMemo(() => {
+  // Each branch builds the CANDIDATES and hands them to heatCut, which picks what is drawn.
+  const heat = useGeoMemo(() => {
     const yearStart = filtered.yearStart, yearEnd = filtered.yearEnd;
 
     if (scope === 'uf') {
       const yearly = Array.isArray(filtered.ufYearlySeries) ? filtered.ufYearlySeries : [];
-      if (!yearly.length) return [];
-      const keepUf = new Set(scaledUFs.map(u => u.uf)); // real-UF + state-filtered already
-      const order = scaledUFs.slice().sort((a, b) => b[valueKey] - a[valueKey]).slice(0, 12).map(u => u.uf);
+      if (!yearly.length) return HEAT_EMPTY;
+      // Each UF's value in the map year, the ranking's own number (scaledUFs holds the real
+      // UFs of the selection only).
+      const rankOf = new Map(scaledUFs.map(u => [u.uf, u[valueKey]]));
       const names = ufNameMap();
       const byUf = {};
       yearly.forEach(r => {
-        if (!keepUf.has(r.uf)) return;
+        if (!rankOf.has(r.uf)) return;
         if (r.year < yearStart || r.year > yearEnd) return;
         const row = byUf[r.uf] || (byUf[r.uf] = { values: [] });
-        row.values.push({ y: r.year, v: (r[valueKey] || 0) * mul });
+        // An absent cell stays absent (the heatmap leaves it blank) instead of taking the
+        // colour of the smallest value (v1.108.25).
+        row.values.push({ y: r.year, v: window.scalePresent(r[valueKey], mul) });
       });
-      return order.filter(uf => byUf[uf]).map(uf => ({
+      return heatCut(Object.keys(byUf).map(uf => ({
         id: uf,
-        label: `${uf} · ${names[uf] || byUf[uf].name || uf}`,
+        label: `${uf} · ${names[uf] || uf}`,
+        rankValue: rankOf.get(uf),
         values: byUf[uf].values.slice().sort((a, b) => a.y - b.y),
-      }));
+      })), HEAT_CAP);
     }
 
     // Ranked by each row's value AT THE reference year (filtered.ufLatestYear) —
@@ -393,7 +473,7 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
 
     if (scope === 'region') {
       const yearly = Array.isArray(filtered.ufYearlySeries) ? filtered.ufYearlySeries : [];
-      if (!yearly.length) return [];
+      if (!yearly.length) return HEAT_EMPTY;
       const keepUf = new Set(scaledUFs.map(u => u.uf));
       const regionOf = ufRegionMap();
       const regionLabel = {};
@@ -405,12 +485,15 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
         const reg = regionOf[r.uf];
         if (!reg) return;
         const row = byRegion[reg] || (byRegion[reg] = { values: new Map() });
-        row.values.set(r.year, (row.values.get(r.year) || 0) + (r[valueKey] || 0) * mul);
+        // addPresent: a region-year whose UFs all lack the measure stays absent, not 0.
+        row.values.set(r.year, window.addPresent(row.values.get(r.year) ?? null,
+          window.scalePresent(r[valueKey], mul)));
       });
-      return Object.keys(byRegion).map(id => {
+      // Every região of the selection fits, so nothing is cut.
+      return heatCut(Object.keys(byRegion).map(id => {
         const values = [...byRegion[id].values.entries()].map(([y, v]) => ({ y, v })).sort((a, b) => a.y - b.y);
-        return { id, label: regionLabel[id] || id, rankValue: byRegion[id].values.get(latestYear) || 0, values };
-      }).sort((a, b) => b.rankValue - a.rankValue);
+        return { id, label: regionLabel[id] || id, rankValue: byRegion[id].values.get(latestYear) ?? null, values };
+      }), Infinity);
     }
 
     // scope === 'municipio' — either dataFilters' own sub-UF cube (an explicit
@@ -419,25 +502,30 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
     const cube = (filtered.subUfActive && filtered.subUfLoaded && filtered.muniYearlySeries.length)
       ? filtered.muniYearlySeries
       : localMuniCube;
-    if (!Array.isArray(cube) || !cube.length) return [];
+    if (!Array.isArray(cube) || !cube.length) return HEAT_EMPTY;
     const names = {};
     (mesh || []).forEach(m => { names[m.cityCode] = m.cityName; });
     const byCity = {};
     cube.forEach(r => {
       if (r.year < yearStart || r.year > yearEnd) return;
       const row = byCity[r.cityCode] || (byCity[r.cityCode] = { values: new Map(), uf: r.uf });
-      row.values.set(r.year, (row.values.get(r.year) || 0) + (r[valueKey] || 0) * mul);
+      row.values.set(r.year, window.addPresent(row.values.get(r.year) ?? null,
+        window.scalePresent(r[valueKey], mul)));
     });
-    return Object.keys(byCity).map(code => {
+    return heatCut(Object.keys(byCity).map(code => {
       const values = [...byCity[code].values.entries()].map(([y, v]) => ({ y, v })).sort((a, b) => a.y - b.y);
       return {
         id: code, label: `${names[code] || code} · ${byCity[code].uf}`,
-        rankValue: byCity[code].values.get(latestYear) || 0, values,
+        rankValue: byCity[code].values.get(latestYear) ?? null, values,
       };
-    }).sort((a, b) => b.rankValue - a.rankValue).slice(0, 12);
+    }), HEAT_CAP);
   }, [scope, valueKey, mul, scaledUFs, filtered, mesh, localMuniCube]);
+  const heatRows = heat.linhas;
 
-  const top10ufs = scaledUFs.slice().sort((a, b) => b[valueKey] - a[valueKey]).slice(0, 10);
+  // The UF ranking holds only the UFs that produced (topPositive, v1.108.25); the others of
+  // the selection are named under it, each with its reason.
+  const top10ufs = window.topPositive(scaledUFs, (u) => u[valueKey], 10);
+  const ufFora = foraDoRanking(scaledUFs, valueKey, (u) => u.uf);
 
   // ---- Auto-scale all geo datasets to a shared factor (when ON) -----
   const sharedMax = Math.max(...scaledUFs.map(u => u[valueKey] || 0));
@@ -460,8 +548,13 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   // A single bar encodes nothing — bar length only means something against other bars,
   // so with one region the chart is a number wearing a costume, and the number itself is
   // only readable by squinting at the axis. Render the value outright instead.
+  // The region bars compare, so a region at zero or with no value is no bar (v1.108.25): the
+  // sum of absent UFs came out as R$ 0 and drew a bar of nothing. Those regions are named
+  // under the bars; the region MAP keeps them all, as a drawing does.
+  const regDesenhadas = regScaled.data.filter(r => r[valueKey] > 0);
+  const regFora = foraDoRanking(regScaled.data, valueKey, (r) => r.label);
   const regionStatValue = (() => {
-    const v = (regScaled.data[0] || {})[valueKey] || 0;
+    const v = (regDesenhadas[0] || {})[valueKey] || 0;
     // Works whether or not conv.autoScale already divided the series: when it did, v is
     // small and autoScaleNum finds no further suffix (the label carries it); when it did
     // not, v is raw and the suffix comes from here. Both land on "R$ 2,91 bi".
@@ -473,7 +566,7 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
     return activeDim.id === 'value' ? `${regScaled.label} ${mag}`.trim() : `${mag} ${regScaled.label}`.trim();
   })();
   // Bars: a partially-summed region must not sit under its bare name either.
-  const regionBarData = regScaled.data.map(r => (r.partial ? { ...r, label: `${r.label} (parcial)` } : r));
+  const regionBarData = regDesenhadas.map(r => (r.partial ? { ...r, label: `${r.label} (parcial)` } : r));
   const top10Scaled = window.scaleSeries(top10ufs,     sharedMax, conv, valueKey, unit);
   // Região had bars where UF and município had maps, so the coarsest grain was the only
   // one you could not SEE. There is no região geometry to vendor and none is needed: a
@@ -629,16 +722,35 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   // Granularidade control, instead of the fixed "UF"/"mapa de calor" wording that
   // used to sit above a region-bars chart or a município list unchanged.
   const scopeNoun = scope === 'region' ? 'região' : scope === 'municipio' ? 'município' : 'UF';
+  const scopePlural = scope === 'region' ? 'regiões' : scope === 'municipio' ? 'municípios' : 'UFs';
   const distTitle =
     scope === 'region' ? 'Distribuição por região' :
     scope === 'uf'     ? 'Distribuição por UF' :
                          'Distribuição por município';
   const distKind = scope === 'uf' ? 'Mapa' : 'Distribuição';
+  // "maiores" only when the cap cut the selection (v1.108.25). With every candidate drawn
+  // there is no ranking, and a place at zero is not one of the "maiores".
   const heatCountTag =
     heatScaled.rows.length === 0 ? '' :
     heatScaled.rows.length === 1 ? `(1 ${scopeNoun})` :
-    scope === 'region' ? `(${heatScaled.rows.length} ${pl(heatScaled.rows.length, 'região', 'regiões')})` :
-    `(${heatScaled.rows.length} maiores)`;
+    heat.corte ? `(${heatScaled.rows.length} maiores)` :
+    `(${heatScaled.rows.length} ${scopePlural})`;
+  // The selection has places, and none has anything above zero in the window (v1.108.25).
+  // When no cell has a number at all, the reason is the absence, not a zero.
+  const heatPeriodo = filtered.yearStart === filtered.yearEnd
+    ? String(filtered.yearStart) : `${filtered.yearStart}–${filtered.yearEnd}`;
+  const heatAlgumNumero = heat.candidatas.some(r => r.values.some(d => Number.isFinite(d.v)));
+  const heatSujeito = scope === 'municipio'
+    ? (selectedSingleUf ? <>Nenhum município de <strong>{selectedSingleUf}</strong></> : 'Nenhum município do recorte')
+    : scope === 'region' ? 'Nenhuma macrorregião do recorte' : 'Nenhuma UF do recorte';
+  const heatSemAcimaDeZero = (
+    <p className="caption" style={{ padding: '12px' }}>
+      {heatSujeito} tem {heatAlgumNumero
+        ? `${activeDim.label.toLowerCase()} acima de zero`
+        : activeDim.id === 'value' ? 'valor nesta convenção' : `dado de ${activeDim.label.toLowerCase()}`}
+      {' '}em {heatPeriodo}.
+    </p>
+  );
   // EST-2: a ranking card duplicating the grain the top card ALREADY shows (region
   // bars again for scope=região; the município list again for scope=município) used
   // to render unconditionally — the SAME chart, same data, twice on one screen for
@@ -659,6 +771,13 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
     </p>
   );
   const ufRankTitle = `${pl(top10ufs.length, 'Estado produtor', 'Maiores estados produtores')} · ${mapYearTag}`;
+  // What a ranking says when no place of the selection produced (v1.108.25): bars of nothing
+  // stood in for the sentence. Who was left out, and why, is named right under it.
+  const nenhumAcimaDeZero = (sujeito) => (
+    <p className="caption" style={{ padding: '12px' }}>
+      {sujeito} tem {activeDim.label.toLowerCase()} acima de zero em {mapYearTag}.
+    </p>
+  );
 
   return (
     <>
@@ -860,8 +979,16 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                                          onBackground={handleMapBackground}
                                          focusUfs={selectedRegion ? ufsOfRegion(selectedRegion) : null}
                                          seamless />
-              : <window.RegionBars data={regionBarData} valueKey={valueKey}
-                                   label={regScaled.label} height={280} />}
+              : (
+                <>
+                  {regionBarData.length
+                    ? <window.RegionBars data={regionBarData} valueKey={valueKey}
+                                         label={regScaled.label} height={280} />
+                    : nenhumAcimaDeZero('Nenhuma macrorregião do recorte')}
+                  <ForaDoRanking {...regFora} dim={activeDim} ano={mapYearTag} genero="f"
+                                 substantivo="macrorregiões" soma />
+                </>
+              )}
           </>
         )}
         {scope === 'uf' && (
@@ -935,23 +1062,40 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
               </div>
             );
           }
-          const max = Math.max(...rows.map(x => x[valueKey] || 0)) || 1;
-          const listRows = rows.slice(0, MUNI_LIST_CAP);
+          // The RANKING lists only the municípios that produced, largest first by the metric
+          // on screen (v1.108.25). It listed every row of the cube in VALUE order: a município
+          // with no value in this convention, or at R$ 0, took a place ("#12 · 0"), and with a
+          // quantity metric the places followed the value, not the number beside them. The
+          // others are named under the list; the map, a drawing, keeps them all.
+          const produtores = window.topPositive(rows, (m) => m[valueKey], rows.length);
+          const variasUfs = new Set(rows.map((m) => m.uf)).size > 1;
+          const muniFora = foraDoRanking(rows, valueKey,
+            (m) => (variasUfs ? `${m.city} (${m.uf})` : String(m.city)));
+          const max = produtores.length ? produtores[0][valueKey] : 1;
+          const listRows = produtores.slice(0, MUNI_LIST_CAP);
           const list = (
-            <div className="muni-list">
-              {listRows.map((m, i) => {
-                const v = m[valueKey] || 0;
-                return (
-                  <div key={(m.cityCode || m.city) + m.uf} className="muni-row">
-                    <span className="muni-rank tnum">#{i + 1}</span>
-                    <span className="muni-name">{m.city}</span>
-                    <span className="muni-uf">{m.uf}</span>
-                    <div className="muni-bar"><div style={{ width: ((v / max) * 100).toFixed(1) + '%', background: 'var(--viz-2)' }}></div></div>
-                    <span className="muni-val tnum">{fmtCompact(v)}</span>
-                  </div>
-                );
-              })}
-            </div>
+            <>
+              {listRows.length ? (
+                <div className="muni-list">
+                  {listRows.map((m, i) => {
+                    const v = m[valueKey];
+                    return (
+                      <div key={(m.cityCode || m.city) + m.uf} className="muni-row">
+                        <span className="muni-rank tnum">#{i + 1}</span>
+                        <span className="muni-name">{m.city}</span>
+                        <span className="muni-uf">{m.uf}</span>
+                        <div className="muni-bar"><div style={{ width: ((v / max) * 100).toFixed(1) + '%', background: 'var(--viz-2)' }}></div></div>
+                        <span className="muni-val tnum">{fmtCompact(v)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : nenhumAcimaDeZero(selectedSingleUf
+                ? <>Nenhum município de <strong>{selectedSingleUf}</strong></>
+                : 'Nenhum município do recorte')}
+              <ForaDoRanking {...muniFora} dim={activeDim} ano={mapYearTag} genero="m"
+                             substantivo="municípios" />
+            </>
           );
           // The municipal choropleth is a per-UF asset, so it can only draw when the
           // selection resolves to exactly ONE state (a meso filter spanning two UFs,
@@ -990,7 +1134,7 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
         />
         {heatScaled.rows.length
           ? <window.Heatmap rows={heatScaled.rows} valueKey="v" valueLabel={heatScaled.label} />
-          : (
+          : heat.candidatas.length ? heatSemAcimaDeZero : (
             <p className="caption" style={{ padding: '12px' }}>
               {scope !== 'municipio'
                 ? (filtered.subUfLoadError
@@ -1020,8 +1164,14 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                 action={gridUnresolved ? null
                   : <span className="caption">{activeDim.label} ({top10Scaled.label})</span>}
               />
-              {gridUnresolved ? gridUnresolvedNote
-                : <window.BarChart data={top10Scaled.data} valueKey={valueKey} color="var(--viz-2)" height={320} />}
+              {gridUnresolved ? gridUnresolvedNote : (
+                <>
+                  {top10ufs.length
+                    ? <window.BarChart data={top10Scaled.data} valueKey={valueKey} color="var(--viz-2)" height={320} />
+                    : nenhumAcimaDeZero('Nenhuma UF do recorte')}
+                  <ForaDoRanking {...ufFora} dim={activeDim} ano={mapYearTag} genero="f" substantivo="UFs" />
+                </>
+              )}
             </div>
           )}
           {showRegionSumCard && (
@@ -1029,19 +1179,28 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
               <window.SectionHeader
                 overline={`${activeDim.label} · ${mapYearTag}`}
                 title="Soma por região"
-                action={gridUnresolved ? null : <span className="caption">
-                  {regScaled.data.length} {pl(regScaled.data.length, 'macrorregião', 'macrorregiões')}
-                  {regScaled.data.length === 1 ? '' : ` · ${regScaled.label}`}
+                // Counts what is drawn: a region at zero or with no value is named below.
+                action={gridUnresolved || !regDesenhadas.length ? null : <span className="caption">
+                  {regDesenhadas.length} {pl(regDesenhadas.length, 'macrorregião', 'macrorregiões')}
+                  {regDesenhadas.length === 1 ? '' : ` · ${regScaled.label}`}
                 </span>}
               />
-              {gridUnresolved ? gridUnresolvedNote : regScaled.data.length === 1 ? (
-                <div style={{ padding: '6px 2px 2px' }}>
-                  <div className="kpi-ov">{regScaled.data[0].label}</div>
-                  <div className="kpi-val tnum">{regionStatValue}</div>
-                  <div className="kpi-sub">{regionComposition(regScaled.data[0])}</div>
-                </div>
-              ) : (
-                <window.RegionBars data={regionBarData} valueKey={valueKey} label={regScaled.label} height={320} />
+              {gridUnresolved ? gridUnresolvedNote : (
+                <>
+                  {regDesenhadas.length === 0
+                    ? nenhumAcimaDeZero('Nenhuma macrorregião do recorte')
+                    : regDesenhadas.length === 1 ? (
+                      <div style={{ padding: '6px 2px 2px' }}>
+                        <div className="kpi-ov">{regDesenhadas[0].label}</div>
+                        <div className="kpi-val tnum">{regionStatValue}</div>
+                        <div className="kpi-sub">{regionComposition(regDesenhadas[0])}</div>
+                      </div>
+                    ) : (
+                      <window.RegionBars data={regionBarData} valueKey={valueKey} label={regScaled.label} height={320} />
+                    )}
+                  <ForaDoRanking {...regFora} dim={activeDim} ano={mapYearTag} genero="f"
+                                 substantivo="macrorregiões" soma />
+                </>
               )}
             </div>
           )}
@@ -1070,8 +1229,8 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
           : labelled;
         const productKey = activeCount ? 'q_count' : valueKey;
         const rows = candidates
-          .map(p => ({ ...p, [valueKey]: (p[productKey] || 0) * mul }))
-          .filter(r => (r[valueKey] || 0) > 0)
+          .map(p => ({ ...p, [valueKey]: window.scalePresent(p[productKey], mul) }))
+          .filter(r => r[valueKey] > 0)
           .sort((a, b) => b[valueKey] - a[valueKey])
           .slice(0, 20);
         // Ranked by VALUE, a product with no value is not a zero-length bar — it is absent,
@@ -1083,9 +1242,18 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
         const semValor = byValue
           ? nomes(labelled.filter(p => p.measure_kind !== 'stock' && p.value == null))
           : [];
+        // A product at zero is no bar either, and it stays named (v1.108.25): it used to leave
+        // the ranking without a word. Only where a zero is a measurement: the value, or the
+        // count of the group on screen. The reader zeroes a product's mass and volume when the
+        // product is counted in another unit, so there a zero says nothing about production.
+        const zeroMedido = byValue || !!activeCount;
+        const comZero = zeroMedido
+          ? nomes(candidates.filter(p => (!byValue || p.measure_kind !== 'stock')
+              && Number.isFinite(p[productKey]) && !(p[productKey] > 0)))
+          : [];
         // A failed /api/products-by-uf fetch leaves products:[] → rows empty; surface the error
         // instead of silently rendering nothing (would read as "este estado não tem produtos").
-        if (!rows.length && !rebanho.length && !semValor.length) {
+        if (!rows.length && !rebanho.length && !semValor.length && !comZero.length) {
           return pbu.loadError ? <window.LoadErrorNote error={pbu.loadError} /> : null;
         }
         const scaled = window.scaleSeries(rows, Math.max(...rows.map(r => r[valueKey] || 0)), conv, valueKey, unit);
@@ -1097,11 +1265,11 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
             <window.SectionHeader
               overline={['Base de dados', activeDim.label, unitTag(scaled.label), mapYearTag].filter(Boolean).join(' · ')}
               title={`${estadoLabel} (${summary.states.join(', ')})`}
-              action={<span className="caption">{rows.length} produtos · ranking por {activeDim.label.toLowerCase()}</span>}
+              action={<span className="caption">{rows.length} {pl(rows.length, 'produto', 'produtos')} · ranking por {activeDim.label.toLowerCase()}</span>}
             />
-            {rows.length > 0 && (
-              <window.BarChart data={scaled.data} valueKey={valueKey} color="var(--viz-2)" height={Math.max(240, rows.length * 26)} />
-            )}
+            {rows.length > 0
+              ? <window.BarChart data={scaled.data} valueKey={valueKey} color="var(--viz-2)" height={Math.max(240, rows.length * 26)} />
+              : nenhumAcimaDeZero(pl(summary.states.length, 'Nenhum produto do estado', 'Nenhum produto dos estados'))}
             <window.CollapsingNameList
               titulo="Efetivo dos rebanhos"
               itens={rebanho}
@@ -1120,7 +1288,16 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
               titulo="Sem valor nesta convenção"
               itens={semValor}
               substantivo="produtos"
-              regra={`Não têm valor nesta convenção em ${mapYear}, por isso não entram no ranking por valor.`}
+              regra={semValor.length === 1
+                ? `Não tem valor nesta convenção em ${mapYear}, por isso não entra no ranking por valor.`
+                : `Não têm valor nesta convenção em ${mapYear}, por isso não entram no ranking por valor.`}
+            />
+            <window.CollapsingNameList
+              titulo={activeCount ? `Sem ${activeCount.plural} em ${mapYear}` : `Valor zero em ${mapYear}`}
+              itens={comZero}
+              substantivo={activeCount && activeCount.total === 'stock' ? 'espécies' : 'produtos'}
+              // No pronoun: a product's name may be either gender ("o açaí", "a soja").
+              regra={`A fonte registra zero, por isso não ${comZero.length === 1 ? 'entra' : 'entram'} no ranking.`}
             />
             {activeCount && (
               <window.CountLeftOutNote groups={countGroups} shown={activeCount} database={database} />

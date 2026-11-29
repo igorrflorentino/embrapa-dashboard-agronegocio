@@ -1179,3 +1179,316 @@ describe('ViewGeography — the município read loading, failed or empty', () =>
     expect(window.geoExportMuniRead).toEqual({ loading: true, loadError: null });
   });
 });
+
+// ── Os rankings mostram só quem produziu, e nomeiam o resto (v1.108.25) ─────────────────
+// PAM, açaí, AP + RS: "Maiores estados produtores · 2025" drew RS at R$ 0 beside AP's
+// R$ 92 mi. The absent value became 0 on the way in (`u[valueKey] * mul`), so neither the
+// ranking nor anything after it could tell "no value in this convention" from a measured
+// zero, and both were bars of nothing. The same held one grain up (the região sum) and one
+// down (the município list). Drawings keep every place; rankings keep the producers.
+describe('ViewGeography — os rankings mostram só quem produziu (v1.108.25)', () => {
+  const uf = (code, region, value) => ({
+    uf: code, region, value, q_mass: value ? 30 : 0, q_vol: 0, q_count_stock: 0, real: true,
+  });
+  const lastBars = () => barChartCalls[barChartCalls.length - 1].data.map((d) => d.uf || d.name);
+  const clickButton = (container, text) => fireEvent.click(
+    [...container.querySelectorAll('button')].find((b) => b.textContent.trim() === text));
+
+  it('o ranking por UF não desenha UF sem valor nem UF em zero, e nomeia cada uma com o motivo', () => {
+    stubGlobals(fullFixture({ ufData: [uf('PA', 'N', 92), uf('RS', 'S', null), uf('SC', 'S', 0)] }));
+    const { container } = render(
+      <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: false }} />
+    );
+    expect(lastBars()).toEqual(['PA']);
+    const txt = container.textContent;
+    expect(txt).toContain('Estado produtor · 2020');
+    expect(txt).toContain('Sem valor nesta convenção: RS. Não tem valor nesta convenção em 2020, '
+      + 'por isso não entra no ranking.');
+    expect(txt).toContain('Valor zero em 2020: SC. A fonte a registra com valor zero, por isso não '
+      + 'entra no ranking.');
+    // The map is a drawing: it keeps all three, and the absent UF stays absent there.
+    expect(choroProps.data.map((u) => u.uf)).toEqual(['PA', 'RS', 'SC']);
+    expect(choroProps.data.find((u) => u.uf === 'RS').value).toBeNull();
+    expect(choroProps.data.find((u) => u.uf === 'SC').value).toBe(0);
+  });
+
+  it('sem UF acima de zero, o cartão diz isso em vez de desenhar barras vazias, e concorda no plural', () => {
+    stubGlobals(fullFixture({ ufData: [uf('RS', 'S', null), uf('SC', 'S', 0), uf('PR', 'S', 0)] }));
+    const { container } = render(
+      <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: false }} />
+    );
+    expect(barChartCalls).toHaveLength(0);
+    const txt = container.textContent;
+    expect(txt).toContain('Nenhuma UF do recorte tem valor acima de zero em 2020.');
+    expect(txt).toContain('Valor zero em 2020: PR, SC. A fonte as registra com valor zero, por isso '
+      + 'não entram no ranking.');
+    expect(txt).toContain('Sem valor nesta convenção: RS.');
+  });
+
+  it('o mapa de calor deixa em branco o ano sem valor, em vez de pintá-lo como o menor valor', () => {
+    stubGlobals(fullFixture({
+      ufYearlySeries: [
+        { uf: 'PA', year: 2019, value: null, q_mass: 24 },
+        { uf: 'PA', year: 2020, value: 75, q_mass: 30 },
+        { uf: 'SP', year: 2019, value: 0, q_mass: 8 },
+        { uf: 'SP', year: 2020, value: 25, q_mass: 10 },
+      ],
+    }));
+    render(
+      <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: false }} />
+    );
+    const byUf = Object.fromEntries(heatmapProps.rows.map((r) => [r.id, r.values]));
+    expect(byUf.PA.find((d) => d.y === 2019).v).toBeNull();
+    // A measured zero stays a zero.
+    expect(byUf.SP.find((d) => d.y === 2019).v).toBe(0);
+  });
+
+  describe('a soma por região', () => {
+    const reg = (id, label, value) => ({
+      id, label, value, q_mass: 0, q_vol: 0, q_count_stock: 0,
+      ufs: 1, ufsTotal: 1, partial: false, ufNames: [label],
+    });
+
+    it('uma região sem valor ou em zero não é barra: com uma só desenhada, o cartão dá o número', () => {
+      stubGlobals(fullFixture({
+        regionData: [reg('N', 'Norte', 92), reg('S', 'Sul', null), reg('SE', 'Sudeste', 0)],
+      }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      expect(container.querySelector('.regionbars')).toBeNull();
+      expect(container.querySelector('.kpi-ov').textContent).toBe('Norte');
+      expect(container.querySelector('.kpi-val').textContent).toBe('R$ 92 mi');
+      const txt = container.textContent;
+      expect(txt).toContain('1 macrorregião');
+      expect(txt).toContain('Sem valor nesta convenção: Sul. Não tem valor nesta convenção em 2020, '
+        + 'por isso não entra no ranking.');
+      expect(txt).toContain('Valor zero em 2020: Sudeste. A soma das UFs dela no recorte é zero, por '
+        + 'isso não entra no ranking.');
+    });
+
+    it('com duas regiões acima de zero as barras voltam, sem a de zero', () => {
+      stubGlobals(fullFixture({
+        regionData: [reg('N', 'Norte', 92), reg('SE', 'Sudeste', 25), reg('S', 'Sul', 0)],
+      }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      expect(regionBarsProps.data.map((r) => r.label)).toEqual(['Norte', 'Sudeste']);
+      expect(container.textContent).toContain('2 macrorregiões');
+      expect(container.textContent).toContain('Valor zero em 2020: Sul.');
+    });
+
+    it('sem região acima de zero, o cartão diz isso', () => {
+      stubGlobals(fullFixture({ regionData: [reg('S', 'Sul', 0), reg('SE', 'Sudeste', 0)] }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      expect(container.querySelector('.regionbars')).toBeNull();
+      expect(container.querySelector('.kpi-val')).toBeNull();
+      const txt = container.textContent;
+      expect(txt).toContain('Nenhuma macrorregião do recorte tem valor acima de zero em 2020.');
+      expect(txt).toContain('Valor zero em 2020: Sudeste, Sul. Em cada uma, a soma das UFs do recorte '
+        + 'é zero, por isso não entram no ranking.');
+      expect(txt).not.toContain('macrorregiões ·');
+    });
+
+    it('no nível de região, as Barras deixam a região sem valor de fora e o mapa a mantém sem valor', () => {
+      stubGlobals(fullFixture({
+        ufData: [uf('PA', 'N', 92), uf('RS', 'S', null), uf('SP', 'SE', 0)],
+        regionData: [reg('N', 'Norte', 92), reg('S', 'Sul', null), reg('SE', 'Sudeste', 0)],
+      }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={AT_REGIAO} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      // The map paints each UF with its region's value: Sul has none, and says so.
+      expect(choroProps.data.find((u) => u.uf === 'RS').value).toBeNull();
+      expect(choroProps.data.find((u) => u.uf === 'SP').value).toBe(0);
+      clickButton(container, 'Barras');
+      expect(regionBarsProps.data.map((r) => r.label)).toEqual(['Norte']);
+      expect(container.textContent).toContain('Sem valor nesta convenção: Sul.');
+      expect(container.textContent).toContain('Valor zero em 2020: Sudeste.');
+    });
+  });
+
+  describe('a lista de municípios', () => {
+    const muni = (cityCode, city, value, qMass) => ({
+      cityCode, city, uf: 'PA', product: '', value, q_mass: qMass, q_vol: 0, q_count_stock: 0,
+    });
+    const munis = [
+      muni('1501402', 'Belém', 40, 5),
+      muni('1500800', 'Ananindeua', 10, 16),
+      muni('1501709', 'Breves', null, 0),
+      muni('1505809', 'Portel', 0, 0),
+    ];
+    const listed = (container) =>
+      [...container.querySelectorAll('.muni-row .muni-name')].map((n) => n.textContent);
+
+    it('lista só quem produziu e nomeia o resto; o mapa mantém todos, e a ausência sem valor', () => {
+      stubGlobals(fullFixture({ topMunis: munis, subUfActive: true, subUfLoaded: true }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={atMunicipio()} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      expect(muniMapProps.data.map((m) => m.city)).toEqual(['Belém', 'Ananindeua', 'Breves', 'Portel']);
+      expect(muniMapProps.data.find((m) => m.city === 'Breves').value).toBeNull();
+      clickButton(container, 'Ranking');
+      expect(listed(container)).toEqual(['Belém', 'Ananindeua']);
+      const txt = container.textContent;
+      expect(txt).toContain('Valor zero em 2020: Portel. A fonte o registra com valor zero, por isso '
+        + 'não entra no ranking.');
+      expect(txt).toContain('Sem valor nesta convenção: Breves. Não tem valor nesta convenção em 2020, '
+        + 'por isso não entra no ranking.');
+    });
+
+    it('a ordem segue a métrica da tela, não o valor', () => {
+      stubGlobals(fullFixture({ topMunis: munis, subUfActive: true, subUfLoaded: true }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={atMunicipio()} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      clickButton(container, 'Ranking');
+      fireEvent.click([...container.querySelectorAll('[aria-label="Métrica"] button')]
+        .find((b) => b.textContent.trim() === 'Quantidade (massa)'));
+      // Ananindeua has 16 mil t against Belém's 5 mil t, though Belém has the larger value.
+      expect(listed(container)).toEqual(['Ananindeua', 'Belém']);
+    });
+
+    it('sem município acima de zero, a lista diz isso', () => {
+      stubGlobals(fullFixture({ topMunis: munis.slice(2), subUfActive: true, subUfLoaded: true }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={atMunicipio()} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      clickButton(container, 'Ranking');
+      expect(container.querySelector('.muni-list')).toBeNull();
+      expect(container.textContent).toContain('Nenhum município de PA tem valor acima de zero em 2020.');
+      expect(container.textContent).toContain('Valor zero em 2020: Portel.');
+    });
+  });
+
+  // PAM, açaí × RS at município level: every município of the UF at zero, and the heatmap drew
+  // "12 maiores" anyway — the first 12 IBGE codes of the UF, over a colour scale of −0,4 to
+  // 0,4. A place with nothing above zero in the window is not one of the "maiores".
+  describe('o mapa de calor', () => {
+    const heatTitle = (container) =>
+      [...container.querySelectorAll('.sh-title')].map((n) => n.textContent)
+        .find((t) => t.startsWith('Mapa de calor'));
+    // n UFs, codes U01…Unn, each with the given value in the map year (2020) and in 2019.
+    const ufs = (pares) => ({
+      ufData: pares.map(([code, v2020]) => ({
+        uf: code, region: 'N', value: v2020, q_mass: 0, q_vol: 0, q_count_stock: 0, real: true,
+      })),
+      ufYearlySeries: pares.flatMap(([code, v2020, v2019 = v2020]) => [
+        { uf: code, year: 2019, value: v2019, q_mass: 0 },
+        { uf: code, year: 2020, value: v2020, q_mass: 0 },
+      ]),
+    });
+    const code = (i) => `U${String(i).padStart(2, '0')}`;
+    const renderAt = (fixture, summary = AT_UF) => render(
+      <ViewGeography families={['mass']} summary={summary} database="ibge_pevs" conventions={{ autoScale: false }} />,
+    ).container;
+
+    it('com a seleção acima do limite, os "maiores" são só os que têm valor acima de zero', () => {
+      // 14 UFs, 3 above zero: the other 11 used to fill the 12 rows, in code order.
+      const pares = Array.from({ length: 14 }, (_, i) => [code(i + 1), 0]);
+      pares[12][1] = 30; pares[4][1] = 90; pares[9][1] = 60;
+      stubGlobals(fullFixture(ufs(pares)));
+      const c = renderAt();
+      expect(heatmapProps.rows.map((r) => r.id)).toEqual(['U05', 'U10', 'U13']);
+      expect(heatTitle(c)).toBe('Mapa de calor · ano × UF (3 maiores)');
+    });
+
+    it('um empate em zero no ano do mapa se desfaz pelo pico da janela, não pelo código', () => {
+      // All 14 at zero in 2020; three produced in 2019. The ones with nothing stay out.
+      const pares = Array.from({ length: 14 }, (_, i) => [code(i + 1), 0, 0]);
+      pares[1][2] = 5; pares[7][2] = 80; pares[13][2] = 20;
+      stubGlobals(fullFixture(ufs(pares)));
+      const c = renderAt();
+      expect(heatmapProps.rows.map((r) => r.id)).toEqual(['U08', 'U14', 'U02']);
+      expect(heatTitle(c)).toBe('Mapa de calor · ano × UF (3 maiores)');
+    });
+
+    it('com a seleção dentro do limite não há corte: desenha todas, e o título não as chama de "maiores"', () => {
+      stubGlobals(fullFixture(ufs([['PA', 92], ['RS', 0]])));
+      const c = renderAt();
+      // A drawing keeps every place; the one at zero goes last.
+      expect(heatmapProps.rows.map((r) => r.id)).toEqual(['PA', 'RS']);
+      expect(heatTitle(c)).toBe('Mapa de calor · ano × UF (2 UFs)');
+    });
+
+    it('sem nada acima de zero na janela, não desenha e diz por quê', () => {
+      stubGlobals(fullFixture(ufs([['RS', 0], ['SC', 0]])));
+      const c = renderAt();
+      expect(heatmapProps).toBeUndefined();
+      expect(c.textContent).toContain('Nenhuma UF do recorte tem valor acima de zero em 2018–2020.');
+      expect(heatTitle(c)).toBe('Mapa de calor · ano × UF');
+    });
+
+    it('sem número nenhum na janela, o motivo é a ausência, não um zero', () => {
+      stubGlobals(fullFixture(ufs([['RS', null], ['SC', null]])));
+      const c = renderAt();
+      expect(heatmapProps).toBeUndefined();
+      expect(c.textContent).toContain('Nenhuma UF do recorte tem valor nesta convenção em 2018–2020.');
+      expect(c.textContent).not.toContain('acima de zero em 2018–2020');
+    });
+
+    describe('por município', () => {
+      // 14 municípios of PA, codes 1500001…1500014, at the value given (2019 and 2020).
+      const cubo = (valores) => valores.flatMap((v, i) => [2019, 2020].map((year) => ({
+        cityCode: String(1500001 + i), uf: 'PA', year, value: v, q_mass: 0, q_vol: 0, q_count_stock: 0,
+      })));
+      const munis = (cube) => fullFixture({
+        topMunis: [], subUfActive: true, subUfLoaded: true, muniYearlySeries: cube,
+      });
+
+      it('todos em zero: não desenha os 12 primeiros códigos como "12 maiores"', () => {
+        stubGlobals(munis(cubo(Array(14).fill(0))), { geoLevel: 'municipio' });
+        const c = renderAt(null, atMunicipio());
+        expect(heatmapProps).toBeUndefined();
+        expect(c.textContent).toContain('Nenhum município de PA tem valor acima de zero em 2018–2020.');
+      });
+
+      it('dois acima de zero entre 14: desenha os dois, como "2 maiores"', () => {
+        const valores = Array(14).fill(0);
+        valores[13] = 7; valores[6] = 40;
+        stubGlobals(munis(cubo(valores)), { geoLevel: 'municipio' });
+        const c = renderAt(null, atMunicipio());
+        expect(heatmapProps.rows.map((r) => r.id)).toEqual(['1500007', '1500014']);
+        expect(heatTitle(c)).toBe('Mapa de calor · ano × município (2 maiores)');
+      });
+    });
+  });
+
+  describe('a base de dados do estado', () => {
+    it('não desenha produto em zero, nomeia-o, e conta "1 produto"', () => {
+      stubGlobals(fullFixture(), {
+        productsByUf: {
+          products: [
+            { code: 'P1', name: 'Açaí', value: 40 },
+            { code: 'P2', name: 'Castanha', value: 0 },
+            { code: 'P3', name: 'Cupuaçu', value: null },
+          ],
+        },
+      });
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={{ states: ['PA'] }} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      expect(lastBars()).toEqual(['Açaí']);
+      const txt = container.textContent;
+      expect(txt).toContain('1 produto · ranking por valor');
+      expect(txt).toContain('Valor zero em 2020: Castanha. A fonte registra zero, por isso não entra no ranking.');
+      expect(txt).toContain('Sem valor nesta convenção: Cupuaçu. Não tem valor nesta convenção em 2020, '
+        + 'por isso não entra no ranking por valor.');
+    });
+
+    it('só com zeros, diz por quê em vez de sumir com o cartão', () => {
+      stubGlobals(fullFixture(), {
+        productsByUf: { products: [{ code: 'P2', name: 'Castanha', value: 0 }] },
+      });
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={{ states: ['PA'] }} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      expect(barChartCalls).toHaveLength(0);
+      expect(container.textContent).toContain('Nenhum produto do estado tem valor acima de zero em 2020.');
+      expect(container.textContent).toContain('Valor zero em 2020: Castanha.');
+    });
+  });
+});

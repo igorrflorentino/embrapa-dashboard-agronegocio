@@ -55,7 +55,9 @@ function YoYBars({ data = [], valueKey = 'v', height = 200, breaks = [] }) {
       zeroline: true,
       zerolinecolor: cssVar('--pres-gray-200', '#ECECEC'),
     },
-    xaxis: yearAxis(),
+    // The bars' years: a short window gets one tick per year, a window with one year (no
+    // bar) none.
+    xaxis: yearAxis({}, bars.map((d) => d.y)),
   });
 
   return <Plot traces={traces} layout={layout} height={height} />;

@@ -97,6 +97,8 @@ const FIXTURE = {
   topProducts: [{ code: 'P1', name: 'Açaí', share: 1 }],
   yearStart: 2019,
   yearEnd: 2020,
+  // The composition's one year, as applyFilters chooses it (v1.108.25).
+  compositionYear: 2020,
   ufLatestYear: 2020,
   ufYearPartial: false,
   notFilteredByBasket: false,
@@ -435,8 +437,35 @@ describe('ViewOverview — under a sub-UF recorte the composition and the map ar
     expect(rotulos(c)).toEqual(['Leite']);
     expect(fatias(c)).toEqual([1]);
     const card = cartao(c, 'Composição');
+    expect(card.textContent).toContain('Valor zero em 2020: Casulos do bicho-da-seda. A fonte o registra');
+    // The absent one is named too, with its own reason (v1.108.25): until then it left the card
+    // in silence, and this test said so ("not.toContain('Lã')").
+    expect(card.textContent).toContain(
+      'Sem valor nesta convenção: Lã. Não tem valor nesta convenção em 2020, por isso não entra na composição.');
+  });
+
+  it('a herd of the recorte is no slice, and is named as what it is (v1.108.25)', () => {
+    const c = renderWith({}, LIDO([
+      { code: 'L', name: 'Leite', measure_kind: 'flow', value: 4 },
+      { code: 'B', name: 'Bovino', measure_kind: 'stock', value: null },
+      { code: 'S', name: 'Suíno', measure_kind: 'stock', value: null },
+    ]));
+    expect(rotulos(c)).toEqual(['Leite']);
+    const card = cartao(c, 'Composição');
+    expect(card.textContent).toContain(
+      'Efetivo de rebanho: Bovino, Suíno. O efetivo é um estoque, sem valor monetário, e não entra na composição.');
+    // A herd has no value in ANY convention: it is not one of the products this one cannot value.
+    expect(card.textContent).not.toContain('Sem valor nesta convenção');
+  });
+
+  it('a recorte whose products in its year are all at zero: a sentence, and the list says why', () => {
+    const c = renderWith({}, LIDO([
+      { code: 'C', name: 'Casulos do bicho-da-seda', measure_kind: 'flow', value: 0 },
+    ]));
+    const card = cartao(c, 'Composição');
+    expect(card.querySelector('.donut')).toBeNull();
+    expect(card.textContent).toContain('Nenhum produto da cesta tem valor acima de zero em 2020.');
     expect(card.textContent).toContain('Valor zero em 2020: Casulos do bicho-da-seda.');
-    expect(card.textContent).not.toContain('Lã');
   });
 
   it('the recorte on its way: the composition waits, and nothing national stands in', () => {
@@ -611,7 +640,8 @@ describe('ViewOverview — under a UF subset the composition is the UFs’ own',
   });
 
   it('resolved and empty: the UFs record none of the basket — said as such', () => {
-    const c = renderWith({ topProducts: [] });
+    // No product has a point in the window, so applyFilters chooses no composition year.
+    const c = renderWith({ topProducts: [], compositionYear: null });
     expect(cartao(c, 'Composição').textContent)
       .toContain('Os produtos selecionados não têm valor registrado nas UFs escolhidas no período.');
   });
@@ -691,5 +721,117 @@ describe('ViewOverview — "3 maiores" names only UFs that produced', () => {
       ['count'],
     );
     expect(legenda(c, 'Efetivo por UF · cabeças')).toBe('3 maiores: GO');
+  });
+});
+
+// ── The composition is ONE year, and names every product it leaves out (v1.108.25) ────────
+// applyFilters took each product's LAST point in the window, so the slices could mix years
+// under a card labelled with the window's end, and a product with no point in the year, or
+// with no value in the convention, left the card unnamed (the Notas of v1.108.24).
+describe('ViewOverview — the composition is one year, and names what it leaves out (v1.108.25)', () => {
+  const cartao = (c) => [...c.querySelectorAll('.card')]
+    .find((k) => (k.querySelector('.sh-ov') || {}).textContent?.startsWith('Composição'));
+  const rotulo = (c) => cartao(c).querySelector('.sh-ov').textContent;
+  const FORA = { zero: [], semValor: [], semDado: [], rebanho: [] };
+  const renderWith = (extra, database = 'ibge_pam', meta = null) => {
+    stubGlobals({ ...FIXTURE, ...extra });
+    // stubGlobals installs a dataStore with no meta; a test that needs a partial year says so.
+    if (meta) window.dataStore = { meta: () => meta };
+    window.SectionHeader = ({ overline, title, action }) => (
+      <div className="sh">
+        <span className="sh-ov">{overline}</span>
+        <span className="sh-title">{title}</span>
+        <span className="sh-action">{action}</span>
+      </div>
+    );
+    return render(
+      <ViewOverview families={['mass']} summary={{}} database={database} conventions={{}} />,
+    ).container;
+  };
+
+  it('the card names the composition’s year, not the window’s end', () => {
+    // PAM over 2020–2026: the composition is of 2025, the latest year with data.
+    const c = renderWith({ yearEnd: 2026, compositionYear: 2025 });
+    expect(rotulo(c)).toBe('Composição · 2025');
+  });
+
+  it('a partial composition year is marked, as the map and the series mark it', () => {
+    const c = renderWith({ yearEnd: 2026, compositionYear: 2026 }, 'mdic_comex',
+      { latest: { yearComplete: false, completeYear: 2025, monthsInLatestYear: 8 } });
+    expect(rotulo(c)).toBe('Composição · 2026 (parcial)');
+  });
+
+  it('every product left out is named, each with its own reason', () => {
+    const c = renderWith({
+      selectedProducts: ['P1', 'P2', 'P3', 'P4'],
+      topProducts: [{ code: 'P1', name: 'Soja (em grão)', share: 1 }],
+      topProductsLeftOut: {
+        ...FORA,
+        zero: [{ code: 'P2', name: 'Açaí', value: 0 }],
+        semValor: [{ code: 'P3', name: 'Milho (em grão)', value: null }],
+        semDado: [{ code: 'P4', name: 'Juta (fibra)', value: null }],
+      },
+    });
+    const t = cartao(c).textContent;
+    expect(t).toContain('Valor zero em 2020: Açaí. A fonte o registra nesse ano com valor zero, '
+      + 'por isso não entra na composição.');
+    expect(t).toContain('Sem valor nesta convenção: Milho (em grão). Não tem valor nesta convenção em 2020, '
+      + 'por isso não entra na composição.');
+    expect(t).toContain('Sem dado em 2020: Juta (fibra). A fonte não traz esse produto nesse ano, '
+      + 'por isso não entra na composição.');
+  });
+
+  it('the rules agree in number with the names', () => {
+    const c = renderWith({
+      topProductsLeftOut: {
+        ...FORA,
+        semValor: [{ code: 'A', name: 'Milho (em grão)', value: null }, { code: 'B', name: 'Arroz (em casca)', value: null }],
+        semDado: [{ code: 'C', name: 'Juta (fibra)', value: null }, { code: 'D', name: 'Rami (fibra)', value: null }],
+      },
+    });
+    const t = cartao(c).textContent;
+    expect(t).toContain('Sem valor nesta convenção: Arroz (em casca), Milho (em grão). Não têm valor nesta '
+      + 'convenção em 2020, por isso não entram na composição.');
+    expect(t).toContain('Sem dado em 2020: Juta (fibra), Rami (fibra). A fonte não traz esses produtos nesse ano, '
+      + 'por isso não entram na composição.');
+  });
+
+  it('a herd in the basket is named as a herd, never as a product this convention cannot value', () => {
+    const c = renderWith({
+      topProductsLeftOut: { ...FORA, rebanho: [{ code: '2670', name: 'Bovino', value: null }] },
+    });
+    const t = cartao(c).textContent;
+    expect(t).toContain('Efetivo de rebanho: Bovino. O efetivo é um estoque, sem valor monetário, '
+      + 'e não entra na composição.');
+    expect(t).not.toContain('Sem valor nesta convenção');
+  });
+
+  it('a basket of herds only: the sentence says so, and the card names no year', () => {
+    const c = renderWith({
+      selectedProducts: ['2670'], topProducts: [], compositionYear: null,
+      topProductsLeftOut: { ...FORA, rebanho: [{ code: '2670', name: 'Bovino', value: null }] },
+    });
+    expect(rotulo(c)).toBe('Composição');
+    expect(cartao(c).textContent).toContain('A cesta só tem efetivo de rebanho, que não tem valor monetário.');
+  });
+
+  it('a year with no slice: a sentence instead of the donut, and the lists say why', () => {
+    const c = renderWith({
+      topProducts: [],
+      topProductsLeftOut: { ...FORA, semValor: [{ code: 'P3', name: 'Milho (em grão)', value: null }] },
+    });
+    expect(cartao(c).querySelector('.donut')).toBeNull();
+    expect(cartao(c).textContent).toContain('Nenhum produto da cesta tem valor em 2020 na convenção escolhida.');
+    expect(cartao(c).textContent).toContain('Sem valor nesta convenção: Milho (em grão).');
+  });
+
+  it('no product of value has a point in the window: no year, and the period’s sentence', () => {
+    const c = renderWith({
+      topProducts: [], compositionYear: null,
+      topProductsLeftOut: { ...FORA, semDado: [{ code: 'P1', name: 'Soja (em grão)', value: null }] },
+    });
+    expect(rotulo(c)).toBe('Composição');
+    expect(cartao(c).textContent).toContain('Os produtos selecionados não têm valor registrado no período.');
+    expect(cartao(c).textContent).not.toContain('Sem dado');
   });
 });

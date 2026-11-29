@@ -23,6 +23,7 @@ import './productOrigin.js';
 //   }
 //
 // Output: { ts, productTS, ufData, regionData, topMunis, topProducts, topProductsZero,
+//           topProductsLeftOut, compositionYear,
 //           qualityFlags, qualityFlagsFull, qualityTs, selectedProducts, yearStart, yearEnd,
 //           notFilteredByBasket, _shares }
 
@@ -165,6 +166,17 @@ import './productOrigin.js';
   // An ABSENT value is not here: that is a different answer, and not a zero.
   window.compositionZeros = function compositionZeros(rows) {
     return (rows || []).filter(p => Number.isFinite(p.value) && !(p.value > 0));
+  };
+
+  // Every row compositionSlices leaves out, by reason (v1.108.25): `zero` (above) and `semValor`,
+  // a value this convention does not reach in that year (an index that starts later, a currency
+  // that did not exist yet). Two answers, never merged: an absent value is not a zero. Before
+  // this the absent ones left the card unnamed.
+  window.compositionLeftOut = function compositionLeftOut(rows) {
+    return {
+      zero: window.compositionZeros(rows),
+      semValor: (rows || []).filter(p => !Number.isFinite(p.value)),
+    };
   };
 
   window.applyFilters = function (summary, bancoId) {
@@ -622,7 +634,10 @@ import './productOrigin.js';
       const unfiltered = ufDataNoStateFilter.filter(u => u.region === r.id);
       return {
         ...r,
-        value:  ufs.reduce((s, u) => s + u.value,  0),
+        // addPresent, not `s + u.value`: in JS `0 + null === 0`, so a region whose UFs all had
+        // no value in this convention summed to R$ 0, and Geografia drew it as a bar of
+        // nothing (v1.108.25). A region with one UF valued stays a total of what is present.
+        value:  ufs.reduce((s, u) => window.addPresent(s, u.value), null),
         q_mass: ufs.reduce((s, u) => s + u.q_mass, 0),
         q_vol:  ufs.reduce((s, u) => s + u.q_vol,  0),
         // The two count totals, each summed over the region's UFs — never into each other.
@@ -687,26 +702,50 @@ import './productOrigin.js';
     }
 
     // ── Top products composition (donut / share) ─────────────────────
-    // Take last endpoint from per-product TS, keep only basket products.
-    const compositionRaw = selectedProducts
+    // ONE year for every product (v1.108.25): the latest year of the window in which a basket
+    // product of value (not a herd) has a point. The composition took each product's LAST point
+    // in the window, so a product whose series stops earlier entered with an older year under a
+    // card labelled with the window's end; and a product with no point, or no value in this
+    // convention, left the card unnamed. Every basket product now lands in ONE place: a slice,
+    // or a list the card names with its reason (compositionLeftOut).
+    const compBasket = selectedProducts
       .map(code => {
         const prod = PRODUCTS_T.find(p => p.code === code);
-        const series = PRODUCT_SERIES[code];
-        if (!prod || !series) return null;
-        const lastInWindow = series.filter(d => d.y >= yearStart && d.y <= yearEnd).slice(-1)[0];
-        if (!lastInWindow) return null;
-        // `tabela` viaja junto: madeira, lenha e carvão existem nas DUAS tabelas do
-        // PEVS com o MESMO nome, e sem ela o Donut mostra duas fatias com rótulo idêntico.
-        // Quem rotula é `labelProductRows`, no consumidor — aqui só não se perde o dado.
-        return { name: prod.name, tabela: prod.tabela, value: lastInWindow.v };
+        if (!prod) return null;
+        return { prod, win: (PRODUCT_SERIES[code] || []).filter(d => d.y >= yearStart && d.y <= yearEnd) };
       })
       .filter(Boolean);
+    // A herd is a stock with no money value in any convention (the SQL sums value over flow
+    // rows only), so it neither sets the year nor is a slice: it is named as such.
+    const isHerd = (prod) => prod.measure_kind === 'stock';
+    const compositionYear = compBasket
+      .filter(({ prod }) => !isHerd(prod))
+      .reduce((ano, { win }) => win.reduce((a, d) => (a == null || d.y > a ? d.y : a), ano), null);
+    // `tabela` viaja junto: madeira, lenha e carvão existem nas DUAS tabelas do PEVS com o
+    // MESMO nome, e sem ela o Donut mostra duas fatias com rótulo idêntico. Quem rotula é
+    // `labelProductRows`, no consumidor — aqui só não se perde o dado.
+    const compRow = (prod, value) => ({ code: prod.code, name: prod.name, tabela: prod.tabela, value });
+    const compositionRaw = [];
+    const compNoPoint = [];
+    const compHerd = [];
+    compBasket.forEach(({ prod, win }) => {
+      if (isHerd(prod)) { compHerd.push(compRow(prod, null)); return; }
+      const ponto = compositionYear == null ? null : win.find(d => d.y === compositionYear);
+      if (ponto) compositionRaw.push(compRow(prod, ponto.v));
+      else compNoPoint.push(compRow(prod, null));
+    });
     // The selected UFs' under a UF subset, national otherwise (PRODUCT_SERIES, above). Under a
     // sub-UF recorte the Visão geral reads the recorte's own products instead
     // (recorteProducts.js) and slices them the same way.
     const topProducts = window.compositionSlices(compositionRaw);
-    // What the donut leaves out at value zero, for the card to name (v1.108.24).
-    const topProductsZero = window.compositionZeros(compositionRaw);
+    // What the donut leaves out, each with its reason, for the card to name: zero (v1.108.24),
+    // no value in this convention, no point in the year, a herd (v1.108.25).
+    const topProductsLeftOut = {
+      ...window.compositionLeftOut(compositionRaw),
+      semDado: compNoPoint,
+      rebanho: compHerd,
+    };
+    const topProductsZero = topProductsLeftOut.zero;
 
     // ── Quality flag distribution ─────────────────────────────────────
     const qualityFlagsAll = QUALITY_T;
@@ -845,6 +884,9 @@ import './productOrigin.js';
 
     return {
       ts, productTS, ufData, regionData, topMunis, topProducts, topProductsZero,
+      // The composition's ONE year (null when no product of value has a point in the window),
+      // and every basket product the donut leaves out, by reason (v1.108.25).
+      topProductsLeftOut, compositionYear,
       qualityFlags,
       // A lista SEM o corte por flag — como `ufDataFull`, e pelo mesmo motivo: um total do
       // acervo ("X de Y linhas", "% do valor examinado") não pode encolher porque o leitor
