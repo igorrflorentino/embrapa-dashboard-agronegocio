@@ -395,6 +395,43 @@ describe('fmtPctCum — a running total or the N largest’s share', () => {
   });
 });
 
+// ── A part of a whole rounds neither to zero nor to the whole (v1.108.28) ──────────────────
+// The Visão geral quality card read "0k 0,0%" for 12 marcas in four bancos (prod, 2026-11-29):
+// PEVS's "Valor provavelmente errado", 17 rows, is 0,0012% of the acervo. And a product at
+// 99,98% "Sem ressalva" read "100,0%" through fmtPctSig, beside a segment above zero.
+describe('fmtPctPart — a part of a whole', () => {
+  it('near zero, keeps the first significant digit (fmtPctSig)', () => {
+    expect(window.fmtPctPart(0.00001229)).toBe('0,001%');
+    expect(window.fmtPctPart(0.0002)).toBe('0,02%');
+    expect(window.fmtPctPart(0.2258701)).toBe('22,6%');
+  });
+
+  it('near the whole, keeps it short of 100% (fmtPctCum)', () => {
+    expect(window.fmtPctSig(0.9998)).toBe('100,0%'); // what the near-zero guard alone prints
+    expect(window.fmtPctPart(0.9998)).toBe('99,98%');
+    expect(window.fmtPctPart(0.77288859)).toBe('77,3%');
+  });
+
+  it('the whole, the half and the zero, as they are', () => {
+    expect(window.fmtPctPart(1)).toBe('100,0%');
+    expect(window.fmtPctPart(0.5)).toBe('50,0%');
+    expect(window.fmtPctPart(0)).toBe('0,0%');
+  });
+
+  it('never "0,0%" above zero nor "100" short of the whole, from 10⁻⁹ to 1 − 10⁻⁹', () => {
+    for (let e = 1; e <= 9; e += 0.1) {
+      expect(window.fmtPctPart(10 ** -e)).not.toBe('0,0%');
+      expect(window.fmtPctPart(1 - 10 ** -e)).not.toMatch(/^100/);
+    }
+  });
+
+  it('absence is a dash, never a share', () => {
+    expect(window.fmtPctPart(null)).toBe('—');
+    expect(window.fmtPctPart(undefined)).toBe('—');
+    expect(window.fmtPctPart(NaN)).toBe('—');
+  });
+});
+
 // ── A ranking holds only rows that produced (v1.108.22) ──────────────────────────────────
 // Visão geral and Rebanho sorted every UF row, and PAM publishes a zeroed row for every
 // município: açaí × RS read "3 maiores: RS" with RS at R$ 0 in every year.

@@ -106,4 +106,11 @@ describe('numBR / fmtRows — plain numbers', () => {
     expect(window.fmtRows(2400000)).toBe('2,4 mi');
     expect(window.fmtRows(999)).toBe('999');
   });
+
+  it('fmtRows never writes "1000 mil": where the mil tier rounds up, the mi tier takes over (v1.108.28)', () => {
+    expect(window.fmtRows(999499)).toBe('999 mil');
+    expect(window.fmtRows(999500)).toBe('1,0 mi');
+    expect(window.fmtRows(999999)).toBe('1,0 mi');
+    expect(window.fmtRows(1000000)).toBe('1,0 mi');
+  });
 });

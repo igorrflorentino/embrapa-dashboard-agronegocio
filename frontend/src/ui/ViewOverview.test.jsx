@@ -25,6 +25,10 @@ import './countUnits.js';
 // under the donut). A stub would hide the very names the test reads.
 import './CollapsingNameList.jsx';
 
+// The REAL fmtPct (data.js, loaded by vitest.setup.js), kept before stubGlobals replaces it:
+// the quality tests of v1.108.28 read the digits it prints.
+const REAL_FMT_PCT = window.fmtPct;
+
 function stubGlobals(filtered) {
   window.applyFilters = () => filtered;
   window.DEFAULT_CONVENTIONS = { currency: 'BRL', correction: 'IPCA' };
@@ -947,5 +951,92 @@ describe('ViewOverview — the composition is one year, and names what it leaves
     expect(rotulo(c)).toBe('Composição');
     expect(cartao(c).textContent).toContain('Os produtos selecionados não têm valor registrado no período.');
     expect(cartao(c).textContent).not.toContain('Sem dado');
+  });
+});
+
+// A PEVS em produção (serving_quality_by_source, 2026-11-29), na ordem em que o servidor a
+// devolve. Quatro marcas têm menos de 500 linhas e menos de 0,05%, e o cartão as escrevia
+// "0k 0,0%", como se não tivessem nenhuma.
+const PEVS_QUALIDADE = [
+  { id: 'UNSCORED', label: 'Sem base para avaliar', color: 'var(--fg-4)', count: 1069068, share: 0.77288859, valueShare: 0.0032182 },
+  { id: 'OK', label: 'Sem ressalva', color: 'var(--ok)', count: 312426, share: 0.2258701, valueShare: 0.72719194 },
+  { id: 'OUTLIER_VALUE', label: 'Valor muito alto', color: 'var(--viz-5)', count: 1379, share: 0.00099696, valueShare: 0.26302631 },
+  { id: 'OUTLIER_QUANTITY', label: 'Quantidade muito alta', color: 'var(--viz-3)', count: 224, share: 0.00016194, valueShare: 0.00517319 },
+  { id: 'ISOLATED_SPIKE', label: 'Pico num único ano', color: 'var(--viz-1)', count: 87, share: 0.0000629, valueShare: 0.00111005 },
+  { id: 'PROBLEMATIC_VALUE', label: 'Valor provavelmente errado', color: 'var(--err)', count: 17, share: 0.00001229, valueShare: 0.0002755 },
+  { id: 'PROBLEMATIC_QUANTITY', label: 'Quantidade provavelmente errada', color: 'var(--viz-9)', count: 10, share: 0.00000723, valueShare: 0.00000481 },
+];
+const abrirQualidade = (flags) => {
+  stubGlobals({ ...FIXTURE, qualityFlags: flags });
+  window.fmtPct = REAL_FMT_PCT;
+  return render(<ViewOverview families={['mass']} summary={{}} database="ibge_pevs" conventions={{}} />).container;
+};
+const linhasDoCartao = (c) => [...c.querySelectorAll('.qa-row')].map((r) => [
+  r.querySelector('.qa-label').textContent,
+  r.querySelector('.qa-count').textContent,
+  r.querySelector('.qa-share').textContent,
+]);
+const subDoIndicador = (c) => [...c.querySelectorAll('.kpi')]
+  .find((e) => /examinadas sem ressalva/i.test(e.textContent))
+  .querySelector('.kpi-sub').textContent;
+
+describe('ViewOverview — o cartão de qualidade não arredonda uma marca para zero (v1.108.28)', () => {
+  it('uma marca com poucas linhas escreve a contagem inteira e um algarismo da participação', () => {
+    const linhas = linhasDoCartao(abrirQualidade(PEVS_QUALIDADE));
+    expect(linhas.slice(3)).toEqual([
+      ['Quantidade muito alta', '224', '0,02%'],
+      ['Pico num único ano', '87', '0,006%'],
+      ['Valor provavelmente errado', '17', '0,001%'],
+      ['Quantidade provavelmente errada', '10', '0,0007%'],
+    ]);
+    expect(linhas.map((l) => l[1])).not.toContain('0k');
+    expect(linhas.map((l) => l[2])).not.toContain('0,0%');
+  });
+
+  it('as marcas grandes seguem compactas, no contador do painel ("mil", "mi"), e não em "k"', () => {
+    const linhas = linhasDoCartao(abrirQualidade(PEVS_QUALIDADE));
+    expect(linhas.slice(0, 3)).toEqual([
+      ['Sem base para avaliar', '1,1 mi', '77,3%'],
+      ['Sem ressalva', '312 mil', '22,6%'],
+      ['Valor muito alto', '1 mil', '0,10%'],
+    ]);
+  });
+
+  it('uma contagem ausente escreve "—", nem "NaNk" nem zero', () => {
+    const [linha] = linhasDoCartao(abrirQualidade([
+      { id: 'OK', label: 'Sem ressalva', color: 'var(--ok)', count: undefined, share: 1, valueShare: 1 },
+    ]));
+    expect(linha).toEqual(['Sem ressalva', '—', '100,0%']);
+  });
+
+  it('o indicador conta as linhas como o cartão: "312 mil linhas", não "0,3 mi linhas"', () => {
+    expect(subDoIndicador(abrirQualidade(PEVS_QUALIDADE))).toBe(
+      '312 mil linhas · acervo do banco · 99,7% do valor examinado · 77,3% das linhas sem base para avaliar');
+  });
+
+  it('o valor examinado abaixo do todo não fecha em "100,0%"', () => {
+    const sub = subDoIndicador(abrirQualidade([
+      { id: 'UNSCORED', label: 'Sem base para avaliar', color: 'var(--fg-4)', count: 600000, share: 0.6, valueShare: 0.00038 },
+      { id: 'OK', label: 'Sem ressalva', color: 'var(--ok)', count: 400000, share: 0.4, valueShare: 0.99962 },
+    ]));
+    expect(sub).toContain('99,96% do valor examinado');
+    expect(sub).not.toContain('100,0%');
+  });
+
+  it('controle: com todo o valor examinado, o indicador diz "100,0%"', () => {
+    const sub = subDoIndicador(abrirQualidade([
+      { id: 'UNSCORED', label: 'Sem base para avaliar', color: 'var(--fg-4)', count: 600000, share: 0.6, valueShare: 0 },
+      { id: 'OK', label: 'Sem ressalva', color: 'var(--ok)', count: 400000, share: 0.4, valueShare: 1 },
+    ]));
+    expect(sub).toContain('100,0% do valor examinado');
+  });
+
+  it('uma parcela pequena sem base para avaliar guarda o algarismo: "0,03%", não "0,0%"', () => {
+    const sub = subDoIndicador(abrirQualidade([
+      { id: 'OK', label: 'Sem ressalva', color: 'var(--ok)', count: 2999100, share: 0.9997, valueShare: 0.9999 },
+      { id: 'UNSCORED', label: 'Sem base para avaliar', color: 'var(--fg-4)', count: 900, share: 0.0003, valueShare: 0.0001 },
+    ]));
+    expect(sub).toBe(
+      '3,0 mi linhas · acervo do banco · 99,99% do valor examinado · 0,03% das linhas sem base para avaliar');
   });
 });

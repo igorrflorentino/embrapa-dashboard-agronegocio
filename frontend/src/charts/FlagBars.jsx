@@ -21,14 +21,22 @@ function FlagBars({ rows = [], flags = [], labelKey = 'code', height, showLegend
   }
 
   // One horizontal bar trace per flag; values are 0-1 fractions stacked to 100%.
+  // The hover writes its own figure (v1.108.28): `%{x:.1%}` rounded a product's share under
+  // 0,05% to "0,0%", and one above 99,95% to "100,0%" beside a segment above zero.
+  // customdata carries the fraction barnorm draws (the row's flags summed as the base, so a
+  // drifting row reads what is drawn) through fmtPctPart, the panel's rule for a part of a
+  // whole. A row with none of the chosen marcas has no base: ratioPresent gives null, and the
+  // hover reads "—", not a share of nothing.
+  const totals = rows.map((r) => flags.reduce((s, f) => s + (r[f.id] || 0), 0));
   const traces = flags.map((f) => ({
     type: 'bar',
     orientation: 'h',
     name: f.label,
     y: cats,
     x: rows.map((r) => r[f.id] || 0),
+    customdata: rows.map((r, i) => window.fmtPctPart(window.ratioPresent(r[f.id] || 0, totals[i]))),
     marker: { color: resolveColor(f.color) },
-    hovertemplate: `<b>%{y}</b> · ${f.label}: %{x:.1%}<extra></extra>`,
+    hovertemplate: `<b>%{y}</b> · ${f.label}: %{customdata}<extra></extra>`,
   }));
 
   const layout = baseLayout({
@@ -40,7 +48,11 @@ function FlagBars({ rows = [], flags = [], labelKey = 'code', height, showLegend
     margin: { l: 120, r: 16, t: 8, b: 40 },
     xaxis: {
       title: { text: 'Participação', font: { size: 11 }, standoff: 8 },
-      tickformat: '.0%',
+      // `~` trims the zeros a tick does not need (v1.108.28): the full bar still reads 0%,
+      // 20% … 100%, and a zoom into its end — the way to reach a segment under 0,05%, which
+      // is under a pixel wide — reads 99,95%, 99,96% … instead of "100%" on every tick, as
+      // '.0%' wrote it.
+      tickformat: '.4~%',
       range: [0, 1],
     },
     yaxis: { autorange: 'reversed', tickfont: { size: 11 } },

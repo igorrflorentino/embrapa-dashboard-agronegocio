@@ -264,17 +264,24 @@ function ViewOverview({ families, summary, database, conventions }) {
             scoped to the active selection ("no invisible filtering"). */}
         <window.KpiCardSpark
           label="Linhas examinadas sem ressalva"
-          value={window.fmtPct(okShare)}
+          // Every share here is a part of the acervo: fmtPctPart rounds it neither to zero nor
+          // to the whole (v1.108.28), as in the card below.
+          value={window.fmtPctPart(okShare)}
           sub={okCount
-            ? `${(okCount / 1e6).toFixed(1).replace('.', ',')} mi linhas · acervo do banco`
+            // fmtRows, the panel's row counter, as in the card below (v1.108.28):
+            // `(n / 1e6).toFixed(1)` wrote PEVS's 312.426 rows as "0,3 mi", and fewer than
+            // 50 mil as "0,0 mi", beside a card that says "312 mil".
+            ? `${window.fmtRows(okCount)} linhas · acervo do banco`
               // A cobertura em VALOR vem primeiro quando existe: é ela que diz se o
               // número acima é motivo de preocupação. `!= null` e não truthy — 0% é uma
               // fração medida e precisa aparecer.
+              // Short of the whole it never reads "100,0%": PAM's 99,938% is 0,012 point
+              // from where one decimal would round it up (2026-11-29).
               + (valorExaminado != null
-                ? ` · ${window.fmtPct(valorExaminado)} do valor examinado`
+                ? ` · ${window.fmtPctPart(valorExaminado)} do valor examinado`
                 : '')
               + (naoAvaliadaShare > 0
-                ? ` · ${window.fmtPct(naoAvaliadaShare)} das linhas sem base para avaliar`
+                ? ` · ${window.fmtPctPart(naoAvaliadaShare)} das linhas sem base para avaliar`
                 : '')
             : '“Sem ressalva” fora do filtro · acervo do banco'}
           spark={filtered.qualityTs.slice(-12)}
@@ -580,12 +587,19 @@ function ViewOverview({ families, summary, database, conventions }) {
             action={<span className="caption">{filtered.qualityFlags.length} de {window.QUALITY_FLAGS.length} marcas</span>}
           />
           <div className="qa-summary">
+            {/* The panel's row counter and a share that rounds neither to zero nor to the
+                whole (v1.108.28). The count was written in thousands with no decimal and the
+                share with one, so a marca with fewer than 500 rows and under 0,05% read
+                "0k 0,0%", as if it had none: 12 marcas in four bancos (2026-11-29), and in
+                PAM, PEVS, PPM and COMEX every "provavelmente errado" marca among them — the
+                rows that most need a look (only COMTRADE has them above a thousand rows).
+                fmtRows writes a count below a thousand whole, as the hero does. */}
             {filtered.qualityFlags.map(f => (
               <div key={f.id} className="qa-row">
                 <span className="qa-dot" style={{ background: f.color }}></span>
                 <span className="qa-label">{f.label}</span>
-                <span className="qa-count tnum">{(f.count / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}k</span>
-                <span className="qa-share tnum">{window.fmtPct(f.share)}</span>
+                <span className="qa-count tnum">{Number.isFinite(f.count) ? window.fmtRows(f.count) : '—'}</span>
+                <span className="qa-share tnum">{window.fmtPctPart(f.share)}</span>
               </div>
             ))}
           </div>

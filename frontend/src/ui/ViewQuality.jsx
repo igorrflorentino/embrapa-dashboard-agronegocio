@@ -131,8 +131,11 @@ function ViewQuality({ summary, database }) {
               <span className="qa-dot" style={{ background: f.color }}></span>
               <span className="qa-flag-label">{f.label}</span>
             </div>
+            {/* fmtPctPart (v1.108.28): with one decimal a marca under 0,05% read "0,0%" above
+                its own "17 linhas" — PEVS's "Valor provavelmente errado", among 12 marcas in
+                four bancos. A share rounds neither to zero nor to the whole. */}
             <div className="qa-flag-val tnum" style={{ color: f.id === 'OK' ? 'var(--ok)' : 'var(--fg-1)' }}>
-              {window.fmtPct(f.share)}
+              {window.fmtPctPart(f.share)}
             </div>
             <div className="qa-flag-sub tnum">
               {f.count.toLocaleString('pt-BR')} linhas
