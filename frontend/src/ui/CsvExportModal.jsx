@@ -37,6 +37,11 @@ function CsvExportModal({ preview, chips, conventions, onClose }) {
       'falha-cesta-uf': 'Não foi possível carregar o cruzamento dos produtos escolhidos com as UFs (falha de rede ou do servidor). Recarregue a página e tente de novo.',
       'carregando-cesta-por-uf': 'A distribuição por UF dos produtos escolhidos ainda está carregando. Espere a tela terminar e tente de novo, para o arquivo sair com a cesta aplicada.',
       'falha-cesta-por-uf': 'Não foi possível carregar a distribuição por UF dos produtos escolhidos (falha de rede ou do servidor). Recarregue a página e tente de novo.',
+      // Uma seleção sem produto (v1.108.31): o mesmo motivo que a perspectiva escreve no lugar dos
+      // números (window.emptySelectionText), dito para o arquivo.
+      'sem-produto': 'Nenhum produto selecionado nos filtros. Escolha ao menos um produto em "Editar filtros" e tente de novo.',
+      'produtos-de-outro-banco': 'Nenhum produto do filtro existe neste banco: os códigos vêm de outro banco ou de produtos que a Curadoria marcou como indisponíveis. Escolha os produtos deste banco em "Editar filtros" e tente de novo.',
+      'produtos-fora-da-origem': 'Nenhum dos produtos selecionados é da origem escolhida nos filtros. Escolha um produto dessa origem, ou outra origem, em "Editar filtros" e tente de novo.',
     };
     const msg = MSG[preview.motivo]
       || `O banco ${preview.banco} ainda não está liberado, então não há dados para baixar.`;

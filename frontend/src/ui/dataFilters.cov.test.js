@@ -660,3 +660,105 @@ describe('basketProducts / sameProduct — the basket a composition accounts for
     expect(window.sameProduct({ code: '3409', tabela: '289' }, { code: '3410', tabela: '289' })).toBe(false);
   });
 });
+
+// ── A selection with NO product (v1.108.31) ──────────────────────────────────────────────────
+// Until v1.108.31 an empty basket (the menu's "Nenhum", `pb=-`), a basket of codes the banco does
+// not have, and one with none of the chosen origin's produtos all fell back to the snapshot's
+// all-products UF grid: under "Produtos 0 / 14" the Visão geral of PPM drew MG at R$ 29 bi on its
+// map, and the Geografia's file carried every region of the banco as "cesta selecionada". The
+// selection now says why it is empty, owns an EMPTY grid, and asks for no cube.
+describe('applyFilters — a selection with no product (emptySelection)', () => {
+  const MESH = [
+    { cityCode: 'c1', cityName: 'Cidade 1', uf: 'PA', meso: { code: 'M1' }, micro: { code: 'mi1' },
+      intermediaria: { code: 'I1' }, imediata: { code: 'im1' } },
+    { cityCode: 'c3', cityName: 'Cidade 3', uf: 'SP', meso: { code: 'M2' }, micro: { code: 'mi3' },
+      intermediaria: { code: 'I2' }, imediata: { code: 'im3' } },
+  ];
+  // The PEVS halves: P1–P5 in extração (289), P6–P8 in silvicultura (291).
+  const comOrigem = () => {
+    const snap = makeSnapshot();
+    snap.products = snap.products.map((p, i) => ({ ...p, tabela: i < 5 ? '289' : '291' }));
+    return snap;
+  };
+  // Counts the reads, so a test can say none was asked.
+  const contarLeituras = () => {
+    const n = { geo: 0, muni: 0 };
+    const geo = window.geoYearly;
+    const muni = window.municipioYearly;
+    window.geoYearly = (...a) => { n.geo += 1; return geo(...a); };
+    window.municipioYearly = (...a) => { n.muni += 1; return muni(...a); };
+    return n;
+  };
+
+  it('says why, one reason each: none selected, codes the banco lacks, none of the origin', () => {
+    installGlobals(comOrigem());
+    expect(window.applyFilters({ basket: [] }, 'ibge_pevs').emptySelection).toBe('none');
+    expect(window.applyFilters({ basket: ['9999'] }, 'ibge_pevs').emptySelection).toBe('not-in-banco');
+    expect(window.applyFilters({ basket: ['P6', 'P7'], tabela: '289' }, 'ibge_pevs').emptySelection)
+      .toBe('outside-origin');
+  });
+
+  it('nothing to say with no basket, with a product selected, or a basket the origin keeps part of', () => {
+    installGlobals(comOrigem());
+    expect(window.applyFilters({ basket: null }, 'ibge_pevs').emptySelection).toBeNull();
+    expect(window.applyFilters({}, 'ibge_pevs').emptySelection).toBeNull();
+    expect(window.applyFilters({ basket: ['P1'] }, 'ibge_pevs').emptySelection).toBeNull();
+    expect(window.applyFilters({ basket: ['P1', '9999'] }, 'ibge_pevs').emptySelection).toBeNull();
+    expect(window.applyFilters({ basket: ['P1', 'P6'], tabela: '289' }, 'ibge_pevs').emptySelection)
+      .toBeNull();
+  });
+
+  it('before the snapshot lands a code cannot be told foreign, but an empty basket is empty already', () => {
+    window.dataStore = { get: () => null };
+    window.snapshotFor = undefined;
+    window.REGIONS = REGIONS;
+    window.UF_DATA = UF_DATA;
+    window.VIZ_SCALE = VIZ_SCALE;
+    window.geoMesh = () => null;
+    expect(window.applyFilters({ basket: ['P1'] }, 'ibge_pevs').emptySelection).toBeNull();
+    expect(window.applyFilters({ basket: [] }, 'ibge_pevs').emptySelection).toBe('none');
+  });
+
+  it('the grid is EMPTY — never the all-products grid — and no basket cube is asked', () => {
+    installGlobals(comOrigem(), { geoCube: [] });
+    const n = contarLeituras();
+    for (const summary of [{ basket: [] }, { basket: ['9999'] }, { basket: ['P6'], tabela: '289' }]) {
+      const out = window.applyFilters(summary, 'ibge_pevs');
+      expect(out.ufData, JSON.stringify(summary)).toEqual([]);
+      expect(out.regionData.every((r) => !r.value), JSON.stringify(summary)).toBe(true);
+      expect(out.ufsCovered, JSON.stringify(summary)).toBe(0);
+      expect(out.basketGridPending, JSON.stringify(summary)).toBe(false);
+      expect(out.basketGeoLoadError, JSON.stringify(summary)).toBeNull();
+    }
+    // Until v1.108.31 the origin's case asked for the cube and got an empty one back.
+    expect(n.geo).toBe(0);
+  });
+
+  it('under a UF subset too: the subset narrows nothing that is not there', () => {
+    installGlobals(comOrigem(), { geoCube: [] });
+    const n = contarLeituras();
+    const out = window.applyFilters({ basket: [], states: ['PA'] }, 'ibge_pevs');
+    expect(out.emptySelection).toBe('none');
+    expect(out.ufData).toEqual([]);
+    expect(out.geoComboPending).toBe(false);
+    expect(n.geo).toBe(0);
+  });
+
+  it('under a sub-UF recorte no município cube is read: an empty basket would mean every product to the API', () => {
+    const muniCube = [
+      { cityCode: 'c1', uf: 'PA', year: 2021, value: 100, q_mass: 1, q_vol: 0, q_count_stock: 0, q_count_flow: 0 },
+    ];
+    installGlobals(comOrigem(), { mesh: MESH, muniCube });
+    const n = contarLeituras();
+    const out = window.applyFilters({ basket: [], mesos: ['M1'] }, 'ibge_pevs');
+    expect(n.muni).toBe(0);
+    expect(out.ufData).toEqual([]);
+    expect(out.topMunis).toEqual([]);
+    expect(out.subUfLoading).toBeFalsy();
+    expect(out.subUfLoadError).toBeNull();
+    // The same recorte with a product selected reads its cube, as before.
+    const comProduto = window.applyFilters({ basket: ['P1'], mesos: ['M1'] }, 'ibge_pevs');
+    expect(n.muni).toBe(1);
+    expect(comProduto.ufData.map((u) => u.uf)).toEqual(['PA']);
+  });
+});

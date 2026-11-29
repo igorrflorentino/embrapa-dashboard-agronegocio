@@ -177,12 +177,15 @@ describe('applyFilters — a seleção fica dentro da origem', () => {
 describe('applyFilters — o cubo da cesta sob uma origem', () => {
   const cubo = (rows) => vi.fn(() => ({ rows, priceBase: null, loading: false, loadError: null }));
 
-  it('uma cesta só com produtos da outra metade pede o cubo, e o vazio que volta é a resposta', async () => {
+  it('uma cesta só com produtos da outra metade não pede o cubo: o vazio já é a resposta', async () => {
     const applyFilters = await loadApplyFilters(snapshotPevs());
     window.geoYearly = cubo([]);
     const f = applyFilters({ tabela: '289', basket: codigos(SILVICULTURA) }, 'ibge_pevs');
     expect(f.selectedProducts).toEqual([]);
-    expect(window.geoYearly).toHaveBeenCalled();
+    // Até a v1.108.31 o cubo era pedido e o vazio que voltava era a resposta. A seleção sem
+    // produto agora tem o seu motivo (emptySelection), e a resposta é conhecida sem leitura.
+    expect(f.emptySelection).toBe('outside-origin');
+    expect(window.geoYearly).not.toHaveBeenCalled();
     // O mapa do snapshot é o da extração inteira, e não pode aparecer sob uma cesta vazia.
     expect(f.ufData).toEqual([]);
     expect(f.ts.map((d) => d.v)).toEqual([null, null]);

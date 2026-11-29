@@ -29,9 +29,19 @@ const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v != n
 const filterCodes = (summary) => {
   const b = summary && summary.basket;
   // null/undefined = "no product filter" (all); [] = "none selected". Join the
-  // codes so the cache key + URL change with the selection; '' means all.
+  // codes so the cache key + URL change with the selection. An EMPTY list never reaches the
+  // API through here: every producer that takes the basket asks nothing for it (basketIsEmpty).
   return b == null ? undefined : b.join(',');
 };
+// An EMPTY basket — the menu's "Nenhum", or `pb=-` in a link — asks nothing (v1.108.31). The API
+// reads an empty code list as NO filter (routes._csv_param: '' → [] → every product), so `codes=`
+// answered a selection of none with the whole banco: under "Produtos 0 / 118" the Fluxos read
+// R$ 3.794 bi and the Parceiros China at R$ 1.729 bi. Each producer that takes the basket returns
+// its own measured "nothing" instead, the way productTSByUf answers an empty UF selection. The
+// screens that read the selection show window.EmptySelectionNote in its place anyway (MainScreen);
+// this is the reader's half of the guard, for whatever calls a producer without that screen.
+const basketIsEmpty = (summary) =>
+  !!(summary && Array.isArray(summary.basket) && summary.basket.length === 0);
 // Origin-UF (state) selection → the `states` param the COMEX trade readers honour.
 // Same null-vs-empty rule as the basket: null/undefined = "no UF filter" (all);
 // [] = "none selected" (sends `states=`, distinct from absent). The seam binds
@@ -191,10 +201,12 @@ window.geoYearly = function geoYearly(bancoId, summary) {
   return { rows: null, priceBase: null, loading: !loadError, loadError };
 };
 
-// The basket cube's cache key, with its fetch ensured — null for a banco with no geo grain.
+// The basket cube's cache key, with its fetch ensured — null for a banco with no geo grain, and
+// for an empty basket, which has no row anywhere (basketIsEmpty).
 function geoYearlyRequest(bancoId, summary) {
   const b = window.bancoById && window.bancoById(bancoId);
   if (!b || !(b.provides || []).includes('geo')) return null;
+  if (basketIsEmpty(summary)) return null;
   const conv = window.dataStore && window.dataStore.conv
     ? window.dataStore.conv()
     : { currency: 'BRL', correction: 'Nominal' };
@@ -383,10 +395,12 @@ window.municipioYearly = function municipioYearly(bancoId, summary, cityCodes, y
   return { rows: null, priceBase: null, loading: !loadError, loadError };
 };
 
-// The cube's cache key, with its fetch ensured — null when there is nothing to fetch.
+// The cube's cache key, with its fetch ensured — null when there is nothing to fetch: no geo
+// grain, no city, or an empty basket (basketIsEmpty).
 function municipioYearlyRequest(bancoId, summary, cityCodes, years) {
   const b = window.bancoById && window.bancoById(bancoId);
   if (!b || !(b.provides || []).includes('geo')) return null;
+  if (basketIsEmpty(summary)) return null;
   const conv = window.dataStore && window.dataStore.conv
     ? window.dataStore.conv()
     : { currency: 'BRL', correction: 'Nominal' };
@@ -620,6 +634,16 @@ window.flowData = function flowData(bancoId, summary) {
   const conv = window.dataStore && window.dataStore.conv
     ? window.dataStore.conv()
     : { currency: 'BRL', correction: 'Nominal' };
+  const dim = (d) => (window.bancoDim ? window.bancoDim(bancoId, d) : {});
+  const labels = {
+    originLabel: dim('origin').label || 'Origem',
+    destLabel: dim('dest').label || 'Destino',
+  };
+  const unit = (window.CURRENCY_FX && window.CURRENCY_FX[conv.currency] || {}).symbol || conv.currency;
+  // No product, no route: nothing to ask (basketIsEmpty).
+  if (basketIsEmpty(summary)) {
+    return { preview: false, unit, ...labels, notApplicable, nodes: [], links: [], loadError: null };
+  }
   const key = `trade:flow:${bancoId}:${conv.currency}|${conv.correction}:${filterSig(summary)}:${countrySig(summary)}:${axisKey(ax)}`;
   ensure(key, () =>
     `${API}/flow?${qs({
@@ -628,12 +652,6 @@ window.flowData = function flowData(bancoId, summary) {
       reporters: filterReporters(summary), partners: filterPartners(summary), ...ax,
     })}`);
   const data = get(key);
-  const dim = (d) => (window.bancoDim ? window.bancoDim(bancoId, d) : {});
-  const labels = {
-    originLabel: dim('origin').label || 'Origem',
-    destLabel: dim('dest').label || 'Destino',
-  };
-  const unit = (window.CURRENCY_FX && window.CURRENCY_FX[conv.currency] || {}).symbol || conv.currency;
   return data
     ? { ...data, ...labels, notApplicable }
     : { preview: false, unit, ...labels, notApplicable, nodes: [], links: [], loadError: errorOf(key) };
@@ -658,6 +676,12 @@ window.partnerData = function partnerData(bancoId, summary, metric) {
   const conv = window.dataStore && window.dataStore.conv
     ? window.dataStore.conv()
     : { currency: 'BRL', correction: 'Nominal' };
+  const flowLabel = (window.bancoDim && window.bancoDim(bancoId, 'partner').label) || 'Parceiro';
+  const unit = (window.CURRENCY_FX && window.CURRENCY_FX[conv.currency] || {}).symbol || conv.currency;
+  // No product, no partner: nothing to ask (basketIsEmpty).
+  if (basketIsEmpty(summary)) {
+    return { preview: false, flowLabel, unit, notApplicable, partners: [], loadError: null };
+  }
   const key = `trade:partners:${bancoId}:${m}:${conv.currency}|${conv.correction}:${filterSig(summary)}:${countrySig(summary)}:${axisKey(ax)}`;
   ensure(key, () =>
     `${API}/partners?${qs({
@@ -666,8 +690,6 @@ window.partnerData = function partnerData(bancoId, summary, metric) {
       reporters: filterReporters(summary), partners: filterPartners(summary), ...ax,
     })}`);
   const data = get(key);
-  const flowLabel = (window.bancoDim && window.bancoDim(bancoId, 'partner').label) || 'Parceiro';
-  const unit = (window.CURRENCY_FX && window.CURRENCY_FX[conv.currency] || {}).symbol || conv.currency;
   return data
     ? { ...data, flowLabel, notApplicable }
     : { preview: false, flowLabel, unit, notApplicable, partners: [], loadError: errorOf(key) };
@@ -708,6 +730,10 @@ function productBreakdownOf(key) {
 // deflated value column server-side (same as /snapshot), so the conv is part of
 // the cache key.
 window.productsByUf = function productsByUf(bancoId, summary, conv) {
+  // No product selected is "measured, nothing": no request (basketIsEmpty).
+  if (basketIsEmpty(summary)) {
+    return { products: [], loading: false, unavailable: false, loadError: null };
+  }
   const codes = filterCodes(summary);
   const states = filterStates(summary);
   const y0 = filterYear(summary && summary.startDate);
@@ -733,7 +759,8 @@ window.productsByUf = function productsByUf(bancoId, summary, conv) {
 // empty only because the IBGE mesh has not arrived yet must say "loading" itself —
 // Perfil do território does, since only it knows why its set is empty.
 window.productsByMunicipio = function productsByMunicipio(bancoId, summary, conv, cityCodes) {
-  if (!cityCodes || !cityCodes.length) {
+  // No city, or no product selected (basketIsEmpty): "measured, nothing", with no request.
+  if (!cityCodes || !cityCodes.length || basketIsEmpty(summary)) {
     return { products: [], loading: false, unavailable: false, loadError: null };
   }
   const codes = filterCodes(summary);
@@ -764,29 +791,30 @@ window.monthlyData = function monthlyData(bancoId, summary) {
   const conv = window.dataStore && window.dataStore.conv
     ? window.dataStore.conv()
     : { currency: 'BRL', correction: 'Nominal' };
+  const shell = (loadError) => ({
+    preview: false,
+    loadError,
+    unit: (window.CURRENCY_FX && window.CURRENCY_FX[conv.currency] || {}).symbol || conv.currency,
+    weightUnit: 'mil t',
+    years: [],
+    months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    matrix: {},
+    // 12 zeros (not []) so the view's peak/low/amplitude math survives the
+    // loading render; real values replace it when the fetch resolves.
+    monthlyAvg: new Array(12).fill(0),
+    weightMatrix: {},
+    weightMonthlyAvg: new Array(12).fill(0),
+    series: [],
+  });
+  // No product, no month: nothing to ask (basketIsEmpty).
+  if (basketIsEmpty(summary)) return shell(null);
   const key = `trade:monthly:${bancoId}:${conv.currency}|${conv.correction}:${filterSig(summary)}:${axisKey(ax)}`;
   ensure(key, () => `${API}/monthly?${qs({
     banco: bancoId, codes, states, y0, y1,
     currency: conv.currency, correction: conv.correction, ...ax,
   })}`);
   const data = get(key);
-  return data
-    ? { ...data }
-    : {
-        preview: false,
-        loadError: errorOf(key),
-        unit: (window.CURRENCY_FX && window.CURRENCY_FX[conv.currency] || {}).symbol || conv.currency,
-        weightUnit: 'mil t',
-        years: [],
-        months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        matrix: {},
-        // 12 zeros (not []) so the view's peak/low/amplitude math survives the
-        // loading render; real values replace it when the fetch resolves.
-        monthlyAvg: new Array(12).fill(0),
-        weightMatrix: {},
-        weightMonthlyAvg: new Array(12).fill(0),
-        series: [],
-      };
+  return data ? { ...data } : shell(errorOf(key));
 };
 // The crop list of each banco, as the last read of it brought back. The list is a property of
 // the BANCO — the seam reads it from the banco's product list, whatever the window or the UFs

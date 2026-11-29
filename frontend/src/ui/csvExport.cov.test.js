@@ -1301,3 +1301,67 @@ describe('exportActiveTableCSV — a count column per thing counted', () => {
     }
   });
 });
+
+// ── A selection with no product (v1.108.31) ─────────────────────────────────────────────────
+// A perspective that reads the selection (views.js `readsBasket`) shows one sentence instead of
+// its numbers when the selection holds no product, and its file refuses with the same reason.
+// Measured on 2026-11-29 under PPM with `pb=-`, before: Geografia and Concentração wrote the whole
+// banco with "cesta selecionada" in every row; Visão geral and Valor × Volume wrote 52 years with
+// no value and quantity 0; the per-product files refused with "O recorte atual não deixou nenhuma
+// linha", as if the period or the geography had emptied them.
+describe('prepareTableCSV — a selection with no product refuses, with the reason', () => {
+  const VAZIA = (emptySelection) => ({
+    products: PRODUCTS,
+    selectedProducts: [],
+    emptySelection,
+    // What the file would carry without the gate: the whole banco's grid and a series of years
+    // with no value — the very rows it wrote before v1.108.31.
+    ts: [{ y: 2023, v: null, q_mass: 0, q_vol: 0 }, { y: 2024, v: null, q_mass: 0, q_vol: 0 }],
+    ufData: [{ uf: 'MG', name: 'Minas Gerais', region: 'Sudeste', value: 29079, q_mass: 1, q_vol: 0 }],
+    ufLatestYear: 2024,
+    basketGridPending: false,
+    qualityFlags: [{ id: 'OK', label: 'Sem ressalva', count: 5, share: 1 }],
+  });
+  const comRegistro = (filtered) => {
+    stubRegistry(filtered);
+    // The registry's own flag (views.js): Qualidade describes the banco's whole acervo by design.
+    window.viewById = (id) => ({ id, exportable: true, readsBasket: id !== 'quality' });
+  };
+  const LEEM_A_SELECAO = ['overview', 'value', 'product_profile', 'product_compare', 'geo',
+    'territory_compare', 'concentration'];
+
+  it('each reason has its own motivo, on every exportable perspective that reads the selection', () => {
+    const esperado = { none: 'sem-produto', 'not-in-banco': 'produtos-de-outro-banco',
+      'outside-origin': 'produtos-fora-da-origem' };
+    for (const [emptySelection, motivo] of Object.entries(esperado)) {
+      comRegistro(VAZIA(emptySelection));
+      for (const view of LEEM_A_SELECAO) {
+        expect(window.prepareTableCSV({ view, summary: {}, database: 'ibge_ppm' }), `${emptySelection} ${view}`)
+          .toEqual({ erro: true, motivo, banco: 'IBGE PEVS' });
+      }
+    }
+  });
+
+  it('nothing is written: the direct export of the same scene leaves no file', () => {
+    comRegistro(VAZIA('none'));
+    for (const view of ['geo', 'overview', 'concentration']) {
+      window.exportActiveTableCSV({ view, summary: {}, database: 'ibge_ppm' });
+    }
+    expect(lastCsv).toBeUndefined();
+    expect(lastDownloadName).toBeUndefined();
+  });
+
+  it('a perspective that does not read the selection exports as before (Qualidade)', () => {
+    comRegistro(VAZIA('none'));
+    const p = window.prepareTableCSV({ view: 'quality', summary: {}, database: 'ibge_ppm' });
+    expect(p.erro).toBeFalsy();
+    expect(p.linhas).toBe(1);
+  });
+
+  it('with a product selected, nothing changes: the grid is written', () => {
+    comRegistro({ ...VAZIA(null), selectedProducts: PRODUCTS });
+    const p = window.prepareTableCSV({ view: 'geo', summary: {}, database: 'ibge_ppm' });
+    expect(p.erro).toBeFalsy();
+    expect(p.linhas).toBe(1);
+  });
+});
