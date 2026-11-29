@@ -704,3 +704,84 @@ describe('MainScreen — "Produtos" conta a seleção dentro da origem', () => {
       .toBe('2 / 10');
   });
 });
+
+// ── A selection with no product (v1.108.31) ─────────────────────────────────────────────────
+// Until v1.108.31 the perspectives drew the whole banco under "Produtos 0 / 14": the UF grid and
+// the readers that take the basket read an empty one as every product. A perspective that reads
+// the selection (views.js `readsBasket`) now shows one sentence in its place, and the notes about
+// its numbers go with them; the others render as before.
+describe('MainScreen — a selection with no product (v1.108.31)', () => {
+  beforeEach(async () => {
+    await import('./RecorteNote.jsx'); // window.emptySelectionText + window.EmptySelectionNote
+    window.EmptyCard = ({ children }) => <div className="empty-card">{children}</div>;
+    window.HighInflationNote = () => <div className="child-inflacao-alta" />;
+    window.ValueGapNote = () => <div className="child-lacuna" />;
+    window.windowValueGap = () => ({});
+    window.tabelaOptionsFor = () => [
+      { value: 'all', label: 'Ambas' },
+      { value: '289', label: 'Extração vegetal (nativa)' },
+      { value: '291', label: 'Silvicultura (plantada)' },
+    ];
+    window.viewById = (id) => ({
+      id, label: id, group: { label: 'grupo' }, status: 'live', readsBasket: id !== 'quality',
+    });
+  });
+  afterEach(() => {
+    delete window.EmptyCard; delete window.ValueGapNote; delete window.windowValueGap;
+    delete window.tabelaOptionsFor;
+  });
+  const semProduto = (motivo) => {
+    const padrao = window.applyFilters;
+    window.applyFilters = (...args) => ({ ...padrao(...args), selectedProducts: [], emptySelection: motivo });
+  };
+  const frase = (container) => container.querySelector('.empty-card')?.textContent;
+
+  it('a perspective that reads the selection shows the sentence, with no number and no note about them', () => {
+    semProduto('none');
+    const { container } = render(
+      <MainScreen filters={{ basket: [] }} view="overview" database="ibge_pevs" basket={[]} />
+    );
+    expect(container.querySelector('.child-overview')).toBeNull();
+    expect(container.querySelector('.child-inflacao-alta')).toBeNull();
+    expect(container.querySelector('.child-lacuna')).toBeNull();
+    expect(frase(container))
+      .toBe('Nenhum produto selecionado nos filtros. Escolha ao menos um produto em Editar filtros.');
+  });
+
+  it('one reason, one sentence: codes the banco does not have, none of the chosen origin (named)', () => {
+    semProduto('not-in-banco');
+    let r = render(
+      <MainScreen filters={{ basket: ['9999'] }} view="geo" database="ibge_pevs" basket={['9999']} />
+    );
+    expect(frase(r.container)).toBe(
+      'Nenhum produto do filtro existe neste banco: os códigos vêm de outro banco ou de produtos que a '
+      + 'Curadoria marcou como indisponíveis. Escolha os produtos deste banco em Editar filtros.');
+    r.unmount();
+    semProduto('outside-origin');
+    r = render(
+      <MainScreen filters={{ basket: ['3455'], tabela: '289' }} view="geo" database="ibge_pevs" basket={['3455']} />
+    );
+    expect(frase(r.container)).toBe(
+      'Nenhum dos produtos selecionados é da origem escolhida nos filtros: Extração vegetal (nativa). '
+      + 'Escolha um produto dessa origem, ou outra origem, em Editar filtros.');
+  });
+
+  it('with a product selected, the perspective and its notes render as before', () => {
+    const { container } = render(
+      <MainScreen filters={{}} view="overview" database="ibge_pevs" basket={null} />
+    );
+    expect(container.querySelector('.child-overview')).toBeTruthy();
+    expect(container.querySelector('.child-inflacao-alta')).toBeTruthy();
+    expect(container.querySelector('.child-lacuna')).toBeTruthy();
+    expect(container.querySelector('.empty-card')).toBeNull();
+  });
+
+  it('a perspective that does not read the selection is left as it was (Qualidade: the whole acervo)', () => {
+    semProduto('none');
+    const { container } = render(
+      <MainScreen filters={{ basket: [] }} view="quality" database="ibge_pevs" basket={[]} />
+    );
+    expect(container.querySelector('.child-overview')).toBeTruthy(); // the stub every view renders
+    expect(container.querySelector('.empty-card')).toBeNull();
+  });
+});

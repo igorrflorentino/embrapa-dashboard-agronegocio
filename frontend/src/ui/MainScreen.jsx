@@ -511,6 +511,13 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
 
   // ---- Data views ----
   const ViewComponent = window.viewComponent(view) || window.ViewOverview;
+  // A selection with NO product (applyFilters' emptySelection, v1.108.31): a perspective whose
+  // every number comes from it (views.js `readsBasket`) shows one sentence in its place — the
+  // reason, and where to change it — and the notes about its numbers go with them. Until
+  // v1.108.31 the UF grid and the readers that take the basket read an empty one as every
+  // product: under "Produtos 0 / 14" the Visão geral of PPM drew MG at R$ 29 bi on its map, and
+  // Fluxos summed R$ 3.794 bi. The controls stay above, since the sentence points to them.
+  const semProduto = !!(viewMeta && viewMeta.readsBasket && _f && _f.emptySelection);
 
   return (
     <div className="screen">
@@ -584,7 +591,7 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
           oferecido para R$ (v1.80.0; o painel abre em Nominal desde a v1.88.0). As três telas de comércio têm a sua
           própria nota, com a fração do recorte; Qualidade, Dados, Rebanho e Produtividade
           não mostram valor em moeda. */}
-      {window.ValueGapNote && window.windowValueGap
+      {window.ValueGapNote && window.windowValueGap && !semProduto
         && !['flows_partners', 'flows_territorial', 'seasonality', 'quality', 'dados', 'rebanho', 'productivity'].includes(view) && (
         <window.ValueGapNote
           gap={window.windowValueGap(
@@ -601,7 +608,7 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
           aparece em R$ corrigido por índice brasileiro e quando a tela mostra 1994 ou antes —
           o COMEX (1997) e a COMTRADE (2000) nunca o mostram. Telas sem valor em moeda ficam de
           fora, como na nota de lacuna. O início vem da série filtrada (ver inicioNaTela). */}
-      {window.HighInflationNote
+      {window.HighInflationNote && !semProduto
         && !['quality', 'dados', 'rebanho', 'productivity'].includes(view) && (
         <window.HighInflationNote
           conventions={conventions || window.DEFAULT_CONVENTIONS}
@@ -618,7 +625,7 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
       {/* v1.108.3: under a UF subset the per-product series are a read of their own too
           (productPriceBase), and the screens that stack or chart them sit right below. The
           same list goes to the perspectives' own notes as `jaComparadas`. */}
-      {window.PriceBaseSkewNote && _f && (_f.muniPriceBase || _f.geoPriceBase || _f.productPriceBase) && (
+      {window.PriceBaseSkewNote && !semProduto && _f && (_f.muniPriceBase || _f.geoPriceBase || _f.productPriceBase) && (
         <window.PriceBaseSkewNote
           bases={[_f.muniPriceBase, _f.geoPriceBase, _f.productPriceBase]}
           database={database}
@@ -628,16 +635,20 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
       {/* Registry lookup, not a component created during render — see the note on the
           cross-source branch above. Identity changes only when `view` changes, and that
           remount is intended. */}
-      {/* eslint-disable-next-line react-hooks/static-components */}
-      <ViewComponent
-        families={families}
-        summary={filters}
-        database={database}
-        conventions={conventions || window.DEFAULT_CONVENTIONS}
-        // Only ViewTerritoryCompare reads these; the other views ignore them.
-        territoryCompare={territoryCompare}
-        setTerritoryCompare={setTerritoryCompare}
-      />
+      {semProduto ? (
+        <window.EmptySelectionNote filtered={_f} database={database} summary={filters} />
+      ) : (
+        // eslint-disable-next-line react-hooks/static-components
+        <ViewComponent
+          families={families}
+          summary={filters}
+          database={database}
+          conventions={conventions || window.DEFAULT_CONVENTIONS}
+          // Only ViewTerritoryCompare reads these; the other views ignore them.
+          territoryCompare={territoryCompare}
+          setTerritoryCompare={setTerritoryCompare}
+        />
+      )}
     </div>
   );
 }

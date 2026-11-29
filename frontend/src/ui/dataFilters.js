@@ -24,8 +24,8 @@ import './productOrigin.js';
 //
 // Output: { ts, productTS, ufData, regionData, topMunis, topProducts, topProductsZero,
 //           topProductsLeftOut, compositionYear,
-//           qualityFlags, qualityFlagsFull, qualityTs, selectedProducts, yearStart, yearEnd,
-//           basketGridPending, basketGeoLoadError, _shares }
+//           qualityFlags, qualityFlagsFull, qualityTs, selectedProducts, emptySelection,
+//           yearStart, yearEnd, basketGridPending, basketGeoLoadError, _shares }
 
 (function () {
   const yearOf = (iso) => iso ? parseInt(iso.slice(0, 4), 10) : null;
@@ -265,15 +265,35 @@ import './productOrigin.js';
     //
     // "Proper" is measured against the ORIGIN's products (v1.108.5): under "Extração
     // vegetal" the snapshot's grid is already the extração's, so a basket of all 7 extração
-    // produtos narrows nothing and needs no cube. A basket that names produtos of the banco
-    // but NONE of the origin (only silvicultura codes under "Extração vegetal") still asks
-    // for the cube, which comes back empty: that measured "nothing" is the answer, where the
-    // snapshot's grid would show every extração produto. Without an origin this is the rule
-    // it always was (the basket ∩ the banco, non-empty and short of the banco).
+    // produtos narrows nothing and needs no cube. Without an origin this is the rule it always
+    // was (the basket ∩ the banco, non-empty and short of the banco).
     const basketNamesBanco = basket.some((c) => allProducts.includes(c));
+    // A selection with NO product (v1.108.31), and why: each reason is its own sentence on the
+    // screen (window.emptySelectionText), and the perspectives that read the selection show it
+    // in their place (views.js `readsBasket`).
+    //   'none'           — the basket is empty: the menu's "Nenhum", or `pb=-` in a link;
+    //   'not-in-banco'   — every code is one the banco does not have: a link from another
+    //                      banco, or a produto the Curadoria has hidden since;
+    //   'outside-origin' — the codes are the banco's, but none of them is the chosen origin's
+    //                      (only silvicultura produtos under "Extração vegetal").
+    // The last two only once the snapshot has landed: before it no product is known, and every
+    // code would look foreign. Until v1.108.31 the three fell back to the snapshot's grid, which
+    // is the WHOLE banco: under "Produtos 0 / 14" the Visão geral map drew MG at R$ 29 bi and the
+    // Geografia every region of PPM, and the readers that take the basket (Fluxos, Parceiros,
+    // Sazonalidade, Perfil do território) answered with the whole banco too, since the API reads
+    // an empty code list as no filter.
+    const emptySelection = summary.basket == null || selectedProducts.length ? null
+      : !summary.basket.length ? 'none'
+      : !PRODUCTS_T.length ? null
+      : !basketNamesBanco ? 'not-in-banco'
+      : 'outside-origin';
+    // A basket with no product of the origin asks for no cube either: the empty selection owns an
+    // empty grid (emptyOwnsGrid, below), a "nothing" known without a request. Until v1.108.31 it
+    // asked, and the cube came back empty.
     const basketActive =
       hasGeoData && summary.basket != null &&
-      basketNamesBanco && selectedProducts.length < productUniverse.length;
+      basketNamesBanco && selectedProducts.length > 0 &&
+      selectedProducts.length < productUniverse.length;
     // A state filter genuinely narrows only below the canonical 27-UF universe (the
     // all-selected default is NOT a narrowing). Summing the (UF × year) grid over a
     // proper subset is the only case where it diverges from the national series.
@@ -321,9 +341,10 @@ import './productOrigin.js';
     // — and NEVER fall back to the all-UF grid (which would display data the selection
     // explicitly excludes).
     const muniState = subUfActive
-      ? (narrowedCities.length && window.municipioYearly
+      ? (narrowedCities.length && !emptySelection && window.municipioYearly
           ? window.municipioYearly(bancoId, summary, narrowedCities)
-          // zero cities pass → determinately empty, not a pending fetch
+          // zero cities pass, or no product is selected → determinately empty, not a pending
+          // fetch (an empty basket would read as "no filter" at the API: the whole banco)
           : { rows: [], priceBase: null, loading: false, loadError: null })
       : null;
     const muniCube = muniState ? muniState.rows : null;
@@ -370,6 +391,10 @@ import './productOrigin.js';
     // settled at R$ 92 mi, and for good when the cube failed. The screens say which of the two
     // it is (basketGridPending, basketGeoLoadError) where the map and the rankings would be.
     const basketOwnsGrid = !subUfOwnsGrid && basketActive;
+    // A selection with no product owns the grid as well (v1.108.31), and the grid is EMPTY: no
+    // product, no row, known without a request. It fell back to the snapshot's all-products grid,
+    // the whole banco's (emptySelection, above).
+    const emptyOwnsGrid = !subUfOwnsGrid && hasGeoData && emptySelection != null;
     // The basket's grid is on its way: no rows yet, no failure.
     const basketGridPending = basketOwnsGrid && basketGeoCube == null && !basketGeoLoadError;
     // Pending ONLY while the cube fetch is in flight — NOT when it loaded empty, and not
@@ -378,9 +403,11 @@ import './productOrigin.js';
     // The (UF × year) source for the geo-derived series/map. The narrowing that owns the grid
     // reads its own cube — rows, or [] while it is on its way, after it failed, or when it
     // loaded empty — never the all-UF fallback: a sub-UF narrowing its rollup, else an active
-    // basket its UF cube. With neither, the snapshot's all-products grid.
+    // basket its UF cube, else an empty selection nothing. With none, the snapshot's
+    // all-products grid.
     const geoSource = subUfOwnsGrid ? (subUfCube || [])
       : basketOwnsGrid ? (basketGeoCube || [])
+      : emptyOwnsGrid ? []
       : ufYearlyAll;
     // When narrowing states, restrict to the selected UFs; with no narrowing sum the
     // WHOLE grid (incl. COMEX non-state pseudo-origins) so the national total matches
@@ -585,7 +612,8 @@ import './productOrigin.js';
     // The narrowing that owns the grid — a sub-UF one, or an active basket — reads its cube
     // even while pending/failed/empty (geoCube=null → []), so the map shows loading/failure/
     // empty rather than the all-UF snapshot it excludes.
-    const _ufRowsWhere = (keep) => (subUfOwnsGrid || basketOwnsGrid)
+    const _ufRowsWhere = (keep) => emptyOwnsGrid ? []
+      : (subUfOwnsGrid || basketOwnsGrid)
       ? _gridAtMapYear(geoCube || [], keep)
       : _snapshotRowsStand
         ? UF_DATA_T
@@ -946,6 +974,10 @@ import './productOrigin.js';
       // lists and the product chip counts over (main.jsx), v1.108.5. `productsTotal` stays the
       // banco's, the denominator of the hero and of "N de M produtos".
       productUniverse,
+      // Why the selection holds no product — 'none' | 'not-in-banco' | 'outside-origin' — or
+      // null (v1.108.31). The grid is empty then; the perspectives that read the selection show
+      // window.EmptySelectionNote instead (MainScreen), and their files refuse (csvExport).
+      emptySelection,
       // Every product's series over the whole history — unfiltered by basket and period, but
       // the selected UFs' under a UF subset (PRODUCT_SERIES), like productTS and topProducts.
       allProductTS:    PRODUCT_SERIES,

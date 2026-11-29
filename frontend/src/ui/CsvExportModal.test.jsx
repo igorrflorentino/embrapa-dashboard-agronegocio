@@ -79,6 +79,23 @@ describe('CsvExportModal — the reason for "Nada para baixar"', () => {
     expect(m).not.toMatch(/carregando/);
   });
 
+  // A selection with no product (v1.108.31): the reason the perspective writes in its place
+  // (window.emptySelectionText), said for the file — never "amplie o período", which sends the
+  // researcher to a filter that cannot help.
+  it('a selection with no product says which of the three reasons it is, and where to fix it', () => {
+    expect(msg('sem-produto')).toBe('Nenhum produto selecionado nos filtros. Escolha ao menos um '
+      + 'produto em "Editar filtros" e tente de novo.');
+    cleanup();
+    expect(msg('produtos-de-outro-banco')).toBe('Nenhum produto do filtro existe neste banco: os '
+      + 'códigos vêm de outro banco ou de produtos que a Curadoria marcou como indisponíveis. '
+      + 'Escolha os produtos deste banco em "Editar filtros" e tente de novo.');
+    cleanup();
+    const m = msg('produtos-fora-da-origem');
+    expect(m).toBe('Nenhum dos produtos selecionados é da origem escolhida nos filtros. Escolha um '
+      + 'produto dessa origem, ou outra origem, em "Editar filtros" e tente de novo.');
+    expect(m).not.toMatch(/Amplie|período|geografia/);
+  });
+
   it('anything else is the banco not yet released', () => {
     expect(msg('banco-indisponivel')).toBe(FALLBACK);
   });
@@ -92,11 +109,16 @@ describe('CsvExportModal — the reason for "Nada para baixar"', () => {
       // A reason written straight into `motivo:`, whatever its first word (v1.108.2 added
       // 'recorte-nao-se-aplica', which the prefix list above would not see).
       ...[...CSV_SRC.matchAll(/motivo: '([a-z]+(?:-[a-z]+)*)'/g)].map((m) => m[1]),
+      // A reason held in a map, as the values of a `const MOTIVO_…` (v1.108.31: an empty product
+      // selection, whose 'produtos-…' reasons neither pattern above would see).
+      ...[...CSV_SRC.matchAll(/const MOTIVO_[A-Z_]+ = \{([^}]*)\}/g)]
+        .flatMap((b) => [...b[1].matchAll(/: '([a-z]+(?:-[a-z]+)*)'/g)].map((m) => m[1])),
     // The one reason whose words ARE the banco message: an unreleased banco.
     ].filter((m) => m !== 'banco-indisponivel'))];
     expect(motivos).toEqual(expect.arrayContaining(
       ['sem-linhas', 'sem-territorios', 'carregando', 'falha-territorios', 'falha-recorte', 'carregando-recorte',
-        'carregando-cesta-uf', 'falha-cesta-uf', 'recorte-nao-se-aplica']));
+        'carregando-cesta-uf', 'falha-cesta-uf', 'recorte-nao-se-aplica',
+        'sem-produto', 'produtos-de-outro-banco', 'produtos-fora-da-origem']));
     for (const motivo of motivos) {
       cleanup();
       expect(msg(motivo), motivo).not.toBe(FALLBACK);

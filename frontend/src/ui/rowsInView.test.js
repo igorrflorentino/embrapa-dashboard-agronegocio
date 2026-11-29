@@ -386,9 +386,11 @@ describe('yearsWithRows — os anos com linhas, das contagens de "Linhas"', () =
   it('nenhum produto selecionado: nenhum ano, qualquer que seja a geografia', async () => {
     const applyFilters = await carregar(snapshot());
     expect(applyFilters({ basket: [] }, 'ibge_pam').yearsWithRows).toEqual([]);
-    // Com UFs a série soma a grade de todos os produtos, que tem linhas em todo ano.
+    // Com UFs a série somava a grade de todos os produtos, que tem linhas em todo ano. Desde a
+    // v1.108.31 a seleção sem produto tem a grade vazia, e a série também.
     const comUf = applyFilters({ basket: [], states: ['PA'] }, 'ibge_pam');
-    expect(comUf.ts.some((d) => d.rows > 0)).toBe(true);
+    expect(comUf.emptySelection).toBe('none');
+    expect(comUf.ts.some((d) => d.rows > 0)).toBe(false);
     expect(comUf.yearsWithRows).toEqual([]);
   });
 

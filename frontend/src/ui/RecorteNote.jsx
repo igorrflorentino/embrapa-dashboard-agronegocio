@@ -147,5 +147,53 @@ function CestaPorUfNote({ filtered, efeito = 'Os mapas e os rankings por UF e po
 }
 window.CestaPorUfNote = CestaPorUfNote;
 
+// A selection with NO product (applyFilters' emptySelection, v1.108.31): what a perspective that
+// reads the selection (views.js `readsBasket`) says in its place, through MainScreen. One reason,
+// one sentence:
+//   'none'           — nothing is selected;
+//   'not-in-banco'   — the codes are not this banco's (a link from another banco, or produtos the
+//                      Curadoria has marked unavailable since);
+//   'outside-origin' — none of them is the chosen origin's, named.
+// `acao` is what to do about it, finished by the screen with the button's name. Null when there is
+// a selection. Until v1.108.31 these screens drew the whole banco under "Produtos 0 / 14": the UF
+// grid and the readers that take the basket read an empty one as every product.
+window.emptySelectionText = function emptySelectionText(filtered, database, summary) {
+  const motivo = filtered && filtered.emptySelection;
+  if (motivo === 'none') {
+    return { texto: 'Nenhum produto selecionado nos filtros.', acao: 'Escolha ao menos um produto' };
+  }
+  if (motivo === 'not-in-banco') {
+    return {
+      texto: 'Nenhum produto do filtro existe neste banco: os códigos vêm de outro banco ou de '
+        + 'produtos que a Curadoria marcou como indisponíveis.',
+      acao: 'Escolha os produtos deste banco',
+    };
+  }
+  if (motivo === 'outside-origin') {
+    const tabela = summary && summary.tabela;
+    const opcoes = (window.tabelaOptionsFor && window.tabelaOptionsFor(database)) || [];
+    const origem = (opcoes.find((o) => o.value === tabela) || {}).label;
+    return {
+      texto: origem
+        ? `Nenhum dos produtos selecionados é da origem escolhida nos filtros: ${origem}.`
+        : 'Nenhum dos produtos selecionados é da origem escolhida nos filtros.',
+      acao: 'Escolha um produto dessa origem, ou outra origem,',
+    };
+  }
+  return null;
+};
+
+// The card itself, in the screen's place. Renders nothing when there is a selection.
+function EmptySelectionNote({ filtered, database, summary }) {
+  const vazia = window.emptySelectionText(filtered, database, summary);
+  if (!vazia) return null;
+  return (
+    <window.EmptyCard>
+      {vazia.texto} {vazia.acao} em <strong>Editar filtros</strong>.
+    </window.EmptyCard>
+  );
+}
+window.EmptySelectionNote = EmptySelectionNote;
+
 window.RecorteNote = RecorteNote;
 export default RecorteNote;

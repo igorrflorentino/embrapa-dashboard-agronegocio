@@ -69,7 +69,12 @@ export function resolveChipCoverage({ snapLoaded, applied, meta, hasDateSel }) {
  * empty fallback, and clamping to it would erase the basket):
  *   1. To the banco's products. A shared or bookmarked link may carry a code the Curadoria
  *      later hid, or one from another banco, and the data layer intersects it away; counting
- *      it would show a phantom "1 de N". A basket left with none → null, as before.
+ *      it would show a phantom "1 de N". A basket left with NONE comes back EMPTY, which the
+ *      chip writes "Nenhum" (v1.108.31): the screen draws nothing for it (applyFilters'
+ *      emptySelection). The same for the menu's own "Nenhum" (`pb=-`, an empty basket). Until
+ *      v1.108.31 both came back null, so the chip read "Todos (14)" beside the seleção ativa's
+ *      "Produtos 0 / 14" — and, for `pb=-`, only once the snapshot landed: before it, the basket
+ *      left as it came already read "Nenhum".
  *   2. To the ORIGIN's products (v1.108.5), the universe `resolveChipCoverage` counts over.
  *      Under "Extração vegetal" a basket keeps only its extração produtos, and one with none
  *      of them comes back EMPTY, which the chip writes "Nenhum": the screen draws nothing for
@@ -88,7 +93,7 @@ export function resolveChipBasket({ snapLoaded, basket, applied }) {
   const f = applied || {};
   const inBanco = new Set((f.products || []).map((p) => p.code));
   const clamped = b.filter((c) => inBanco.has(c));
-  if (!clamped.length) return null;
+  if (!clamped.length) return [];
   if (!Array.isArray(f.productUniverse)) return clamped;
   const inOrigin = new Set(f.productUniverse.map((p) => p.code));
   return clamped.filter((c) => inOrigin.has(c));

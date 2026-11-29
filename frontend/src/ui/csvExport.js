@@ -86,9 +86,28 @@ import './countUnits.js';
     };
   }
 
+  // Why a selection holds no product (applyFilters' emptySelection, v1.108.31), as the reason a
+  // file refuses. One reason, one sentence (CsvExportModal), as on the screen.
+  const MOTIVO_SEM_PRODUTO = {
+    none: 'sem-produto',
+    'not-in-banco': 'produtos-de-outro-banco',
+    'outside-origin': 'produtos-fora-da-origem',
+  };
+
   function buildRows(ctx) {
     const conv = ctx.conventions || window.DEFAULT_CONVENTIONS;
     const f = window.applyFilters(ctx.summary || {}, ctx.database);
+    // A perspective that reads the selection (views.js `readsBasket`) shows one sentence instead
+    // of its numbers when the selection holds no product (MainScreen), and its file refuses with
+    // the same reason. Until v1.108.31, under PPM with `pb=-`, the files drawn from the UF grid
+    // (Geografia, Concentração) carried the whole banco with "cesta selecionada" in every row's
+    // escopo_produto; the yearly series (Visão geral, Valor × Volume) wrote 52 years with no value
+    // and quantity 0; the per-product files refused as if the period or the geography had
+    // emptied them.
+    const semProduto = f && MOTIVO_SEM_PRODUTO[f.emptySelection];
+    if (semProduto && window.viewById && window.viewById(ctx.view)?.readsBasket) {
+      return { headers: [], rows: [], motivo: semProduto };
+    }
     return comCorrecaoMonetaria(buildViewRows(ctx, f), textoDaCorrecao(conv, ctx.database, f));
   }
 
