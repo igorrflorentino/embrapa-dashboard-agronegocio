@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.29] - 2026-11-29
+
+**A legenda da rosca não escreve mais "100%" para uma fatia que divide o todo com outra.** Fecha o
+achado das Notas da v1.108.28. A legenda usa porcentagens inteiras, então uma fatia de 99,5% em
+diante saía "100%" ao lado de outra acima de zero, e as duas somavam mais que o todo. A v1.108.24
+tinha corrigido a outra ponta, a fatia acima de zero que saía "0%". A correção segue a regra das
+versões anteriores: um arredondamento não cria um zero nem um todo que o dado não tem.
+
+### Corrigido
+- **Visão geral, "Composição": a fatia de 99,5% em diante.**
+  - A rosca segue a cesta, e uma cesta com um produto grande e um pequeno chega lá com
+    facilidade. Medido na produção em 2026-11-29, com as cestas de dois produtos de 2025 (cada
+    par, em cada UF e no Brasil): 358 das 1.993 da PAM, 88 das 494 da PEVS e 59 das 213 da PPM
+    davam "100%" à maior.
+  - No Brasil, soja e castanha de caju saíam "100%" e "0,2%"; agora saem "99,8%" e "0,2%". Leite
+    e lã saíam "100%" e "0,05%"; agora, "99,9%" e "0,05%".
+  - Sem cesta, com todos os produtos do banco, há um caso em toda a história da PAM, da PEVS e da
+    PPM, em cada UF e no Brasil: a PEVS no Amazonas em 1990, com madeira em tora (extração) em
+    99,87%, ao lado de castanha-do-pará, carvão vegetal e lenha. Saía "100%"; agora sai "99,9%".
+- **A regra.** A legenda passa de `fmtPctSig`, que só cuidava do zero, a `fmtPctPart`, a regra da
+  v1.108.28 para a parte de um todo. Ela e `fmtPctCum` ganham um piso de casas decimais
+  (`minDigits`), como `fmtPctSig` já tinha. Com piso zero, a legenda guarda as duas pontas e
+  segue inteira no meio:
+  - abaixo de 1%, o primeiro dígito significativo ("0,4%");
+  - de 99,5% em diante, as casas que mantêm a fatia abaixo do todo ("99,9%", "99,996%");
+  - entre as duas, a porcentagem inteira de antes. Uma fatia sozinha é o todo e segue "100%".
+
+  As outras telas que usam `fmtPctCum` e `fmtPctPart` não mudam: o piso padrão segue em uma casa.
+- **As outras duas roscas usam a mesma legenda.** A do Rebanho mostra todas as espécies do banco
+  (ver Notas), e com todas elas nenhum dos 1.454 pares de ano e UF (Brasil incluído) passa de
+  97,9%: a tela não muda hoje. A da Finalidade econômica está numa perspectiva congelada e fora do
+  menu.
+- **As Notas da v1.108.28 tinham dois erros, e a entrada ganhou uma nota em cada um.** Elas davam a
+  terceira rosca ao Valor agregado; ela é da Finalidade econômica. E diziam que uma cesta de duas
+  espécies levaria a rosca do Rebanho a "100%" (148 das 777 cestas de 2025). A perspectiva Rebanho
+  não segue a cesta, então essas cestas nunca chegaram à tela. Quem segue a cesta é a rosca da
+  Visão geral, medida acima.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-11-29, com o código do
+  `main` e o desta versão:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | Visão geral, PAM, Brasil, 2025, cesta com soja e castanha de caju | "100%" e "0,2%" | "99,8%" e "0,2%" |
+  | Visão geral, PPM, Brasil, 2025, cesta com leite e lã | "100%" e "0,05%" | "99,9%" e "0,05%" |
+  | Visão geral, PEVS, Amazonas, 1990, todos os produtos | "100%", "0,1%", "0,0003%" e "0,0003%" | "99,9%", "0,1%", "0,0003%" e "0,0003%" |
+  | Rebanho, PPM, Brasil, 2025 (controle) | "83%", "12%", "2%", "1%", "0,9%", "0,7%", "0,3%" e "0,09%" | igual |
+
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 11 testes novos:
+  - 5 em `Donut.test.jsx`: as três cenas da Visão geral da tabela acima, com os valores da
+    produção; uma fatia que pede três casas ("99,996%" ao lado de "0,004%"); e 1 controle, uma
+    fatia abaixo de 99,5% que segue inteira ("99%" ao lado de "0,6%");
+  - 6 em `seriesUtils.test.js` (`fmtPctCum` e `fmtPctPart` com piso zero): as casas perto do
+    todo; o todo com o piso; as duas pontas e o meio inteiro; o todo, a metade e o zero; uma
+    varredura de 10⁻⁹ a 1 − 10⁻⁹; e a ausência.
+- Nenhum teste existente foi ajustado.
+- Contraprova com o código do `main` (os testes desta versão sobre as telas de lá): 8 dos 11 novos
+  falham, cada um pelo motivo esperado. Os 3 que passam lá não dependem da correção: o controle,
+  a varredura (com uma casa, a regra do `main` também nunca escreve "0%" nem "100") e a ausência.
+  Os 61 testes que esses dois arquivos têm no `main` passam nos dois códigos.
+- vitest: 2.500 passando em 112 arquivos (11 a mais que na v1.108.28), com a cobertura acima dos
+  mínimos, numa rodada só e sem tempo limite estourado. pytest: 2.663 passando (15 pulados no
+  Windows, que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
+  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- Achado vizinho, fora desta versão, medido na produção em 2026-11-29:
+  - **A perspectiva Rebanho não segue a cesta de produtos.** Ela lê as espécies do banco inteiro,
+    e não as da cesta. Com uma cesta de galináceos e bubalinos, a seleção ativa diz "Produtos 2 de
+    14", e a tela mostra "Espécies no efetivo: 8" e as 8 espécies na rosca, nos botões de espécie
+    e nas linhas da evolução. A própria tela, quando não acha rebanho, diz "Nenhum rebanho
+    (estoque) na seleção atual. Ajuste os filtros para incluir espécies do efetivo dos rebanhos",
+    então a intenção era seguir a seleção. É assim desde que a perspectiva nasceu (#150). Quando
+    ela seguir a cesta, as 148 das 777 cestas de duas espécies de 2025 que dariam "100%" chegam à
+    rosca, e esta versão já as escreve com as casas que pedem: "99,9%" e "0,1%" para galináceos e
+    bubalinos no Brasil, "99,7%" e "0,3%" para bovinos e bubalinos em SC.
+
 ## [1.108.28] - 2026-11-29
 
 **O cartão de qualidade da Visão geral não escreve mais "0k 0,0%" para uma marca que tem linhas,
@@ -102,14 +181,18 @@ um zero nem um todo que o dado não tem.
   - **A legenda da rosca escreve "100%" para uma fatia entre 99,5% e 100% ao lado de outra acima
     de zero.** A legenda (`Donut.jsx`) usa `fmtPctSig(v, 0)`, que guarda só a ponta do zero
     (v1.108.24), com porcentagens inteiras por desenho. São três roscas: as espécies do rebanho
-    por cabeças (Rebanho), os produtos da cesta por valor (Visão geral) e a do Valor agregado. Com
-    o rebanho inteiro, as 8 espécies, nenhum dos 1.454 pares de ano e UF (Brasil incluído) chega
-    lá: o maior de 2025 é o PR, com 96,5% de galináceos. Com todos os produtos do banco, por valor
-    nominal, há um caso em toda a história de PAM, PEVS e PPM: PEVS × AM, 1990, madeira em tora
-    com 99,87% ao lado de outros três produtos. Uma cesta de duas espécies chega lá com
+    por cabeças (Rebanho), os produtos da cesta por valor (Visão geral) e a do Valor agregado.
+    **(Errado, ver v1.108.29:** a terceira é a da Finalidade econômica, uma perspectiva congelada e
+    fora do menu.) Com o rebanho inteiro, as 8 espécies, nenhum dos 1.454 pares de ano e UF
+    (Brasil incluído) chega lá: o maior de 2025 é o PR, com 96,5% de galináceos. Com todos os
+    produtos do banco, por valor nominal, há um caso em toda a história de PAM, PEVS e PPM: PEVS ×
+    AM, 1990, madeira em tora com 99,87% ao lado de outros três produtos. Uma cesta de duas
+    espécies chega lá com
     facilidade: em 2025, 148 das 777 cestas de duas espécies com cabeças (cada par, em cada UF e no
     Brasil) dariam "100%" à maior. No Brasil, galináceos e bubalinos dariam 100% aos galináceos e
-    0,1% aos bubalinos; em SC, bovinos e bubalinos, 100% e 0,3%.
+    0,1% aos bubalinos; em SC, bovinos e bubalinos, 100% e 0,3%. **(Errado, ver v1.108.29:** a
+    perspectiva Rebanho não segue a cesta e mostra sempre todas as espécies do banco, então essas
+    cestas nunca chegaram à rosca dela. Quem segue a cesta é a rosca da Visão geral, por valor.)
 
 ## [1.108.27] - 2026-11-29
 

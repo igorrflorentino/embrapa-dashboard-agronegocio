@@ -13,12 +13,19 @@ const sliceValue = (d, valueKey) => Number(d[valueKey]) || 0;
 
 // The legend's figure (v1.108.24). It printed `(share × 100).toFixed(0)%`, so a positive
 // share under 0,5% read "0%": ovinos and caprinos in the Amapá herd of 2024 (2.007 and 1.970
-// heads) sat in the legend as "0%", beside a species with none. fmtPctSig keeps the first
-// significant digit below 1% ("0,4%") and whole percentages above it, as before. An absent
-// share reads "—", not the "0%" the geometry's coercion used to lend it.
+// heads) sat in the legend as "0%", beside a species with none. An absent share reads "—", not
+// the "0%" the geometry's coercion used to lend it.
+// fmtPctSig kept only that end: a slice from 99,5% on read "100%" beside one above zero
+// (v1.108.29). The Visão geral's composition follows the basket: soja and castanha de caju
+// read "100%" and "0,2%" (PAM, Brasil, 2025), and of the two-product baskets of 2025, in each
+// UF and in Brasil, 358 of 1.993 in PAM, 88 of 494 in PEVS and 59 of 213 in PPM did it; with
+// every product, PEVS × AM in 1990, madeira em tora at 99,87% (prod, 2026-11-29). fmtPctPart
+// guards both ends: the first significant digit below 1% ("0,4%"), the decimals that keep a
+// slice short of the whole ("99,9%"), and whole percentages between, as before. A share under
+// 1 means another slice holds the rest, and a lone slice is exactly 1, which still prints "100%".
 const legendShare = (d, valueKey) => {
   const v = d[valueKey];
-  return window.fmtPctSig(v == null ? NaN : Number(v), 0);
+  return window.fmtPctPart(v == null ? NaN : Number(v), 0);
 };
 
 export function donutSlices(data, valueKey, r, ir) {
