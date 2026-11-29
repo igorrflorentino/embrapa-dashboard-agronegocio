@@ -7,6 +7,119 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.37] - 2026-11-29
+
+**Uma dependência de desenvolvimento, dois documentos de operação e dois comentários de workflow.**
+Resolve o que as Notas das v1.108.12, v1.105.0 e v1.74.2 deixaram para o repositório; o que é ação
+de IAM continua com o operador (Notas, abaixo). No caminho, acha uma pendência que ninguém tinha
+registrado: a segunda chave de service account do projeto, a de maior alcance. Nenhuma tela, número
+ou comportamento muda (sem tag, pela política de release): o `zod` só roda dentro do ESLint, e o
+resto é documentação e comentário.
+
+### Segurança (só desenvolvimento)
+- **`zod` 4.4.3 → 4.6.7** no lock do painel (`frontend/package-lock.json`). Fecha o aviso de
+  gravidade alta GHSA-mrhx-c7xc-m3w5 (consumo de memória sem limite ao validar coleções grandes com
+  restrição), corrigido no 4.6.6. O 4.6.7 é a versão mais recente da linha 4.
+  - O `zod` chega só pelo `eslint-plugin-react-hooks`, que pede `^3.25.0 || ^4.0.0`, faixa que já
+    admite o 4.6.7. Por isso o `package.json` não muda: bastou `npm update zod`.
+  - **O lock inteiro, nos dois sentidos:** das 585 entradas, uma sobe (`zod`); nenhuma desce, entra
+    ou sai; nenhum outro campo muda. A única outra alteração é a versão do próprio projeto. O
+    `zod-validation-error` 4.0.2 continua igual e passa a usar o mesmo 4.6.7 (deduplicado).
+  - `npm audit`: de 1 aviso alto para 0. `npm audit --omit=dev`: 0 antes e 0 depois. As contagens
+    de dependências não mudam (235 de produção, 349 de desenvolvimento).
+  - Ele não chega ao navegador: nenhum arquivo de `frontend/src` o importa, e nenhum arquivo de
+    texto do `dist` (JS, CSS, HTML e JSON) contém o nome.
+  - O Dependabot não abriria PR para isso: o alerta do GitHub (#34) foi descartado automaticamente
+    por ser de desenvolvimento.
+
+### Corrigido (documentação)
+- **`docs/iam_setup.md` dizia que não existia chave estática de service account. Existem duas, e
+  nenhuma expira.** O Passo 8 afirmava isso enquanto a §2.5 do mesmo arquivo registrava a chave da
+  `sa-claude-code-web-dev`. Inventário medido em 2026-11-29 nas dez service accounts do projeto,
+  com `keys list --managed-by=user` em cada uma:
+
+  | conta | chave | criada (UTC) | validade | o que uma cópia alcança |
+  |---|---|---|---|---|
+  | `sa-secret-reader-prod` | `c684d07d…` | 2026-05-20 22:29 | 9999-12-31 | `bigquery.dataEditor` no projeto inteiro: escrita e exclusão em todo dataset, `research_inputs` inclusive |
+  | `sa-claude-code-web-dev` | `490bfb9a…` | 2026-05-21 14:30 | 9999-12-31 | leitura em tudo; escrita só nos `dbt_dev_*` e nos objetos do bucket |
+
+  - **A primeira não estava registrada em lugar nenhum.** Foi criada 3,6 h antes de a
+    impersonação chegar ao repositório (`3415fed`, 2026-05-21 02:05 UTC), quando o único modo do
+    bootstrap era o arquivo `.gcp-credentials.json`. Provavelmente é a chave desse arquivo: as
+    datas sugerem, nada prova. O arquivo não está no checkout principal desta máquina (conferido
+    pelo nome, sem abrir nada).
+  - **Nenhuma das duas autenticou desde 2026-08-27**, o dia mais antigo que o Cloud Monitoring
+    ainda devolve. O contador por chave (`iam.googleapis.com/service_account/key/authn_events_count`)
+    não tem série nenhuma; o contador por conta, que serve de controle, tem.
+    - A `sa-secret-reader-prod` está em uso: o dbt local a impersona. Nada disso passou pela chave,
+      e aposentar a chave não afeta a impersonação.
+    - A `sa-claude-code-web-dev` não autentica de jeito nenhum desde 2026-09-09.
+  - O GitHub não guarda nenhuma das duas: o repositório não tem nenhum segredo de Actions.
+  - **O Passo 9 (desligar um desenvolvedor) dizia que não era preciso rotacionar chave nenhuma.**
+    Tirar o Token Creator corta a impersonação, não uma cópia da chave. Enquanto ela existir, o
+    desligamento inclui aposentá-la.
+  - O texto agora traz o inventário, como foi medido (os dois comandos só de leitura, conferidos
+    exatamente como estão escritos) e o que aposentar exige: desativar primeiro, o que é
+    reversível, e apagar depois.
+- **O exemplo de WIF do Passo 7 não batia com o projeto.** O pool se chama `github`, não
+  `github-pool`. O provider mapeia só `google.subject` e `attribute.repository` e tem condição de
+  atributo. E o exemplo vinculava o GitHub à `sa-data-pipeline-prod`, que não tem esse vínculo
+  (medido). Os comandos agora reproduzem o que está no ar, lido com `describe` em 2026-11-29, e o
+  texto registra:
+  - a condição aceita só o nome atual
+    (`assertion.repository == 'igorrflorentino/embrapa-dashboard-agronegocio'`), ou seja, o
+    estreitamento que fecha o rename da v1.52.0 já foi feito;
+  - os quatro vínculos `workloadIdentityUser`, um membro cada, todos com o nome atual;
+  - nenhum principal de WIF concedido direto em outro lugar: nem no projeto, nem nos dois
+    repositórios do Artifact Registry, nem no serviço e no Job do Cloud Run, nem no bucket.
+  - **Um rename hoje mexe em cinco lugares, não nos seis que o `CLAUDE.md` ainda conta**: a
+    `sa-dashboard-smoke-ci` foi apagada em 2026-09-07.
+- **`docs/looker_studio_setup.md` passa a listar as sete colunas da base de preços** da v1.105.0:
+  `{ipca,igpm,igpdi,cpi,hicp}_base_month` e `fx_{usd,eur}_base_date`. Conferidas como DATE nas
+  cinco tabelas Gold de produção, e presentes também nas seis tabelas pré-agregadas de valor.
+  - O texto diz como atualizar os campos de cada fonte do Looker Studio, qual base vale para cada
+    `val_real_*`, e como rotular: "a preços de outubro de 2026", nunca "valor presente".
+  - A tabela de campos ganhou também os `val_real_igpdi_*`, o `val_real_cpi_usd` e o
+    `val_real_hicp_eur`, que nunca tinha listado.
+  - O aviso da v1.103.1 (o valor corrigido até 1994 é indicativo) já estava na página e continua;
+    a nota nova remete a ele.
+- **Comentários de cabeçalho de `ingestion-job-deploy.yml` e `webapi-deploy.yml`** citavam a
+  `sa-dashboard-smoke-ci`, apagada em 2026-09-07, como exemplo da convenção de uma conta por
+  finalidade. Agora citam contas que existem e apontam para o inventário em `docs/iam_setup.md`. Só
+  o comentário muda; a lógica dos workflows, não.
+
+### Validação
+- Painel: `npm ci` limpo a partir do lock final; 2.511 testes em 112 arquivos passando; `npm run
+  build` sem erro.
+- ESLint limpo. É ele que executa o `zod`: ao carregar, o `eslint-plugin-react-hooks` carrega 96
+  módulos de `node_modules/zod`, versão 4.6.7, e expõe as suas 29 regras.
+- Python: `ruff` limpo (check e format, 258 arquivos); 2.663 testes passando e 15 pulados,
+  cobertura de 99,33% (o piso é 98%); `uv lock --check` sem divergência.
+- Toda consulta ao GCP foi só de leitura. Nenhuma chave, vínculo, provider ou API foi criado,
+  alterado ou ativado. A API do Policy Analyzer, que daria a última autenticação de cada chave antes
+  de 2026-08-27, está desativada e continua assim.
+
+### Notas
+- **Fica com o operador (ação de IAM):**
+  - aposentar a chave `c684d07d…` da `sa-secret-reader-prod`: desativar, esperar, apagar;
+  - decidir o destino da `490bfb9a…` da `sa-claude-code-web-dev`.
+  Os comandos estão no Passo 8 do `docs/iam_setup.md`. No Looker Studio, "Atualizar campos" em cada
+  fonte.
+- **O merge dispara os dois deploys** (`webapi-deploy.yml` e `ingestion-job-deploy.yml`): cada um
+  lista o próprio arquivo em `paths:`, e o bump de versão (`pyproject.toml`, `uv.lock`,
+  `frontend/**`) também está nesses filtros. O build de produção do dbt não roda: nada muda em
+  `dbt/**`, em `src/embrapa_dashboard/config.py` nem no próprio workflow.
+- **Achado, não corrigido aqui:** `docs/auth_architecture.md` repete a afirmação que este PR
+  corrige no `iam_setup.md`.
+  - Diz que não há chave nas linhas 57 e 111.
+  - Na 298–302, lista como exceção só a do *sandbox* (e pede para rotacioná-la a cada 90 dias, prazo
+    vencido em 2026-08-19).
+  - Na 322–323 diz que "não há segredo estático".
+  - Na pergunta sobre o notebook perdido (linha 430), responde que tirar o papel na
+    `sa-secret-reader-prod` basta. Enquanto a chave existir, não basta.
+
+---
+
 ## [1.108.30] - 2026-11-29
 
 **A perspectiva Rebanho segue a cesta de produtos.** Fecha o achado das Notas da v1.108.29. A

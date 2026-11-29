@@ -36,7 +36,8 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # ONE-TIME GCP SETUP (reuses the WIF pool dbt-build-prod.yml created; adds a
 # dedicated least-privilege identity, per this repo's one-SA-per-purpose convention:
-# sa-dbt-build-ci / sa-release-ci / sa-dashboard-smoke-ci / sa-ingest-deploy-ci):
+# sa-dbt-build-ci / sa-release-ci / sa-ingest-deploy-ci; the live inventory is the
+# table in docs/iam_setup.md):
 #
 #   PROJECT_ID=embrapa-dashboard-commodities
 #   REGION=us-central1

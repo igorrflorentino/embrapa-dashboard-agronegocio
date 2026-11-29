@@ -20,8 +20,12 @@ the Claude Code Web sandbox account. It is documented in [§2.5](#25-claude-code
 because it holds real grants on the prod datalake bucket and on BigQuery, and until
 2026-09-09 nothing in this repo recorded that.
 
-No JSON keyfiles are generated, stored, or distributed. All access flows
-through OAuth + service account impersonation.
+The architecture needs no JSON keyfile: people reach GCP through OAuth + service-account
+impersonation, the Cloud Run resources through their runtime identity, and CI through
+Workload Identity Federation. **Two downloadable keys nevertheless exist** (measured
+2026-11-29), and neither expires: one on the developer impersonation target, recorded
+nowhere until v1.108.37, and the sandbox's (§2.5). The inventory, how it was measured
+and what retiring them takes are in [Step 8](#step-8-credential-rotation).
 
 **Estimated time:** 10-15 minutes
 
@@ -450,11 +454,20 @@ gcloud storage buckets add-iam-policy-binding "$BUCKET" \
 > is verified by reading it back; the first `dbt build --target dev` from the sandbox is what
 > closes the loop. If it fails on a write to `dbt_dev_*`, the ACL entry is what to check.
 
-> ⚠️ **A never-expiring USER_MANAGED key is outstanding — this is the remaining exposure.**
+> ⚠️ **A never-expiring USER_MANAGED key is outstanding.** It is one of the project's two
+> (the other, on `sa-secret-reader-prod`, reaches more: [Step 8](#step-8-credential-rotation)).
 > Step 5 of the creating script issues a downloadable JSON key, base64'd into the Claude Code
 > Web sandbox env. Measured 2026-09-09: key `490bfb9a…`, created 2026-05-21,
 > `validBeforeTime` **9999-12-31** — it never expires and cannot be rotated by anything in
 > this repo.
+>
+> **Re-measured 2026-11-29: unchanged.** Same key, still enabled, never rotated. It is 192
+> days old; the rotation "at least every 90 days" that
+> [`auth_architecture.md`](auth_architecture.md#credential-management) asks for fell due on
+> 2026-08-19. Cloud Monitoring records no
+> authentication with it between 2026-08-27, the oldest day it still holds, and
+> 2026-11-29. The account itself has not authenticated at all since 2026-09-09, so no
+> sandbox has reached GCP since then.
 >
 > Good news first: it was **never committed** (`git log --all` finds no such path) and
 > `.gitignore` covers `**/sa-*.json`.
@@ -465,14 +478,14 @@ gcloud storage buckets add-iam-policy-binding "$BUCKET" \
 > service account:
 >
 > ```bash
-> # inventory first — SYSTEM_MANAGED keys are Google's own and are not the concern
-> gcloud iam service-accounts keys list \
+> # inventory first — --managed-by=user leaves out Google's own SYSTEM_MANAGED keys
+> gcloud iam service-accounts keys list --managed-by=user \
 >   --iam-account=sa-claude-code-web-dev@embrapa-dashboard-commodities.iam.gserviceaccount.com
 > ```
 >
 > The durable fix is to stop using a key at all: the four CI identities in this file already
 > authenticate keylessly through the WIF pool. Until the sandbox can do the same, treat the
-> key as the highest-value secret in the project and rotate it on a schedule.
+> key as a production secret and rotate it on a schedule.
 
 ### 2.6 Default Compute SA — the Cloud Build builder (`roles/run.builder` only)
 
@@ -661,34 +674,152 @@ gcloud iam service-accounts add-iam-policy-binding \
 
 ### For GitHub Actions Workload Identity Federation (No Secret Keys in GitHub)
 
+The pool and the provider already exist. The commands below reproduce what is live, read
+back on 2026-11-29 with `gcloud iam workload-identity-pools list` and `… providers describe`.
+Until v1.108.37 this block did not match the project: it named the pool `github-pool`,
+mapped two attributes the live provider does not map, set no attribute condition, and bound
+GitHub to `sa-data-pipeline-prod`.
+
 ```bash
-# Create GitHub OIDC provider (one-time setup)
-gcloud iam workload-identity-pools create "github-pool" \
+# One-time setup (done). Pool id `github`, provider id `github-provider`.
+gcloud iam workload-identity-pools create "github" \
   --project="embrapa-dashboard-commodities" \
   --location="global" \
-  --display-name="GitHub Actions"
+  --display-name="GitHub Actions Pool"
 
 gcloud iam workload-identity-pools providers create-oidc "github-provider" \
   --project="embrapa-dashboard-commodities" \
   --location="global" \
-  --workload-identity-pool="github-pool" \
-  --display-name="GitHub" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.actor=assertion.actor,attribute.aud=assertion.aud,attribute.repository=assertion.repository" \
+  --workload-identity-pool="github" \
+  --display-name="GitHub OIDC" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
+  --attribute-condition="assertion.repository == 'igorrflorentino/embrapa-dashboard-agronegocio'" \
   --issuer-uri="https://token.actions.githubusercontent.com"
+```
 
-# Bind GitHub to sa-data-pipeline-prod
+**The attribute condition is the first gate.** The provider rejects a token from any other
+repository before any service-account binding is consulted. The v1.52.0 rename widened it
+to accept the old name as well (`embrapa-dashboard-produtos-agricolas`), then narrowed it
+back as its last step. On 2026-11-29 it read exactly
+`assertion.repository == 'igorrflorentino/embrapa-dashboard-agronegocio'`.
+
+**Then each CI identity gets its own binding.** The exact command for each lives in the
+header of the workflow that uses it (the table at the top of this file). They all have this
+shape:
+
+```bash
+PROJECT_NUMBER=$(gcloud projects describe embrapa-dashboard-commodities --format='value(projectNumber)')
 gcloud iam service-accounts add-iam-policy-binding \
-  sa-data-pipeline-prod@embrapa-dashboard-commodities.iam.gserviceaccount.com \
+  "sa-<purpose>-ci@embrapa-dashboard-commodities.iam.gserviceaccount.com" \
   --project="embrapa-dashboard-commodities" \
   --role="roles/iam.workloadIdentityUser" \
-  --member="principalSet://iam.googleapis.com/projects/NUMERIC_PROJECT_ID/locations/global/workloadIdentityPools/github-pool/attribute.repository/igorrflorentino/embrapa-dashboard-agronegocio"
+  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/igorrflorentino/embrapa-dashboard-agronegocio"
 ```
+
+Never bind GitHub to a runtime identity. `sa-data-pipeline-prod` runs the ingestion Job,
+and it holds no `workloadIdentityUser` binding (measured 2026-11-29). Until v1.108.37 the
+command in this block would have created one.
+
+**Live on 2026-11-29, and therefore everything a repository rename touches: five places.**
+
+- The four bindings, one member each, all on this repository's name: `sa-dbt-build-ci`,
+  `sa-release-ci`, `sa-ingest-deploy-ci` and `sa-webapi-deploy-ci`. No other service
+  account holds a `workloadIdentityUser` binding.
+- The provider's attribute condition.
+- No WIF principal is granted directly anywhere else: not on the project, the two Artifact
+  Registry repositories, the Cloud Run service or Job, or the datalake bucket.
+
+A rename goes in this order:
+
+1. Widen the condition to accept both names.
+2. Add the new bindings.
+3. Rename.
+4. Prove that a CI run authenticates.
+5. Narrow the condition and drop the old bindings.
 
 ## Step 8: Credential Rotation
 
-There is nothing to rotate manually. OAuth tokens are short-lived (~1 hour)
-and refreshed automatically by gcloud. No static service account keys exist
-in this architecture.
+**Nothing the architecture issues needs rotating.** OAuth tokens are short-lived (~1 hour)
+and gcloud refreshes them. Impersonation and Workload Identity Federation mint a fresh
+short-lived token on each use. None of these is a file anyone keeps.
+
+**What does need it: two user-managed (downloadable) service-account keys, and neither
+expires.** Until v1.108.37 this section said no such key existed, while §2.5 of this same
+file recorded one. Measured 2026-11-29 over all ten service accounts of the project, with
+`keys list --managed-by=user` on each (Google's own `SYSTEM_MANAGED` keys are left out):
+
+| Service account | Key | Created (UTC) | Expires | What a copy of it reaches |
+|---|---|---|---|---|
+| `sa-secret-reader-prod` (§2.1, the developer impersonation target) | `c684d07d…` | 2026-05-20 22:29 | never (`9999-12-31`) | project-wide `bigquery.dataEditor`: write and delete in every dataset, `research_inputs` included |
+| `sa-claude-code-web-dev` (§2.5, the sandbox) | `490bfb9a…` | 2026-05-21 14:30 | never (`9999-12-31`) | read on every dataset; write on `dbt_dev_*`; read, write and delete on the datalake bucket's objects |
+
+Both keys are enabled. Neither is stored in GitHub, because the repository has no Actions
+secrets at all. Cloud Monitoring records **no authentication with either key** between
+2026-08-27, the oldest day it still returned, and 2026-11-29.
+
+**The `sa-secret-reader-prod` key is the larger exposure, and no doc recorded it until
+v1.108.37.**
+
+- It was created about 3.6 hours before impersonation landed in the repository (commit
+  `3415fed`, 2026-05-21 02:05 UTC), while the bootstrap's only mode was the legacy
+  `.gcp-credentials.json` keyfile. So it is most likely that file's key. The dates suggest
+  it; nothing proves it.
+- It bypasses what Step 3 and Step 9 control. Removing someone's Token Creator grant stops
+  their impersonation, not a copy of this key.
+- The account itself is in use: local dbt impersonates it, and Cloud Monitoring counts its
+  authentications on a few days between 2026-09-24 and 2026-11-17. None of them went
+  through the key, so retiring the key leaves impersonation untouched.
+- `.gcp-credentials.json` is absent from the main checkout on the maintainer's machine
+  (checked by name on 2026-11-29, without opening anything). Other machines were not
+  checked.
+
+**Retiring them is an operator action**, like deleting a service account.
+
+1. **Disable the key.** This is reversible (`keys enable` undoes it), and anything still
+   using the key fails loudly instead of the key living on unnoticed.
+2. **Wait a quiet period, then delete it.** Deleting is irreversible.
+
+The full key id comes from the inventory, since this file truncates it:
+
+```bash
+SA=sa-secret-reader-prod@embrapa-dashboard-commodities.iam.gserviceaccount.com
+gcloud iam service-accounts keys list --managed-by=user --iam-account="$SA"
+gcloud iam service-accounts keys disable KEY_ID --iam-account="$SA"
+# ...after the quiet period:
+gcloud iam service-accounts keys delete KEY_ID --iam-account="$SA"
+```
+
+The same commands retire the sandbox key, at the cost §2.5 describes: the sandbox breaks
+until it receives a new credential. The sandbox has not reached GCP since 2026-09-09.
+
+**How it was measured (read-only, both commands as run on 2026-11-29).** The inventory:
+
+```bash
+for SA in $(gcloud iam service-accounts list --project=embrapa-dashboard-commodities \
+    --format="value(email)" | tr -d '\r'); do
+  echo "== $SA"
+  gcloud iam service-accounts keys list --managed-by=user --iam-account="$SA" \
+    --format="table[no-heading](name.basename(),validAfterTime,validBeforeTime,disabled)"
+done
+```
+
+Use comes from Cloud Monitoring's per-key counter,
+`iam.googleapis.com/service_account/key/authn_events_count` (label `key_id`). An answer
+with no `timeSeries` field means no key authenticated in the window. The account-level
+counter, `iam.googleapis.com/service_account/authn_events_count`, is the control: it does
+return series, so the metric is being written. The Policy Analyzer's last-authentication
+query would reach further back, but its API is disabled in this project, and enabling it
+is a project change.
+
+```bash
+curl -s -G "https://monitoring.googleapis.com/v3/projects/embrapa-dashboard-commodities/timeSeries" \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  --data-urlencode 'filter=metric.type="iam.googleapis.com/service_account/key/authn_events_count"' \
+  --data-urlencode "interval.startTime=$(date -u -d '-120 days' +%FT%TZ)" \
+  --data-urlencode "interval.endTime=$(date -u +%FT%TZ)" \
+  --data-urlencode 'aggregation.alignmentPeriod=86400s' \
+  --data-urlencode 'aggregation.perSeriesAligner=ALIGN_SUM'
+```
 
 ## Step 9: Offboarding (Revoke Developer Access)
 
@@ -704,8 +835,12 @@ gcloud iam service-accounts remove-iam-policy-binding \
   --role=roles/iam.serviceAccountTokenCreator
 
 # Immediate effect - no new tokens can be generated
-# No need to rotate the service account key
 ```
+
+This revokes impersonation, and only that. A copy of the user-managed key that
+`sa-secret-reader-prod` still holds keeps working whatever this binding says. While that
+key exists ([Step 8](#step-8-credential-rotation)), offboarding someone who may have had
+it means retiring the key too.
 
 Verify removal:
 ```bash

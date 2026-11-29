@@ -92,8 +92,54 @@ On the data source configuration screen, adjust:
 | `val_real_igpm_brl` | Number (BRL currency) | Sum |
 | `val_real_igpm_usd` | Number (USD currency) | Sum |
 | `val_real_igpm_eur` | Number (EUR currency) | Sum |
+| `val_real_igpdi_brl` | Number (BRL currency) | Sum |
+| `val_real_igpdi_usd` | Number (USD currency) | Sum |
+| `val_real_igpdi_eur` | Number (EUR currency) | Sum |
+| `val_real_cpi_usd` | Number (USD currency) | Sum |
+| `val_real_hicp_eur` | Number (EUR currency) | Sum |
+| `ipca_base_month` · `igpm_base_month` · `igpdi_base_month` · `cpi_base_month` · `hicp_base_month` | Date (Year Month) | Maximum (constant per table, see below) |
+| `fx_usd_base_date` · `fx_eur_base_date` | Date (YYYY-MM-DD) | Maximum (constant per table, see below) |
 | `data_quality_flag` | Text | — |
 | `last_refresh` | Date and time | Maximum |
+
+> ⚠️ **Seven fields arrived in v1.105.0, and a data source created before that does not list
+> them until you refresh its fields.** For each data source, open **Resource → Manage added
+> data sources → Edit → Refresh fields**. This applies to every source connected to a Gold
+> table (`gold_pevs_production`, `gold_pam_production`, `gold_ppm_production`,
+> `gold_comex_flows`, `gold_comtrade_flows`). It also applies to any source on one of the six
+> value marts, which carry them too (as `max()`): `serving_{pevs,pam,ppm,comex,comtrade}_annual`
+> and `serving_comex_seasonality`. Refreshing adds the fields and changes no number.
+>
+> They are the **price base**: the month in whose prices each corrected value is expressed.
+>
+> - The five `<index>_base_month` fields hold the first day of the index's latest month in
+>   that build.
+> - `fx_usd_base_date` and `fx_eur_base_date` hold the PTAX day the R$-routed USD/EUR
+>   columns convert at.
+> - Each field is constant across a table, like `last_refresh`. "Maximum" shows it even on a
+>   chart that aggregates rows.
+>
+> | Value field | Its base |
+> |---|---|
+> | `val_real_ipca_brl` · `val_real_igpm_brl` · `val_real_igpdi_brl` | `ipca_base_month` · `igpm_base_month` · `igpdi_base_month` |
+> | `val_real_{ipca,igpm,igpdi}_usd` | the index's `_base_month` **and** `fx_usd_base_date` (deflated in R$, then converted at that day's PTAX) |
+> | `val_real_{ipca,igpm,igpdi}_eur` | the index's `_base_month` **and** `fx_eur_base_date` |
+> | `val_real_cpi_usd` · `val_real_hicp_eur` | `cpi_base_month` · `hicp_base_month` (converted at the year's rate, so no PTAX day) |
+> | `val_yearfx_*` (nominal) | none |
+>
+> **The base moves, and every corrected number moves with it.** Each build that brings a new
+> month of the index moves the base, with no schema change to warn you. On 2026-11-17,
+> September → October moved every IPCA value by +0.14%.
+>
+> So put the base next to any chart or scorecard that shows a `val_real_*` field, as the
+> dashboard does in every value label, the citation and the CSV. Write it in pt-BR, naming the
+> month: *"a preços de outubro de 2026"*. Never *"reais de hoje"* or *"valor presente"*:
+> deflating changes the unit and adds no interest. A scorecard of the matching
+> `_base_month` (Maximum, formatted as month and year) beside the value is enough.
+>
+> A base field reads **NULL** when its index has no rows in that build, and then so do its
+> `val_real_*` columns. A chart that also crosses the years up to 1994 needs the second
+> notice below as well.
 
 > ⚠️ **The `val_real_*` numbers changed in v1.103.0 — an EXISTING report shows new values with no
 > schema change to warn you.** For the annual bancos (PEVS, PAM, PPM, COMTRADE) each year is now
