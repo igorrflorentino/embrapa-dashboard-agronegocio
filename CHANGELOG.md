@@ -108,8 +108,10 @@ resto é documentação e comentário.
   o comentário muda; a lógica dos workflows, não.
 
 ### Validação
-- Painel: `npm ci` limpo a partir do lock final; 2.511 testes em 112 arquivos passando; `npm run
-  build` sem erro.
+Tudo rodado de novo depois do merge do `main` (v1.108.31).
+- Painel: `npm ci` limpo a partir do lock final; `vitest run --coverage --maxWorkers=2` com 2.544
+  testes em 113 arquivos passando (cobertura de 92,13% das linhas); `npm run build` sem erro. Os 33
+  testes e o arquivo a mais em relação à primeira versão do PR vêm do `main`.
 - ESLint limpo. É ele que executa o `zod`: ao carregar, o `eslint-plugin-react-hooks` carrega 96
   módulos de `node_modules/zod`, versão 4.6.7, e expõe as suas 29 regras.
 - Python: `ruff` limpo (check e format, 258 arquivos); 2.663 testes passando e 15 pulados,
