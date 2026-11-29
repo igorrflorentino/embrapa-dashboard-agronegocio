@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.36] - 2026-11-29
+## [1.108.33] - 2026-11-29
 
 **As tabelas pré-agregadas passam a parear valor e quantidade por construção.** Fecha o terceiro
 achado das Notas da v1.108.13 ("O par vale sobre as tabelas pré-agregadas"). Cada linha de uma
@@ -62,6 +62,15 @@ Nenhum total muda, nenhum leitor do servidor muda, e na base de hoje nenhuma lin
   - A grade da perspectiva Estrutura de dados mostra a coluna. Nenhum leitor do servidor a
     seleciona: a condição que ele já aplica na linha (as duas somas presentes) passa a parear as
     mesmas linhas da base.
+- **A descrição do grão das seis tabelas, na Estrutura de dados e na documentação.**
+  - Na grade, cinco tabelas dizem que as linhas da base analítica sem uma medida que as outras do
+    grupo trazem ficam à parte. A frase mora num lugar só (`_GRAIN_SPLIT_NOTE`, em
+    `serving/gateway.py`). A do COMTRADE diz que cada linha vem de uma só linha da base.
+  - No mesmo texto, duas correções de passagem: o grão anual do COMEX passa a citar o país, que
+    sempre esteve no agrupamento, e as duas descrições do COMTRADE dizem "declarante" em vez de
+    "reporter", como o resto do painel.
+  - O `ARCHITECTURE.md` e o `docs/gold_data_model.md` põem a coluna no grão das seis tabelas e
+    dizem quando ela acrescenta uma linha.
 
 ### Testes
 - dbt, 3 testes unitários novos em `_serving.yml`:
@@ -117,9 +126,9 @@ Nenhum total muda, nenhum leitor do servidor muda, e na base de hoje nenhuma lin
 - O merge **dispara um build de produção do dbt**: o push muda `dbt/**`, e a impressão digital do
   build (v1.97.0) muda com o SQL compilado das seis tabelas e com as descrições novas. É o build
   completo de todo merge em `dbt/**`, sem custo a mais por esta versão (acima). As seis tabelas,
-  que são reconstruídas a cada build, saem com a coluna nova e os mesmos números. O painel e o
-  servidor não mudam de comportamento; a imagem sai de novo pelo número de versão. Muda o dbt (com
-  tag, pela política de release).
+  que são reconstruídas a cada build, saem com a coluna nova e os mesmos números. O painel não muda
+  de comportamento, e no servidor muda só o texto do grão na Estrutura de dados; a imagem sai de
+  novo. Muda o dbt e o servidor (com tag, pela política de release).
 - Fora desta versão, para os leitores (os arquivos são de outra frente):
   - **Dois leitores ainda dividem somas independentes, sem condição na linha.** O de
     produtividade (`serving/sql.py`, `productivity`) divide `sum(qty_native)` por
@@ -132,9 +141,6 @@ Nenhum total muda, nenhum leitor do servidor muda, e na base de hoje nenhuma lin
     um a essa contagem. Não muda escolha nenhuma: onde a divisão pode acontecer, cada código tem
     uma unidade só (no COMEX, `assert_comex_single_stat_unit_per_ncm`; no IBGE, uma unidade por
     produto), e o COMTRADE nunca divide. Uma contagem nova deve usar `sum(source_rows)`.
-  - A descrição do grão das seis tabelas na Estrutura de dados (`_INSPECT_TABLES`, em
-    `serving/gateway.py`) não cita a coluna nova. Só faz diferença enquanto alguma chave está
-    dividida.
 
 ## [1.108.32] - 2026-11-29
 

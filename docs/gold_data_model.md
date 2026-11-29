@@ -209,14 +209,20 @@ dashboard scans MB not GB. They derive **from** Gold, they don't replace it.
 
 | Mart | Grain | From | Backs |
 |------|-------|------|-------|
-| `serving_pevs_annual` | year × UF × product × family | `gold_pevs_production` (municipality dropped) | overviewTS / productTS / ufData |
-| `serving_pam_annual` | year × UF × product × family | `gold_pam_production` (municipality dropped) | overviewTS / productTS / ufData |
-| `serving_ppm_annual` | year × UF × product × family | `gold_ppm_production` (municipality dropped; carries `measure_kind`) | overviewTS / productTS / ufData |
-| `serving_comex_annual` | year × flow × NCM × UF × country | `gold_comex_flows` (month + via dropped) | overview / product / uf / partner / flow |
-| `serving_comex_seasonality` | year × **month** × flow × NCM × UF | `gold_comex_flows` (joins `dim_date`; country + via dropped) | seasonality (the only mart keeping month) |
-| `serving_comtrade_annual` | year × flow × cmd × reporter × partner | `gold_comtrade_flows` (column-pruned) | partner / flow / market-share |
+| `serving_pevs_annual` | year × UF × product × family × `absent_measures` | `gold_pevs_production` (municipality dropped) | overviewTS / productTS / ufData |
+| `serving_pam_annual` | year × UF × product × family × `absent_measures` | `gold_pam_production` (municipality dropped) | overviewTS / productTS / ufData |
+| `serving_ppm_annual` | year × UF × product × family × `absent_measures` | `gold_ppm_production` (municipality dropped; carries `measure_kind`) | overviewTS / productTS / ufData |
+| `serving_comex_annual` | year × flow × NCM × UF × country × `absent_measures` | `gold_comex_flows` (month + via dropped) | overview / product / uf / partner / flow |
+| `serving_comex_seasonality` | year × **month** × flow × NCM × UF × `absent_measures` | `gold_comex_flows` (joins `dim_date`; country + via dropped) | seasonality (the only mart keeping month) |
+| `serving_comtrade_annual` | year × flow × cmd × reporter × partner × `absent_measures` | `gold_comtrade_flows` (column-pruned) | partner / flow / market-share |
 | `serving_quality_by_source` | source × data_quality_flag (+ share) | all five Gold facts | quality donut |
 | `serving_quality_history` | build × source × data_quality_flag | `serving_quality_by_source`, appended each build | `embrapa doctor` quality-drift (not the BFF) |
+
+`absent_measures` is the presence key (`dbt/macros/absent_measures.sql`): the summed measures
+a mart row's Gold rows lack, `''` when none. It adds a row only while some Gold rows of a key
+lack a measure others carry, so a mart row's value ÷ quantity pairs the same Gold rows. A
+uniform absence splits nothing, and `serving_comtrade_annual` (one Gold row per group) never
+splits.
 
 ## Value columns
 

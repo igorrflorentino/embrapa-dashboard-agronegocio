@@ -411,14 +411,24 @@ materialized pre-aggregation, partitioned by year and clustered by the filters.
 
 | Mart (`serving`) | Grain | Feeds |
 |---|---|---|
-| `serving_pevs_annual` | year × UF × produto × família | overviewTS · productTS · ufData (PEVS) |
-| `serving_pam_annual` | year × UF × produto × família | overview · produtividade (área × rendimento) (PAM) |
-| `serving_ppm_annual` | year × UF × produto × família (measure_kind stock\|flow) | overview · Rebanho (PPM herd + animal production) |
-| `serving_comex_annual` | year × flow × NCM × UF × country | overview · produto · UF · partner · flow (COMEX) |
-| `serving_comex_seasonality` | year × month × flow × NCM × UF | monthlyData / sazonalidade (dual-metric value\|weight) |
-| `serving_comtrade_annual` | year × flow × cmd × reporter × partner | partner · flow · market-share (COMTRADE) |
+| `serving_pevs_annual` | year × UF × produto × família × `absent_measures` | overviewTS · productTS · ufData (PEVS) |
+| `serving_pam_annual` | year × UF × produto × família × `absent_measures` | overview · produtividade (área × rendimento) (PAM) |
+| `serving_ppm_annual` | year × UF × produto × família × `absent_measures` (measure_kind stock\|flow) | overview · Rebanho (PPM herd + animal production) |
+| `serving_comex_annual` | year × flow × NCM × UF × country × `absent_measures` | overview · produto · UF · partner · flow (COMEX) |
+| `serving_comex_seasonality` | year × month × flow × NCM × UF × `absent_measures` | monthlyData / sazonalidade (dual-metric value\|weight) |
+| `serving_comtrade_annual` | year × flow × cmd × reporter × partner × `absent_measures` | partner · flow · market-share (COMTRADE) |
 | `serving_quality_by_source` | source × data_quality_flag | quality donut |
 | `serving_quality_history` | build × source × data_quality_flag | not read by the BFF — append-only history the `doctor` `quality-drift` check compares builds against (`full_refresh=false`) |
+
+`absent_measures`, the **presence key** (`dbt/macros/absent_measures.sql`), lists the summed
+measures a mart row's Gold rows lack (`''` when none). It adds a row only while some Gold rows
+of a key lack a measure others carry, as when a COMEX month lands before its deflator. Every
+Gold row under a mart row then agrees on which measures it has, so the value ÷ quantity the BFF
+conditions at the mart row (`serving/sql._priced_pair`) pairs the same Gold rows. A uniform
+absence (the dollar before 1994, a herd's value) splits nothing. In `serving_comtrade_annual`
+each group is one Gold row, so there the key never adds a row.
+`tests/test_serving_presence_grain.py` holds every mart that sums a value and a quantity to
+this rule.
 
 **Conformed dimensions** (`dbt/models/core/`): `dim_date` (month grain, pt-BR
 labels, quarter/semester), `dim_geo_br` (27 UFs → name / region / abbreviation

@@ -1676,6 +1676,17 @@ _SILVER_DEFLATION: list[tuple[str, str, str, str, str]] = [
     ),
 ]
 
+# Every serving table that sums a value and a quantity carries `absent_measures` in its grain
+# (dbt/macros/absent_measures.sql): base rows that do not carry the same measures are summed
+# into separate rows, so a price read at the row pairs the same base rows. Said ONCE, in the
+# words the researcher reads (the "Estrutura de dados" caption and tooltip). No layer name in
+# it: the editorial sweep allows one only in the descriptions editorialVocabulary.json lists.
+# serving_comtrade_annual says instead why it never splits (one base row per row).
+_GRAIN_SPLIT_NOTE = (
+    "Linhas da base analítica sem uma medida que as outras do grupo trazem ficam à parte "
+    "(absent_measures)."
+)
+
 # Allowlist of inspectable tables per banco, now spanning ALL FOUR medallion layers
 # (Bronze → Silver → Gold → Serving) for the "Estrutura de dados" perspective. Each entry is
 # (table, dataset_attr, label, grain, layer); `table` is BOTH the BigQuery table name and the
@@ -1712,7 +1723,8 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "serving_pevs_annual",
             "bq_serving_dataset",
             "Tabela anual pré-agregada",
-            "Derivada — agregado (ano × UF × produto × família) que alimenta os gráficos.",
+            "Derivada — agregado (ano × UF × produto × família) que alimenta os gráficos. "
+            + _GRAIN_SPLIT_NOTE,
             "serving",
         ),
     ],
@@ -1743,7 +1755,8 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "serving_pam_annual",
             "bq_serving_dataset",
             "Tabela anual pré-agregada",
-            "Derivada — agregado (ano × UF × produto × família) com área/rendimento.",
+            "Derivada — agregado (ano × UF × produto × família) com área/rendimento. "
+            + _GRAIN_SPLIT_NOTE,
             "serving",
         ),
     ],
@@ -1781,7 +1794,8 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "serving_ppm_annual",
             "bq_serving_dataset",
             "Tabela anual pré-agregada",
-            "Derivada — agregado (ano × UF × produto × família) com measure_kind.",
+            "Derivada — agregado (ano × UF × produto × família) com measure_kind. "
+            + _GRAIN_SPLIT_NOTE,
             "serving",
         ),
     ],
@@ -1812,14 +1826,16 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "serving_comex_annual",
             "bq_serving_dataset",
             "Tabela anual pré-agregada",
-            "Derivada — agregado anual (ano × NCM × UF × fluxo) dos gráficos.",
+            "Derivada — agregado anual (ano × NCM × UF × país × fluxo) dos gráficos. "
+            + _GRAIN_SPLIT_NOTE,
             "serving",
         ),
         (
             "serving_comex_seasonality",
             "bq_serving_dataset",
             "Tabela de sazonalidade pré-agregada",
-            "Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva Sazonalidade.",
+            "Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva Sazonalidade. "
+            + _GRAIN_SPLIT_NOTE,
             "serving",
         ),
     ],
@@ -1843,14 +1859,15 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "gold_comtrade_flows",
             "bq_gold_dataset",
             "Fluxos COMTRADE",
-            "Tabela principal — fluxos (ano, HS, reporter, parceiro, fluxo).",
+            "Tabela principal — fluxos (ano, HS, declarante, parceiro, fluxo).",
             "gold",
         ),
         (
             "serving_comtrade_annual",
             "bq_serving_dataset",
             "Tabela anual pré-agregada",
-            "Derivada — agregado anual (ano × HS × reporter × parceiro × fluxo).",
+            "Derivada — agregado anual (ano × HS × declarante × parceiro × fluxo). Cada linha "
+            "vem de uma só linha da base analítica.",
             "serving",
         ),
     ],
