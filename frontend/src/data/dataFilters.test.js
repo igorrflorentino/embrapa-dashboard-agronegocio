@@ -2,8 +2,10 @@
 // the geo/value views read filtered datasets through. These lock the F1.5 fix:
 // a product basket must NOT fabricate the per-UF / per-region territorial split
 // by scaling every state uniformly by selected/all (there is no per-product × UF
-// grain in the snapshot). The real state totals must pass through unchanged and
-// the honest `notFilteredByBasket` flag must be raised so the views can say so.
+// grain in the snapshot). Since v1.108.26 the basket's own (UF × year) cube is the
+// grid, and until it lands (or after it failed) the grid is EMPTY — never the
+// snapshot's all-products rows — with `basketGridPending`/`basketGeoLoadError`
+// saying which, so the views can hold their maps and say so.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -130,6 +132,19 @@ describe('applyFilters — sub-UF (mesorregião) narrowing rolls the município 
     ]);
   });
 
+  // The list ranked the cube at its OWN latest year, read over every row the cube returned,
+  // before the facet filter (v1.108.26): a city outside the recorte with a later year emptied
+  // the list, while the map, the recorte's rollup, drew 2021.
+  it('ranks topMunis at the map year, not at a later year of a city outside the recorte', async () => {
+    const applyFilters = await loadApplyFilters();
+    window.geoMeshState = meshReady(GEO_MESH);
+    window.municipioYearly = cubeReady([...MUNI_CUBE,
+      { year: 2022, cityCode: '3', uf: 'PA', value: 12, q_mass: 6, q_vol: 0, q_count_stock: 0, q_count_flow: 0 }]);
+    const f = applyFilters({ mesos: ['M1'], startDate: '2020-01-01', endDate: '2022-12-01' }, 'ibge_pevs');
+    expect(f.ufLatestYear).toBe(2021);
+    expect(f.topMunis.map((m) => [m.city, m.value])).toEqual([['Cidade 1', 60], ['Cidade 2', 30]]);
+  });
+
   it('topMunis is empty without a sub-UF narrowing (no always-empty legacy path)', async () => {
     const applyFilters = await loadApplyFilters();
     window.geoMeshState = meshReady(GEO_MESH);
@@ -226,33 +241,39 @@ describe('applyFilters — a failed sub-UF read is neither pending nor empty dat
 
 describe('applyFilters — no fabricated geographic split under a basket (F1.5)', () => {
   beforeEach(() => {
-    // clean any prior window.applyFilters binding
+    // clean any prior window.applyFilters binding, and a basket cube a block above left set
     delete window.applyFilters;
+    delete window.geoYearly;
   });
 
-  it('serves the REAL per-UF totals unchanged when a basket narrows products', async () => {
+  // 1 of 3 products selected. The OLD code scaled every UF by 1/3 (PA 33,3); until v1.108.26
+  // the grid was the snapshot's all-products one (PA 100) under a note. Neither is the basket's.
+  it('holds the grid EMPTY while the basket cube is on its way: no scaled and no all-products split', async () => {
     const applyFilters = await loadApplyFilters();
-    // 1 of 3 products selected — the OLD code scaled every UF by 1/3.
+    window.geoYearly = CUBE_PENDING;
     const f = applyFilters({ basket: ['A'] }, 'ibge_pevs');
-
-    const pa = f.ufData.find((u) => u.uf === 'PA');
-    // value/q_mass are the REAL state totals, NOT 100/3 ≈ 33.3.
-    expect(pa.value).toBe(100);
-    expect(pa.q_mass).toBe(50);
-    expect(f.notFilteredByBasket).toBe(true); // honest flag raised
+    expect(f.ufData).toEqual([]);
+    expect(f.regionData).toEqual([]);
+    expect(f.ufYearlySeries).toEqual([]);
+    expect(f.basketGridPending).toBe(true);
+    expect(f.basketGeoLoadError).toBeNull();
   });
 
-  it('does NOT raise the flag when all products are selected (no narrowing)', async () => {
+  it('a basket naming every product narrows nothing: no cube, the snapshot grid stands', async () => {
     const applyFilters = await loadApplyFilters();
+    window.geoYearly = vi.fn(CUBE_PENDING);
     const f = applyFilters({ basket: ['A', 'B', 'C'] }, 'ibge_pevs');
-    expect(f.notFilteredByBasket).toBe(false);
+    expect(f.basketGridPending).toBe(false);
     expect(f.ufData.find((u) => u.uf === 'PA').value).toBe(100);
+    expect(window.geoYearly).not.toHaveBeenCalled();
   });
 
-  it('does NOT raise the flag when no basket filter is applied', async () => {
+  it('no basket filter: no cube, the snapshot grid stands', async () => {
     const applyFilters = await loadApplyFilters();
     const f = applyFilters({}, 'ibge_pevs');
-    expect(f.notFilteredByBasket).toBe(false);
+    expect(f.basketGridPending).toBe(false);
+    expect(f.basketGeoLoadError).toBeNull();
+    expect(f.ufData.find((u) => u.uf === 'PA').value).toBe(100);
   });
 
   it('still applies the exact STATE filter (real narrowing) on ufData', async () => {
@@ -262,11 +283,14 @@ describe('applyFilters — no fabricated geographic split under a basket (F1.5)'
     expect(f.ufData[0].value).toBe(100); // unscaled
   });
 
-  it('region totals derive from the REAL (unscaled) ufData', async () => {
+  it('region totals derive from the REAL (unscaled) basket cube', async () => {
     const applyFilters = await loadApplyFilters();
+    window.geoYearly = cubeReady([
+      { year: 2021, uf: 'PA', name: 'Pará', region: 'N', value: 40, q_mass: 20, q_vol: 0 },
+    ]);
     const f = applyFilters({ basket: ['A'] }, 'ibge_pevs');
     const north = f.regionData.find((r) => r.id === 'N');
-    expect(north.value).toBe(100); // = PA total, not PA/3
+    expect(north.value).toBe(40); // the basket's PA: not PA/3 (33,3), not the banco's 100
   });
 });
 
@@ -432,13 +456,14 @@ describe('applyFilters — basket-scoped (UF × year) cube drives the territoria
     { year: 2021, uf: 'RS', name: 'Rio Grande do Sul', region: 'S', value: 9, q_mass: 4.5, q_vol: 0 },
   ];
 
-  it('uses the cube (not the all-products snapshot) and CLEARS the honest note', async () => {
+  it('uses the cube (not the all-products snapshot), and nothing waits once it is here', async () => {
     const applyFilters = await loadApplyFilters();
     window.geoYearly = cubeReady(CUBE); // basket cube loaded
     const f = applyFilters({ basket: ['A'] }, 'ibge_pevs');
     // Map reflects the basket cube's latest year (PA 2021 = 55), NOT the snapshot's 100.
     expect(f.ufData.find((u) => u.uf === 'PA').value).toBe(55);
-    expect(f.notFilteredByBasket).toBe(false); // cube loaded → note cleared
+    expect(f.basketGridPending).toBe(false);
+    expect(f.basketGeoLoadError).toBeNull();
     // No state filter → basket national = sum of ALL cube UFs per year.
     expect(f.ts.find((d) => d.y === 2021).v).toBeCloseTo((55 + 9) / 1000);
   });
@@ -449,32 +474,79 @@ describe('applyFilters — basket-scoped (UF × year) cube drives the territoria
     const f = applyFilters({ basket: ['A'], states: ['PA'] }, 'ibge_pevs');
     expect(f.ufData.map((u) => u.uf)).toEqual(['PA']); // RS dropped
     expect(f.ts.find((d) => d.y === 2021).v).toBeCloseTo(55 / 1000); // PA-only, basket cube
-    expect(f.notFilteredByBasket).toBe(false);
+    expect(f.basketGridPending).toBe(false);
   });
 
-  it('keeps the honest note while the cube is still loading (rows: null, loading)', async () => {
+  // Measured on prod 2026-11-28 (PAM, açaí × AP + RS, a cold cube): the map drew RS at R$ 51 bi
+  // and AP at R$ 243 mi, the whole banco, for 5 to 15 s before AP settled at R$ 92 mi.
+  it('holds the grid EMPTY while the cube is still loading — the snapshot never stands in', async () => {
     const applyFilters = await loadApplyFilters();
     window.geoYearly = CUBE_PENDING; // fetch pending
     const f = applyFilters({ basket: ['A'] }, 'ibge_pevs');
-    expect(f.notFilteredByBasket).toBe(true); // not yet basket-aware → still honest
-    expect(f.basketGeoLoadError).toBeNull();  // …and the note says it is on its way
-    expect(f.ufData.find((u) => u.uf === 'PA').value).toBe(100); // snapshot all-products
+    expect(f.basketGridPending).toBe(true);
+    expect(f.basketGeoLoadError).toBeNull();
+    expect(f.ufData).toEqual([]);          // not the snapshot's PA 100 (all products)
+    expect(f.ufYearlySeries).toEqual([]);  // the heatmap's grid waits too
+    // The basket's grid has no year yet: the map year stands on the all-products grid in the
+    // window (2021, here the window's end too). The next test parts the two.
+    expect([f.ufLatestYear, f.ufYearPartial]).toEqual([2021, false]);
+    // No UF subset: the series stays right — the national per-product one honours the basket.
+    expect(f.ts.find((d) => d.y === 2021).v).toBeCloseTo(33 / 1000);
+    // "UFs cobertas" waits with the grid.
+    expect([f.ufsCovered, f.ufsCoveredLoading]).toEqual([null, true]);
+  });
+
+  // With the basket's grid on its way or failed, the map year fell back to the window's end
+  // (v1.108.26), a year no source may have published: the Base de dados asked for it, and the
+  // município list and its CSV wrote it beside rows of another. It now stands on the snapshot's
+  // all-products grid in the window, the year this screen read before the grid was the basket's.
+  it.each([['on its way', CUBE_PENDING], ['failed', CUBE_FAILED]])(
+    'with the basket’s grid %s, the map year is the all-products grid’s, not the window’s end',
+    async (_estado, cubo) => {
+      const applyFilters = await loadApplyFilters();
+      window.geoYearly = cubo;
+      const f = applyFilters({ basket: ['A'], startDate: '2020-01-01', endDate: '2025-01-01' }, 'ibge_pevs');
+      expect([f.ufLatestYear, f.ufYearPartial, f.yearEnd]).toEqual([2021, true, 2025]);
+      expect(f.ufData).toEqual([]); // the year stands in; the all-products rows never do
+    });
+
+  it('control: once the basket’s grid is here, its own latest year is the map year', async () => {
+    const applyFilters = await loadApplyFilters();
+    // The basket stopped in 2020 while the banco went on to 2021.
+    window.geoYearly = cubeReady(CUBE.filter((r) => r.year === 2020));
+    const f = applyFilters({ basket: ['A'], startDate: '2020-01-01', endDate: '2025-01-01' }, 'ibge_pevs');
+    expect([f.ufLatestYear, f.ufYearPartial]).toEqual([2020, true]);
+    expect(f.ufData.find((u) => u.uf === 'PA').value).toBe(50);
   });
 
   // Until v1.108.2 window.geoYearly returned the bare rows — null for "on its way" AND for
   // "failed for good" — so a failed cube looked pending forever: beside a UF subset, VALOR
   // TOTAL said "…" until the page was reloaded.
-  it('a FAILED cube is its own answer: the map note says it failed, and nothing waits', async () => {
+  it('a FAILED cube is its own answer: the grid stays empty, and nothing waits', async () => {
     const applyFilters = await loadApplyFilters();
     window.geoYearly = CUBE_FAILED;
     const f = applyFilters({ basket: ['A'] }, 'ibge_pevs');
     expect(f.basketGeoLoadError).toBe('HTTP 503');
+    expect(f.basketGridPending).toBe(false);
     // No UF subset: the series stays right (the national per-product one honours the
-    // basket); only the map falls back to all products, and its note says why.
-    expect(f.notFilteredByBasket).toBe(true);
+    // basket); the grid stays EMPTY, as while it loaded — until v1.108.26 it fell back to
+    // all products for good, under a note.
+    expect(f.ufData).toEqual([]);
+    expect(f.regionData).toEqual([]);
     expect(f.geoComboPending).toBe(false);
     expect(f.geoComboLoadError).toBeNull();
     expect(f.ts.find((d) => d.y === 2021).v).toBeCloseTo(33 / 1000); // basket A, national
+    expect([f.ufsCovered, f.ufsCoveredLoading, f.ufsCoveredLoadError]).toEqual([null, false, 'HTTP 503']);
+  });
+
+  it('a sub-UF recorte owns the grid: the basket cube neither holds it nor fails it', async () => {
+    const applyFilters = await loadApplyFilters();
+    window.geoMeshState = meshReady(GEO_MESH);
+    window.municipioYearly = cubeReady(MUNI_CUBE);
+    window.geoYearly = CUBE_FAILED; // the basket's UF cube is not what this grid reads
+    const f = applyFilters({ basket: ['A'], mesos: ['M1'] }, 'ibge_pevs');
+    expect([f.basketGridPending, f.basketGeoLoadError]).toEqual([false, null]);
+    expect(f.ufData.find((u) => u.uf === 'PA').value).toBe(90); // the recorte's rollup
   });
 
   it('beside a UF subset, a failed cube is geoComboLoadError — never "pending" for good', async () => {
@@ -493,7 +565,7 @@ describe('applyFilters — basket-scoped (UF × year) cube drives the territoria
     const f = applyFilters({ basket: ['A'], states: ['PA'] }, 'ibge_pevs');
     expect(f.geoComboPending).toBe(false);
     expect(f.geoComboLoadError).toBeNull();
-    expect(f.notFilteredByBasket).toBe(false);
+    expect(f.basketGridPending).toBe(false);
     expect(f.ufData).toEqual([]); // the PA of the snapshot (all products) never stands in
     // The series is the subset's — nothing — never the national basket series, which has no
     // UF grain and would answer for every state.

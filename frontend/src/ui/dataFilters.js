@@ -25,7 +25,7 @@ import './productOrigin.js';
 // Output: { ts, productTS, ufData, regionData, topMunis, topProducts, topProductsZero,
 //           topProductsLeftOut, compositionYear,
 //           qualityFlags, qualityFlagsFull, qualityTs, selectedProducts, yearStart, yearEnd,
-//           notFilteredByBasket, _shares }
+//           basketGridPending, basketGeoLoadError, _shares }
 
 (function () {
   const yearOf = (iso) => iso ? parseInt(iso.slice(0, 4), 10) : null;
@@ -343,13 +343,26 @@ import './productOrigin.js';
     // The basket cube failed for good while the grid needed it (a sub-UF narrowing owns the
     // grid otherwise, and its município cube already carries the basket).
     const basketGeoLoadError = (!subUfOwnsGrid && basketGeoState && basketGeoState.loadError) || null;
+    // An active basket OWNS the grid too (v1.108.26), as a sub-UF narrowing does: its cube once
+    // loaded, an empty list included, and NOTHING while that read is on its way or after it
+    // failed. Until then the grid fell back to the snapshot's all-products one under a note, and
+    // the note sat beside numbers that were not the basket's: with a cold cube, PAM's açaí in
+    // AP + RS drew RS at R$ 51 bi and AP at R$ 243 mi — the whole banco — for 5 to 15 s before AP
+    // settled at R$ 92 mi, and for good when the cube failed. The screens say which of the two
+    // it is (basketGridPending, basketGeoLoadError) where the map and the rankings would be.
+    const basketOwnsGrid = !subUfOwnsGrid && basketActive;
+    // The basket's grid is on its way: no rows yet, no failure.
+    const basketGridPending = basketOwnsGrid && basketGeoCube == null && !basketGeoLoadError;
     // Pending ONLY while the cube fetch is in flight — NOT when it loaded empty, and not
     // when it failed (subUfLoadError).
     const subUfPending = hasGeoData && subUfActive && !subUfLoaded && !subUfLoadError;
-    // The (UF × year) source for the geo-derived series/map. A sub-UF narrowing reads its
-    // own rollup (rows, or [] when empty/pending) — never the all-UF fallback; else the
-    // basket cube when ready, else the snapshot's all-products grid.
-    const geoSource = subUfOwnsGrid ? (subUfCube || []) : (useCube ? geoCube : ufYearlyAll);
+    // The (UF × year) source for the geo-derived series/map. The narrowing that owns the grid
+    // reads its own cube — rows, or [] while it is on its way, after it failed, or when it
+    // loaded empty — never the all-UF fallback: a sub-UF narrowing its rollup, else an active
+    // basket its UF cube. With neither, the snapshot's all-products grid.
+    const geoSource = subUfOwnsGrid ? (subUfCube || [])
+      : basketOwnsGrid ? (basketGeoCube || [])
+      : ufYearlyAll;
     // When narrowing states, restrict to the selected UFs; with no narrowing sum the
     // WHOLE grid (incl. COMEX non-state pseudo-origins) so the national total matches
     // PRODUCT_TS_T exactly (those pseudo-origins are not selectable UFs).
@@ -466,19 +479,15 @@ import './productOrigin.js';
     });
 
     // ── UF / region / municipio data ─────────────────────────────────────
-    // Per-UF rows for the choropleth + ranking, restricted by the state filter and —
-    // when the basket's (UF × year) cube has loaded (useCube) — by the product basket
-    // too, so the map reflects the SELECTED products. Until that cube lands (or when
-    // no basket is active) the map shows the snapshot's latest-year per-UF totals
-    // (all products), narrowed by state. State filtering is always exact.
-    // `notFilteredByBasket` stays true ONLY while a basket is active but its cube has
-    // not loaded (in flight, or failed: `basketGeoLoadError` says which) — the geo views
-    // render an honest pt-BR note for that. The old code faked a basket × UF split by
-    // scaling every UF uniformly by selected/all (fabricated geography); the cube is the
-    // REAL product × UF × year grain instead. Never under a sub-UF narrowing: its município
-    // cube already carries the basket, and the grid it owns is never the all-products one
-    // (it is empty until the cube lands, so the note claimed a map that was not drawn).
-    const notFilteredByBasket = hasGeoData && basketActive && !useCube && !subUfOwnsGrid;
+    // Per-UF rows for the choropleth + ranking, restricted by the state filter and, under an
+    // active basket, by the basket too: the basket's (UF × year) cube, so the map reflects the
+    // SELECTED products, and NO rows until that cube lands (basketGridPending) or after it
+    // failed (basketGeoLoadError) — the geo views say which in the map's place (v1.108.26). With
+    // no basket the map shows the snapshot's per-UF totals (all products), narrowed by state.
+    // State filtering is always exact. The old code faked a basket × UF split by scaling every
+    // UF uniformly by selected/all (fabricated geography); the cube is the REAL product × UF ×
+    // year grain instead. Under a sub-UF narrowing its município cube already carries the
+    // basket, and the grid is the narrowing's.
     // The ONE combination the client cannot aggregate faithfully: BOTH a product
     // basket AND a UF subset, before the product×UF×year cube has loaded. The
     // national per-product series has no UF grain; the all-products UF grid has no
@@ -522,7 +531,14 @@ import './productOrigin.js';
     // the last year with UF rows (future/partial trade year), labelling with yearEnd
     // would lie. Falls back to yearEnd when the grid is empty (synthetic/older payloads).
     const ufYearly = geoSource;
-    const ufYearsInWindow = ufYearly
+    // While an active basket's grid is on its way, or after it failed, it has no row and so no
+    // year of its own. The map year then stands on the snapshot's all-products grid in the
+    // window (v1.108.26), the year this screen read before the basket's grid was its own: the
+    // cards drawn from the grid hold, and the ones that read at the map year (the Base de dados,
+    // the município list, their CSVs) measure the year they name. The window's end, which it
+    // fell back to otherwise, can be a year no source has published yet.
+    const _yearGrid = (basketOwnsGrid && basketGeoCube == null) ? ufYearlyAll : ufYearly;
+    const ufYearsInWindow = _yearGrid
       .map(r => r.year)
       .filter(y => typeof y === 'number' && y >= yearStart && y <= yearEnd);
     const ufLatestYear = ufYearsInWindow.length ? Math.max(...ufYearsInWindow) : yearEnd;
@@ -547,9 +563,10 @@ import './productOrigin.js';
     // missing (a payload without it).
     const _ufYearlyLatest = ufYearlyAll.reduce((m, r) => (r.year > m ? r.year : m), -Infinity);
     const _snapshotRowsStand = !ufYearlyAll.length || ufLatestYear === _ufYearlyLatest;
-    // A sub-UF narrowing reads the cube even while pending/empty (geoCube=null → []),
-    // so the map shows loading/empty rather than the all-UF snapshot it excludes.
-    const _ufRowsWhere = (keep) => (subUfOwnsGrid || useCube)
+    // The narrowing that owns the grid — a sub-UF one, or an active basket — reads its cube
+    // even while pending/failed/empty (geoCube=null → []), so the map shows loading/failure/
+    // empty rather than the all-UF snapshot it excludes.
+    const _ufRowsWhere = (keep) => (subUfOwnsGrid || basketOwnsGrid)
       ? _gridAtMapYear(geoCube || [], keep)
       : _snapshotRowsStand
         ? UF_DATA_T
@@ -658,7 +675,7 @@ import './productOrigin.js';
     }).filter(r => r.ufs > 0);
 
     // top municipios — ranked from the REAL basket-scoped município cube
-    // (window.municipioYearly), latest year in window, cityCode→name via the mesh.
+    // (window.municipioYearly), at the map year, cityCode→name via the mesh.
     // The cube is fetched only when a sub-UF/município narrowing is active, so without
     // a narrowing the list is empty and the Geografia view shows an honest empty-state
     // (prompting a sub-UF/município filter) rather than a silently blank panel. This
@@ -670,35 +687,33 @@ import './productOrigin.js';
     if (subUfLoaded && mesh && Array.isArray(muniCube) && muniCube.length) {
       const meshByCode = {};
       for (const m of mesh) meshByCode[m.cityCode] = m;
-      const muniYears = muniCube
-        .map(r => r.year)
-        .filter(y => typeof y === 'number' && y >= yearStart && y <= yearEnd);
-      const muniLatest = muniYears.length ? Math.max(...muniYears) : null;
-      if (muniLatest != null) {
-        topMunis = muniCube
-          .filter(r => r.year === muniLatest)
-          .filter(r => !stateSet || stateSet.has(r.uf))
-          // Apply the same facet filter as the UF rollup — robust even if the cube
-          // returns cities beyond the narrowed set (it shouldn't, but don't trust it).
-          .filter(r => { const a = meshByCode[r.cityCode]; return a && muniPassesFacets(a, geoFacets); })
-          .map(r => ({
-            // cityCode is the IBGE 7-digit code — the join key for the municipal
-            // choropleth (it matches `codarea` in the vendored per-UF meshes).
-            cityCode: r.cityCode,
-            city: (meshByCode[r.cityCode] || {}).cityName || r.cityCode,
-            uf: r.uf,
-            product: '',  // the cube is basket-aggregated (no per-product split here)
-            value: r.value, q_mass: r.q_mass, q_vol: r.q_vol,
-            q_count_stock: r.q_count_stock, q_count_flow: r.q_count_flow,
-          }))
-          .sort((a, b) => (b.value || 0) - (a.value || 0));
-        // NOT truncated here. This used to .slice(0, 100), which is a DISPLAY cap
-        // living in the engine — and once the municipal choropleth started drawing
-        // from these rows it turned into a data error: every município past rank 100
-        // had no row to match, so the map painted it as "sem produção registrada"
-        // and counted it in the grey tally (PA: 144 municípios → a false "44 sem
-        // produção"). The view caps the RANKING it lists; the map needs them all.
-      }
+      // At the map year (v1.108.26), the year the screen's cards name and the município CSV
+      // writes in `ano`. Here the UF grid is this very cube rolled up to the UFs, so the two
+      // years agree while the cube holds only the narrowed cities; the cube's own latest year,
+      // which it ranked at, let the list measure another year the moment it held more.
+      topMunis = muniCube
+        .filter(r => r.year === ufLatestYear)
+        .filter(r => !stateSet || stateSet.has(r.uf))
+        // Apply the same facet filter as the UF rollup — robust even if the cube
+        // returns cities beyond the narrowed set (it shouldn't, but don't trust it).
+        .filter(r => { const a = meshByCode[r.cityCode]; return a && muniPassesFacets(a, geoFacets); })
+        .map(r => ({
+          // cityCode is the IBGE 7-digit code — the join key for the municipal
+          // choropleth (it matches `codarea` in the vendored per-UF meshes).
+          cityCode: r.cityCode,
+          city: (meshByCode[r.cityCode] || {}).cityName || r.cityCode,
+          uf: r.uf,
+          product: '',  // the cube is basket-aggregated (no per-product split here)
+          value: r.value, q_mass: r.q_mass, q_vol: r.q_vol,
+          q_count_stock: r.q_count_stock, q_count_flow: r.q_count_flow,
+        }))
+        .sort((a, b) => (b.value || 0) - (a.value || 0));
+      // NOT truncated here. This used to .slice(0, 100), which is a DISPLAY cap
+      // living in the engine — and once the municipal choropleth started drawing
+      // from these rows it turned into a data error: every município past rank 100
+      // had no row to match, so the map painted it as "sem produção registrada"
+      // and counted it in the grey tally (PA: 144 municípios → a false "44 sem
+      // produção"). The view caps the RANKING it lists; the map needs them all.
     }
 
     // ── Top products composition (donut / share) ─────────────────────
@@ -823,12 +838,12 @@ import './productOrigin.js';
     // "Linhas" does: "…" while a sub-UF recorte or the basket's cube is on its way, "—" after
     // either failed. Until then it did not wait for the basket's cube and counted the
     // all-products grid meanwhile: PAM's açaí over 1990–2000 read "27 / 27" before settling on
-    // "0 / 27", and kept "27 / 27" for good when the cube failed. (`notFilteredByBasket` is that
-    // wait, and its failure, without a UF subset; `geoComboPending`/`geoComboLoadError` are it
-    // beside one.)
+    // "0 / 27", and kept "27 / 27" for good when the cube failed. (`basketGridPending` and
+    // `basketGeoLoadError` are that wait and its failure, with or without a UF subset;
+    // `geoComboPending`/`geoComboLoadError` are it beside one.)
     const ufsCoveredLoadError = subUfLoadError || geoComboLoadError
-      || (notFilteredByBasket ? basketGeoLoadError : null) || null;
-    const ufsCoveredLoading = !ufsCoveredLoadError && (geoComboPending || notFilteredByBasket);
+      || (basketOwnsGrid ? basketGeoLoadError : null) || null;
+    const ufsCoveredLoading = !ufsCoveredLoadError && (geoComboPending || basketGridPending);
     // Grid cells carry the value as `value`, the series' points as `v`.
     const _produced = (c) => c.value > 0 || c.v > 0 || c.q_mass > 0 || c.q_vol > 0
       || c.q_count_stock > 0 || c.q_count_flow > 0;
@@ -934,11 +949,12 @@ import './productOrigin.js';
       // ufYearly is absent. [] when the banco has no geography.
       ufDataFull:      ufUniverse,
       qualityByProduct: snap.qualityByProduct || [],
-      // Honest flag for the geo views: true when a product basket is active but
-      // the per-UF/region/heatmap totals are NOT narrowed by it (no per-product ×
-      // UF grain in the snapshot). The views render a pt-BR note instead of
-      // silently showing all-products territorial figures under a basket chip.
-      notFilteredByBasket,
+      // True while an active basket's (UF × year) cube is on its way (v1.108.26): ufData,
+      // regionData and ufYearlySeries are EMPTY meanwhile, held, and the geo views say it is
+      // loading where the map and the rankings would be. An empty grid then is not "nothing
+      // produced". Until v1.108.26 they drew the snapshot's all-products grid under a note
+      // (`notFilteredByBasket`), and a screen read the whole banco under the basket's chip.
+      basketGridPending,
       // True while VALOR TOTAL/YoY/série cannot honour basket × UF simultaneously
       // (the product×UF cube is still loading) — the view shows a loading state
       // instead of a basket-dropped value. See geoComboPending above.
@@ -948,7 +964,7 @@ import './productOrigin.js';
       geoComboLoadError,
       // The basket cube's failure whenever the grid needed it — beside a UF subset or not.
       // Without a UF subset the series stays right (the national per-product one honours the
-      // basket); only the map falls back to all products, and its note says why.
+      // basket); the grid stays EMPTY, as while it loads, and the geo views say it failed.
       basketGeoLoadError,
       // The FULL (UF × year) grid — every year, not just ufLatestYear — already
       // scoped by basket + state + sub-UF narrowing exactly like `ufData` above (it
@@ -957,7 +973,7 @@ import './productOrigin.js';
       // so a basket that had already narrowed the map/ranking (once its cube loaded)
       // left the heatmap silently showing every product's total — a 3.4x divergence
       // measured for a single-product PEVS basket, with no on-screen warning once
-      // `notFilteredByBasket` had cleared. Rows may omit `name`/`region` (the
+      // the basket's note had cleared. Rows may omit `name`/`region` (the
       // município rollup doesn't carry them); resolve labels from the UF registry.
       ufYearlySeries: ufYearly,
       // The RAW basket-scoped (município × year) cube — every year, every município

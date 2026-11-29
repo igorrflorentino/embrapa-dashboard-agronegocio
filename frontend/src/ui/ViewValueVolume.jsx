@@ -33,8 +33,11 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   // eggs) is deliberately NOT aggregated here: heads are not additive across species, so a
   // national "total contagem" line would be a meaningless blend (see the Rebanho view,
   // which keeps each species separate). A herd basket is redirected there below.
-  const massSeries  = ts.map(d => ({ y: d.y, q_mass: d.q_mass * massMul }));
-  const volSeries   = ts.map(d => ({ y: d.y, q_vol:  d.q_vol  * volMul  }));
+  // scalePresent, not `d.q_mass * massMul`: `null * mul === 0` (v1.108.26, the same rule as the
+  // per-product layers below). The grid sums these as numbers today; a quantity the source
+  // does not record would draw as a point at zero.
+  const massSeries  = ts.map(d => ({ y: d.y, q_mass: window.scalePresent(d.q_mass, massMul) }));
+  const volSeries   = ts.map(d => ({ y: d.y, q_vol:  window.scalePresent(d.q_vol, volMul) }));
 
   // Per-product stacked series — split by family, scaled by current units
   const PRODS = filtered.products;

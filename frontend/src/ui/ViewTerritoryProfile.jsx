@@ -27,6 +27,9 @@
 // Combining territories is therefore done IN THE FILTER, and the picker exposes the
 // combination as a first-class option ("Seleção atual"), which profiles the sum.
 
+// window.CestaPorUfNote — the alert when an active basket's UF grid failed (v1.108.26).
+import './RecorteNote.jsx';
+
 const { useState: useTPState, useMemo: useTPMemo } = React;
 
 // Which grains this banco can actually answer for. COMEX is origin-UF only; COMTRADE
@@ -62,8 +65,8 @@ function tpComposition(products, database, limit = 12) {
   const rebanhoTodo = todos.filter((p) => p.measure_kind === 'stock');
   const fluxos = todos.filter((p) => p.measure_kind !== 'stock');
   // A herd's q_count is its heads summed over the window, so above zero means some year has
-  // a head. The serializer zeroes an absent count (a COUNT, not a measure, `_num`), so a herd
-  // with no figure at all lands in semCabecas too.
+  // a head. A herd at zero and one with no figure at all (null since v1.108.26, when the
+  // serializer stopped zeroing it with `_num`) both land in semCabecas: no year records a head.
   const rebanho = rebanhoTodo.filter((p) => p.q_count > 0);
   const semCabecas = rebanhoTodo.filter((p) => !(p.q_count > 0));
   const semValor = fluxos.filter((p) => p.value == null);
@@ -243,11 +246,19 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
   // was on its way (1–3 s on every change of município), and for good when it failed.
   //   município — the IBGE mesh names the cities, then the município cube sums them;
   //   UF        — applyFilters' grid, which under a sub-UF facet is the rollup of that same
-  //               cube, behind the same mesh.
+  //               cube, behind the same mesh; and under an active basket the basket's UF
+  //               cube, EMPTY until it lands or after it failed (v1.108.26). Until then the
+  //               trajectory drew the whole banco's grid under the basket's chip meanwhile.
   const gradeEstado = {
-    loading: !!filtered.subUfLoading,
-    loadError: filtered.subUfLoadError || null,
+    loading: !!(filtered.subUfLoading || filtered.basketGridPending),
+    loadError: filtered.subUfLoadError || filtered.basketGeoLoadError || null,
   };
+  // What Participação and Posição say while the grid is held, named by the read they wait on.
+  const gradeEspera = gradeEstado.loadError
+    ? (filtered.subUfLoadError
+      ? 'indisponível: o recorte sub-UF não carregou'
+      : 'indisponível: a cesta por UF não carregou')
+    : (filtered.subUfLoading ? 'carregando o recorte sub-UF…' : 'carregando a cesta por UF…');
   const leitura = activeLevel !== 'municipio'
     ? gradeEstado
     : meshState.loadError
@@ -501,26 +512,22 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
           // fmtPctSig, not fmtPct: a share under 0,05% read "0,0%" — Amapá's PPM, R$ 18 mi a
           // year, sat beside "Posição 27º" as if it had no share at all (v1.108.24).
           value={gradeEstado.loadError ? '—' : gradeEstado.loading ? '…' : (share != null ? window.fmtPctSig(share) : '—')}
-          sub={gradeEstado.loadError
-            ? 'indisponível: o recorte sub-UF não carregou'
-            : gradeEstado.loading
-              ? 'carregando o recorte sub-UF…'
-              : nationalAvailable
-                ? `${ufName} sobre o total das UFs · ${somaNacional || `${yearStart}–${yearEnd}`}`
-                : 'indisponível sob recorte sub-UF (não há denominador nacional nesta base)'}
+          sub={(gradeEstado.loadError || gradeEstado.loading)
+            ? gradeEspera
+            : nationalAvailable
+              ? `${ufName} sobre o total das UFs · ${somaNacional || `${yearStart}–${yearEnd}`}`
+              : 'indisponível sob recorte sub-UF (não há denominador nacional nesta base)'}
         />
         <window.KpiCardSpark
           label="Posição no ranking"
           value={gradeEstado.loadError ? '—' : gradeEstado.loading ? '…' : (rank ? `${rank}º` : '—')}
-          sub={gradeEstado.loadError
-            ? 'indisponível: o recorte sub-UF não carregou'
-            : gradeEstado.loading
-              ? 'carregando o recorte sub-UF…'
-              : rankable
-                ? (rank
-                  ? `de ${rankUniverse} UFs com valor acima de zero · ${somaNacional || 'na janela'}`
-                  : rankWhy)
-                : (combined ? 'uma soma de territórios não tem posição' : 'indisponível sob recorte sub-UF')}
+          sub={(gradeEstado.loadError || gradeEstado.loading)
+            ? gradeEspera
+            : rankable
+              ? (rank
+                ? `de ${rankUniverse} UFs com valor acima de zero · ${somaNacional || 'na janela'}`
+                : rankWhy)
+              : (combined ? 'uma soma de territórios não tem posição' : 'indisponível sob recorte sub-UF')}
         />
         <window.KpiCardSpark
           label="Pico histórico"
@@ -548,7 +555,13 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
           title={`Evolução de ${placeLabel}`}
         />
         {leitura.loadError
-          ? <window.LoadErrorNote error={leitura.loadError} />
+          // The basket's grid failed (v1.108.26): its own alert, as on the other screens that
+          // hold their cards by UF. LoadErrorNote's "podem estar incompletos" would be wrong,
+          // since no number by UF is shown at all.
+          ? (activeLevel !== 'municipio' && !filtered.subUfLoadError && filtered.basketGeoLoadError
+            ? <window.CestaPorUfNote filtered={filtered}
+                                     efeito="A trajetória, a participação e a posição da UF ficam sem números" />
+            : <window.LoadErrorNote error={leitura.loadError} />)
           : leitura.loading
             ? (
               <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>

@@ -500,6 +500,50 @@ describe('ViewProductProfile — a window with no year of the series names no ye
   });
 });
 
+// ── The ficha técnica's coverage is the product's record, not the window (v1.108.26) ──────
+// "Cobertura temporal" printed the window: bovino in 1950–1960 said "Cobertura temporal:
+// 1950–1960", and the PPM begins in 1974 (measured 2026-11-28 on prod). It now names the years
+// the source has a record of the product over its whole history — a measured zero included, a
+// year with no measure at all left out — with a partial last year marked.
+describe('ViewProductProfile — the ficha’s coverage is the product’s record (v1.108.26)', () => {
+  const cobertura = (c) => ficha(c, 'Cobertura temporal');
+  afterEach(() => { delete window.dataStore; });
+
+  it('bovino with the window at 1950–1960: the years of the series, not the window', () => {
+    stubWidgets({ ...profileOf(BOVINO, BOVINO_TS), yearStart: 1950, yearEnd: 1960 });
+    const c = render(<window.ViewProductProfile summary={{}} database="ibge_ppm" conventions={conv()} />).container;
+    expect(cobertura(c)).toBe('2022–2023');
+  });
+
+  it('a window narrower than the series: still the whole record', () => {
+    const SERIE = [{ y: 1974, v: 0, q: 90 }, { y: 2000, v: 0, q: 170 }, { y: 2024, v: 0, q: 238 }];
+    stubWidgets({ ...profileOf(BOVINO, SERIE), yearStart: 2020, yearEnd: 2024 });
+    const c = render(<window.ViewProductProfile summary={{}} database="ibge_ppm" conventions={conv()} />).container;
+    expect(cobertura(c)).toBe('1974–2024');
+  });
+
+  it('a measured zero is a record; a year with no measure at all is not', () => {
+    const c = renderProfile(OVOS, inteiro([
+      { y: 2010, v: null, q: null },
+      { y: 2011, v: 0, q: 0 },
+      { y: 2012, v: 5, q: 3 },
+      { y: 2013, v: null, q: null },
+    ]));
+    expect(cobertura(c)).toBe('2011–2012');
+  });
+
+  it('one year of record is one year; none is "—"', () => {
+    expect(cobertura(renderProfile(OVOS, inteiro([{ y: 2023, v: 24000, q: 60000 }])))).toBe('2023');
+    cleanup();
+    expect(cobertura(renderProfile(OVOS, [{ y: 2023, v: null, q: null }]))).toBe('—');
+  });
+
+  it('a partial last year is marked, as the Visão geral marks it', () => {
+    window.dataStore = { meta: () => ({ latest: { yearComplete: false, completeYear: 2022, monthsInLatestYear: 8 } }) };
+    expect(cobertura(renderProfile(OVOS, OVOS_TS))).toBe('2022–2023 (parcial)');
+  });
+});
+
 // ── A UF at zero is no bar of the ranking (v1.108.24) ─────────────────────────────────────
 // The per-UF reader returns every UF of the selection, a zero included. Measured 2026-11-28 on
 // prod: codornas × AP, 2015–2024, drew AP as a bar of 0 cabeças under "Onde Codornas é criado

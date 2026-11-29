@@ -5,7 +5,8 @@
 // The count notes: a group refused for counting different things, and the count a
 // value-less map leaves to another reading (countUnits.js).
 import './CountUnitNotes.jsx';
-// window.cestaPorUfMotivo, and the recorte's own composition (window.recorteProducts).
+// window.cestaPorUf (where an active basket's UF grid stands, v1.108.26), and the recorte's
+// own composition (window.recorteProducts).
 import './RecorteNote.jsx';
 import './recorteProducts.js';
 
@@ -156,7 +157,9 @@ function ViewOverview({ families, summary, database, conventions }) {
   const countGeo  = (!anyValue && families.includes('count'))
     ? window.countGroupWithData(countGroups, realUfs) : null;
   const onCount   = !!countGeo;
-  const geoVal    = u => (onCount ? (u[countGeo.key] || 0) : u.value);
+  // No `|| 0`: a UF with no figure is not a UF at zero (v1.108.26). topPositive leaves both out,
+  // and the tile writes "—" for one and "0" for the other.
+  const geoVal    = u => (onCount ? u[countGeo.key] : u.value);
   // "Cobertura geográfica da seleção" is the hero's "UFs cobertas": applyFilters' one count
   // (v1.108.21), held with the same marks — "…" while the grid that honours the selection is on
   // its way, "—" when it failed. Until then this card counted the map's rows on its own: with no
@@ -351,8 +354,9 @@ function ViewOverview({ families, summary, database, conventions }) {
             // no value in this convention, no data in the year, a herd (v1.108.25 — these left
             // the card unnamed). Rotulados junto com as fatias, porque o nome que se repete
             // entre as listas também precisa da metade do PEVS. `vazio` stands in for a donut
-            // with no slice, and the lists still say why.
-            const composicao = (fatias, fora, ano, vazio) => {
+            // with no slice, and the lists still say why. `onde` says where the source has no row
+            // ("nos municípios do recorte"); empty for the national composition.
+            const composicao = (fatias, fora, ano, vazio, onde = '') => {
               const listas = [fora.zero, fora.semValor, fora.semDado, fora.rebanho].map((l) => l || []);
               const rotulados = window.labelProductRows([...fatias, ...listas.flat()], database);
               let i = fatias.length;
@@ -380,7 +384,7 @@ function ViewOverview({ families, summary, database, conventions }) {
                       + `por isso não ${entra(semValor)} na composição.`} />
                   <window.CollapsingNameList
                     titulo={`Sem dado${emAno}`} itens={semDado} substantivo="produtos"
-                    regra={`A fonte não traz ${um(semDado) ? 'esse produto' : 'esses produtos'} nesse ano, `
+                    regra={`A fonte não traz ${um(semDado) ? 'esse produto' : 'esses produtos'}${onde} nesse ano, `
                       + `por isso não ${entra(semDado)} na composição.`} />
                   <window.CollapsingNameList
                     titulo="Efetivo de rebanho" itens={rebanho} substantivo="espécies"
@@ -432,10 +436,28 @@ function ViewOverview({ families, summary, database, conventions }) {
             const linha = (p) => ({ code: p.code, name: p.name, tabela: p.tabela, value: p.value });
             const linhas = lidos.filter((p) => p.measure_kind !== 'stock').map(linha);
             const fatias = window.compositionSlices(linhas);
+            // Every product of the basket lands in ONE place, as in the national composition
+            // (v1.108.26). The read returns a row only for what the recorte's municípios record
+            // that year, so a basket product they do not record left the card unnamed. The herd
+            // is named whole, as there: a stock is no slice whether or not the recorte has it.
+            const mesmo = (a, b) => String(a.code) === String(b.code)
+              && (!a.tabela || !b.tabela || String(a.tabela) === String(b.tabela));
+            const cesta = (filtered.selectedProducts || [])
+              .map((code) => (filtered.products || []).find((p) => String(p.code) === String(code)))
+              .filter(Boolean);
+            const ehRebanho = (p) => p.measure_kind === 'stock';
+            const rebanho = cesta.filter(ehRebanho);
+            lidos.filter(ehRebanho).forEach((p) => { if (!rebanho.some((x) => mesmo(x, p))) rebanho.push(p); });
             const fora = {
               ...window.compositionLeftOut(linhas),
-              rebanho: lidos.filter((p) => p.measure_kind === 'stock').map(linha),
+              semDado: cesta.filter((p) => !ehRebanho(p) && !lidos.some((x) => mesmo(x, p)))
+                .map((p) => linha({ ...p, value: null })),
+              rebanho: rebanho.map(linha),
             };
+            // No slice because no product of value has a row there: the recorte's municípios
+            // record only the herd. "A cesta só tem efetivo de rebanho" would be false.
+            const vazioRecorte = linhas.length ? semFatiaNoAno(fora, r.year)
+              : `Os municípios do recorte não registram em ${r.year} nenhum produto da cesta com valor monetário.`;
             return (
               <>
                 <window.SectionHeader
@@ -451,8 +473,8 @@ function ViewOverview({ families, summary, database, conventions }) {
                   : r.unavailable ? aviso('Este banco não tem a composição por produto abaixo da UF.')
                   : r.products.length === 0
                     ? aviso('Os municípios do recorte não registram nenhum produto da cesta no período.')
-                  : linhas.length === 0 ? aviso(soRebanho)
-                  : composicao(fatias, fora, r.year, semFatiaNoAno(fora, r.year))}
+                  : linhas.length === 0 && fora.semDado.length === 0 ? aviso(soRebanho)
+                  : composicao(fatias, fora, r.year, vazioRecorte, ' nos municípios do recorte')}
               </>
             );
           })()}
@@ -473,25 +495,33 @@ function ViewOverview({ families, summary, database, conventions }) {
             const geoMul  = onCount ? window.countQtyMul(conv) : (1e6 * ufFactor);
             const geoUnit = onCount ? window.countGroupUnit(countGeo, conv) : valAxis;
             const geoWhat = !onCount ? 'Valor' : countGeo.total === 'stock' ? 'Efetivo' : 'Quantidade';
+            // scalePresent: `null * geoMul` is 0, and the tile of a UF with no value in this
+            // convention read as a UF at R$ 0 (v1.108.26).
             const ufRows = realUfs.map(u => ({
               ...u,
-              value: geoVal(u) * geoMul,
+              value: window.scalePresent(geoVal(u), geoMul),
             }));
             // A sub-UF recorte on its way, or failed, has no grid to draw: the tiles came out
             // blank while it loaded and with an "R$ 0 – 0" legend after it failed, both of
             // which read as a measured empty map (v1.108.2). The map waits, or says it failed.
-            const mapaEspera = !!filtered.subUfLoading;
-            const mapaFalhou = !!filtered.subUfLoadError;
+            // So does an active basket's UF grid (v1.108.26): until its cube lands, or after it
+            // failed, it has no row, and until then the tiles drew the whole banco under the
+            // basket's chip (PAM, açaí × AP + RS: RS at R$ 51 bi for 5 to 15 s).
+            // The title names no metric meanwhile: which one the map draws (the value, or a
+            // herd's heads) is read off the rows it is waiting for.
+            const cesta = window.cestaPorUf(filtered);
+            const mapaFalhou = !!filtered.subUfLoadError || (!!cesta && cesta.estado === 'falha');
+            const mapaEspera = !mapaFalhou && (!!filtered.subUfLoading || !!cesta);
             if (mapaEspera || mapaFalhou) {
               return (
                 <>
                   <window.SectionHeader overline="Distribuição geográfica"
-                                        title={`${geoWhat} por UF · ${geoUnit}`}
+                                        title="Mapa por UF"
                                         action={<span className="caption">{mapaFalhou ? '—' : '…'}</span>} />
                   <p className="caption" style={{ padding: '24px 4px', textAlign: 'center' }}>
-                    {mapaFalhou
-                      ? 'Não foi possível carregar o recorte territorial.'
-                      : 'Carregando o recorte territorial…'}
+                    {filtered.subUfLoadError ? 'Não foi possível carregar o recorte territorial.'
+                      : filtered.subUfLoading ? 'Carregando o recorte territorial…'
+                      : cesta.texto}
                   </p>
                 </>
               );
@@ -529,12 +559,6 @@ function ViewOverview({ families, summary, database, conventions }) {
                 )}
                 {onCount && (
                   <window.CountLeftOutNote groups={countGroups} shown={countGeo} database={database} />
-                )}
-                {filtered.notFilteredByBasket && (
-                  <p className="caption" style={{ padding: '8px 4px 0' }}>
-                    O mapa reflete <strong>todos os produtos</strong> —{' '}
-                    {window.cestaPorUfMotivo(filtered)}.
-                  </p>
                 )}
               </>
             );

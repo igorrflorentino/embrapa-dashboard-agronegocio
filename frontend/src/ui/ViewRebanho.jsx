@@ -357,7 +357,16 @@ function ViewRebanho({ summary, conventions, database }) {
               title="Efetivo ao longo do tempo"
               action={<span className="caption">use o zoom para as espécies menores</span>}
             />
-            <window.MultiLineChart series={evoSeries} label={herdUnit} valueKey="v" height={300} />
+            {/* The legend is a row of its own under the chart, as in every comparison of many
+                series here (pc-legend). Plotly's sat above the plot in an 18 px margin, and with
+                the eight species of the PPM it wrapped over the start of the lines: 157 px of
+                legend, 129 px of it over the plot at 1280 px, with a scroll bar (v1.108.26). */}
+            <window.MultiLineChart series={evoSeries} label={herdUnit} valueKey="v" height={300} showLegend={false} />
+            <div className="pc-legend">
+              {evoSeries.map(s => (
+                <span key={s.name} className="pc-legend-item"><span className="pc-legend-dot" style={{ background: s.color }}></span>{s.name}</span>
+              ))}
+            </div>
           </div>
         </div>
       ) : (

@@ -278,12 +278,60 @@ describe('ViewConcentration — under a sub-UF recorte', () => {
     expect(c.querySelector('.load-err')).toBeNull();
   });
 
-  it('the basket note says whether the UF split is on its way or failed', () => {
-    let c = renderWith({ subUfRequested: false, notFilteredByBasket: true, basketGeoLoadError: null });
-    expect(c.textContent).toContain('a distribuição por UF da cesta selecionada ainda está carregando');
-    cleanup();
-    c = renderWith({ subUfRequested: false, notFilteredByBasket: true, basketGeoLoadError: 'HTTP 503' });
-    expect(c.textContent).toContain('não foi possível carregar a distribuição por UF da cesta selecionada');
+});
+
+// ── Uma cesta ativa: a grade por UF é a dela (v1.108.26) ───────────────────────────────────
+// Until its cube lands, or after it failed, an active basket's UF grid is EMPTY (applyFilters).
+// Until v1.108.26 the grid was the snapshot's all-products one, and the geographic Gini and HHI
+// measured the whole banco under the basket's chip, with a note beside them. The geographic half
+// now waits ("…") or says it failed ("—"); the product half never read that grid, and stays.
+describe('ViewConcentration — an active basket’s UF grid on its way or failed (v1.108.26)', () => {
+  const GEO = ['Gini · geográfico (UF)', 'HHI · geográfico (UF)', 'Concentração nas 5 maiores UFs'];
+  const PROD = 'Concentração nos 3 maiores produtos';
+  const kpi = (c, l) => c.querySelector(`.kpi[data-label="${l}"]`);
+  const valor = (c, l) => kpi(c, l).querySelector('.kpi-value').textContent;
+  const sub = (c, l) => kpi(c, l).querySelector('.kpi-sub').textContent;
+  const renderWith = (extra) => {
+    stubGlobals({ ...FIXTURE, ufData: [], ...extra });
+    window.SectionHeader = ({ overline, title }) => (
+      <div className="sh"><span className="sh-ov">{overline}</span><span className="sh-title">{title}</span></div>
+    );
+    window.Icon = () => null;
+    return render(<ViewConcentration summary={{ basket: ['P1', 'P2'] }} conventions={{}} database="ibge_pevs" />).container;
+  };
+  afterEach(() => { delete window.Icon; });
+
+  it('on its way: the geographic half waits, and nothing reads as a basket in no UF', () => {
+    const c = renderWith({ basketGridPending: true });
+    for (const l of GEO) expect(valor(c, l)).toBe('…');
+    expect(sub(c, 'HHI · geográfico (UF)')).toBe('carregando a cesta por UF…');
+    expect(c.textContent).toContain('Carregando a distribuição por UF da cesta selecionada…');
+    expect(c.textContent).not.toMatch(/sem dados|n\/d|de 0 UFs|todos os produtos/);
+    expect(c.querySelector('[role="alert"]')).toBeNull();
+    // The product half never read the UF grid: it stands, as measured.
+    expect(valor(c, PROD)).toBe('100%');
+    expect(sub(c, PROD)).toBe('de 2 produtos na cesta');
+  });
+
+  it('failed: "—", one alert naming the basket, and nothing says it is still coming', () => {
+    const c = renderWith({ basketGeoLoadError: 'HTTP 503' });
+    for (const l of GEO) expect(valor(c, l)).toBe('—');
+    expect(sub(c, 'Gini · geográfico (UF)')).toBe('cesta por UF não carregada');
+    const alertas = c.querySelectorAll('[role="alert"]');
+    expect(alertas).toHaveLength(1);
+    expect(alertas[0].textContent).toContain('Não foi possível carregar a distribuição por UF da cesta selecionada.');
+    expect(alertas[0].textContent).toContain('A concentração geográfica (por UF) fica sem números');
+    // Not the generic "os valores exibidos podem estar incompletos": no number by UF is shown.
+    expect(c.querySelector('.load-err')).toBeNull();
+    expect(c.textContent).not.toMatch(/[Cc]arregando|todos os produtos/);
+    expect(valor(c, PROD)).toBe('100%');
+    expect(sub(c, PROD)).toBe('de 2 produtos na cesta');
+  });
+
+  it('control: the basket’s grid is here, and the geographic half measures it', () => {
+    const c = renderWith({ ufData: FIXTURE.ufData });
+    expect(valor(c, 'HHI · geográfico (UF)')).toBe('6.250');
+    expect(c.querySelector('[role="alert"]')).toBeNull();
   });
 });
 

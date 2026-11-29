@@ -304,8 +304,20 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   const ufZero = ufLidas.filter(u => Number.isFinite(ufMedida(u)) && !(ufMedida(u) > 0))
     .map(u => u.uf).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const ufRows = window.topPositive(ufLidas, ufMedida, 10)
-    .map(u => ({ ...u, _m: isStock ? u.q_count * qtyMul : u.value }));
+    .map(u => ({ ...u, _m: isStock ? window.scalePresent(u.q_count, qtyMul) : u.value }));
   const periodo = yearStart === yearEnd ? String(yearStart) : `${yearStart}–${yearEnd}`;
+  // The ficha técnica's "Cobertura temporal": the years the source has a record of the product
+  // over its whole history (`raw`, not the window) — a measure present, a measured zero
+  // included, and the year with no measure at all left out. It printed the WINDOW, so a window
+  // with no year of the series read as coverage: bovino in 1950–1960 said "Cobertura temporal:
+  // 1950–1960", and the PPM begins in 1974 (v1.108.26). A partial last year is marked.
+  const anosComRegistro = raw.filter(d => Number.isFinite(d.v) || Number.isFinite(d.q)).map(d => d.y);
+  const cobertura = (() => {
+    if (!anosComRegistro.length) return '—';
+    const y0 = Math.min(...anosComRegistro), y1 = Math.max(...anosComRegistro);
+    const fim = window.rotuloDoAno(database, y1);
+    return y0 === y1 ? fim : `${y0}–${fim}`;
+  })();
   // The year the UF ranking measures, as the card names it (v1.108.25). The reader sums ONE
   // year, the latest of the period with data for the product, and the card named the period:
   // Mato Grosso's 32.853.368 cabeças of 2024 read as a 2015–2024 sum. With no year to name (a
@@ -614,7 +626,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             <dt>Unidade nativa</dt><dd>{unidadeNativa}</dd>
             <dt>Família de unidade</dt><dd>{famInfo ? famInfo.label : 'não identificada'}</dd>
             {isStock && <><dt>Tipo de medida</dt><dd>Estoque (efetivo)</dd></>}
-            <dt>Cobertura temporal</dt><dd className="tnum">{yearStart}–{yearEnd}</dd>
+            <dt>Cobertura temporal</dt><dd className="tnum">{cobertura}</dd>
             {isStock
               ? <><dt>Efetivo{semAnos ? '' : ` (${last.y})`}</dt><dd>{fmtQty(last.q)}</dd></>
               : <><dt>Valor{semAnos ? '' : ` (${last.y})`}</dt><dd>{window.formatValue(window.scalePresent(last.v, 1e6), conv)}</dd></>}

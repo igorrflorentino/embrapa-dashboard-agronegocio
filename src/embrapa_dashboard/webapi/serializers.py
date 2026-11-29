@@ -136,12 +136,23 @@ def _measure(value: Any) -> float | None:
     Value columns need this. Quantities are read straight from the source and carry no
     index dependency — measured on prod 2026-09-06, ``qty_base`` is NULL in 0 of 42.529
     mart rows across PEVS/PAM/PPM, while ``val_real_ipca_brl`` is NULL in 13.430 — so the
-    quantity paths that sum ACROSS products keep :func:`_num`. The one exception is the
-    per-product ``q`` (:func:`_product_ts`, v1.108.8): there it is the quantity in the
-    PRODUCT's unit, and a UN COMTRADE year can have none (no row in that unit, or rows in
-    it with no quantity), which is absent, not zero. In the IBGE and COMEX marts no
-    code-year has a NULL quantity, nationally or by UF (measured on prod 2026-11-23), so
-    there the two coercions give the same number.
+    quantity paths that sum ACROSS products keep :func:`_num`. The per-PRODUCT quantities
+    are the exception, because there an absence is reachable by construction:
+
+    * the per-product ``q`` (:func:`_product_ts`, v1.108.8) is the quantity in the
+      PRODUCT's unit, and a UN COMTRADE year can have none (no row in that unit, or rows
+      in it with no quantity);
+    * one product's ``q_mass``/``q_vol``/``q_count`` (:func:`serialize_products_by_uf`,
+      v1.108.26) are ``sum(case when family = … then qty_base end)``: NULL in every family
+      but the product's own, so a ``_num`` zero there said nothing about production, and a
+      screen could not name a measured zero without naming these too;
+    * the productivity frame (:func:`serialize_productivity`, v1.108.26), one crop's
+      ``sum(qty_native)`` and ``sum(area_harvested_ha)`` by (year, UF).
+
+    In the IBGE and COMEX marts no code-year has a NULL quantity in its own unit, nationally
+    or by UF (measured on prod 2026-11-23), and no PAM crop × year × UF lacks its production
+    or its harvested area (0 of 18.158, 2026-11-29), so there the two coercions give the same
+    number; what reads null instead of 0 is a product's column of ANOTHER family.
     """
     if value is None:
         return None
@@ -926,18 +937,38 @@ def serialize_productivity(payload: dict | None) -> dict | None:
         do ranking e pinta o mapa de neutro —, mas o contrato os afirmava mesmo assim, e
         quem lê a API direto recebia o zero.
         """
-        area = _num(area_ha)
-        return (_num(prod_t) * 1000.0) / area if area > 0 else None
+        # A production or an area the source does not record is no ratio either (v1.108.26);
+        # `_num` read it as a zero, which is a measurement.
+        prod, area = _measure(prod_t), _measure(area_ha)
+        if prod is None or area is None or area <= 0:
+            return None
+        return prod * 1000.0 / area
 
     # National series: production + harvested area summed per year (additive across
-    # UFs); yield recomputed from the two totals, never averaged.
-    nat = df.groupby("reference_year")[["production_t", "area_harvested_ha"]].sum().reset_index()
+    # UFs); yield recomputed from the two totals, never averaged. `min_count=1`: pandas sums
+    # an all-NaN group to 0.0, and a year no UF records would read "0 t" (v1.108.26). The
+    # yield's two halves are summed over the SAME rows, the UFs that record both: a UF with
+    # one of them would enter one sum and not the other, and the ratio would answer another
+    # question. None does today (0 of 18.158 PAM crop × year × UF groups lacks either,
+    # measured 2026-11-29); the pairing makes that hold by construction, not by data.
+    paired = df["production_t"].notna() & df["area_harvested_ha"].notna()
+    nat = (
+        df.assign(
+            yield_prod_t=df["production_t"].where(paired),
+            yield_area_ha=df["area_harvested_ha"].where(paired),
+        )
+        .groupby("reference_year")[
+            ["production_t", "area_harvested_ha", "yield_prod_t", "yield_area_ha"]
+        ]
+        .sum(min_count=1)
+        .reset_index()
+    )
     base["series"] = [
         {
             "y": int(r.reference_year),
-            "yieldKgHa": _yield(r.production_t, r.area_harvested_ha),
-            "areaHa": _num(r.area_harvested_ha),
-            "prodT": _num(r.production_t),
+            "yieldKgHa": _yield(r.yield_prod_t, r.yield_area_ha),
+            "areaHa": _measure(r.area_harvested_ha),
+            "prodT": _measure(r.production_t),
         }
         for r in nat.itertuples()
     ]
@@ -973,8 +1004,8 @@ def serialize_productivity(payload: dict | None) -> dict | None:
             "name": r.state_name,
             "region": r.region_abbrev,
             "yieldKgHa": _yield(r.production_t, r.area_harvested_ha),
-            "areaHa": _num(r.area_harvested_ha),
-            "prodT": _num(r.production_t),
+            "areaHa": _measure(r.area_harvested_ha),
+            "prodT": _measure(r.production_t),
         }
         for r in latest.itertuples()
     ]
@@ -1397,9 +1428,14 @@ def serialize_products_by_uf(
             # Medido no mesmo teste: "O que o Pará produz" trazia os 10 produtos com
             # `value: 0.0` numa janela que o euro não alcança.
             "value": _measure_scaled(r.total_value, 1e6),
-            "q_mass": _num(getattr(r, "q_mass", 0)) / 1e3,
-            "q_vol": _num(getattr(r, "q_vol", 0)) / 1e6,
-            "q_count": _num(getattr(r, "q_count", 0)) / 1e6,
+            # Each family is summed apart (`sum(case when family = 'massa' then qty_base
+            # end)`), so a product counted in another unit has NULL here, and that is not a
+            # mass of zero. `_num` made it one (v1.108.26): a screen ranking by mass could not
+            # name the products the source records at zero without naming every product of
+            # another unit beside them.
+            "q_mass": _measure_scaled(getattr(r, "q_mass", None), 1e3),
+            "q_vol": _measure_scaled(getattr(r, "q_vol", None), 1e6),
+            "q_count": _measure_scaled(getattr(r, "q_count", None), 1e6),
         }
         for r in df.head(max_rows).itertuples()
     ]

@@ -101,7 +101,8 @@ const FIXTURE = {
   compositionYear: 2020,
   ufLatestYear: 2020,
   ufYearPartial: false,
-  notFilteredByBasket: false,
+  basketGridPending: false,
+  basketGeoLoadError: null,
   geoComboPending: false,
   // The coverage count applyFilters makes once for the hero and this card (v1.108.21).
   ufsCovered: 1,
@@ -270,6 +271,46 @@ describe('ViewOverview — KPI strip + quality digest (H3 + P0 lock-in)', () => 
     expect(mapa.data.map((u) => u.value)).toEqual([80.4e6]); // the herd alone, never + the eggs
     expect(container.textContent).toContain('Efetivo por UF · cabeças');
     expect(container.textContent).toContain('Fora desta leitura: Ovos de galinha');
+    delete window.countQtyMul;
+  });
+
+  // v1.108.26: `geoVal(u) * geoMul` made `null * 1e6 === 0`, so the tile of a UF with no value
+  // in the convention (a year the deflator does not reach) read as a UF at R$ 0.
+  it('a UF with no value reaches the tile map as no figure, and a measured zero as zero', () => {
+    let mapa = null;
+    stubGlobals({
+      ...FIXTURE,
+      ufData: [
+        { uf: 'PA', value: 5, real: true },
+        { uf: 'AM', value: 0, real: true },
+        { uf: 'AP', value: null, real: true },
+      ],
+    });
+    window.BrazilTileMap = (props) => { mapa = props; return null; };
+    const { container } = render(
+      <ViewOverview families={['mass']} summary={{}} database="ibge_pevs" conventions={{}} />,
+    );
+    expect(mapa.data.map((u) => [u.uf, u.value])).toEqual([['PA', 5e6], ['AM', 0], ['AP', null]]);
+    // Neither is among the "3 maiores": only PA produced.
+    expect(container.textContent).toContain('3 maiores: PA');
+    expect(container.textContent).not.toMatch(/3 maiores: PA ·/);
+  });
+
+  it('a count map keeps a UF with no headcount apart from a herd of zero', () => {
+    let mapa = null;
+    stubGlobals({
+      ...withCounts([BOVINO]),
+      ts: [{ y: 2020, v: 0, q_mass: 0, q_vol: 0, q_count_stock: 31.6, q_count_flow: 0 }],
+      ufData: [
+        { uf: 'MT', value: 0, real: true, q_count_stock: 80.4 },
+        { uf: 'AC', value: 0, real: true, q_count_stock: 0 },
+        { uf: 'AP', value: 0, real: true },
+      ],
+    });
+    window.countQtyMul = () => 1e6;
+    window.BrazilTileMap = (props) => { mapa = props; return null; };
+    render(<ViewOverview families={['count']} summary={{}} database="ibge_ppm" conventions={{}} />);
+    expect(mapa.data.map((u) => [u.uf, u.value])).toEqual([['MT', 80.4e6], ['AC', 0], ['AP', null]]);
     delete window.countQtyMul;
   });
 
@@ -458,6 +499,48 @@ describe('ViewOverview — under a sub-UF recorte the composition and the map ar
     expect(card.textContent).not.toContain('Sem valor nesta convenção');
   });
 
+  // The read returns a row only for what the recorte's municípios record that year, so a basket
+  // product they do not record left the card unnamed (v1.108.26). The national composition
+  // already named it: every product of the basket lands in one place.
+  const LEITE = { code: 'L', name: 'Leite', measure_kind: 'flow', family: 'mass' };
+  const MEL = { code: 'M', name: 'Mel de abelha', measure_kind: 'flow', family: 'mass' };
+  const BOV = { code: 'B', name: 'Bovino', measure_kind: 'stock', family: 'count' };
+  const cestaDe = (...ps) => ({ products: ps, selectedProducts: ps.map((p) => p.code) });
+
+  it('a basket product the recorte’s municípios do not record that year is named, not dropped', () => {
+    const c = renderWith(cestaDe(LEITE, MEL, BOV), LIDO([{ ...LEITE, value: 4 }]));
+    expect(rotulos(c)).toEqual(['Leite']);
+    const card = cartao(c, 'Composição');
+    expect(card.textContent).toContain('Sem dado em 2020: Mel de abelha. A fonte não traz esse produto '
+      + 'nos municípios do recorte nesse ano, por isso não entra na composição.');
+    // The basket's herd is named whole, as in the national composition: a stock is no slice
+    // whether or not the recorte has it.
+    expect(card.textContent).toContain('Efetivo de rebanho: Bovino.');
+  });
+
+  it('a recorte that records only the herd of a basket with products of value: not "só tem rebanho"', () => {
+    const c = renderWith(cestaDe(LEITE, BOV), LIDO([{ ...BOV, value: null }]));
+    const card = cartao(c, 'Composição');
+    expect(donut(c)).toBeNull();
+    expect(card.textContent).toContain(
+      'Os municípios do recorte não registram em 2020 nenhum produto da cesta com valor monetário.');
+    expect(card.textContent).toContain('Sem dado em 2020: Leite. A fonte não traz esse produto '
+      + 'nos municípios do recorte nesse ano');
+    expect(card.textContent).toContain('Efetivo de rebanho: Bovino.');
+    expect(card.textContent).not.toContain('A cesta só tem efetivo de rebanho');
+  });
+
+  it('control: a basket the recorte records whole names nothing as "sem dado"', () => {
+    const c = renderWith(cestaDe(LEITE, MEL), LIDO([{ ...LEITE, value: 1 }, { ...MEL, value: 3 }]));
+    expect(rotulos(c)).toEqual(['Mel de abelha', 'Leite']);
+    expect(cartao(c, 'Composição').textContent).not.toContain('Sem dado');
+  });
+
+  it('control: a basket of herds alone is still said to be one', () => {
+    const c = renderWith(cestaDe(BOV), LIDO([{ ...BOV, value: null }]));
+    expect(cartao(c, 'Composição').textContent).toContain('A cesta só tem efetivo de rebanho, que não tem valor monetário.');
+  });
+
   it('a recorte whose products in its year are all at zero: a sentence, and the list says why', () => {
     const c = renderWith({}, LIDO([
       { code: 'C', name: 'Casulos do bicho-da-seda', measure_kind: 'flow', value: 0 },
@@ -534,6 +617,15 @@ describe('ViewOverview — the basket’s product × UF cube on its way or faile
   const renderWith = (extra) => {
     stubGlobals({ ...FIXTURE, ...extra });
     window.LoadErrorNote = ({ error }) => (error ? <div className="load-err" role="alert">{String(error)}</div> : null);
+    // The overline is how a card is found below; the default stub drops it.
+    window.SectionHeader = ({ overline, title, action }) => (
+      <div className="sh">
+        <span className="sh-ov">{overline}</span>
+        <span className="sh-title">{title}</span>
+        <span className="sh-action">{action}</span>
+      </div>
+    );
+    window.BrazilTileMap = () => <div className="tilemap" />;
     return render(
       <ViewOverview families={['mass']} summary={{}} database="ibge_pevs" conventions={{}} />,
     ).container;
@@ -549,13 +641,35 @@ describe('ViewOverview — the basket’s product × UF cube on its way or faile
     expect(c.textContent).not.toMatch(/[Cc]ruzando/);
   });
 
-  it('the map note says whether the basket’s UF split is on its way or failed', () => {
-    let c = renderWith({ notFilteredByBasket: true, basketGeoLoadError: null });
-    expect(c.textContent).toContain('a distribuição por UF da cesta selecionada ainda está carregando');
+  // v1.108.26: the basket's UF grid is EMPTY until its cube lands, or after it failed. Until
+  // then the tiles drew the snapshot's all-products grid under a note ("O mapa reflete todos os
+  // produtos"): PAM's açaí × AP + RS read RS at R$ 51 bi for 5 to 15 s (prod, 2026-11-28).
+  const cartao = (c, overline) => [...c.querySelectorAll('.card')]
+    .find((k) => (k.querySelector('.sh-ov') || {}).textContent?.startsWith(overline));
+
+  it('the map waits while the basket’s UF grid is on its way, and says it failed after', () => {
+    let c = renderWith({ basketGridPending: true, ufData: [] });
+    let mapa = cartao(c, 'Distribuição geográfica');
+    expect(mapa.querySelector('.tilemap')).toBeNull();
+    expect(mapa.textContent).toContain('Carregando a distribuição por UF da cesta selecionada…');
+    expect(mapa.querySelector('.sh-action').textContent).toBe('…');
+    // The title names no metric: which one the map draws is read off the rows it waits for.
+    expect(mapa.querySelector('.sh-title').textContent).toBe('Mapa por UF');
+    expect(c.textContent).not.toContain('todos os produtos');
     cleanup();
-    c = renderWith({ notFilteredByBasket: true, basketGeoLoadError: 'HTTP 503' });
-    expect(c.textContent).toContain('não foi possível carregar a distribuição por UF da cesta selecionada');
-    expect(c.textContent).not.toContain('ainda está carregando');
+    c = renderWith({ basketGeoLoadError: 'HTTP 503', ufData: [] });
+    mapa = cartao(c, 'Distribuição geográfica');
+    expect(mapa.querySelector('.tilemap')).toBeNull();
+    expect(mapa.textContent).toContain('Não foi possível carregar a distribuição por UF da cesta selecionada.');
+    expect(mapa.querySelector('.sh-action').textContent).toBe('—');
+    expect(c.textContent).not.toMatch(/ainda está carregando|todos os produtos/);
+  });
+
+  it('control: with the basket’s grid here, the tiles draw it and name the 3 largest', () => {
+    const c = renderWith({});
+    const mapa = cartao(c, 'Distribuição geográfica');
+    expect(mapa.querySelector('.tilemap')).not.toBeNull();
+    expect(mapa.querySelector('.sh-title').textContent).toContain('por UF ·');
   });
 });
 

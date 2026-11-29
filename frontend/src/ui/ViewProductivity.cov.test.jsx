@@ -473,4 +473,67 @@ describe('ViewProductivity — one year in the window, and the frame of a read (
     const area = lineCharts.find((p) => p.label === 'ha');
     expect(area.data.map((d) => d.v)).toEqual([null, 2_100_000]);
   });
+
+  // v1.108.26: the serializer keeps an absent area or production as null (it sent 0). The
+  // formatters fell to their last tier on null — `null >= 1e3` is false, `Math.round(null)` is
+  // 0 — and the card read "0 ha" and "0 t", a harvest nobody measured.
+  it('an absent area and production read "—", never "0 ha" and "0 t"', () => {
+    const c = renderWith(makeData({
+      series: [
+        { y: 2019, yieldKgHa: 3000, areaHa: 2_000_000, prodT: 6_000_000 },
+        { y: 2020, yieldKgHa: null, areaHa: null, prodT: null },
+      ],
+    }));
+    expect(kpi(c, 'Área colhida')[0]).toBe('—');
+    expect(kpi(c, 'Produção')[0]).toBe('—');
+    expect(c.textContent).not.toMatch(/(^|\D)0 (ha|t)\b/);
+  });
+});
+
+// ── While a crop loads, the crop and the selector stay (v1.108.26) ───────────────────────────
+// A click on a chip opens a new read. Its frame had no crop at all — `crop: {code:'', name:''}`,
+// `crops: []` — so for the seconds of the read the selector lost every chip and the titles read
+// " · produtividade nacional", " · área colhida" and "Onde  rende mais". The producer now
+// remembers the banco's list (producers.test.js); here, what the screen makes of each frame.
+describe('ViewProductivity — while a crop loads, the crop and the selector stay (v1.108.26)', () => {
+  const titles = (c) => [...c.querySelectorAll('.sh-title')].map((e) => e.textContent);
+  const frame = (extra) => makeData({
+    series: [], national: { yieldCagr: null }, byUF: [], loading: true, loadError: null, ...extra,
+  });
+
+  it('a later read: every chip stays, the clicked crop is on, and the titles name it', () => {
+    stubGlobals(frame({ crop: { code: 'C2', name: 'Milho' } }));
+    const { container } = render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />);
+    const chips = [...container.querySelectorAll('.pp-chip')];
+    expect(chips.map((b) => b.textContent.trim())).toEqual(['Soja', 'Milho']);
+    expect(chips.map((b) => b.className.includes('on'))).toEqual([false, true]);
+    expect(titles(container)).toEqual([
+      'Milho · produtividade nacional', 'Milho · área colhida', 'Onde Milho rende mais', 'UFs mais produtivas',
+    ]);
+  });
+
+  it('the first read of the banco: the selector says it is loading, and no title has a hole', () => {
+    stubGlobals(frame({ crop: { code: '', name: '' }, crops: [] }));
+    const { container } = render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />);
+    expect(container.querySelectorAll('.pp-chip')).toHaveLength(0);
+    expect(container.querySelector('.pp-selector').textContent).toContain('carregando as lavouras…');
+    expect(titles(container)).toEqual([
+      'Produtividade nacional', 'Área colhida', 'Onde a lavoura rende mais', 'UFs mais produtivas',
+    ]);
+    // What the frame printed.
+    expect(container.textContent).not.toMatch(/^ · | {2}|Onde\s+rende/);
+  });
+
+  it('the first read failed: the selector says so', () => {
+    stubGlobals(frame({ crop: { code: '', name: '' }, crops: [], loading: false, loadError: 'HTTP 503' }));
+    const { container } = render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />);
+    expect(container.querySelector('.pp-selector').textContent).toContain('não foi possível carregar as lavouras');
+  });
+
+  it('control: a resolved read with its crops shows no caption in the selector', () => {
+    stubGlobals(makeData());
+    const { container } = render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />);
+    expect(container.querySelector('.pp-selector .caption')).toBeNull();
+    expect(titles(container)[0]).toBe('Soja · produtividade nacional');
+  });
 });

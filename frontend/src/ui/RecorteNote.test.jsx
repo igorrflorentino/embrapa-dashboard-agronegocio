@@ -75,3 +75,57 @@ describe('SeriesPorUfNote — the card each screen shows', () => {
     expect(nota({ ...UF, productUfUnavailable: true }).getAttribute('role')).toBeNull();
   });
 });
+
+// ── The basket's UF grid (v1.108.26) ──────────────────────────────────────────────────────
+// Four screens hold their maps and rankings by UF while an active basket's cube is on its way,
+// or after it failed; each says why through window.cestaPorUf, in the same words.
+describe('cestaPorUf — where an active basket’s UF grid stands, in words', () => {
+  it('nothing to say with no basket, once its grid is here, or under a sub-UF recorte', () => {
+    expect(window.cestaPorUf(null)).toBeNull();
+    expect(window.cestaPorUf({})).toBeNull();
+    expect(window.cestaPorUf({ basketGridPending: false, basketGeoLoadError: null })).toBeNull();
+  });
+
+  it('on its way: a sentence for a card and a clause for a KPI', () => {
+    expect(window.cestaPorUf({ basketGridPending: true, basketGeoLoadError: null })).toEqual({
+      estado: 'carregando',
+      texto: 'Carregando a distribuição por UF da cesta selecionada…',
+      curto: 'carregando a cesta por UF…',
+    });
+  });
+
+  it('failed: ahead of "on its way", with the error', () => {
+    const r = window.cestaPorUf({ basketGridPending: true, basketGeoLoadError: 'HTTP 503' });
+    expect(r).toMatchObject({ estado: 'falha', erro: 'HTTP 503', curto: 'cesta por UF não carregada' });
+    expect(r.texto).toBe('Não foi possível carregar a distribuição por UF da cesta selecionada.');
+  });
+
+  it('no state says the numbers are the whole banco’s: none is shown', () => {
+    for (const f of [{ basketGridPending: true }, { basketGeoLoadError: 'HTTP 503' }]) {
+      const r = window.cestaPorUf(f);
+      expect(`${r.texto} ${r.curto}`).not.toMatch(/todos os produtos|reflete/);
+    }
+  });
+});
+
+describe('CestaPorUfNote — the alert above the geographic cards', () => {
+  beforeEach(() => { window.Icon = () => null; });
+  afterEach(() => { cleanup(); delete window.Icon; });
+  const nota = (filtered, props = {}) => render(<window.CestaPorUfNote filtered={filtered} {...props} />)
+    .container.querySelector('.na-note');
+
+  it('only after a failure: while it loads each card says so itself', () => {
+    expect(nota({ basketGridPending: true })).toBeNull();
+    expect(nota({})).toBeNull();
+    const n = nota({ basketGeoLoadError: 'HTTP 503' });
+    expect(n.getAttribute('role')).toBe('alert');
+    expect(n.textContent).toContain('Os mapas e os rankings por UF e por região ficam sem números');
+    expect(n.textContent).toContain('Recarregue a página');
+  });
+
+  it('each screen names what goes without numbers', () => {
+    const n = nota({ basketGeoLoadError: 'HTTP 503' }, { efeito: 'A concentração geográfica (por UF) fica sem números' });
+    expect(n.textContent).toContain('A concentração geográfica (por UF) fica sem números (falha de rede');
+    expect(n.textContent).not.toContain('Os mapas e os rankings');
+  });
+});

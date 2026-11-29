@@ -109,3 +109,33 @@ describe('geoDimensions — mass, volume and the fallback', () => {
     expect(out.dims[0].available).toBe(true);
   });
 });
+
+// v1.108.26: an active basket's UF grid is EMPTY while its cube is on its way, or after it
+// failed. Read as rows, that emptiness collapsed the selector to Valor, threw the researcher's
+// metric away, and said the quantities were not available in the source.
+describe('geoDimensions — the per-UF rows not known yet (null)', () => {
+  it('offers every metric of the basket and says none is missing', () => {
+    const out = window.geoDimensions({
+      families: ['mass', 'volume', 'count'], countGroups: groupsOf(BOVINO, OVOS),
+      rows: null, units: UNITS, conv: CONV,
+    });
+    expect(out.dims.map((d) => d.id)).toEqual(['value', 'mass', 'volume', 'count_stock', 'count_flow']);
+    expect([out.massUnavail, out.volUnavail]).toEqual([false, false]);
+  });
+
+  it('a group that counts different things stays refused: that comes from the basket, not the rows', () => {
+    const out = window.geoDimensions({
+      families: ['count'], countGroups: groupsOf(OVOS, ABACAXI), rows: null, units: UNITS, conv: CONV,
+    });
+    expect(out.dims.map((d) => d.id)).toEqual(['value']);
+    expect(out.refused.map((g) => g.id)).toEqual(['count_flow']);
+  });
+
+  it('control: the same basket over a known, empty grid still falls back to Valor and flags', () => {
+    const out = window.geoDimensions({
+      families: ['mass', 'volume'], countGroups: [], rows: [], units: UNITS, conv: CONV,
+    });
+    expect(out.dims.map((d) => d.id)).toEqual(['value']);
+    expect([out.massUnavail, out.volUnavail]).toEqual([true, true]);
+  });
+});

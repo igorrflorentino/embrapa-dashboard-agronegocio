@@ -137,6 +137,13 @@ import './countUnits.js';
     // and after it failed nothing is coming (v1.108.2). Checked after the sub-UF reasons.
     const cestaUfNaoResolvida = f.geoComboLoadError ? 'falha-cesta-uf'
       : f.geoComboPending ? 'carregando-cesta-uf' : null;
+    // An active basket's UF grid, with or without a UF subset (v1.108.26): until its cube lands,
+    // or after it failed, it has no row, and the screens hold their maps and rankings. The files
+    // drawn from that grid refuse with the reason too. Until then they wrote the whole banco's
+    // grid with "todos os produtos" in the escopo_produto column, a caveat a spreadsheet does not
+    // carry along: the rows read as the basket's.
+    const cestaPorUfNaoResolvida = f.basketGeoLoadError ? 'falha-cesta-por-uf'
+      : f.basketGridPending ? 'carregando-cesta-por-uf' : null;
     const PRODS = f.products;
     const nameOf = (c) => (PRODS.find(p => p.code === c) || {}).name || c;
 
@@ -192,8 +199,8 @@ import './countUnits.js';
         const rows = f.ts.map(d => [
           d.y,
           celulaValor(d.v, 1e9),
-          Math.round(d.q_mass * 1e3),
-          Math.round(d.q_vol * 1e6),
+          celulaQtd(d.q_mass, 1e3),
+          celulaQtd(d.q_vol, 1e6),
           ...countCells(d),
         ]);
         return { headers, rows, subject: 'serie_agregada' };
@@ -317,12 +324,12 @@ import './countUnits.js';
         return { headers, rows, subject: 'comparativo_territorios' };
       }
       case 'geo': {
-        // The geo snapshot is a SINGLE year (ufLatestYear), not the whole window, and
-        // the basket may not be applied to the map (notFilteredByBasket → all-products).
-        // Emit both as explicit columns so the file carries the same caveats the UI shows
-        // ("no invisible filtering"): an `ano` column (flagged parcial) + an escopo column.
+        // The geo snapshot is a SINGLE year (ufLatestYear), not the whole window: an `ano`
+        // column (flagged parcial) says which, so the file carries the caveat the UI shows ("no
+        // invisible filtering"). The rows are the basket's once its grid is here, and the file
+        // waits for it (cestaPorUfNaoResolvida): the escopo column says whose they are.
         const ano = f.ufYearPartial ? `${f.ufLatestYear} (parcial)` : (f.ufLatestYear ?? '');
-        const escopo = f.notFilteredByBasket ? 'todos os produtos' : 'cesta selecionada';
+        const escopo = 'cesta selecionada';
         // CONF-4: this always exported the per-UF table even when the researcher had
         // the Granularidade control set to Região or Município — a recorte of 14
         // municípios on screen downloaded as a single PA row. ViewGeography mirrors
@@ -333,13 +340,19 @@ import './countUnits.js';
         // falls back to the per-UF table — the original, always-available shape.
         const geoScope = window.geoExportScope || 'uf';
         if (recorteNaoResolvido) return recusaRecorte('distribuicao_geografica');
+        // The município file reads the view's own município rows, which carry the basket: only
+        // the files drawn from the UF grid wait for the basket's.
+        if (cestaPorUfNaoResolvida && geoScope !== 'municipio') {
+          return { headers: [], rows: [], motivo: cestaPorUfNaoResolvida,
+                   subject: geoScope === 'region' ? 'distribuicao_por_regiao' : 'distribuicao_geografica' };
+        }
         if (geoScope === 'region') {
           const headers = ['ano', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []);
           const rows = (f.regionData || []).map(r => [
             ano, r.label || r.id,
             celulaValor(r.value, 1e6),
-            Math.round((r.q_mass || 0) * 1e3),
-            Math.round((r.q_vol || 0) * 1e6),
+            celulaQtd(r.q_mass, 1e3),
+            celulaQtd(r.q_vol, 1e6),
             ...countCells(r),
             escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []),
           ]);
@@ -358,8 +371,8 @@ import './countUnits.js';
           const rows = munis.map(m => [
             ano, m.city, m.uf,
             celulaValor(m.value, 1e6),
-            Math.round((m.q_mass || 0) * 1e3),
-            Math.round((m.q_vol || 0) * 1e6),
+            celulaQtd(m.q_mass, 1e3),
+            celulaQtd(m.q_vol, 1e6),
             ...countCells(m),
             escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []),
           ]);
@@ -369,8 +382,8 @@ import './countUnits.js';
         const rows = f.ufData.map(u => [
           ano, u.uf, u.name, u.region,
           celulaValor(u.value, 1e6),
-          Math.round(u.q_mass * 1e3),
-          Math.round(u.q_vol * 1e6),
+          celulaQtd(u.q_mass, 1e3),
+          celulaQtd(u.q_vol, 1e6),
           ...countCells(u),
           escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []),
         ]);
@@ -378,8 +391,11 @@ import './countUnits.js';
       }
       case 'concentration': {
         if (recorteNaoResolvido) return recusaRecorte('concentracao');
+        if (cestaPorUfNaoResolvida) {
+          return { headers: [], rows: [], subject: 'concentracao', motivo: cestaPorUfNaoResolvida };
+        }
         const ano = f.ufYearPartial ? `${f.ufLatestYear} (parcial)` : (f.ufLatestYear ?? '');
-        const escopo = f.notFilteredByBasket ? 'todos os produtos' : 'cesta selecionada';
+        const escopo = 'cesta selecionada';
         const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []);
         const rows = f.ufData.slice().sort((a, b) => b.value - a.value)
           .map(u => [ano, u.uf, u.name, u.region, celulaValor(u.value, 1e6), ...countCells(u), escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : [])]);

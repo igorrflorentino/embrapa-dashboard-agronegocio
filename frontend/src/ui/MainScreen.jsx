@@ -394,8 +394,9 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
   const ufsCovered = (_f && Number.isFinite(_f.ufsCovered)) ? _f.ufsCovered : null;
   const ufsCoveredFailed = !!(_f && _f.ufsCoveredLoadError);
   const ufsCoveredLoading = !ufsCoveredFailed && !!(_f && _f.ufsCoveredLoading);
-  // The basket's cube is what waits when no sub-UF recorte owns the grid.
-  const _ufsWaitBasket = !!(_f && _f.notFilteredByBasket);
+  // The basket's cube is what waits when no sub-UF recorte owns the grid: its wait and its
+  // failure, the grid's state the geo screens show too (v1.108.26).
+  const _ufsWaitBasket = !!(_f && (_f.basketGridPending || _f.basketGeoLoadError));
   const ufsCoveredLabel = ufsCoveredFailed ? '—'
     : ufsCoveredLoading ? '…'
     : ufsCovered != null ? ufsCovered

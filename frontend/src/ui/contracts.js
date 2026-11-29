@@ -144,8 +144,9 @@
 // @property {{code:string,name:string}[]} crops
 // @property {boolean} [loading]          Only on the producer's frame while the read is on its way (no series yet); a failed read has `loadError` instead.
 // @property {{yieldKgHa:(number|null),areaHa:(number|null),prodT:(number|null),yieldCagr:(number|null)}} national   The latest year's totals and the yield CAGR. null when the rows do not give them (v1.108.25): an empty window has no totals, and ONE year has no growth rate — the 0.0 defaults read "CAGR +0,0%".
-// @property {{y:number,yieldKgHa:number,areaHa:number,prodT:number}[]} series   prodT = yieldKgHa × areaHa ÷ 1000.
-// @property {{uf:string,name:string,region:string,col:number,row:number,yieldKgHa:number,areaHa:number,prodT:number}[]} byUF   col/row decorated client-side (decorateUfRows).
+// @property {{y:number,yieldKgHa:(number|null),areaHa:(number|null),prodT:(number|null)}[]} series   prodT = yieldKgHa × areaHa ÷ 1000. An area or a production the source does not record is null, never 0 (v1.108.26), and the yield over it is null too; the national yield divides the two totals over the same UFs, the ones recording both. None is null in the PAM today (0 of 18.158 crop × year × UF groups, measured 2026-11-29): the null holds by construction.
+// @property {{uf:string,name:string,region:string,col:number,row:number,yieldKgHa:(number|null),areaHa:(number|null),prodT:(number|null)}[]} byUF   col/row decorated client-side (decorateUfRows). Same nulls as `series`.
+// While a read is on its way the producer's frame carries `crop` and `crops` from the banco's previous read (v1.108.26): the crop list belongs to the banco, not to the window, so the selector and the titles keep the crop a click asked for. Empty only before the banco's first read.
 //
 // ── Cross-source builders (src/data/producers.js) ────────────────────────
 //

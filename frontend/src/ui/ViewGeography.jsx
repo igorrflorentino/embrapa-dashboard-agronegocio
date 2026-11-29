@@ -5,7 +5,7 @@
 // out — loaded here so the view never renders without them.
 import './geoDimensions.js';
 import './CountUnitNotes.jsx';
-// window.cestaPorUfMotivo — why the map still shows every product under a basket.
+// window.cestaPorUf / CestaPorUfNote — where an active basket's UF grid stands (v1.108.26).
 import './RecorteNote.jsx';
 
 const { useState: useGeoState, useMemo: useGeoMemo, useEffect: useGeoEffect } = React;
@@ -35,19 +35,18 @@ function ufNameMap() {
 }
 const pl = (n, singular, plural) => (n === 1 ? singular : plural);
 
-// Rank a raw (município × ano) cube at its latest in-window year into the SAME
-// shape dataFilters.js's own topMunis produces. Used ONLY by the single-UF
-// fallback below — a view-local supplement, not a change to the shared cascade
-// (see the comment at singleUf/localMuniCube for why it stays local).
-function rankMunisFromCube(cube, mesh, yearStart, yearEnd) {
+// Rank a raw (município × ano) cube at the map year into the SAME shape dataFilters.js's own
+// topMunis produces. Used ONLY by the single-UF fallback below — a view-local supplement, not
+// a change to the shared cascade (see the comment at singleUf/localMuniCube for why it stays
+// local). At the MAP year (v1.108.26), the one the card, its notes and the município CSV name:
+// it ranked at the cube's own latest year, which is the selected state's, while the map year
+// is the latest year of the whole UF grid, and the two part whenever the state lacks it.
+function rankMunisFromCube(cube, mesh, year) {
   if (!Array.isArray(cube) || !cube.length) return [];
   const nameByCode = {};
   (mesh || []).forEach((m) => { nameByCode[m.cityCode] = m.cityName; });
-  const years = cube.map((r) => r.year).filter((y) => y >= yearStart && y <= yearEnd);
-  if (!years.length) return [];
-  const latest = Math.max(...years);
   return cube
-    .filter((r) => r.year === latest)
+    .filter((r) => r.year === year)
     .map((r) => ({
       // cityCode is what the municipal choropleth joins on (IBGE's `codarea`);
       // `city` stays the display name.
@@ -166,6 +165,16 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   // window.countGroupUnit, called by geoDimensions.
 
   const filtered = window.applyFilters(summary || {}, database);
+  // An active basket owns the UF grid (v1.108.26): until its cube lands, or after it failed, the
+  // grid is EMPTY, never the whole banco's. Which of the two it is, in RecorteNote's words; the
+  // cards drawn from the grid say it where their numbers would be (gridUnresolved, below).
+  const cesta = window.cestaPorUf(filtered);
+  // A sub-UF narrowing still on its way, or one that failed, owns an EMPTY grid: the cards drew
+  // it as "0 macrorregiões" over empty bars — "no data" for a read that never answered
+  // (v1.108.1). An active basket whose UF cube has not landed, or failed, owns an empty grid
+  // too (v1.108.26). The maps and rankings by região and by UF say which of the four it is
+  // (gridUnresolvedNote), and the metric selector does not read the empty grid as rows.
+  const gridUnresolved = !!(filtered.subUfLoadError || filtered.subUfLoading || cesta);
   // The per-UF maps/bars are scoped to the latest UF year IN the window, which can
   // fall short of yearEnd (future/partial endDate). Label them with the data's OWN
   // year so the caption never diverges from what's plotted (FINDING #1).
@@ -182,7 +191,15 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
 
   // The "Base de dados" card's read (rendered at the bottom), hoisted so its price base can
   // join the skew check at the top (v1.105.0). Same call and cache key as before: one fetch.
-  const pbuSummary = (summary && Array.isArray(summary.states) && summary.states.length > 0)
+  // It reads the MAP's year, and while the grid that sets that year is on its way (an active
+  // basket's cube, a sub-UF recorte) the year is a stand-in: the all-products grid's for a
+  // basket, the window's end for a recorte. The read waits for it (v1.108.26) instead of asking
+  // a year the screen may not show and asking again a moment later, and the card says so in its
+  // numbers' place, like the cards drawn from the grid.
+  const mapYearPending = !!(filtered.basketGridPending || filtered.subUfLoading);
+  const pbuStates = (summary && Array.isArray(summary.states) && summary.states.length > 0)
+    ? summary.states : null;
+  const pbuSummary = (!mapYearPending && pbuStates)
     ? { ...summary, startDate: `${mapYear}-01-01`, endDate: `${mapYear}-12-01` }
     : null;
   const pbu = pbuSummary ? window.productsByUf(database, pbuSummary, conv) : null;
@@ -234,7 +251,8 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   } = window.geoDimensions({
     families,
     countGroups,
-    rows: realUfData,
+    // Not known while the grid is unresolved: an empty grid is not a source without quantities.
+    rows: gridUnresolved ? null : realUfData,
     units: {
       value: { unit: valueUnitLabel, mul: valueMul },
       mass: { unit: massUnitLabel, mul: massMul },
@@ -333,8 +351,8 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   const muniAsked = !!(filtered.subUfActive || wantMuniFallback
     || filtered.subUfLoading || filtered.subUfLoadError);
   const localMuniRows = useGeoMemo(
-    () => rankMunisFromCube(localMuniCube, mesh, filtered.yearStart, filtered.yearEnd),
-    [localMuniCube, mesh, filtered.yearStart, filtered.yearEnd],
+    () => rankMunisFromCube(localMuniCube, mesh, mapYear),
+    [localMuniCube, mesh, mapYear],
   );
   // dataFilters' own sub-UF cube (an explicit meso/micro/… facet) always wins when
   // it has rows; the single-UF fallback only fills in when that path is empty.
@@ -648,8 +666,10 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
     subUfLabel,
     regionUfs: activeRegionUfs,
     regionLabel: selectedRegion ? regionLabelOf(selectedRegion) : null,
+    // The registry names the UF when the grid has no row for it (an unresolved grid has none).
     ufName: selectedSingleUf
-      ? ((scaledUFs.find((u) => u.uf === selectedSingleUf) || {}).name || selectedSingleUf)
+      ? ((scaledUFs.find((u) => u.uf === selectedSingleUf) || {}).name
+         || ufNameMap()[selectedSingleUf] || selectedSingleUf)
       : null,
     cityName: selectedSingleCity ? cityNameOf(selectedSingleCity) : null,
   }, muniCapable);
@@ -759,15 +779,18 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   // UF/município narrowing), so it's suppressed ONLY when scope IS região itself.
   const showRankingCard = scope === 'uf';
   const showRegionSumCard = scope !== 'region';
-  // A sub-UF narrowing still on its way, or one that failed, owns an EMPTY grid: the two cards
-  // below drew it as "0 macrorregiões" over empty bars — "no data" for a read that never
-  // answered (v1.108.1). They say which of the two it is instead.
-  const gridUnresolved = !!(filtered.subUfLoadError || filtered.subUfLoading);
+  // What the cards drawn from an unresolved grid say in their numbers' place (gridUnresolved).
   const gridUnresolvedNote = (
     <p className="caption" style={{ padding: '12px' }}>
       {filtered.subUfLoadError
         ? 'Sem números: a leitura do recorte falhou (veja o aviso acima).'
-        : 'Carregando o recorte geográfico…'}
+        : filtered.subUfLoading
+          ? 'Carregando o recorte geográfico…'
+          : cesta && cesta.estado === 'falha'
+            ? 'Sem números: a distribuição por UF da cesta não foi carregada (veja o aviso acima).'
+            : cesta
+              ? cesta.texto
+              : null}
     </p>
   );
   const ufRankTitle = `${pl(top10ufs.length, 'Estado produtor', 'Maiores estados produtores')} · ${mapYearTag}`;
@@ -798,15 +821,9 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
           conventions={conv} />
       )}
 
-      {filtered.notFilteredByBasket && (
-        <div className="card subtle" style={{ marginBottom: 12 }}>
-          <p className="caption" style={{ padding: '10px 12px' }}>
-            A distribuição territorial reflete <strong>todos os produtos</strong> do banco —{' '}
-            {window.cestaPorUfMotivo(filtered)}. Para a distribuição de um produto específico,
-            use a perspectiva <strong>Perfil do produto</strong>.
-          </p>
-        </div>
-      )}
+      {/* The basket's UF grid failed for good: an alert here, and each card below says it has
+          no number. While it loads each card says so itself, and nothing is shown here. */}
+      <window.CestaPorUfNote filtered={filtered} />
       {(massUnavailNote || volUnavailNote) && (
         <div className="card subtle" style={{ marginBottom: 12 }}>
           <p className="caption" style={{ padding: '10px 12px' }}>
@@ -973,7 +990,9 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                         aria-pressed={regViz === 'bars'} onClick={() => setRegViz('bars')}>Barras</button>
               </div>
             </div>
-            {regViz === 'map'
+            {/* An unresolved grid has no row: the map would paint every UF "sem dado" and the
+                bars would say no região produced. Neither is what happened. */}
+            {gridUnresolved ? gridUnresolvedNote : regViz === 'map'
               ? <window.BrazilChoropleth data={regionUfRows} valueKey={valueKey}
                                          label={regScaled.label} onSelect={handleRegionEnter}
                                          onBackground={handleMapBackground}
@@ -1006,14 +1025,16 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                 metric's (R$, t, cabeças, ovos…): until v1.108.0 every metric got the currency,
                 so a herd's or a harvest's popup and legend said "R$". Clicking a UF filters
                 the whole dashboard to it (click again to clear). */}
-            {ufViz === 'map'
+            {gridUnresolved ? gridUnresolvedNote : ufViz === 'map'
               ? <window.BrazilChoropleth data={scaledUFs} valueKey={valueKey} label={unit}
                                          recorte={filtered.recorte}
                                          onSelect={handleUfEnter} selectedUf={selectedSingleUf}
                                          onBackground={handleMapBackground}
                                          focusUfs={selectedRegion ? ufsOfRegion(selectedRegion) : null} />
               : <window.BrazilTileMap data={scaledUFs} valueKey={valueKey} label={unit} onSelect={handleTileEnter} selectedUf={selectedSingleUf} />}
-            {filtered.ufYearPartial && (
+            {/* "O mapa mostra…" only under a map (v1.108.26): with the grid unresolved the card
+                says why there is none, and the year is a stand-in for one that is not drawn. */}
+            {!gridUnresolved && filtered.ufYearPartial && (
               <p className="caption" style={{ padding: '8px 4px 0' }}>
                 <strong>{mapYear} (parcial):</strong> o último ano com dados por UF disponíveis fica
                 antes do fim do período selecionado ({filtered.yearEnd}). O mapa mostra {mapYear},
@@ -1036,12 +1057,14 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                 </p>
               );
             }
+            // The rows are the map year's (v1.108.26), so the empty answer is that year's too:
+            // "na janela selecionada" was false the moment the state had an earlier year.
             if (muniAsked) {
               return (
                 <p className="caption" style={{ padding: '12px' }}>
-                  Sem dados por município na seleção atual: nenhum município{' '}
+                  Sem dados por município em {mapYearTag}: nenhum município{' '}
                   {loadingPlace ? <>de <strong>{loadingPlace}</strong></> : 'do recorte'} tem
-                  registro de {activeDim.label.toLowerCase()} na janela selecionada.
+                  registro de {activeDim.label.toLowerCase()} nesse ano.
                 </p>
               );
             }
@@ -1073,8 +1096,19 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
             (m) => (variasUfs ? `${m.city} (${m.uf})` : String(m.city)));
           const max = produtores.length ? produtores[0][valueKey] : 1;
           const listRows = produtores.slice(0, MUNI_LIST_CAP);
+          // The cut is said (v1.108.26). Past the 100th the list just ended, and a município
+          // missing from it read as one that did not produce. The map, one click away when the
+          // selection is one state, and the exported file both carry every município.
+          const corte = produtores.length > listRows.length ? (
+            <p className="caption" style={{ padding: '8px 4px 0' }}>
+              <strong>Os {listRows.length} maiores</strong> dos {produtores.length.toLocaleString('pt-BR')}{' '}
+              municípios com {activeDim.label.toLowerCase()} acima de zero em {mapYearTag}.{' '}
+              {muniMapUf ? 'O mapa e o arquivo do botão Exportar CSV trazem todos.' : 'O arquivo do botão Exportar CSV traz todos.'}
+            </p>
+          ) : null;
           const list = (
             <>
+              {corte}
               {listRows.length ? (
                 <div className="muni-list">
                   {listRows.map((m, i) => {
@@ -1141,7 +1175,11 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                     ? 'Sem histórico: a leitura do recorte falhou (veja o aviso acima).'
                     : filtered.subUfLoading
                       ? 'Carregando o histórico do recorte…'
-                      : 'Sem histórico anual disponível para o recorte atual.')
+                      : cesta && cesta.estado === 'falha'
+                        ? 'Sem histórico: a distribuição por UF da cesta não foi carregada (veja o aviso acima).'
+                        : cesta
+                          ? 'Carregando o histórico da cesta selecionada…'
+                          : 'Sem histórico anual disponível para o recorte atual.')
                 : muniFetchError
                   ? 'Sem histórico por município: a leitura falhou (veja o aviso acima).'
                   : localMuniLoading
@@ -1215,6 +1253,17 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
           fixed and the products are ranked. Only shown when a UF is selected (the
           per-(product × UF) grain the rest of this view lacks comes from the
           dedicated /api/products-by-uf reader). */}
+      {/* Its year still a stand-in, the card waits, and says why where its bars would be
+          (v1.108.26). No unit and no year in the header: nothing was read yet. */}
+      {mapYearPending && pbuStates && (
+        <div className="card">
+          <window.SectionHeader
+            overline={['Base de dados', activeDim.label].join(' · ')}
+            title={`${pl(pbuStates.length, 'Produtos do estado', 'Produtos dos estados')} (${pbuStates.join(', ')})`}
+          />
+          {gridUnresolvedNote}
+        </div>
+      )}
       {pbu && (() => {
         // Mesma desambiguação de "O que <lugar> produz": duas metades do PEVS podem trazer
         // o mesmo NOME, e o BarChart usa o nome como categoria (o Plotly funde homônimas).
@@ -1243,17 +1292,25 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
           ? nomes(labelled.filter(p => p.measure_kind !== 'stock' && p.value == null))
           : [];
         // A product at zero is no bar either, and it stays named (v1.108.25): it used to leave
-        // the ranking without a word. Only where a zero is a measurement: the value, or the
-        // count of the group on screen. The reader zeroes a product's mass and volume when the
-        // product is counted in another unit, so there a zero says nothing about production.
-        const zeroMedido = byValue || !!activeCount;
-        const comZero = zeroMedido
-          ? nomes(candidates.filter(p => (!byValue || p.measure_kind !== 'stock')
-              && Number.isFinite(p[productKey]) && !(p[productKey] > 0)))
+        // the ranking without a word. In every metric since v1.108.26: the reader sent a
+        // product's mass and volume as zero when the product is counted in another unit, so
+        // until then a zero there said nothing about production, and only the value and the
+        // counts named theirs. It keeps them null now, and a zero is the source's.
+        const comZero = nomes(candidates.filter(p => (!byValue || p.measure_kind !== 'stock')
+          && Number.isFinite(p[productKey]) && !(p[productKey] > 0)));
+        // A product of the metric's own family with no figure for the year is absent, and it
+        // stays named apart from the zeros. A product of ANOTHER family is no candidate: the
+        // banner above says each quantity metric reads one family. The value metric names its
+        // absences in semValor. None occurs in the marts today (measured 2026-11-23).
+        const familiaDaMetrica = (activeDim.id === 'mass' || activeDim.id === 'volume') ? activeDim.id : null;
+        const familiaDe = (p) => ((filtered.products || []).find(x => sameProduct(x, p)) || {}).family;
+        const semRegistro = (activeCount || familiaDaMetrica)
+          ? nomes(candidates.filter(p => p[productKey] == null
+              && (activeCount || familiaDe(p) === familiaDaMetrica)))
           : [];
         // A failed /api/products-by-uf fetch leaves products:[] → rows empty; surface the error
         // instead of silently rendering nothing (would read as "este estado não tem produtos").
-        if (!rows.length && !rebanho.length && !semValor.length && !comZero.length) {
+        if (!rows.length && !rebanho.length && !semValor.length && !comZero.length && !semRegistro.length) {
           return pbu.loadError ? <window.LoadErrorNote error={pbu.loadError} /> : null;
         }
         const scaled = window.scaleSeries(rows, Math.max(...rows.map(r => r[valueKey] || 0)), conv, valueKey, unit);
@@ -1293,11 +1350,18 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                 : `Não têm valor nesta convenção em ${mapYear}, por isso não entram no ranking por valor.`}
             />
             <window.CollapsingNameList
-              titulo={activeCount ? `Sem ${activeCount.plural} em ${mapYear}` : `Valor zero em ${mapYear}`}
+              titulo={activeCount ? `Sem ${activeCount.plural} em ${mapYear}`
+                : byValue ? `Valor zero em ${mapYear}` : `Quantidade zero em ${mapYear}`}
               itens={comZero}
               substantivo={activeCount && activeCount.total === 'stock' ? 'espécies' : 'produtos'}
               // No pronoun: a product's name may be either gender ("o açaí", "a soja").
               regra={`A fonte registra zero, por isso não ${comZero.length === 1 ? 'entra' : 'entram'} no ranking.`}
+            />
+            <window.CollapsingNameList
+              titulo={`Sem registro em ${mapYear}`}
+              itens={semRegistro}
+              substantivo={activeCount && activeCount.total === 'stock' ? 'espécies' : 'produtos'}
+              regra={`A fonte não registra a quantidade em ${mapYear}, por isso não ${semRegistro.length === 1 ? 'entra' : 'entram'} no ranking.`}
             />
             {activeCount && (
               <window.CountLeftOutNote groups={countGroups} shown={activeCount} database={database} />
