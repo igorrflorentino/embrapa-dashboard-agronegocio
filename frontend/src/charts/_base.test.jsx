@@ -41,7 +41,9 @@ function wirePlotlyEvents(el) {
   el.__emit = (evt, payload) => (el.__listeners[evt] || []).forEach((f) => f(payload));
 }
 
-import { Plot, baseLayout, ptBrLinearAxis, ptBrMagnitude, ptBrValueTicks, seriesMax, yearAxis } from './_base.jsx';
+import {
+  Plot, SHORT_YEAR_SPAN, baseLayout, ptBrLinearAxis, ptBrMagnitude, ptBrValueTicks, seriesMax, yearAxis,
+} from './_base.jsx';
 
 beforeAll(() => {
   // Capture the callback so a resize can be SIMULATED — jsdom has no layout, so the
@@ -228,6 +230,36 @@ describe('yearAxis (width-adaptive year x-axis — audit AXIS-1)', () => {
     expect(ax.showticklabels).toBe(false);
     expect(ax.matches).toBe('x');
     expect(ax.dtick).toBeUndefined();
+  });
+
+  // v1.108.25: given the years a chart draws, the two spans where the auto ticks lie get
+  // ticks of their own. One year autoranged to ±1 with a tick every half year, which
+  // `tickformat 'd'` rounded into "2023 2024 2024 2025 2025"; an empty axis read "0, 2, 4, 6".
+  describe('with the years the chart draws (v1.108.25)', () => {
+    it('one year is its own only tick', () => {
+      expect(yearAxis({}, [2024, 2024])).toEqual({
+        tickformat: 'd', tickmode: 'array', tickvals: [2024], ticktext: ['2024'],
+      });
+    });
+
+    it(`a span of up to ${SHORT_YEAR_SPAN} years ticks once per year, from its first`, () => {
+      expect(yearAxis({}, [2021, 2020, 2022])).toEqual({ tickformat: 'd', tickmode: 'linear', tick0: 2020, dtick: 1 });
+      expect(yearAxis({}, [2015, 2015 + SHORT_YEAR_SPAN])).toMatchObject({ tickmode: 'linear', dtick: 1 });
+    });
+
+    it('a longer span keeps the auto ticks, which thin by width', () => {
+      expect(yearAxis({}, [2014, 2015 + SHORT_YEAR_SPAN])).toEqual({ tickformat: 'd' });
+    });
+
+    it('no year at all: no tick labels, and a missing year is no year 0', () => {
+      expect(yearAxis({}, [])).toEqual({ tickformat: 'd', showticklabels: false });
+      expect(yearAxis({}, [null, undefined, '', NaN])).toEqual({ tickformat: 'd', showticklabels: false });
+      expect(yearAxis({}, [null, 2020])).toMatchObject({ tickvals: [2020] });
+    });
+
+    it('the caller still has the last word', () => {
+      expect(yearAxis({ showticklabels: false }, [2020, 2021])).toMatchObject({ showticklabels: false, dtick: 1 });
+    });
   });
 });
 

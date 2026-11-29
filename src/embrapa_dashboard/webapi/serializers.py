@@ -771,7 +771,12 @@ def serialize_countries(payload: dict | None) -> dict:
 
 
 def serialize_product_uf(df: pd.DataFrame | None) -> dict:
-    """seam.product_uf_ranking() → { uf: [{uf, name, region, value, q_mass, q_vol, q_count}] }.
+    """seam.product_uf_ranking() → { uf: [{uf, name, region, value, q_mass, q_vol, q_count}],
+    year }.
+
+    ``year`` is the ONE year the reader ranks: it pins the latest year of the window
+    (``sql._pinned_year_select``), and the screens name that year, not the window
+    (v1.108.25). ``None`` with no rows, or with a frame that does not carry it.
 
     The real per-UF total for a single product (backs ViewProductProfile's
     'Onde X é produzido' bars, which previously faked the distribution with a
@@ -785,7 +790,8 @@ def serialize_product_uf(df: pd.DataFrame | None) -> dict:
     df is None/empty.
     """
     if _empty(df):
-        return {"uf": []}
+        return {"uf": [], "year": None}
+    year = _int_or_none(df["reference_year"].max()) if "reference_year" in df.columns else None
     rows = [
         {
             "uf": r.state_acronym,
@@ -816,7 +822,7 @@ def serialize_product_uf(df: pd.DataFrame | None) -> dict:
     # Presentes primeiro, em ordem decrescente; ausentes no fim, sem inventar um lugar
     # para eles na escala.
     rows.sort(key=lambda d: (d["value"] is None, -(d["value"] or 0.0)))
-    return {"uf": rows}
+    return {"uf": rows, "year": year}
 
 
 def serialize_geo_yearly(df: pd.DataFrame | None) -> dict:
@@ -896,8 +902,10 @@ def serialize_productivity(payload: dict | None) -> dict | None:
         # historical name; with `states` non-empty these are the SELECTED states'
         # figures, and the view relabels them from that field rather than keeping the
         # word "nacional" over a subset (yield is a ratio — a subset's is a different
-        # number, not a smaller one).
-        "national": {"yieldKgHa": 0.0, "areaHa": 0.0, "prodT": 0.0, "yieldCagr": 0.0},
+        # number, not a smaller one). Each one is None until the rows give it: an empty frame
+        # has no totals, and one year has no growth rate. The 0.0 defaults that stood here
+        # put "CAGR +0,0%" beside a one-year window (v1.108.25).
+        "national": {"yieldKgHa": None, "areaHa": None, "prodT": None, "yieldCagr": None},
         "states": payload.get("states", []),
         "byUF": [],
     }

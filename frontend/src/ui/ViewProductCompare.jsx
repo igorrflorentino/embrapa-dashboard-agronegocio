@@ -137,14 +137,21 @@ function ViewProductCompare({ summary, conventions, database }) {
     const p0 = normPontos[i].find(d => d.y === baseYear) || null;
     it.p0 = p0;
     it.m0 = p0 ? p0.v : null;
-    it.accum = window.accumPct(it.m0, it.mT);
-    it.cagr = window.cagrPct(it.m0, it.mT, (it.pT && p0) ? (it.pT.y - p0.y) || 1 : 1);
+    // The span from the base year to the last: 0 when they are one year, and then neither
+    // column has a number (the `|| 1` that stood here read "+0%" and "CAGR +0,0%", v1.108.25).
+    const anos = it.pT && p0 ? it.pT.y - p0.y : 0;
+    it.accum = window.accumPct(it.m0, it.mT, anos);
+    it.cagr = window.cagrPct(it.m0, it.mT, anos);
   });
 
   // O ano mais recente pode estar incompleto (o COMEX em setembro cobre 8 meses) e a tabela
   // o tratava como um ano cheio. Mesma regra do Visão geral (window.anoParcial): magnitude,
   // variação e CAGR seguem a janela escolhida, e a tela marca o ano e diz por quê.
   const parcial = window.anoParcial(database, yearEnd);
+  // Every drawn product ends in the base year: the window holds one year of the series, and
+  // the two growth columns have no second year to compare. The table says why they are blank.
+  const anoUnico = baseYear != null && desenhados.length > 0
+    && desenhados.every(it => it.pT && it.pT.y === baseYear) ? baseYear : null;
 
   // Pairwise Pearson correlation on YoY growth, aligned BY YEAR (not array index): a
   // product with an internal year gap would otherwise correlate mismatched years.
@@ -204,7 +211,7 @@ function ViewProductCompare({ summary, conventions, database }) {
             ? `Séries normalizadas · base 100 em ${baseYear}`
             : 'Séries normalizadas · sem ano-base comum'}
           title={`Evolução relativa ${indexBasis}`}
-          action={<span className="caption">{items.length} produtos</span>}
+          action={<span className="caption">{items.length} {items.length === 1 ? 'produto' : 'produtos'}</span>}
         />
         {/* With no product to draw, no empty axes: the note below names them and says why. */}
         {desenhados.length > 0 && (
@@ -297,6 +304,12 @@ function ViewProductCompare({ summary, conventions, database }) {
             A magnitude desse ano, a variação acumulada e o CAGR refletem esse ano parcial,
             conforme o período que você selecionou, então a comparação com os anos completos não
             é direta.
+          </p>
+        )}
+        {anoUnico != null && (
+          <p className="caption" style={{ margin: '8px 2px 0' }}>
+            <strong>{anoUnico}</strong> é o único ano da série na janela: a variação acumulada e o
+            CAGR medem a mudança entre dois anos, e não há um segundo ano para comparar.
           </p>
         )}
       </div>

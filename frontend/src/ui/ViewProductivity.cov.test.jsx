@@ -20,6 +20,10 @@ import './seriesUtils.js';
 // ViewOverview.test.jsx importa o RecorteNote de verdade.
 import './MaterialityFloorNote.jsx';
 
+// The REAL fmtSigned (data.js, loaded by vitest.setup.js), kept before any stubGlobals call
+// replaces it: it writes '—' for an absent rate, where the stand-in below prints "+null%".
+const REAL_FMT_SIGNED = window.fmtSigned;
+
 function stubGlobals(prodData) {
   window.productivityData = () => prodData;
   // O stub tem de devolver '—' para ausente, como o numBR REAL: com
@@ -227,7 +231,7 @@ describe('ViewProductivity — full render (PAM)', () => {
   });
 
   it('guards the empty-series loading frame without crashing', () => {
-    // series: [] → last/prev/first fall back to the zero guard; deltas are 0.
+    // series: [] → no card shows a number (each frame's wording is tested further down).
     stubGlobals(makeData({ series: [], byUF: [] }));
     const { container } = render(
       <ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />
@@ -367,5 +371,106 @@ describe('ViewProductivity — a sub-UF recorte does not apply, and the screen s
     window.applyFilters = () => ({ subUfRequested: false });
     const { container } = render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />);
     expect(container.querySelector('.na-note')).toBeNull();
+  });
+});
+
+// ── One year in the window, and the frame of a read (v1.108.25) ─────────────────────────────
+// PAM, 2024–2024: the yield read "+0,0% · 2024 vs. 2024" and the rate "+0,0% · ganho de
+// produtividade · 2024–2024", the year compared with itself. And for about a second while the
+// read was on its way, the producer's stub of zeros read "0 kg/ha · 0 vs. 0", "0 ha · safra 0"
+// and "ganho de produtividade · 0–0". The card stub here renders the delta and the subtitle
+// too, so both halves of each card are read.
+describe('ViewProductivity — one year in the window, and the frame of a read (v1.108.25)', () => {
+  let lineCharts;
+  const renderWith = (prodData) => {
+    stubGlobals(prodData);
+    window.fmtSigned = REAL_FMT_SIGNED;
+    window.KpiCardSpark = ({ label, value, delta, sub }) => (
+      <div className="kpi">
+        <span className="kpi-label">{label}</span>
+        <span className="kpi-value">{value}</span>
+        <span className="kpi-delta">{delta}</span>
+        <span className="kpi-sub">{sub}</span>
+      </div>
+    );
+    lineCharts = [];
+    window.LineChart = (props) => {
+      lineCharts.push(props);
+      return <div className="line-chart" />;
+    };
+    return render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />).container;
+  };
+  // [value, delta, subtitle] of the card whose label starts with `label`.
+  const kpi = (c, label) => {
+    const card = [...c.querySelectorAll('.kpi')]
+      .find((k) => k.querySelector('.kpi-label').textContent.startsWith(label));
+    return ['value', 'delta', 'sub'].map((p) => card.querySelector(`.kpi-${p}`).textContent);
+  };
+  // The producer's frame of a read (producers.js): no crop yet, no series, no rate.
+  const frame = (extra) => makeData({
+    crop: { code: '', name: '' }, crops: [], series: [], national: { yieldCagr: null }, byUF: [],
+    ...extra,
+  });
+  const charts = (c) => ({
+    linhas: c.querySelectorAll('.line-chart').length,
+    mapa: c.querySelectorAll('.tile-map').length,
+    barras: c.querySelectorAll('.bar-chart').length,
+  });
+
+  it('one year: no comparison and no growth rate, and each card says it is the only year', () => {
+    const c = renderWith(makeData({
+      series: [{ y: 2024, yieldKgHa: 3147, areaHa: 45_900_000, prodT: 144_500_000 }],
+      // A payload cached before v1.108.25 still sends 0.0: one year has no rate anyway.
+      national: { yieldCagr: 0 },
+    }));
+    expect(kpi(c, 'Rendimento')).toEqual(['3147 kg/ha', '', '2024 · único ano da série na janela']);
+    expect(kpi(c, 'Área colhida')).toEqual(['45,9 mi ha', '', 'safra 2024']);
+    expect(kpi(c, 'CAGR do rendimento')).toEqual(['—', '', '2024 · único ano da série na janela']);
+    expect(c.textContent).not.toContain('2024 vs. 2024');
+    expect(c.textContent).not.toContain('+0');
+  });
+
+  it('while the read is on its way, no card shows a number, and each says it is loading', () => {
+    const c = renderWith(frame({ loading: true, loadError: null }));
+    for (const label of ['Rendimento', 'Área colhida', 'Produção', 'CAGR do rendimento']) {
+      expect(kpi(c, label)).toEqual(['…', '', 'carregando a série…']);
+    }
+    // The four chart cards say it too, instead of drawing empty frames.
+    expect(charts(c)).toEqual({ linhas: 0, mapa: 0, barras: 0 });
+    expect(c.textContent.match(/Carregando a série…/g)).toHaveLength(4);
+    // What the stub of zeros printed.
+    expect(c.textContent).not.toMatch(/0 kg\/ha|safra 0|0 vs\. 0|0–0/);
+  });
+
+  it('a read that failed says so in each card, never with a number', () => {
+    const c = renderWith(frame({ loading: false, loadError: 'HTTP 503' }));
+    expect(kpi(c, 'Rendimento')).toEqual(['—', '', 'não foi possível carregar a série']);
+    expect(kpi(c, 'CAGR do rendimento')).toEqual(['—', '', 'não foi possível carregar a série']);
+    expect(c.textContent.match(/Não foi possível carregar a série\./g)).toHaveLength(4);
+  });
+
+  it('a window with no year of the crop: "—" and "sem dados na janela"', () => {
+    const c = renderWith(makeData({ series: [], byUF: [], national: { yieldCagr: null } }));
+    expect(kpi(c, 'Produção')).toEqual(['—', '', 'sem dados na janela']);
+    expect(c.textContent.match(/Nenhum ano da janela tem dados desta lavoura\./g)).toHaveLength(4);
+    expect(charts(c)).toEqual({ linhas: 0, mapa: 0, barras: 0 });
+  });
+
+  it('control: two years compare, and the rate is the payload’s', () => {
+    const c = renderWith(makeData()); // 2019 → 2020, yield 3000 → 3300, CAGR 4.2
+    expect(kpi(c, 'Rendimento')).toEqual(['3300 kg/ha', '+10,0%', '2020 vs. 2019']);
+    expect(kpi(c, 'CAGR do rendimento')).toEqual(['+4,2%', '', 'ganho de produtividade · 2019–2020']);
+    expect(charts(c)).toEqual({ linhas: 2, mapa: 1, barras: 1 });
+  });
+
+  it('an absent area is no harvest of zero in the chart', () => {
+    renderWith(makeData({
+      series: [
+        { y: 2019, yieldKgHa: 3000, areaHa: null, prodT: 6_000_000 },
+        { y: 2020, yieldKgHa: 3300, areaHa: 2_100_000, prodT: 6_930_000 },
+      ],
+    }));
+    const area = lineCharts.find((p) => p.label === 'ha');
+    expect(area.data.map((d) => d.v)).toEqual([null, 2_100_000]);
   });
 });

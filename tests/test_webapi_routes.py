@@ -912,7 +912,7 @@ def test_product_uf_get_threads_code_conv_and_year_window(monkeypatch):
 
     def fake_ranking(banco, code, conv, summary):
         captured.update(banco=banco, code=code, conv=conv, summary=summary)
-        return None  # serializer → {"uf": []}
+        return None  # serializer → {"uf": [], "year": None}
 
     monkeypatch.setattr(seam, "product_uf_ranking", fake_ranking)
     resp = client.get("/api/product-uf?banco=ibge_pevs&code=3405&startDate=2010&endDate=2020")
@@ -920,7 +920,7 @@ def test_product_uf_get_threads_code_conv_and_year_window(monkeypatch):
     assert captured["code"] == "3405"
     assert captured["conv"] == {"currency": "BRL", "correction": "Nominal"}
     assert captured["summary"] == {"startDate": "2010", "endDate": "2020"}
-    assert resp.get_json() == {"uf": []}
+    assert resp.get_json() == {"uf": [], "year": None}
 
 
 def test_product_uf_get_no_year_window_passes_summary_none(monkeypatch):

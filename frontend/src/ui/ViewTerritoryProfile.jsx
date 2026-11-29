@@ -489,9 +489,11 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
             ? 'não foi possível carregar a série'
             : leitura.loading
               ? 'carregando a série…'
-              : last && prev
-                ? `${last.y} vs. ${prev.y}${deltaVMoeda ? ` · ${deltaVMoeda}` : ''}`
-                : (last ? String(last.y) : 'sem dados')}
+              // One subtitle rule with the other perspectives (window.subVsAnterior): with one
+              // year in the window it says so, where it printed the bare year (v1.108.25).
+              : last
+                ? `${window.subVsAnterior(prev, last)}${deltaVMoeda ? ` · ${deltaVMoeda}` : ''}`
+                : 'sem dados'}
           spark={leitura.loadError || leitura.loading ? null : series}
         />
         <window.KpiCardSpark

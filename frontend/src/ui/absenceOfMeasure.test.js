@@ -217,4 +217,19 @@ describe('reforma monetária — o número existe e mesmo assim não responde', 
       expect(window.anoParcial('ibge_pevs', 2024)).toBeNull();
     } finally { window.dataStore = antes; }
   });
+
+  it('rotuloDoAno: o ano que o leitor por UF mede, marcado se parcial, e nada sem ano (v1.108.25)', () => {
+    const antes = window.dataStore;
+    try {
+      window.dataStore = { meta: () => ({ latest: { yearComplete: false, completeYear: 2025, monthsInLatestYear: 8 } }) };
+      expect(window.rotuloDoAno('mdic_comex', 2026)).toBe('2026 (parcial)');
+      expect(window.rotuloDoAno('mdic_comex', 2025)).toBe('2025');
+      // Sem ano na resposta (leitura vazia, servidor anterior ao campo): nenhum ano, nunca "null".
+      expect(window.rotuloDoAno('mdic_comex', null)).toBeNull();
+      expect(window.rotuloDoAno('mdic_comex', undefined)).toBeNull();
+      expect(window.rotuloDoAno('mdic_comex', NaN)).toBeNull();
+      window.dataStore = {};
+      expect(window.rotuloDoAno('ibge_ppm', 2024)).toBe('2024');
+    } finally { window.dataStore = antes; }
+  });
 });

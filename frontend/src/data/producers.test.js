@@ -275,6 +275,20 @@ describe('productivityData honours the period window but not the basket', () => 
     const shell = w.productivityData('ibge_pam', '2713', { startDate: '2010-01-01' });
     expect(shell.notApplicable).toBeUndefined();
   });
+
+  it('the shell of a read on its way says so, and has no growth rate (v1.108.25)', async () => {
+    const f = vi.fn(() => jsonRes(null));
+    const w = await loadAll(f);
+
+    const shell = w.productivityData('ibge_pam', '2713', { startDate: '2024-01-01', endDate: '2024-12-01' });
+    // The view tells "carregando a série…" from "não foi possível carregar a série" by this.
+    expect(shell.loading).toBe(true);
+    expect(shell.loadError).toBeFalsy();
+    // `yieldCagr: 0` stood here, and the strip read "CAGR +0,0%" beside "0 kg/ha · 0 vs. 0"
+    // until the series arrived.
+    expect(shell.national.yieldCagr).toBeNull();
+    expect(shell.series).toEqual([]);
+  });
 });
 
 // The audit gap (deferred item 2): the origin-UF dimension was dropped on the

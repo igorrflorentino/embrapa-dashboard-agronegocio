@@ -66,7 +66,7 @@ contracts.js shape. `preview:false` on all live producers (real data).
 | `/catalog` | — | `produto_catalog()` | `{cid:{id,name,pevs[],comex[],comtrade[]}}` ✅ done |
 | `/source-meta` | `banco` | `source_meta(banco)` | provenance row dict ✅ done |
 | `/snapshot` | `banco,currency,correction` | `snapshot(banco,conv)` *(summary=None → full)* | `BancoSnapshot` (§2) |
-| `/product-uf` | `banco,code,currency,correction,startDate?,endDate?` | `product_uf_ranking(banco,code,conv,summary)` | `{uf:[{uf,name,region,value}]}` |
+| `/product-uf` | `banco,code,currency,correction,startDate?,endDate?` | `product_uf_ranking(banco,code,conv,summary)` | `{uf:[{uf,name,region,value}],year}` — `year` is the one year the rows hold (the latest of the period with data; `null` when empty, v1.108.25) |
 | `/geo-yearly` | `banco,codes?,currency,correction` | `geo_yearly(banco,conv,summary)` | `{ufYearly:[{year,uf,name,region,value,q_mass,q_vol}]}` — basket-scoped product×UF×year cube (full history; client slices period/state). `[]` for a banco with no geo grain. Lets the hero/choropleth/series respect state+product+período together |
 | `/productivity` | `banco,crop?,y0?,y1?` | `productivity(banco,crop,summary)` | `ProductivityData` (PAM only; basket N/A — crop is the picker) |
 | `/flow` | `banco,codes?,states?,y0?,y1?` | `flow_data(banco,summary)` | `FlowData` (Sankey nodes/links); `states` = origin-UF filter (COMEX only) |

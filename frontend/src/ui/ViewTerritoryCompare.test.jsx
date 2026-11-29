@@ -326,3 +326,31 @@ describe('ViewTerritoryCompare — a município read loading, failed or empty', 
     expect(container.textContent).not.toContain('Nenhum município com esse nome.');
   });
 });
+
+// ── A window of one year (v1.108.25) ─────────────────────────────────────────────────────────
+// With the window on one year the base year is the last, and a `|| 1` made up a one-year span:
+// the table read "+0%" and "+0,0%", a stability nobody measured. accumPct, cagrPct and
+// fmtSigned are the real ones here (seriesUtils.js and data.js, from vitest.setup.js).
+describe('ViewTerritoryCompare — a window of one year (v1.108.25)', () => {
+  const firstRow = (c) => [...c.querySelector('.pc-table tbody tr').querySelectorAll('td')].map((td) => td.textContent);
+
+  it('the two growth columns have no number, and the note says why', () => {
+    window.applyFilters = () => ({ yearStart: 2021, yearEnd: 2021 });
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'PA' }] }} />);
+    const [, , valor, accum, cagr] = firstRow(container);
+    expect(valor).toBe('R$ 300000000');
+    expect(accum).toBe('—');
+    expect(cagr).toBe('—');
+    expect(notes(container)).toContain('2021 é o único ano da série na janela: a variação acumulada e '
+      + 'o crescimento médio ao ano medem a mudança entre dois anos, e não há um segundo ano para comparar.');
+  });
+
+  it('control: with two years the columns measure, and there is no note', () => {
+    window.applyFilters = () => ({ yearStart: 2020, yearEnd: 2021 });
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'PA' }] }} />);
+    const [, , , accum, cagr] = firstRow(container);
+    expect(accum).toBe('+50%'); // Pará: 200 → 300
+    expect(cagr).toBe('+50,0%');
+    expect(notes(container).some((t) => t.includes('único ano'))).toBe(false);
+  });
+});

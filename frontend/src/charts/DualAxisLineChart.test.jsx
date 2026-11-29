@@ -104,6 +104,7 @@ describe('DualAxisLineChart — the isolated point', () => {
     render(<DualAxisLineChart series={SERIES} />);
     expect(reactState.traces).toHaveLength(2);
     expect(reactState.layout.legend).toEqual({ orientation: 'h', x: 0, y: 1.08, font: { size: 11 } });
-    expect(reactState.layout.xaxis).toEqual(baseLayout({ xaxis: yearAxis() }).xaxis);
+    // The axis of the years drawn (v1.108.25), with nothing of the isolated point's clip.
+    expect(reactState.layout.xaxis).toEqual(baseLayout({ xaxis: yearAxis({}, [2020, 2021]) }).xaxis);
   });
 });

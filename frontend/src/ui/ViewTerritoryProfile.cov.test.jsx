@@ -919,3 +919,21 @@ describe('ViewTerritoryProfile — zero is not production (v1.108.24)', () => {
     expect(card.textContent).not.toContain('Sem produtos registrados');
   });
 });
+
+// ── A window of one year (v1.108.25) ─────────────────────────────────────────────────────────
+// The value card's subtitle printed the bare year ("2021") where the other perspectives say why
+// there is no comparison: one subtitle rule now, window.subVsAnterior.
+describe('ViewTerritoryProfile — a window of one year (v1.108.25)', () => {
+  it('the value card says the year is the only one, and compares nothing', () => {
+    stubGlobals({ ...BASE, yearStart: 2021, yearEnd: 2021 });
+    const { container } = render(<View summary={{}} database="ibge_pevs" conventions={CONV} />);
+    expect(kpi(container, 'Valor').querySelector('.kpi-sub').textContent)
+      .toBe('2021 · único ano da série na janela');
+  });
+
+  it('control: with two years in the window, the card compares them', () => {
+    stubGlobals(BASE);
+    const { container } = render(<View summary={{}} database="ibge_pevs" conventions={CONV} />);
+    expect(kpi(container, 'Valor').querySelector('.kpi-sub').textContent).toBe('2021 vs. 2020');
+  });
+});

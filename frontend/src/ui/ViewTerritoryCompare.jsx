@@ -95,8 +95,11 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
     const pT = it.points.find((d) => d.y === lastYear) || null;
     const p0 = baseYear != null ? it.points.find((d) => d.y === baseYear) || null : null;
     it.vT = pT ? pT.v : null;
-    it.accum = window.accumPct(p0 ? p0.v : null, it.vT);
-    it.cagr = window.cagrPct(p0 ? p0.v : null, it.vT, pT && p0 ? (pT.y - p0.y) || 1 : 1);
+    // The span from the base year to the last: 0 when they are one year, and then neither
+    // column has a number (the `|| 1` that stood here read "+0%" and "CAGR +0,0%", v1.108.25).
+    const anos = pT && p0 ? pT.y - p0.y : 0;
+    it.accum = window.accumPct(p0 ? p0.v : null, it.vT, anos);
+    it.cagr = window.cagrPct(p0 ? p0.v : null, it.vT, anos);
     it.share = window.scalePresent(window.ratioPresent(it.vT, brasilLast), 100);
   });
   const corr = ready.map((a) => ready.map((b) => window.pearsonByYear(inEra(a.points), inEra(b.points), 'v')));
@@ -356,6 +359,15 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
                 parcial, conforme o período que você selecionou, então a comparação com os anos
                 completos não é direta. A participação no Brasil não é afetada, porque todos os
                 territórios cobrem os mesmos meses.
+              </p>
+            )}
+            {/* The base year is the last: one year of the series in the window, and the two
+                growth columns have no second year to compare (v1.108.25). */}
+            {baseYear != null && baseYear === lastYear && (
+              <p className="caption tc-note">
+                <strong>{lastYear}</strong> é o único ano da série na janela: a variação acumulada e
+                o crescimento médio ao ano medem a mudança entre dois anos, e não há um segundo ano
+                para comparar.
               </p>
             )}
           </div>

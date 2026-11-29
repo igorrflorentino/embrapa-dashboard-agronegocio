@@ -82,10 +82,16 @@ describe('cagrPct + spanYears — annualize over the calendar-YEAR span, not arr
     expect(window.spanYears([{ y: 1995 }, { y: 2024 }])).toBe(29);
   });
 
-  it('spanYears falls back to 1 for a single/empty series (no 1/0 exponent)', () => {
-    expect(window.spanYears([{ y: 2010 }])).toBe(1);
-    expect(window.spanYears([])).toBe(1);
-    expect(window.spanYears(undefined)).toBe(1);
+  // A single or empty series has NO span (v1.108.25). The 1-year fallback that stood here kept
+  // the exponent finite and made the rate up: a one-year window read "CAGR +0,0%". cagrPct and
+  // accumPct refuse a span of zero instead.
+  it('spanYears is 0 for a single/empty series, and the rates refuse it', () => {
+    expect(window.spanYears([{ y: 2010 }])).toBe(0);
+    expect(window.spanYears([])).toBe(0);
+    expect(window.spanYears(undefined)).toBe(0);
+    const um = [{ y: 2024, v: 260 }];
+    expect(window.cagrPct(um[0].v, um[0].v, window.spanYears(um))).toBeNull();
+    expect(window.accumPct(um[0].v, um[0].v, window.spanYears(um))).toBeNull();
   });
 
   it('CAGR over a gapped window uses the 5-year span (≈14.87%), not the 3-period count', () => {
@@ -104,7 +110,11 @@ describe('cagrPct + spanYears — annualize over the calendar-YEAR span, not arr
     expect(window.cagrPct(0, 200, 10)).toBeNull();
     expect(window.cagrPct(null, 200, 10)).toBeNull();
     expect(window.cagrPct(100, null, 10)).toBeNull();
-    expect(window.cagrPct(100, 200, 0)).toBeCloseTo(100, 6); // periods<=0 → 1 (single point)
+    // A span of zero (or none) is no span: null, where it fell back to 1 year and gave +100%
+    // for two values in the same year (v1.108.25).
+    expect(window.cagrPct(100, 200, 0)).toBeNull();
+    expect(window.cagrPct(100, 200, -1)).toBeNull();
+    expect(window.cagrPct(100, 200, undefined)).toBeNull();
   });
 });
 

@@ -526,6 +526,40 @@ def test_comex_by_uf_cumulative_when_latest_year_only_false():
     assert "select max(reference_year)" not in query.lower()
 
 
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda pin: sql.production_by_uf(
+            "p.serving.serving_ppm_annual",
+            year_start=2015,
+            year_end=2024,
+            product_codes=("2670",),
+            latest_year_only=pin,
+            has_measure_kind=True,
+        ),
+        lambda pin: sql.comex_by_uf(
+            "p.serving.serving_comex_annual",
+            year_start=2015,
+            year_end=2024,
+            ncm_codes=("08012100",),
+            latest_year_only=pin,
+        ),
+    ],
+    ids=["production_by_uf", "comex_by_uf"],
+)
+def test_by_uf_readers_name_the_year_they_pin(build):
+    """The pinned reader returns the year it ranks (v1.108.25), so Perfil do produto and
+    Rebanho can name it: they labelled the ranking with the WINDOW ("· 2015–2024") while it
+    held the latest year alone. A window-cumulative read has no single year, and names none.
+    """
+    pinned, _ = build(True)
+    assert "max(reference_year)      as reference_year," in pinned
+    # It is a select column, not part of the GROUP BY: the grain stays one row per UF.
+    assert "group by state_acronym\n" in pinned
+    cumulative, _ = build(False)
+    assert "as reference_year" not in cumulative
+
+
 def test_comex_seasonality_filters_flow_and_ncm():
     query, params = sql.comex_seasonality(
         "p.serving.serving_comex_seasonality",

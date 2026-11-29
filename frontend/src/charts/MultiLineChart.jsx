@@ -63,7 +63,8 @@ function MultiLineChart({ series = [], valueKey = 'v', label = '', height = 200,
       title: { text: label, font: { size: 11 }, standoff: 8 },
       ...ptBrLinearAxis(ymax),
     },
-    xaxis: yearAxis(xClip),
+    // Every series' years: a short window gets one tick per year, an empty one none.
+    xaxis: yearAxis(xClip, series.flatMap((s) => (s.data || []).map((d) => d.y))),
   });
 
   return <Plot traces={traces} layout={layout} height={height} />;

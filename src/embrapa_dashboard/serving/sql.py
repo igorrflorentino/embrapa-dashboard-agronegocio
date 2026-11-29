@@ -360,6 +360,17 @@ def _latest_year_condition(table: str, conditions: list[str]) -> str:
     return f"reference_year = (select max(reference_year) from `{table}` {inner})"
 
 
+def _pinned_year_select(latest_year_only: bool) -> str:
+    """The year :func:`_latest_year_condition` pinned, as a column, so a screen can name
+    the year it ranks (v1.108.25). Under the pin every row of a group is that one year, so
+    ``max()`` IS the year; the window-cumulative sum has no single year, and gets none.
+
+    Perfil do produto labelled this ranking with the WINDOW ("Ranking de UFs criadoras ·
+    2015–2024") while it ranked 2024 alone: Mato Grosso's 32.853.368 cabeças read as a sum.
+    """
+    return "max(reference_year)      as reference_year," if latest_year_only else ""
+
+
 # The two PRIMARY UN Comtrade flows. re-export/re-import (and, if ingested, the other
 # processing sub-flows) are SUBSETS of export/import — X already includes RX, M includes RM
 # — so an "all flows" TOTAL must sum only these two, never add the sub-flows on top (that
@@ -669,6 +680,7 @@ def production_by_uf(
             any_value(state_name)   as state_name,
             any_value(region)       as region,
             any_value(region_abbrev) as region_abbrev,
+            {_pinned_year_select(latest_year_only)}
             {_value_sum(value_column, has_measure_kind)}     as total_value,
             sum(case when family = 'massa'  then qty_base end) as q_mass,
             sum(case when family = 'volume' then qty_base end) as q_vol,
@@ -1405,6 +1417,7 @@ def comex_by_uf(
             any_value(state_name)    as state_name,
             any_value(region)        as region,
             any_value(region_abbrev) as region_abbrev,
+            {_pinned_year_select(latest_year_only)}
             sum({value_column})      as total_value_usd,
             sum(net_weight_kg)       as total_weight_kg,
             sum(case when family = 'massa'  then qty_base end) as q_mass,

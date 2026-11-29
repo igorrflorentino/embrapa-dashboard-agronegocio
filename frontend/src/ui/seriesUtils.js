@@ -246,6 +246,17 @@ window.anoParcial = (bancoId, ano) => {
   return { ano, meses: latest.monthsInLatestYear || null };
 };
 
+// O ano que um corte de UM ano mede (um ranking por UF, um mapa, uma composição), escrito como
+// a tela o mostra (v1.108.25). Esses cartões escreviam o período inteiro: o leitor por UF
+// (/api/product-uf) soma o ano mais recente do período com dado do produto, e o Perfil do
+// produto dizia "Ranking de UFs criadoras · 2015–2024" sobre o efetivo de 2024 só. Um ano
+// parcial leva a marca do Visão geral. Sem ano (leitura vazia, servidor anterior ao campo,
+// período sem dado) devolve null, e a tela não escreve ano nenhum em vez de escrever o período.
+window.rotuloDoAno = (bancoId, ano) => {
+  if (!Number.isFinite(ano)) return null;
+  return window.anoParcial(bancoId, ano) ? `${ano} (parcial)` : String(ano);
+};
+
 // Os cortes de moeda do banco ativo, lidos do snapshot já carregado. Um banco ainda
 // sem snapshot devolve [] — sem checagem é o comportamento antigo (permissivo), nunca
 // um KPI em branco por causa de um dado auxiliar que não chegou.
@@ -306,12 +317,39 @@ window.faixaComValor = (rows, yearKey, valueKey, y0, y1) => {
   return primeiro == null ? null : [primeiro, ultimo];
 };
 
-// A variação entre dois PONTOS, ciente das duas razões de recusa (ausência e moeda).
-// É o que as views chamam; window.deltaPct continua sendo o primitivo numérico puro.
+// A frase de uma variação que não existe porque a janela tem UM ano só da série: os dois
+// extremos são o mesmo ponto (v1.108.25). Escrita uma vez, porque seis perspectivas a usam.
+window.UNICO_ANO_NA_JANELA = 'único ano da série na janela';
+
+// A variação entre dois PONTOS, ciente das três razões de recusa: ausência, moeda e o mesmo
+// ano. É o que as views chamam; window.deltaPct continua sendo o primitivo numérico puro.
+// Dois extremos no MESMO ano são um ponto só (uma janela de um ano, ou uma série com um ano
+// dentro dela), e a conta dava 0%: "+0,0% · 2024 vs. 2024", que afirma que nada mudou onde
+// não há o que comparar (v1.108.25).
 window.deltaPctIn = (p0, pT, breaks) => {
   if (!p0 || !pT) return null;
+  if (p0.y === pT.y) return null;
   if (window.spanComparable(p0.y, pT.y, breaks)) return null;
   return window.deltaPct(p0.v, pT.v);
+};
+
+// A variação de UMA medida (`key`) entre dois pontos da série, com as recusas de deltaPctIn.
+// Recebe o ponto inteiro, e não o número, porque sem o ano a regra do ano único não tem como
+// agir: `deltaPct(prev.q, last.q)` com `prev` caindo em `last` dava o "+0%" de uma janela de
+// um ano. Uma quantidade não tem moeda, então `breaks` só se passa para um valor.
+window.deltaPctOf = (p0, pT, key, breaks = null) => (p0 && pT
+  ? window.deltaPctIn({ y: p0.y, v: p0[key] }, { y: pT.y, v: pT[key] }, breaks)
+  : null);
+
+// O subtítulo de um KPI que compara o último ano da janela com o anterior: "2025 vs. 2024";
+// com um ano só da série na janela, "2024 · único ano da série na janela", nunca "2024 vs.
+// 2024" (v1.108.25); sem ano nenhum, "sem dados na janela", as palavras de window.peakOf.
+// `p0` é o penúltimo ponto, ou null; um p0 no ano de pT é o mesmo ponto. `tag` escreve o ano
+// (o Visão geral marca o ano parcial).
+window.subVsAnterior = (p0, pT, tag = (y) => String(y)) => {
+  if (!pT || pT.y == null) return 'sem dados na janela';
+  if (!p0 || p0.y == null || p0.y === pT.y) return `${tag(pT.y)} · ${window.UNICO_ANO_NA_JANELA}`;
+  return `${tag(pT.y)} vs. ${tag(p0.y)}`;
 };
 
 // POR QUE a variação entre dois extremos não pôde ser calculada — em pt-BR, pronto
@@ -323,16 +361,21 @@ window.deltaPctIn = (p0, pT, breaks) => {
 // null, montado por window.valueGapMotivo a partir do valueGap do snapshot (v1.80.0):
 // "sem valor em 1974 nesta convenção — a série do IPCA não alcança esse ano".
 window.deltaWhyNot = (p0, pT, breaks, motivo = null) => {
-  if (!p0 || !pT) return 'série sem extremos';
+  // Um extremo sem ano não existe: a série vazia chega aqui como o ponto de reserva de quem
+  // chama ({ y: null }), e a frase saía "sem valor em null nesta convenção".
+  if (!p0 || !pT || p0.y == null || pT.y == null) return 'série sem extremos';
   // A moeda vem ANTES da ausência: quando os dois extremos existem mas em moedas
   // diferentes, o motivo verdadeiro é a reforma, não a falta de dado.
   const moeda = window.spanComparable(p0.y, pT.y, breaks);
   if (moeda) return moeda;
-  if (window.deltaPct(p0.v, pT.v) != null) return null;
   const semValor = (y) => {
     const porque = typeof motivo === 'function' ? motivo(y) : null;
     return porque ? `sem valor em ${y} nesta convenção — ${porque}` : `sem valor em ${y} nesta convenção`;
   };
+  // Os dois extremos no mesmo ano são um ponto só (deltaPctIn): sem valor nele, o motivo é o
+  // desse ano; com valor, não há um segundo ano a comparar (v1.108.25).
+  if (p0.y === pT.y) return Number.isFinite(pT.v) ? window.UNICO_ANO_NA_JANELA : semValor(pT.y);
+  if (window.deltaPct(p0.v, pT.v) != null) return null;
   if (!Number.isFinite(p0.v)) return semValor(p0.y);
   if (p0.v <= 0) return `valor nulo em ${p0.y}`;
   if (!Number.isFinite(pT.v)) return semValor(pT.y);
@@ -460,22 +503,28 @@ window.pearsonByYear = (ptsA, ptsB, key = 'v') => {
 // ragged (the backend emits only existing (code, year) rows, no padding to a common axis),
 // so an internal year gap makes the element count smaller than the true span and would
 // overstate the annualized rate. Derive it via window.spanYears(pts).
+// A span of zero years (one point, or none) has no rate: null, never the 1-year fallback that
+// stood here, which turned a one-year window into "CAGR +0,0%" (v1.108.25).
 window.cagrPct = (v0, vT, periods) => {
-  const p = periods > 0 ? periods : 1;
+  if (!(periods > 0)) return null;
   // Mesma guarda de deltaPct: sem os dois extremos, ou com base não-positiva, a taxa
   // é indefinida — devolve null ('—' na tela), nunca 0 ("cresceu 0% ao ano").
   if (!Number.isFinite(v0) || !Number.isFinite(vT) || v0 <= 0) return null;
-  return (Math.pow(vT / v0, 1 / p) - 1) * 100;
+  return (Math.pow(vT / v0, 1 / periods) - 1) * 100;
 };
-// Accumulated change from v0 to vT, in PERCENT — null when the pair is not comparable.
-window.accumPct = (v0, vT) => window.deltaPct(v0, vT);
+// Accumulated change from v0 to vT, in PERCENT, over `periods` calendar years — null when the
+// pair is not comparable, and null over zero years: two extremes in one year are one point, and
+// "Variação acumulada +0%" claimed a stability nobody measured (v1.108.25). The span is the same
+// argument cagrPct takes, so the two columns cannot disagree about it.
+window.accumPct = (v0, vT, periods) => (periods > 0 ? window.deltaPct(v0, vT) : null);
 // Calendar-year span of a year-sorted points array (last.y - first.y) — the correct
-// `periods` argument for cagrPct. Falls back to 1 for a single/empty series (avoids a
-// degenerate 1/0 exponent). Centralizes the expression so ViewProductCompare and
-// ViewCrossSource cannot drift apart.
+// `periods` argument for cagrPct and accumPct. 0 for a single or empty series: there is no span,
+// and the `|| 1` that stood here made one up. Centralizes the expression so ViewProductCompare
+// and ViewCrossSource cannot drift apart.
 window.spanYears = (pts) => {
   const a = pts || [];
-  return (a.length ? a[a.length - 1]?.y - a[0]?.y : 0) || 1;
+  const s = a.length ? a[a.length - 1]?.y - a[0]?.y : 0;
+  return Number.isFinite(s) && s > 0 ? s : 0;
 };
 // Per-year stacked total max across ragged layers, aligned BY YEAR (.y) not by array
 // index. Layers can differ in length (a product introduced later has a shorter series),

@@ -48,12 +48,6 @@ const PERMITIDOS = [
            'dela — nenhum número sai daqui para a tela.',
   },
   {
-    trecho: 'const max = Math.max(...rows.map(x => x[valueKey] || 0)) || 1;',
-    razao: 'ViewGeography: `max` é a LARGURA DA BARRA do ranking de municípios. Com tudo ' +
-           'zerado toda barra fica com largura zero, que é o desenho correto; os valores ' +
-           'ao lado saem de outro caminho e recusam sozinhos.',
-  },
-  {
     trecho: 'const total = data.reduce((s, d) => s + val(d), 0) || 1;',
     razao: 'Donut: `total` normaliza os ÂNGULOS das fatias. Quem decide se existe ' +
            'composição é o chamador — e desde a v1.61.0 os quatro chamadores devolvem ' +
@@ -86,11 +80,6 @@ const PERMITIDOS = [
     razao: 'seriesUtils.pearson: variância zero é uma propriedade MEDIDA da série (ela é ' +
            'plana), não um dado que falta. Correlação 0 = "sem relação linear" é a leitura ' +
            'convencional e honesta aqui.',
-  },
-  {
-    trecho: "return (a.length ? a[a.length - 1]?.y - a[0]?.y : 0) || 1;",
-    razao: 'seriesUtils.spanYears: conta ANOS, não mede valor. O `|| 1` evita expoente 1/0 ' +
-           'numa série de ponto único e está documentado na função.',
   },
   {
     trecho: 'const max = positives.length ? positives[positives.length - 1] : 0;',

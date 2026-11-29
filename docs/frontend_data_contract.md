@@ -289,6 +289,17 @@ PAM over 1990–2000 drew Mato Grosso at R$ 133 bi under "· 2000": that is its 
 R$ 3,07 bi in 2000. The same 2025 rows reached the Visão geral, Geografia and Concentração maps
 and their CSVs. `frontend/src/ui/ufCoverage.test.jsx` holds the case.
 
+**The one-product UF ranking names its year (v1.108.25).** `GET /api/product-uf` (Perfil do
+produto's ranking, Rebanho's map) returns `{ uf: [...], year }`. The rows hold ONE year: the
+latest of the requested period with a row for the product under the same filters
+(`serving.sql._latest_year_condition`), and `year` is that year (`max(reference_year)` under
+the pin, `_pinned_year_select`). It is `null` for an empty read, and absent from a server older
+than the field. The screens print it with `window.rotuloDoAno(banco, year)`, which marks a
+partial year "(parcial)" and returns `null` when there is no year, and then the card writes no
+year at all, never the period. Until v1.108.25 both cards printed the period: bovino over
+2015–2024 read "Ranking de UFs criadoras · 2015–2024" above Mato Grosso's 32.853.368 cabeças,
+the 2024 herd alone.
+
 > **COMTRADE → do not produce `ufData`** (no Brazilian UF; `geo` absent in `bancos.js`).
 
 ### 3.5 `quality` — `[{ id, label, color, count, share }]`

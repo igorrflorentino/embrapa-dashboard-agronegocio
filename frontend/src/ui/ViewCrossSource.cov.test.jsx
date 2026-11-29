@@ -14,6 +14,14 @@ import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 
+// The REAL growth helpers (seriesUtils.js and data.js, loaded by vitest.setup.js), kept before
+// stubGlobals replaces them: the one-year tests at the end check the rule, and the stand-ins
+// below know nothing of a span of zero years.
+const REAL_GROWTH = {
+  accumPct: window.accumPct, cagrPct: window.cagrPct, spanYears: window.spanYears,
+  fmtSigned: window.fmtSigned,
+};
+
 let multiLineProps, dualAxisProps, stackedProps;
 
 // A tiny banco registry: two live bancos (each with one metric) + one no-data banco
@@ -458,5 +466,32 @@ describe('ViewCrossSource — o mês a cujos preços está a série corrigida', 
     stubGlobals();
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
     expect(legenda(container, 'Valor da produção')).toBe('IBGE · R$ mil');
+  });
+});
+
+// ── A window of one year (v1.108.25) ─────────────────────────────────────────────────────────
+// Both year selectors on one year: the series has one point, and the table read "+0%" and
+// "+0,0%" beside it, a stability nobody measured.
+describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
+  const at = (y0, y1) => ({ ...defaultState(), y0, y1 });
+  // [série, fonte, primeiro ano, último ano, variação acumulada, CAGR] of the table's first row.
+  const firstRow = (c) => [...c.querySelector('.pc-table tbody tr').querySelectorAll('td')].map((td) => td.textContent);
+  beforeEach(() => { Object.assign(window, REAL_GROWTH); });
+
+  it('the two growth columns have no number, and the table says why', () => {
+    const { container } = render(<ViewCrossSource value={at(2020, 2020)} onChange={vi.fn()} />);
+    const [, , , , accum, cagr] = firstRow(container);
+    expect(accum).toBe('—');
+    expect(cagr).toBe('—');
+    expect(container.textContent).toContain('2020 é o único ano da janela: a variação acumulada e o CAGR '
+      + 'medem a mudança entre dois anos, e não há um segundo ano para comparar.');
+  });
+
+  it('control: with two years the columns measure, and there is no note', () => {
+    const { container } = render(<ViewCrossSource value={at(2019, 2020)} onChange={vi.fn()} />);
+    const [, , , , accum, cagr] = firstRow(container);
+    expect(accum).toBe('+33%'); // IBGE: 150 → 200
+    expect(cagr).toBe('+33,3%');
+    expect(container.textContent).not.toContain('único ano');
   });
 });

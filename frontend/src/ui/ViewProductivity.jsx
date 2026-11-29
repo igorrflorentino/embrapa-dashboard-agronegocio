@@ -53,13 +53,33 @@ function ViewProductivity({ summary, conventions, database }) {
     : (v) => v >= 1e6 ? window.numBR(v / 1e6, 1) + ' mi t'  : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mil t'  : window.numBR(Math.round(v), 0) + ' t';
 
   const series = data.series;
-  const last = series[series.length - 1] || { y: 0, yieldKgHa: 0, areaHa: 0, prodT: 0 };
-  const prev = series[series.length - 2] || last;
-  const first = series[0] || last; // guard the empty loading frame (series resolves async)
-  // Mesma regra de toda variação no projeto (seriesUtils.deltaPct): base ausente ou
-  // não-positiva ⇒ null ⇒ '—', nunca um "+0%" que se lê como "não mudou".
-  const yDelta = window.deltaPct(prev.yieldKgHa, last.yieldKgHa);
-  const aDelta = window.deltaPct(prev.areaHa, last.areaHa);
+  // No series: the read is on its way, it failed, or the window has no year of the crop. Each
+  // card says which, and none shows a number. The frame used to be a stub of zeros, and while
+  // the read was on its way the strip read "0 kg/ha · 0 vs. 0", "safra 0" and "CAGR +0,0%"
+  // (v1.108.25).
+  const semSerie = series.length === 0;
+  const vazio = data.loading ? '…' : '—';
+  const subVazio = data.loadError ? 'não foi possível carregar a série'
+    : data.loading ? 'carregando a série…' : 'sem dados na janela';
+  const last = series[series.length - 1] || null;
+  // The year before the last, or null with one year in the window (window.subVsAnterior).
+  const prev = series.length >= 2 ? series[series.length - 2] : null;
+  const first = series[0] || null;
+  // Mesma regra de toda variação no projeto (seriesUtils.deltaPctIn): base ausente ou
+  // não-positiva ⇒ null ⇒ '—', nunca um "+0%" que se lê como "não mudou"; um ano só, idem.
+  const yDelta = window.deltaPctOf(prev, last, 'yieldKgHa');
+  const aDelta = window.deltaPctOf(prev, last, 'areaHa');
+  // One year has no growth rate, whatever the payload says (the serializer sends None there
+  // since v1.108.25; a cached payload from before sends 0.0).
+  const umAno = !!first && !!last && first.y === last.y;
+  const yieldCagr = umAno ? null : data.national.yieldCagr;
+  // Each chart card, with no series, says why instead of drawing an empty frame.
+  const semSerieNota = (
+    <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
+      {data.loadError ? 'Não foi possível carregar a série.'
+        : data.loading ? 'Carregando a série…' : 'Nenhum ano da janela tem dados desta lavoura.'}
+    </p>
+  );
 
   // Piso de materialidade sobre a área colhida (window.materialityFloor). Sem ele, a UF
   // com MENOS lavoura ganhava o ranking de produtividade: medido na PAM 2024, a cana
@@ -115,20 +135,20 @@ function ViewProductivity({ summary, conventions, database }) {
       <div className="kpi-row">
         <window.KpiCardSpark
           label={<>Rendimento {scopeWord} · {counted ? yUnit : <window.UnitFamilyTag family="rendimento" conv={conventions}/>}</>}
-          value={fmtY(last.yieldKgHa)}
-          delta={window.fmtSigned(yDelta)}
+          value={semSerie ? vazio : fmtY(last.yieldKgHa)}
+          delta={prev ? window.fmtSigned(yDelta) : null}
           deltaPositive={window.deltaUp(yDelta)}
-          sub={`${last.y} vs. ${prev.y}`}
+          sub={semSerie ? subVazio : window.subVsAnterior(prev, last)}
           spark={series.slice(-12).map(d => ({ y: d.y, v: d.yieldKgHa }))}
           sparkKey="v"
           sparkColor="var(--viz-6)"
         />
         <window.KpiCardSpark
           label="Área colhida"
-          value={fmtArea(last.areaHa)}
-          delta={window.fmtSigned(aDelta)}
+          value={semSerie ? vazio : fmtArea(last.areaHa)}
+          delta={prev ? window.fmtSigned(aDelta) : null}
           deltaPositive={window.deltaUp(aDelta)}
-          sub={`safra ${last.y}`}
+          sub={semSerie ? subVazio : `safra ${last.y}`}
           spark={series.slice(-12).map(d => ({ y: d.y, v: d.areaHa }))}
           sparkKey="v"
           sparkColor="var(--viz-10)"
@@ -139,16 +159,18 @@ function ViewProductivity({ summary, conventions, database }) {
             do número invertida; "safra" espelha o card de área colhida. */}
         <window.KpiCardSpark
           label="Produção"
-          value={fmtProd(last.prodT)}
-          sub={`safra ${last.y}`}
+          value={semSerie ? vazio : fmtProd(last.prodT)}
+          sub={semSerie ? subVazio : `safra ${last.y}`}
           spark={series.slice(-12).map(d => ({ y: d.y, v: d.prodT }))}
           sparkKey="v"
           sparkColor="var(--viz-2)"
         />
         <window.KpiCardSpark
           label="CAGR do rendimento"
-          value={window.fmtSigned(data.national.yieldCagr)}
-          sub={`ganho de produtividade · ${first.y}–${last.y}`}
+          value={semSerie ? vazio : window.fmtSigned(yieldCagr)}
+          sub={semSerie ? subVazio
+            : umAno ? `${last.y} · ${window.UNICO_ANO_NA_JANELA}`
+              : `ganho de produtividade · ${first.y}–${last.y}`}
           spark={series.slice(-12).map(d => ({ y: d.y, v: d.yieldKgHa }))}
           sparkKey="v"
           sparkColor="var(--viz-7)"
@@ -162,18 +184,24 @@ function ViewProductivity({ summary, conventions, database }) {
             overline={`Rendimento médio · ${yUnit}`}
             title={`${data.crop.name} · produtividade ${scopeWord}`}
           />
-          <window.LineChart
-            data={series.map(d => ({ y: d.y, v: window.roundPresent(d.yieldKgHa) }))}
-            label={yUnit} valueKey="v" color="var(--viz-6)" height={230} />
+          {semSerie ? semSerieNota : (
+            <window.LineChart
+              data={series.map(d => ({ y: d.y, v: window.roundPresent(d.yieldKgHa) }))}
+              label={yUnit} valueKey="v" color="var(--viz-6)" height={230} />
+          )}
         </div>
         <div className="card">
           <window.SectionHeader
             overline={`Área colhida · ${data.areaUnit}`}
             title={`${data.crop.name} · área colhida`}
           />
-          <window.LineChart
-            data={series.map(d => ({ y: d.y, v: Math.round(d.areaHa) }))}
-            label={data.areaUnit} valueKey="v" color="var(--viz-10)" height={230} />
+          {/* roundPresent, as the yield beside it: Math.round(null) === 0 would draw an
+              absent area as a harvest of zero. */}
+          {semSerie ? semSerieNota : (
+            <window.LineChart
+              data={series.map(d => ({ y: d.y, v: window.roundPresent(d.areaHa) }))}
+              label={data.areaUnit} valueKey="v" color="var(--viz-10)" height={230} />
+          )}
         </div>
       </div>
 
@@ -181,11 +209,12 @@ function ViewProductivity({ summary, conventions, database }) {
       <div className="grid-2">
         <div className="card">
           <window.SectionHeader
-            overline={`Produtividade por UF · ${last.y}`}
+            overline={last ? `Produtividade por UF · ${last.y}` : 'Produtividade por UF'}
             title={`Onde ${data.crop.name} rende mais`}
             action={<span className="caption">{yUnit}</span>}
           />
-          <window.BrazilTileMap data={mapData} valueKey="yieldKgHa" label={yUnit} height={420} compact={false} />
+          {semSerie ? semSerieNota
+            : <window.BrazilTileMap data={mapData} valueKey="yieldKgHa" label={yUnit} height={420} compact={false} />}
           <window.MaterialityFloorNote
             dropped={floor.dropped} valueKey="areaHa" fmt={fmtArea}
             floor={window.AREA_FLOOR} floorRel={floorHa}
@@ -196,7 +225,7 @@ function ViewProductivity({ summary, conventions, database }) {
         </div>
         <div className="card">
           <window.SectionHeader
-            overline={`Ranking de rendimento · ${last.y}`}
+            overline={last ? `Ranking de rendimento · ${last.y}` : 'Ranking de rendimento'}
             title="UFs mais produtivas"
             action={<span className="caption">12 maiores · {yUnit}</span>}
           />
@@ -205,8 +234,10 @@ function ViewProductivity({ summary, conventions, database }) {
               per-UF tile map above, which is also compact=false (audit CORR-1). */}
           {/* hoverKey: a área ao lado do rendimento, para o leitor julgar a base de cada
               barra sozinho em vez de confiar no piso no escuro. */}
-          <window.BarChart data={byUFTop} valueKey="yieldKgHa" color="var(--viz-6)" height={360} compact={false}
-                           hoverKey="areaHa" hoverLabel="área colhida (ha)" />
+          {semSerie ? semSerieNota : (
+            <window.BarChart data={byUFTop} valueKey="yieldKgHa" color="var(--viz-6)" height={360} compact={false}
+                             hoverKey="areaHa" hoverLabel="área colhida (ha)" />
+          )}
           <window.MaterialityFloorNote
             dropped={floor.dropped} valueKey="areaHa" fmt={fmtArea}
             floor={window.AREA_FLOOR} floorRel={floorHa}

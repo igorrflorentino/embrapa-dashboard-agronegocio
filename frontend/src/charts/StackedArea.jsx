@@ -49,7 +49,8 @@ function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, sh
       rangemode: 'tozero',
       ...ptBrLinearAxis(ymax),
     },
-    xaxis: yearAxis(),
+    // Every layer's years: a short window gets one tick per year, an empty one none.
+    xaxis: yearAxis({}, (series || []).flatMap((sr) => (sr.data || []).map((d) => d.y))),
   });
 
   return <Plot traces={traces} layout={layout} height={height} />;

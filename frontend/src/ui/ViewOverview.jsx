@@ -46,8 +46,12 @@ function ViewOverview({ families, summary, database, conventions }) {
     ts.length >= 2;
   const partialYr = partialLatest ? lastPoint.y : null;
   // Compute over EXACTLY the selected window — latest year included, never dropped.
-  const last      = ts[ts.length - 1] || { v: null, q_mass: 0, q_vol: 0, y: null };
-  const prev      = ts[ts.length - 2] || last;
+  // `null`, not 0, in the empty frame: a window with no year of the series has no quantity, and
+  // the stub's zeros read "0 t" on the card.
+  const last      = ts[ts.length - 1] || { v: null, q_mass: null, q_vol: null, q_count_flow: null, y: null };
+  // The year before the last, or null when the window holds one year of the series. It fell
+  // back to `last`, and the card compared a year with itself: "+0,0% · 2024 vs. 2024" (v1.108.25).
+  const prev      = ts.length >= 2 ? ts[ts.length - 2] : null;
   const first     = ts[0] || last;
   // null (= '—' na tela) quando os extremos não são comparáveis; ver seriesUtils.
   // A acumulada é montada por window.deltaTitle direto de (first, last), que já
@@ -63,12 +67,15 @@ function ViewOverview({ families, summary, database, conventions }) {
   // direção da seta têm de sair da MESMA conta. Comparar `last.q >= prev.q` colore a
   // seta a partir de outra grandeza, e as duas só divergem onde importa — na ausência,
   // onde `null >= null` é true e pintava de verde o próprio travessão.
-  const dMass     = window.deltaPct(prev.q_mass, last.q_mass);
-  const dVol      = window.deltaPct(prev.q_vol, last.q_vol);
-  const dCount    = flowCount ? window.deltaPct(prev.q_count_flow, last.q_count_flow) : null;
+  const dMass     = window.deltaPctOf(prev, last, 'q_mass');
+  const dVol      = window.deltaPctOf(prev, last, 'q_vol');
+  const dCount    = flowCount ? window.deltaPctOf(prev, last, 'q_count_flow') : null;
   const spark12   = ts.slice(-12);
   // Year tag that marks the latest year "(parcial)" wherever it is shown.
   const yTag      = (y) => `${y ?? ''}${partialLatest && y === partialYr ? ' (parcial)' : ''}`;
+  // "2025 vs. 2024", or the one-year sentence, or "sem dados na janela": one subtitle for
+  // the four cards that compare the last year with the one before.
+  const subVs     = window.subVsAnterior(prev, last, yTag);
   // basket × UF can't be combined until the product×UF cube loads (dataFilters.js):
   // the value would silently drop the basket, so hold it at a loading state instead.
   const comboPending = !!filtered.geoComboPending;
@@ -174,11 +181,12 @@ function ViewOverview({ families, summary, database, conventions }) {
   // the spatial snapshot is as honest as the time-series point.
   const mapPartial = filtered.ufYearPartial || (partialLatest && mapYear === partialYr);
   const mapYearTag = mapPartial ? `${mapYear} (parcial)` : `${mapYear}`;
-  // The composition donut shows the latest year (yearEnd); mark it partial too when
-  // that trailing year is incomplete, consistent with the map + series.
-  const compYearTag = (partialLatest && filtered.yearEnd === partialYr)
-    ? `${filtered.yearEnd} (parcial)`
-    : `${filtered.yearEnd}`;
+  // The composition's ONE year, as applyFilters chose it: the latest of the window in which a
+  // product of value has a point (v1.108.25). The card named the window's end while each
+  // product entered with its own last point, so the slices could mix years under the label of
+  // none of them. Marked partial like the map and the series; null when no product of value
+  // has a point in the window.
+  const compAno = window.rotuloDoAno(database, filtered.compositionYear);
 
   const massFamily = families.includes('mass');
   const volFamily  = families.includes('volume');
@@ -200,9 +208,9 @@ function ViewOverview({ families, summary, database, conventions }) {
         <window.KpiCardSpark
           label={`Valor total · ${monLabel}`}
           value={kpiVal(window.formatValue(last.v, conv))}
-          delta={segura ? null : window.fmtSigned(deltaV)}
+          delta={segura || !prev ? null : window.fmtSigned(deltaV)}
           deltaPositive={window.deltaUp(deltaV)}
-          sub={kpiSub(`${yTag(last.y)} vs. ${prev.y || ''}`)}
+          sub={kpiSub(subVs)}
           spark={segura ? null : window.convertSeries(spark12, conv)}
           sparkKey="v"
           sparkColor="var(--viz-1)"
@@ -211,9 +219,9 @@ function ViewOverview({ families, summary, database, conventions }) {
           <window.KpiCardSpark
             label={<>Quantidade · <window.UnitFamilyTag family="mass" conv={conv}/></>}
             value={kpiVal(window.formatMassQty(last.q_mass, conv))}
-            delta={segura ? null : window.fmtSigned(dMass)}
+            delta={segura || !prev ? null : window.fmtSigned(dMass)}
             deltaPositive={window.deltaUp(dMass)}
-            sub={kpiSub(`${yTag(last.y)} vs. ${prev.y || ''}`)}
+            sub={kpiSub(subVs)}
             spark={segura ? null : spark12}
             sparkKey="q_mass"
             sparkColor="var(--viz-2)"
@@ -223,9 +231,9 @@ function ViewOverview({ families, summary, database, conventions }) {
           <window.KpiCardSpark
             label={<>Quantidade · <window.UnitFamilyTag family="volume" conv={conv}/></>}
             value={kpiVal(window.formatVolumeQty(last.q_vol, conv))}
-            delta={segura ? null : window.fmtSigned(dVol)}
+            delta={segura || !prev ? null : window.fmtSigned(dVol)}
             deltaPositive={window.deltaUp(dVol)}
-            sub={kpiSub(`${yTag(last.y)} vs. ${prev.y || ''}`)}
+            sub={kpiSub(subVs)}
             spark={segura ? null : spark12}
             sparkKey="q_vol"
             sparkColor="var(--viz-4)"
@@ -237,9 +245,9 @@ function ViewOverview({ families, summary, database, conventions }) {
                                                          unit={window.countGroupUnit(flowCount, conv)}/></>}
             value={kpiVal(window.formatCountQty(last.q_count_flow, conv,
                                                 window.countGroupUnit(flowCount, conv)))}
-            delta={segura ? null : window.fmtSigned(dCount)}
+            delta={segura || !prev ? null : window.fmtSigned(dCount)}
             deltaPositive={window.deltaUp(dCount)}
-            sub={kpiSub(`${yTag(last.y)} vs. ${prev.y || ''}`)}
+            sub={kpiSub(subVs)}
             spark={segura ? null : spark12}
             sparkKey="q_count_flow"
             sparkColor="var(--viz-9)"
@@ -338,51 +346,77 @@ function ViewOverview({ families, summary, database, conventions }) {
             // PEVS que dividem o nome viram duas fatias com o MESMO rótulo — "Madeira em
             // tora 57%" e "Madeira em tora 7%" — e o leitor não sabe qual é qual. Não
             // funde nada (a chave é o índice), mas informa igualmente mal.
-            // Os produtos com valor ZERO no ano não são fatia (compositionSlices) e ficam
-            // nomeados embaixo (v1.108.24): açaí × RS entrava como "Açaí 0%" ao lado da soja.
-            // Rotulados junto com as fatias, porque o nome que se repete entre as duas
-            // listas também precisa da metade do PEVS.
-            const donut = (fatias, zeros, ano) => {
-              const rotulados = window.labelProductRows([...fatias, ...(zeros || [])], database);
-              const nomesZero = rotulados.slice(fatias.length).map((p) => p.name || p.code)
-                .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+            // The donut and, under it, every basket product it leaves out, each list with its
+            // reason: value zero (v1.108.24 — açaí × RS entrava como "Açaí 0%" ao lado da soja),
+            // no value in this convention, no data in the year, a herd (v1.108.25 — these left
+            // the card unnamed). Rotulados junto com as fatias, porque o nome que se repete
+            // entre as listas também precisa da metade do PEVS. `vazio` stands in for a donut
+            // with no slice, and the lists still say why.
+            const composicao = (fatias, fora, ano, vazio) => {
+              const listas = [fora.zero, fora.semValor, fora.semDado, fora.rebanho].map((l) => l || []);
+              const rotulados = window.labelProductRows([...fatias, ...listas.flat()], database);
+              let i = fatias.length;
+              const [zero, semValor, semDado, rebanho] = listas.map((l) => {
+                const nomes = rotulados.slice(i, i + l.length).map((p) => p.name || p.code)
+                  .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+                i += l.length;
+                return nomes;
+              });
+              const um = (l) => l.length === 1;
+              const entra = (l) => (um(l) ? 'entra' : 'entram');
+              const emAno = ano != null ? ` em ${ano}` : '';
               return (
                 <>
-                  <window.Donut data={rotulados.slice(0, fatias.length)} size={180} valueKey="share" />
-                  {nomesZero.length > 0 && (
-                    <window.CollapsingNameList
-                      titulo={ano != null ? `Valor zero em ${ano}` : 'Valor zero'}
-                      itens={nomesZero}
-                      substantivo="produtos"
-                      regra={nomesZero.length === 1
-                        ? 'A fonte o registra nesse ano com valor zero, por isso não entra na composição.'
-                        : 'A fonte os registra nesse ano com valor zero, por isso não entram na composição.'}
-                    />
-                  )}
+                  {fatias.length > 0
+                    ? <window.Donut data={rotulados.slice(0, fatias.length)} size={180} valueKey="share" />
+                    : aviso(vazio)}
+                  <window.CollapsingNameList
+                    titulo={`Valor zero${emAno}`} itens={zero} substantivo="produtos"
+                    regra={`A fonte ${um(zero) ? 'o registra' : 'os registra'} nesse ano com valor zero, `
+                      + `por isso não ${entra(zero)} na composição.`} />
+                  <window.CollapsingNameList
+                    titulo="Sem valor nesta convenção" itens={semValor} substantivo="produtos"
+                    regra={`${um(semValor) ? 'Não tem' : 'Não têm'} valor nesta convenção${emAno}, `
+                      + `por isso não ${entra(semValor)} na composição.`} />
+                  <window.CollapsingNameList
+                    titulo={`Sem dado${emAno}`} itens={semDado} substantivo="produtos"
+                    regra={`A fonte não traz ${um(semDado) ? 'esse produto' : 'esses produtos'} nesse ano, `
+                      + `por isso não ${entra(semDado)} na composição.`} />
+                  <window.CollapsingNameList
+                    titulo="Efetivo de rebanho" itens={rebanho} substantivo="espécies"
+                    regra="O efetivo é um estoque, sem valor monetário, e não entra na composição." />
                 </>
               );
             };
+            // A year with no slice: every product of value is at zero or has no value there.
+            const semFatiaNoAno = (fora, ano) => ((fora.zero || []).length
+              ? `Nenhum produto da cesta tem valor acima de zero em ${ano}.`
+              : `Nenhum produto da cesta tem valor em ${ano} na convenção escolhida.`);
+            const soRebanho = 'A cesta só tem efetivo de rebanho, que não tem valor monetário.';
             if (!recorteProds) {
               // Under a UF subset the slices are the selected UFs' (v1.108.3). While their read
               // is on its way, or after it failed, there is no slice to draw — the national
               // ones would be Brazil's under the UF chip — and the card says which.
               const porUf = window.seriesPorUf(filtered);
               const segurada = !!porUf && porUf.estado !== 'nacional';
+              const fora = filtered.topProductsLeftOut || { zero: filtered.topProductsZero };
+              const selecionados = filtered.selectedProducts.length;
               // An empty composition is not always an empty basket: a UF can produce none of
               // the products selected, and that is a measurement, not a filter left empty.
-              const semFatias = filtered.selectedProducts.length === 0
+              const semFatias = selecionados === 0
                 ? 'Nenhum produto selecionado nos filtros.'
+                : (fora.rebanho || []).length === selecionados ? soRebanho
                 : 'Os produtos selecionados não têm valor registrado'
                   + (filtered.productUfRequested ? ' nas UFs escolhidas' : '') + ' no período.';
               return (
                 <>
-                  <window.SectionHeader overline={`Composição · ${compYearTag}`}
+                  <window.SectionHeader overline={compAno ? `Composição · ${compAno}` : 'Composição'}
                                         title="Participação por produto" action={action} />
                   {segurada
                     ? aviso(porUf.texto)
-                    : filtered.topProducts.length === 0
+                    : compAno == null && filtered.topProducts.length === 0
                       ? aviso(semFatias)
-                      : donut(filtered.topProducts, filtered.topProductsZero, compYearTag)}
+                      : composicao(filtered.topProducts, fora, compAno, semFatiaNoAno(fora, compAno))}
                   {porUf && porUf.estado === 'nacional' && (
                     <window.NotApplicableNote note={{ porUf: porUf.texto }} />
                   )}
@@ -391,14 +425,17 @@ function ViewOverview({ families, summary, database, conventions }) {
             }
             // Under a sub-UF recorte: the recorte's own products in ONE year (the latest in
             // which its municípios have a row), never the national series (v1.108.2). The
-            // herd is a stock with no value, so it is no slice of a value composition.
+            // herd is a stock with no value, so it is no slice of a value composition: it is
+            // named under the donut (v1.108.25), as the products of value left out are.
             const r = recorteProds;
-            const fluxos = (r.products || []).filter((p) => p.measure_kind !== 'stock');
-            const linhas = fluxos.map((p) => ({
-              code: p.code, name: p.name, tabela: p.tabela, value: p.value,
-            }));
+            const lidos = r.products || [];
+            const linha = (p) => ({ code: p.code, name: p.name, tabela: p.tabela, value: p.value });
+            const linhas = lidos.filter((p) => p.measure_kind !== 'stock').map(linha);
             const fatias = window.compositionSlices(linhas);
-            const zeros = window.compositionZeros(linhas);
+            const fora = {
+              ...window.compositionLeftOut(linhas),
+              rebanho: lidos.filter((p) => p.measure_kind === 'stock').map(linha),
+            };
             return (
               <>
                 <window.SectionHeader
@@ -414,11 +451,8 @@ function ViewOverview({ families, summary, database, conventions }) {
                   : r.unavailable ? aviso('Este banco não tem a composição por produto abaixo da UF.')
                   : r.products.length === 0
                     ? aviso('Os municípios do recorte não registram nenhum produto da cesta no período.')
-                  : fatias.length === 0
-                    ? aviso(fluxos.length === 0
-                      ? 'A cesta só tem efetivo de rebanho, que não tem valor monetário.'
-                      : `Nenhum produto da cesta tem valor em ${r.year} na convenção escolhida.`)
-                  : donut(fatias, zeros, r.year)}
+                  : linhas.length === 0 ? aviso(soRebanho)
+                  : composicao(fatias, fora, r.year, semFatiaNoAno(fora, r.year))}
               </>
             );
           })()}
