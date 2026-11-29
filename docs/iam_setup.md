@@ -24,7 +24,7 @@ The architecture needs no JSON keyfile: people reach GCP through OAuth + service
 impersonation, the Cloud Run resources through their runtime identity, and CI through
 Workload Identity Federation. **Two downloadable keys nevertheless exist** (measured
 2026-11-29), and neither expires: one on the developer impersonation target, recorded
-nowhere until v1.108.37, and the sandbox's (§2.5). The inventory, how it was measured
+nowhere until v1.108.32, and the sandbox's (§2.5). The inventory, how it was measured
 and what retiring them takes are in [Step 8](#step-8-credential-rotation).
 
 **Estimated time:** 10-15 minutes
@@ -676,7 +676,7 @@ gcloud iam service-accounts add-iam-policy-binding \
 
 The pool and the provider already exist. The commands below reproduce what is live, read
 back on 2026-11-29 with `gcloud iam workload-identity-pools list` and `… providers describe`.
-Until v1.108.37 this block did not match the project: it named the pool `github-pool`,
+Until v1.108.32 this block did not match the project: it named the pool `github-pool`,
 mapped two attributes the live provider does not map, set no attribute condition, and bound
 GitHub to `sa-data-pipeline-prod`.
 
@@ -717,7 +717,7 @@ gcloud iam service-accounts add-iam-policy-binding \
 ```
 
 Never bind GitHub to a runtime identity. `sa-data-pipeline-prod` runs the ingestion Job,
-and it holds no `workloadIdentityUser` binding (measured 2026-11-29). Until v1.108.37 the
+and it holds no `workloadIdentityUser` binding (measured 2026-11-29). Until v1.108.32 the
 command in this block would have created one.
 
 **Live on 2026-11-29, and therefore everything a repository rename touches: five places.**
@@ -744,7 +744,7 @@ and gcloud refreshes them. Impersonation and Workload Identity Federation mint a
 short-lived token on each use. None of these is a file anyone keeps.
 
 **What does need it: two user-managed (downloadable) service-account keys, and neither
-expires.** Until v1.108.37 this section said no such key existed, while §2.5 of this same
+expires.** Until v1.108.32 this section said no such key existed, while §2.5 of this same
 file recorded one. Measured 2026-11-29 over all ten service accounts of the project, with
 `keys list --managed-by=user` on each (Google's own `SYSTEM_MANAGED` keys are left out):
 
@@ -758,7 +758,7 @@ secrets at all. Cloud Monitoring records **no authentication with either key** b
 2026-08-27, the oldest day it still returned, and 2026-11-29.
 
 **The `sa-secret-reader-prod` key is the larger exposure, and no doc recorded it until
-v1.108.37.**
+v1.108.32.**
 
 - It was created about 3.6 hours before impersonation landed in the repository (commit
   `3415fed`, 2026-05-21 02:05 UTC), while the bootstrap's only mode was the legacy

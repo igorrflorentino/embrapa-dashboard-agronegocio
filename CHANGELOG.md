@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.37] - 2026-11-29
+## [1.108.32] - 2026-11-29
 
 **Uma dependência de desenvolvimento, dois documentos de operação e dois comentários de workflow.**
 Resolve o que as Notas das v1.108.12, v1.105.0 e v1.74.2 deixaram para o repositório; o que é ação
