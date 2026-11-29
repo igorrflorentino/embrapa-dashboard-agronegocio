@@ -7,6 +7,220 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.26] - 2026-11-29
+
+**Sob uma cesta, o painel não mostra mais os números do banco inteiro enquanto a cesta carrega,
+e cada lista diz o que deixa de fora.** Fecha os oito achados das Notas da v1.108.25. Com a
+leitura da cesta por UF a caminho, a Visão geral, a Geografia, a Concentração e o Perfil do
+território desenhavam, por alguns segundos, o banco inteiro sob o nome da cesta, e para sempre se
+a leitura falhasse. Agora esperam, ou dizem que falhou. As outras sete correções seguem a regra
+das v1.108.21 a v1.108.25: ausência não é zero, cada número diz o ano que mede, e o que fica de
+fora de uma lista é nomeado, com o motivo.
+
+### Corrigido
+- **Sob uma cesta, os cartões por UF esperam a cesta em vez de mostrar o banco inteiro.**
+  - Exemplo: PAM, açaí, AP + RS, com a leitura por UF da cesta (`/api/geo-yearly`) atrasada 40 s
+    na prévia. A Visão geral dizia "3 maiores: RS · AP", com o RS em R$ 51 bi e o AP em
+    R$ 243 mi, que são os números do banco inteiro, e uma nota: "O mapa reflete todos os
+    produtos — … ainda está carregando." Na Geografia, o mapa, o mapa de calor, "Maiores estados
+    produtores · 2025" e a Soma por região faziam o mesmo. Na Concentração (só açaí), "#1 MT
+    17,9% · #2 SP 14,3% · #3 MG 12,7%", Gini 0,64 e HHI geográfico 999. No Perfil do território,
+    com o AP, "R$ 243.373.000", "Participação no país 0,05%" e "27º de 27 UFs", sem nota
+    nenhuma. Com a leitura falhando, esses números ficavam para sempre: sob a nota de falha nas
+    três primeiras telas, e sem aviso nenhum no Perfil do território.
+  - Agora uma cesta escolhida é dona da grade por UF, como já era um recorte abaixo da UF
+    (`dataFilters.js`: `basketGridPending` e `basketGeoLoadError`). Até a leitura da cesta
+    chegar, a grade fica vazia, e cada cartão diz, no lugar dos números, "Carregando a
+    distribuição por UF da cesta selecionada…". Se a leitura falhar, há um aviso só, no alto, e
+    cada cartão diz "Sem números: a distribuição por UF da cesta não foi carregada (veja o aviso
+    acima)."
+  - Na Concentração, o Gini e o HHI geográficos ficam em "…" (ou "—", na falha). No Perfil do
+    território, a trajetória da UF espera, e a Participação e a Posição dizem "carregando a
+    cesta por UF…". Na falha, o aviso da cesta fica no próprio cartão da trajetória, e os quatro
+    indicadores dizem "—", cada um com o motivo.
+  - Depois que a leitura chega, a Visão geral diz "3 maiores: AP · AP 92 mi · RS 0"; a
+    Concentração, Gini 0,92, HHI 9.110 e "#1 PA 95,4%"; e o Perfil do território, para o AP,
+    R$ 92.479.000, 0,3% do país e "3º de 16 UFs".
+  - Enquanto espera, o ano do mapa é o da grade de todos os produtos na janela, o mesmo ano que
+    a tela lia antes. Não é o fim da janela, que pode ser um ano que nenhuma fonte publicou. O
+    cartão "Base de dados" da Geografia lê nesse ano, então espera a grade da cesta antes de ler,
+    e diz que espera.
+  - O seletor de métrica da Geografia não lê a grade vazia como fonte sem quantidade: enquanto a
+    cesta carrega, "Quantidade (massa)" segue oferecida, e não aparece a nota "ainda não está
+    disponível nesta fonte".
+  - Os arquivos CSV tirados dessa grade (Geografia por UF e por região, Concentração) recusam com
+    o motivo enquanto a cesta carrega ou depois de falhar: "A distribuição por UF dos produtos
+    escolhidos ainda está carregando. Espere a tela terminar e tente de novo…". Antes, saíam com
+    as linhas do banco inteiro e "todos os produtos" na coluna `escopo_produto`, ressalva que uma
+    planilha não leva adiante. O CSV por município não espera, porque o ano dele e as linhas são
+    do mesmo ano.
+  - Uma redação só para as quatro telas: `window.cestaPorUf` e `window.CestaPorUfNote`, em
+    `RecorteNote.jsx`. Saem `notFilteredByBasket` e as notas "reflete todos os produtos".
+- **A Produtividade, enquanto carrega, mantém a lavoura.**
+  - Ao clicar noutra lavoura (PAM, Milho, com a leitura atrasada 30 s), o seletor sumia: ficava
+    só o rótulo "Lavoura em análise". Os títulos perdiam o nome: "· produtividade nacional", "·
+    área colhida", "Onde  rende mais". Agora o seletor mantém as 14 lavouras, com Milho marcado,
+    e os títulos dizem "Milho (em grão) · produtividade nacional" desde o clique.
+  - O produtor (`producers.js`) guarda a lista de lavouras de cada banco, porque a lista é do
+    banco e não da janela. Com ela, monta o quadro provisório com a lavoura pedida e a unidade
+    dela: uma lavoura contada (abacaxi, em mil frutos) não aparece como "kg/ha" enquanto carrega.
+  - Na primeira leitura do banco, ainda sem lista, o seletor diz "carregando as lavouras…", e os
+    títulos não nomeiam lavoura ("Produtividade nacional").
+  - Uma área ou uma produção ausente aparece como "—", e não como "0 ha" ou "0 t".
+- **A ficha técnica diz os anos em que a fonte registra o produto.** No Perfil do produto, PPM,
+  bovino, janela 1950–1960, a ficha dizia "Cobertura temporal: 1950–1960", e a PPM começa em
+  1974. Agora diz "1974–2025": do primeiro ao último ano com registro do produto. Um zero medido
+  conta como registro; um ano sem medida nenhuma, não. O último ano leva "(parcial)" se estiver
+  incompleto.
+- **A legenda do "Efetivo ao longo do tempo" (Rebanho) sai de cima do gráfico.** A 1280 px, a
+  legenda do Plotly, com as 8 espécies da PPM, media 146×156 px, e 129 px dela cobriam o começo
+  das linhas (31,7% da área do gráfico), com barra de rolagem. Agora a legenda é uma linha
+  própria sob o gráfico, como nas outras comparações de muitas séries do painel. A área do
+  gráfico passa de 258×231 para 258×253 px.
+- **O mapa de UFs em blocos (`BrazilTileMap`) distingue o zero da ausência.**
+  - Na Visão geral, PAM, açaí, sem UF escolhida, as 12 UFs com valor zero em 2025 (DF, GO, MG,
+    MS, PB, PI, PR, RJ, RS, SC, SE e SP) escreviam "—", o mesmo traço de uma UF sem número.
+    Agora escrevem "0". O "—" fica para a UF sem número, e as duas seguem em cor neutra.
+  - Sem nenhuma UF acima de zero, a legenda diz "—", e não "0 – 0".
+  - Na Visão geral, um valor ausente deixou de virar zero antes do mapa (`scalePresent`).
+- **Quantidade ausente não vira mais zero no servidor.**
+  - `/api/products-by-uf` e `/api/products-by-municipio`: cada família de quantidade é somada à
+    parte, então um produto contado em cabeças não tem massa. O serializador mandava essa massa
+    como 0 (`_num`); agora manda `null` (`serialize_products_by_uf`).
+  - Por isso, até aqui, a Base de dados da Geografia em massa ou volume não nomeava os produtos
+    em zero: um zero ali não dizia nada sobre produção. Agora nomeia, em "Quantidade zero em
+    2025", só os que a fonte registra em zero. Um produto da família da métrica sem número no ano
+    seria nomeado à parte, em "Sem registro em 2025" (nenhum caso nas tabelas pré-agregadas
+    hoje, medido em 2026-11-23).
+  - `/api/productivity` manda `null` na área e na produção que a fonte não registra
+    (`serialize_productivity`). Um ano sem nenhuma UF com registro não vira "0 t": a soma
+    nacional usa `min_count=1`. O rendimento nacional divide a produção pela área somadas sobre
+    as mesmas UFs, as que registram as duas, para que as duas metades da razão cubram as mesmas
+    linhas. Hoje nenhum grupo da PAM (lavoura × ano × UF) tem a área ou a produção ausente (0 de
+    18.158, medido em 2026-11-29), então nenhum número muda: a regra vale por construção, e não
+    só porque o dado deixa.
+  - A varredura de ausência do painel (`absenceGuard.test.js`) passa a vigiar os cinco campos
+    que agora podem chegar nulos, como exige `tests/test_absence_contract_fields.py`. Ela achou
+    15 linhas que leem campos de mesmo nome noutro contrato: a série nacional e as grades por UF
+    e por município, que o servidor soma com `_num` e manda sempre como número. Nenhum número
+    muda. 11 dessas linhas passam a usar as primitivas que preservam a ausência: as 8 células de
+    quantidade do CSV, a série de massa e de volume do Valor × Volume e as barras por UF de um
+    rebanho no Perfil do produto. Com isso, uma quantidade ausente sai do CSV como célula vazia,
+    e não como 0, nem como "NaN" quando o campo falta. As 4 somas de `dataFilters.js` ficam como
+    estão, registradas com o motivo: somam a partir de zero, por decisão, uma grade que nunca
+    manda nulo.
+- **A lista de municípios da Geografia mede o ano do mapa e diz o corte.**
+  - PEVS, carvão vegetal da silvicultura, AM: o cartão escrevia "· 2025" e listava "#1 São
+    Gabriel da Cachoeira 120 mil", que é o valor de 2019. O AM não tem linha desse produto depois
+    de 2019, e a lista ranqueava no último ano do próprio estado, não no do mapa. Agora diz "Sem
+    dados por município em 2025: nenhum município de AM tem registro de valor nesse ano."
+  - A mesma regra vale no recorte abaixo da UF: a lista ranqueava no último ano do cubo inteiro,
+    medido antes do filtro do recorte (`dataFilters.js`, `topMunis`).
+  - PAM, MG: a lista parava no #100 (Claraval, R$ 294 mi) sem dizer que havia mais. Agora diz,
+    acima dela: "Os 100 maiores dos 851 municípios com valor acima de zero em 2025. O mapa e o
+    arquivo do botão Exportar CSV trazem todos." Com mais de uma UF, sem mapa por município, a
+    frase aponta só o arquivo.
+- **A composição de um recorte nomeia os produtos da cesta que o recorte não produz.**
+  - Visão geral, PEVS, Portel + Breves, cesta açaí + carvão vegetal da silvicultura: o cartão
+    dizia "Açaí (fruto) 100%", e o carvão não aparecia em lugar nenhum. Agora diz também "Sem
+    dado em 2025: Carvão vegetal. A fonte não traz esse produto nos municípios do recorte nesse
+    ano, por isso não entra na composição."
+  - Cada produto da cesta cai num lugar só: uma fatia, ou uma lista com o motivo, como na
+    composição nacional. Os rebanhos da cesta são nomeados todos, tenham ou não registro no
+    recorte.
+  - Um recorte que só registra rebanho, com um produto de valor na cesta, dizia "A cesta só tem
+    efetivo de rebanho", o que era falso. Agora diz "Os municípios do recorte não registram em
+    2025 nenhum produto da cesta com valor monetário" e nomeia o produto de fora.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-11-29, com o código do
+  `main` e o desta versão. As leituras atrasadas e as falhas foram simuladas na própria prévia:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | Visão geral, PAM · açaí, AP + RS, leitura da cesta atrasada 40 s | "3 maiores: RS · AP", RS R$ 51 bi, AP R$ 243 mi, legenda 243 mi – 51 bi; "O mapa reflete todos os produtos — … ainda está carregando." | "Carregando a distribuição por UF da cesta selecionada…"; depois, "3 maiores: AP · AP 92 mi · RS 0" |
+  | Geografia, idem | mapa 243 mi – 51 bi; mapa de calor até 76 bi; "Maiores estados produtores · 2025": 51 bi e 243 mi; Soma por região até 40 bi | os cinco cartões, Base de dados incluída: "Carregando…"; depois, mapa 92 mi, "Valor zero em 2025: RS", Norte R$ 92,5 mi, Açaí 92 mi |
+  | Geografia, idem, leitura da cesta falhando | os mesmos números do banco inteiro, para sempre, sob a nota de falha | um aviso; mapa, ranking e Soma por região: "Sem números: a distribuição por UF da cesta não foi carregada (veja o aviso acima)."; mapa de calor: "Sem histórico: …"; a Base de dados, leitura própria: Açaí 92 mi |
+  | Concentração, PAM · açaí, leitura da cesta atrasada | "#1 MT 17,9% · #2 SP 14,3% · #3 MG 12,7%", Gini 0,64, HHI geográfico 999 | Gini e HHI geográficos "…"; depois, Gini 0,92, HHI 9.110, "#1 PA 95,4%" |
+  | Perfil do território, PAM · açaí, AP, leitura da cesta atrasada 40 s | "R$ 243.373.000", "0,05%" e "27º de 27 UFs", na soma de 1974 a 2025; nenhuma nota | Participação e Posição "carregando a cesta por UF…", trajetória "Carregando a série…"; depois, "R$ 92.479.000", "0,3%" e "3º de 16 UFs", na soma de 2015 a 2025 |
+  | Perfil do território, idem, leitura da cesta falhando | os mesmos números do banco inteiro, para sempre, sem aviso nenhum | o aviso da cesta no cartão da trajetória; os quatro indicadores "—", com o motivo |
+  | Visão geral, PAM · açaí, sem UF | as 12 UFs com valor zero escrevem "—" | escrevem "0"; legenda R$ 37 mil – 8,3 bi |
+  | Produtividade, PAM, clique em Milho, leitura atrasada 30 s | seletor vazio; "· produtividade nacional", "· área colhida", "Onde  rende mais" | 14 lavouras, Milho marcado; "Milho (em grão) · produtividade nacional", "Onde Milho (em grão) rende mais" |
+  | Perfil do produto, PPM · bovino, 1950–1960 | "Cobertura temporal 1950–1960" | "1974–2025" |
+  | Rebanho, PPM, 1280 px | legenda de 146×156 px, 129 px dela sobre o gráfico (31,7% da área), com barra de rolagem | legenda sob o gráfico, 0 px sobre ele, sem barra; área do gráfico de 258×231 para 258×253 px |
+  | Geografia, PEVS · carvão vegetal da silvicultura × AM | "· 2025" sobre "#1 São Gabriel da Cachoeira 120 mil", o valor de 2019 | "Sem dados por município em 2025: nenhum município de AM tem registro de valor nesse ano." |
+  | Geografia, PAM × MG, ranking por município | a lista para no #100 (Claraval, 294 mi), sem dizer o corte | "Os 100 maiores dos 851 municípios com valor acima de zero em 2025. O mapa e o arquivo do botão Exportar CSV trazem todos." |
+  | Visão geral, PEVS · Portel + Breves, açaí + carvão vegetal da silvicultura | "Açaí (fruto) 100%"; o carvão em lugar nenhum | "Açaí (fruto) 100%" e "Sem dado em 2025: Carvão vegetal. …" |
+
+- A API muda em dois pontos, ambos de zero para `null`: as quantidades de outra família em
+  `/api/products-by-uf` e `/api/products-by-municipio`, e a área e a produção ausentes em
+  `/api/productivity`. O dbt não muda, e o merge não dispara a reconstrução da base analítica; o
+  painel é publicado sozinho no merge. Documentado em `docs/frontend_data_contract.md` e nos tipos
+  de `frontend/src/ui/contracts.js`.
+
+### Testes
+- vitest, 72 testes novos:
+  - 12 em `dataFilters.test.js` e 2 em `dataFilters.cov.test.js`: a grade da cesta vazia enquanto
+    carrega ou depois de falhar, com e sem UF escolhida; o ano do mapa nesse intervalo; a lista
+    de municípios no ano do mapa;
+  - 11 em `ViewGeography.cov.test.jsx`: os cartões por UF e por região na espera e na falha; a
+    Base de dados que espera o ano, da cesta e do recorte abaixo da UF; a lista de municípios num
+    ano sem linha; o corte em 100, com e sem mapa;
+  - 8 em `ViewOverview.test.jsx`: o mapa em blocos na espera e na falha; o zero e a ausência; os
+    produtos da cesta sem dado no recorte; o recorte só com rebanho;
+  - 8 em `csvExport.cov.test.js` (a recusa com o motivo; o CSV por município que não espera; a
+    quantidade ausente em célula vazia, na série e por UF, região e município);
+  - 6 em `RecorteNote.test.jsx` (`cestaPorUf` e `CestaPorUfNote`);
+  - 5 em `ViewProductProfile.test.jsx` (a cobertura da ficha) e 5 em
+    `ViewProductivity.cov.test.jsx` (o seletor e os títulos enquanto carrega; a área ausente);
+  - 3 em `BrazilTileMap.test.jsx`, arquivo novo (o zero, a ausência e a legenda sem faixa);
+  - 3 em `ViewTerritoryProfile.cov.test.jsx` (a trajetória, a participação e a posição na espera
+    e na falha da cesta, e um controle);
+  - 3 em `ViewConcentration.test.jsx` e 3 em `geoDimensions.test.js` (as linhas ainda não
+    conhecidas);
+  - 1 em `producers.test.js` (o quadro provisório com a lavoura pedida), 1 em
+    `integration.test.js` (a grade vazia até o cubo da cesta chegar) e 1 em `ViewRebanho.test.jsx`
+    (a legenda fora do gráfico).
+- 7 testes ajustados, de propósito: 2 de `dataFilters.test.js`, 1 de `integration.test.js` e 1
+  de `productOrigin.test.js` esperavam a grade do banco inteiro sob a cesta; 1 de
+  `ViewGeography.cov.test.jsx` esperava "na janela selecionada" na frase da lista vazia; e as 2
+  varreduras de `absenceGuard.test.js` (aritmética crua e `|| 0`) passam a conhecer `areaHa`,
+  `prodT`, `q_count`, `q_mass` e `q_vol`, com 4 permissões novas, cada uma com o motivo.
+  `tests/test_absence_contract_fields.py` reprovava a lista sem eles.
+- 15 testes saem, substituídos pelos novos: verificavam a nota "reflete todos os produtos" e o
+  `notFilteredByBasket`, que esta versão remove.
+- pytest, 3 casos novos e 1 ajustado em `tests/test_webapi_serializers.py`: as quantidades de
+  outra família e as ausentes saem `null` em `serialize_products_by_uf` e em
+  `serialize_productivity`; o rendimento nacional sobre as mesmas UFs; um ano sem registro não
+  vira zero.
+- Contraprova com o código do `main` (as telas e o servidor de lá, com os testes novos):
+  - vitest: 55 dos 72 testes novos falham, e os 7 ajustados também (as 2 varreduras acham, no
+    `main`, as 11 linhas que esta versão troca);
+  - os 17 que passam no `main`: 11 controles; 3 que fixam o que não muda (um grupo que conta
+    coisas diferentes segue recusado; o CSV por município não espera; as linhas exportadas dizem
+    que são da cesta); 2 renomeados; e 1 da Produtividade cuja correção mora no produtor, coberta
+    por `producers.test.js`, que falha no `main`;
+  - pytest: os 3 novos e o ajustado falham com o `src` do `main` (o módulo carregado foi
+    conferido), e os outros 92 do arquivo passam.
+- vitest: 2.445 passando em 112 arquivos (57 a mais que na v1.108.25), com a cobertura acima dos
+  mínimos, numa rodada só e sem tempo limite estourado. pytest: 2.663 passando (15 pulados no
+  Windows, que só rodam no Linux), cobertura de 99,33%. `npm run lint`, `npm run build`,
+  `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- Achados vizinhos, fora desta versão, medidos na mesma prévia (os três também no `main`):
+  - **Concentração: "Quem concentra a produção" escreve 0,0% para UF acima de zero.** PAM, açaí,
+    2025: "#9 CE 0,0% · #10 ES 0,0%". A lista só inclui UFs acima de zero, então as duas têm
+    participação abaixo de 0,05%. É o mesmo arredondamento que a v1.108.24 corrigiu no Perfil do
+    território (`fmtPctSig`), e o acumulado chega a "100,0%" no #9, com UFs ainda por somar.
+  - **Geografia: a nota "A quantidade por UF (massa) ainda não está disponível nesta fonte"
+    aparece quando o recorte não tem linha no ano do mapa.** PEVS, carvão vegetal da
+    silvicultura × AM, 2025: o AM não registra o produto nesse ano, e a tela conclui que a fonte
+    não traz massa por UF (`geoDimensions`, com a grade vazia). Esta versão corrigiu isso só para
+    a grade a caminho ou com falha.
+  - **Perfil do território: a composição de municípios somados não nomeia os produtos da cesta
+    sem registro.** Portel + Breves, cesta açaí + carvão vegetal da silvicultura: "O que 2
+    municípios selecionados produzem" mostra só o açaí (R$ 193 mi, soma de 1986 a 2025). É a
+    lacuna que esta versão fechou na Visão geral.
+
 ## [1.108.25] - 2026-11-28
 
 **Cada número diz o ano que mede, e uma janela de um ano só deixa de comparar o ano consigo

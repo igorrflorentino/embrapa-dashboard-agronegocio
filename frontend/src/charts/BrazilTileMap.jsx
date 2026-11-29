@@ -7,7 +7,7 @@
 // Classification comes from choroplethScale.js, shared with the two maplibre maps,
 // so every territorial view in the app bins the same numbers the same way.
 
-import { quantileIndexer, quantileThresholds } from './choroplethScale';
+import { presentValue, quantileIndexer, quantileThresholds } from './choroplethScale';
 
 function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height = 420, onSelect, selectedUf, compact = true }) {
   const COLS = 8;
@@ -27,7 +27,10 @@ function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height 
     (d) => Number.isFinite(d.col) && Number.isFinite(d.row),
   );
 
-  const vals = rows.map((d) => d[valueKey] || 0);
+  // presentValue, not `d[valueKey] || 0`: a measured zero and an absent value are different
+  // answers, and the tile wrote "—" for both (v1.108.26). Both still paint neutral — neither
+  // is a producer — and the text says which one it is: "0" was measured, "—" has no figure.
+  const vals = rows.map((d) => presentValue(d[valueKey]));
 
   const STOPS = [
     'var(--heat-1)', 'var(--heat-2)', 'var(--heat-3)', 'var(--heat-4)',
@@ -85,7 +88,7 @@ function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height 
         {rows.map((d) => {
           const x = d.col * (CELL_W + GAP);
           const y = d.row * (CELL_H + GAP);
-          const v = d[valueKey] || 0;
+          const v = presentValue(d[valueKey]);
           const selected = selectedUf && d.uf === selectedUf;
           return (
             <g
@@ -118,7 +121,7 @@ function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height 
                 textAnchor="middle"
                 style={{ fontFamily: 'var(--font-body)', fontSize: 10.5, fill: textColor(v), opacity: 0.85 }}
               >
-                {v ? fmtTile(v) : '—'}
+                {v == null ? '—' : fmtTile(v)}
               </text>
             </g>
           );
@@ -141,8 +144,9 @@ function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height 
             ></span>
           ))}
         </div>
+        {/* With no UF above zero the scale has no range: "0 – 0" read as one. */}
         <span className="caption tnum">
-          {fmtTile(min)} – {fmtTile(max)}
+          {positives.length ? `${fmtTile(min)} – ${fmtTile(max)}` : '—'}
         </span>
       </div>
     </div>

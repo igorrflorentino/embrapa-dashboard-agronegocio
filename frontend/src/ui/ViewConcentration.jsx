@@ -8,7 +8,8 @@
 
 // A count fallback names what it leaves out (countUnits.js).
 import './CountUnitNotes.jsx';
-// window.cestaPorUfMotivo, and the recorte's own products (window.recorteProducts).
+// window.cestaPorUf (where an active basket's UF grid stands, v1.108.26), and the recorte's
+// own products (window.recorteProducts).
 import './RecorteNote.jsx';
 import './recorteProducts.js';
 
@@ -20,8 +21,13 @@ function ViewConcentration({ summary, conventions, database }) {
   // A sub-UF recorte on its way, or failed, leaves the UF grid EMPTY for want of data, not of
   // production: "sem dados", "n/d" and "de 0 UFs" read as measurements of an empty recorte
   // (until v1.108.2). The geographic half waits, or says it failed.
-  const geoEspera = !!filtered.subUfLoading;
-  const geoFalhou = filtered.subUfLoadError || null;
+  // An active basket's UF grid is the same (v1.108.26): until its cube lands, or after it
+  // failed, it has no row. Until then the geographic Gini and HHI measured the whole banco under
+  // the basket's chip, with a note beside them saying so.
+  const cesta = window.cestaPorUf(filtered);
+  const geoEspera = !!filtered.subUfLoading || (!!cesta && cesta.estado === 'carregando');
+  const geoFalhou = filtered.subUfLoadError || (cesta && cesta.estado === 'falha' ? cesta.erro : null)
+    || null;
   // Under a sub-UF recorte the product cross-section is the recorte's own — one year of the
   // município reader (recorteProducts.js) — never the national per-product series, which
   // answered for the whole country beneath the recorte's chip. Null without a recorte.
@@ -204,10 +210,12 @@ function ViewConcentration({ summary, conventions, database }) {
   // marks as the Visão geral strip, so one recorte reads the same on every screen.
   const geoSegura = geoEspera || !!geoFalhou;
   const geoKpi = (val) => (geoFalhou ? '—' : geoEspera ? '…' : val);
-  const geoSub = (txt) => (geoFalhou ? 'recorte sub-UF não carregado'
-    : geoEspera ? 'carregando o recorte sub-UF…' : txt);
+  const geoSub = (txt) => (filtered.subUfLoadError ? 'recorte sub-UF não carregado'
+    : filtered.subUfLoading ? 'carregando o recorte sub-UF…'
+    : cesta ? cesta.curto : txt);
   const prodKpi = (val) => ((prodFalhou || prodIndisponivel) ? '—' : prodEspera ? '…' : val);
-  const prodSub = (txt) => (geoFalhou ? 'recorte sub-UF não carregado'
+  // The product half never reads the basket's UF grid: only the recorte's failure reaches it.
+  const prodSub = (txt) => (filtered.subUfLoadError ? 'recorte sub-UF não carregado'
     : ufFalhou ? 'séries das UFs não carregadas'
     : prodFalhou ? 'produtos do recorte não carregados'
     : prodIndisponivel ? 'sem composição por produto abaixo da UF'
@@ -216,10 +224,11 @@ function ViewConcentration({ summary, conventions, database }) {
   const aviso = (texto) => (
     <p className="caption" style={{ padding: '24px 4px', textAlign: 'center' }}>{texto}</p>
   );
-  const geoAviso = () => aviso(geoFalhou
+  const geoAviso = () => aviso(filtered.subUfLoadError
     ? 'Não foi possível carregar o recorte territorial.'
+    : cesta ? cesta.texto
     : 'Carregando o recorte territorial…');
-  const prodAviso = () => aviso(geoFalhou ? 'Não foi possível carregar o recorte territorial.'
+  const prodAviso = () => aviso(filtered.subUfLoadError ? 'Não foi possível carregar o recorte territorial.'
     : (ufEspera || ufFalhou) ? porUf.texto
     : prodFalhou ? 'Não foi possível carregar os produtos dos municípios do recorte.'
     : prodIndisponivel ? 'Este banco não tem a composição por produto abaixo da UF.'
@@ -228,7 +237,11 @@ function ViewConcentration({ summary, conventions, database }) {
   return (
     <>
       <window.RecorteNote recorte={filtered.recorte} />
-      <window.LoadErrorNote error={geoFalhou || prodFalhou} />
+      {/* The basket's own failure has its own alert: LoadErrorNote's "podem estar incompletos"
+          would be wrong, since no number by UF is shown at all. */}
+      <window.LoadErrorNote error={filtered.subUfLoadError || prodFalhou} />
+      <window.CestaPorUfNote filtered={filtered}
+                             efeito="A concentração geográfica (por UF) fica sem números" />
       {/* The product half's loading and failure are said in its own card; a banco with no
           per-UF series draws the national ones, and that is said here. */}
       {porUf && porUf.estado === 'nacional' && <window.SeriesPorUfNote filtered={filtered} />}
@@ -244,20 +257,6 @@ function ViewConcentration({ summary, conventions, database }) {
           </p>
           <window.CountLeftOutNote groups={countGroups} shown={countGroup} database={database}
                                    marginTop={4} />
-        </div>
-      )}
-
-      {/* The per-UF concentration reads the all-products UF grid until the product×UF
-          cube lands (or when it failed), so under a basket chip the geographic Gini/HHI
-          reflect ALL products — surface that honestly instead of letting the number read
-          as basket-specific (mirrors ViewGeography's notFilteredByBasket note). */}
-      {filtered.notFilteredByBasket && (
-        <div className="card subtle" style={{ marginBottom: 12 }}>
-          <p className="caption" style={{ padding: '10px 12px' }}>
-            A concentração <strong>geográfica (UF)</strong> reflete <strong>todos os produtos</strong>
-            do banco — {window.cestaPorUfMotivo(filtered)}. A concentração <strong>por
-            produto</strong> abaixo já considera a cesta.
-          </p>
         </div>
       )}
 

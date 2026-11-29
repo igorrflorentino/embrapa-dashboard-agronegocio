@@ -193,7 +193,7 @@ describe('applyFilters — o cubo da cesta sob uma origem', () => {
     window.geoYearly = cubo([]);
     const f = applyFilters({ tabela: '289', basket: codigos(EXTRACAO) }, 'ibge_pevs');
     expect(window.geoYearly).not.toHaveBeenCalled();
-    expect(f.notFilteredByBasket).toBe(false);
+    expect(f.basketGridPending).toBe(false);
     expect(f.ufData.map((u) => u.value)).toEqual([500]);
   });
 

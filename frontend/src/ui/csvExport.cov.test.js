@@ -301,6 +301,24 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
     expect(lines[1]).not.toContain(';0;329200');      // o zero fabricado de antes
   });
 
+  it('a quantidade ausente também sai VAZIA, e o zero medido segue 0 (v1.108.26)', () => {
+    // A grade soma a quantidade como número hoje (`_num` no servidor), então o dado real não
+    // escreve célula vazia aqui. A célula usa a regra da do valor para que uma quantidade
+    // ausente nunca vire um 0 citável: `null * 1e3` escrevia 0, e um campo sem número, "NaN".
+    stubRegistry({
+      products: PRODUCTS,
+      ts: [
+        { y: 2020, v: 1.5, q_mass: null, q_vol: 0 },
+        { y: 2021, v: 2.5, q_vol: 3.0 },            // sem q_mass
+      ],
+    });
+    window.exportActiveTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
+    const lines = lastCsv.replace('﻿', '').split('\n');
+    expect(lines[1]).toBe(`2020;1500000000;;0;${CORRECAO_CSV}`);
+    expect(lines[2]).toBe(`2021;2500000000;;3000000;${CORRECAO_CSV}`);
+    expect(lastCsv).not.toContain('NaN');
+  });
+
   it("'value' view yields the same aggregate subject (shared case)", () => {
     stubRegistry(FILTERED);
     window.exportActiveTableCSV({ view: 'value', summary: {}, database: 'ibge_pevs' });
@@ -572,7 +590,7 @@ describe('exportActiveTableCSV — geo snapshot', () => {
     { uf: 'AM', name: 'Amazonas', region: 'Norte', value: 1.0, q_mass: 0, q_vol: 0 },
   ];
 
-  it('flags a partial year + "todos os produtos" escopo and escapes commas/quotes', () => {
+  it('flags a partial year and escapes commas/quotes', () => {
     stubRegistry({
       products: PRODUCTS,
       ufData: [
@@ -580,7 +598,7 @@ describe('exportActiveTableCSV — geo snapshot', () => {
       ],
       ufLatestYear: 2022,
       ufYearPartial: true,
-      notFilteredByBasket: true,
+      basketGridPending: false,
     });
     window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
     const lines = lastCsv.replace('﻿', '').split('\n');
@@ -589,7 +607,9 @@ describe('exportActiveTableCSV — geo snapshot', () => {
     expect(lines[1]).toContain('2022 (parcial)');
     // a value containing a comma AND a double-quote must be CSV-escaped
     expect(lines[1]).toContain('"São Paulo, ""Capital"""');
-    expect(lines[1]).toContain('todos os produtos');
+    // Until v1.108.26 the file wrote the whole banco's grid under an active basket whose UF cube
+    // had not landed, with "todos os produtos" here; now it waits for the basket's own grid.
+    expect(lines[1]).toContain('cesta selecionada');
   });
 
   it('non-partial year + cesta selecionada escopo', () => {
@@ -598,7 +618,7 @@ describe('exportActiveTableCSV — geo snapshot', () => {
       ufData: baseUf,
       ufLatestYear: 2021,
       ufYearPartial: false,
-      notFilteredByBasket: false,
+      basketGridPending: false,
     });
     window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
     const lines = lastCsv.replace('﻿', '').split('\n');
@@ -612,7 +632,7 @@ describe('exportActiveTableCSV — geo snapshot', () => {
       ufData: baseUf,
       ufLatestYear: null,
       ufYearPartial: false,
-      notFilteredByBasket: false,
+      basketGridPending: false,
     });
     window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
     const lines = lastCsv.replace('﻿', '').split('\n');
@@ -634,7 +654,7 @@ describe('exportActiveTableCSV — geo snapshot', () => {
       ],
       ufLatestYear: 2021,
       ufYearPartial: false,
-      notFilteredByBasket: false,
+      basketGridPending: false,
     });
     window.geoExportScope = 'region';
     window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
@@ -650,7 +670,7 @@ describe('exportActiveTableCSV — geo snapshot', () => {
       ufData: baseUf,
       ufLatestYear: 2021,
       ufYearPartial: false,
-      notFilteredByBasket: false,
+      basketGridPending: false,
     });
     window.geoExportScope = 'municipio';
     window.geoExportMunis = [
@@ -664,13 +684,33 @@ describe('exportActiveTableCSV — geo snapshot', () => {
     expect(lines[2]).toBe(`2021;Santos;SP;1000000;0;200000;cesta selecionada;sem recorte sub-UF;ambas as metades;${CORRECAO_CSV}`);
   });
 
+  it('uma quantidade ausente, por UF, por região ou por município, sai VAZIA, nunca 0 (v1.108.26)', () => {
+    const grade = { products: PRODUCTS, ufLatestYear: 2021, ufYearPartial: false, basketGridPending: false };
+    const linha = () => lastCsv.replace('﻿', '').split('\n')[1];
+    const resto = `cesta selecionada;sem recorte sub-UF;ambas as metades;${CORRECAO_CSV}`;
+
+    stubRegistry({ ...grade, ufData: [{ uf: 'PA', name: 'Pará', region: 'Norte', value: 5, q_mass: null, q_vol: 0 }] });
+    window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
+    expect(linha()).toBe(`2021;PA;Pará;Norte;5000000;;0;${resto}`);
+
+    stubRegistry({ ...grade, ufData: baseUf, regionData: [{ id: 'N', label: 'Norte', value: 6, q_mass: null, q_vol: 2 }] });
+    window.geoExportScope = 'region';
+    window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
+    expect(linha()).toBe(`2021;Norte;6000000;;2000000;${resto}`);
+
+    window.geoExportScope = 'municipio';
+    window.geoExportMunis = [{ city: 'Belém', uf: 'PA', value: 4, q_mass: null, q_vol: 0 }];
+    window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
+    expect(linha()).toBe(`2021;Belém;PA;4000000;;0;${resto}`);
+  });
+
   it('falls back to the per-UF table when geoExportScope is absent (unchanged default)', () => {
     stubRegistry({
       products: PRODUCTS,
       ufData: baseUf,
       ufLatestYear: 2021,
       ufYearPartial: false,
-      notFilteredByBasket: false,
+      basketGridPending: false,
     });
     // no window.geoExportScope set — export triggered before Geografia ever mounted.
     window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
@@ -691,7 +731,7 @@ describe('exportActiveTableCSV — concentration (sorted desc by value)', () => 
       ],
       ufLatestYear: 2021,
       ufYearPartial: false,
-      notFilteredByBasket: false,
+      basketGridPending: false,
     });
     window.exportActiveTableCSV({ view: 'concentration', summary: {}, database: 'ibge_pevs' });
     const lines = lastCsv.replace('﻿', '').split('\n');
@@ -829,7 +869,7 @@ describe('exportActiveTableCSV — a tabela SIDRA viaja junto com o arquivo', ()
   afterEach(() => { window.tabelaOptionsFor = _real; });
 
   const run = (summary) => {
-    stubRegistry({ products: PRODUCTS, ufData: UF_ROW, ufLatestYear: 2024, notFilteredByBasket: true });
+    stubRegistry({ products: PRODUCTS, ufData: UF_ROW, ufLatestYear: 2024 });
     window.exportActiveTableCSV({ view: 'geo', summary, database: 'ibge_pevs' });
     return lastCsv.replace('\ufeff', '').split('\n');
   };
@@ -863,7 +903,7 @@ describe('exportActiveTableCSV — o recorte sub-UF viaja junto com o arquivo', 
   const UF_ROW = [{ uf: 'PA', name: 'Pará', region: 'Norte', value: 5, q_mass: 1, q_vol: 2 }];
 
   it('nomeia o recorte em cada linha quando há um', () => {
-    stubRegistry({ products: PRODUCTS, ufData: UF_ROW, ufLatestYear: 2024, notFilteredByBasket: true });
+    stubRegistry({ products: PRODUCTS, ufData: UF_ROW, ufLatestYear: 2024 });
     window.geoMesh = () => MESH;
     window.exportActiveTableCSV({ view: 'geo', summary: { mesos: ['1502'] }, database: 'ibge_pevs' });
     const lines = lastCsv.replace('\ufeff', '').split('\n');
@@ -874,7 +914,7 @@ describe('exportActiveTableCSV — o recorte sub-UF viaja junto com o arquivo', 
   it('diz explicitamente que NÃO há recorte, em vez de deixar a coluna vazia', () => {
     // Uma célula vazia é ambígua: "sem recorte" ou "ninguém preencheu?". O leitor de
     // um CSV solto, sem chip nem permalink ao lado, não tem como desempatar.
-    stubRegistry({ products: PRODUCTS, ufData: UF_ROW, ufLatestYear: 2024, notFilteredByBasket: true });
+    stubRegistry({ products: PRODUCTS, ufData: UF_ROW, ufLatestYear: 2024 });
     window.geoMesh = () => MESH;
     window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
     expect(lastCsv.split('\n')[1]).toContain('sem recorte sub-UF');
@@ -971,7 +1011,7 @@ describe('exportActiveTableCSV — a sub-UF narrowing still loading or failed re
   const filtered = (extra) => ({
     products: PRODUCTS,
     ts: [{ y: 2021, v: 1, q_mass: 1, q_vol: 0, q_count: 0 }],
-    ufData: UF_ROW, ufLatestYear: 2021, ufYearPartial: false, notFilteredByBasket: false,
+    ufData: UF_ROW, ufLatestYear: 2021, ufYearPartial: false, basketGridPending: false,
     subUfLoading: false, subUfLoadError: null, ...extra,
   });
   const VIEWS = ['overview', 'value', 'geo', 'concentration'];
@@ -1008,6 +1048,52 @@ describe('exportActiveTableCSV — a sub-UF narrowing still loading or failed re
   });
 });
 
+// ── A grade por UF de uma cesta que ainda não chegou, ou falhou (v1.108.26) ───────────────
+// An active basket owns the UF grid: until its cube lands, or after it failed, the grid is
+// EMPTY and the screens hold their maps and rankings. The files drawn from that grid used to
+// write the whole banco's grid with "todos os produtos" in escopo_produto, a caveat a
+// spreadsheet does not carry along; on screen, PAM's açaí × AP + RS read RS at R$ 51 bi for
+// 5 to 15 s (prod, 2026-11-28) before the basket's AP settled at R$ 92 mi.
+describe('exportActiveTableCSV — an active basket’s UF grid on its way or failed refuses the file', () => {
+  const filtered = (extra) => ({
+    products: PRODUCTS,
+    ts: [{ y: 2021, v: 1, q_mass: 1, q_vol: 0, q_count: 0 }],
+    ufData: [{ uf: 'PA', name: 'Pará', region: 'N', value: 5, q_mass: 1, q_vol: 2 }],
+    regionData: [{ id: 'N', label: 'Norte', value: 5, q_mass: 1, q_vol: 2 }],
+    ufLatestYear: 2021, ufYearPartial: false,
+    subUfLoading: false, subUfLoadError: null, basketGridPending: false, basketGeoLoadError: null,
+    ...extra,
+  });
+  const pedir = (view) => window.prepareTableCSV({ view, summary: { basket: ['P1'] }, database: 'ibge_pevs' });
+  const SEM_GRADE = { ufData: [], regionData: [] };
+
+  it.each([['geo', 'uf'], ['geo', 'region'], ['concentration', undefined]])(
+    '%s (%s): on its way refuses with "carregando", after a failure with the failure', (view, escopo) => {
+      if (escopo) window.geoExportScope = escopo;
+      stubRegistry(filtered({ ...SEM_GRADE, basketGridPending: true }));
+      expect(pedir(view)).toMatchObject({ erro: true, motivo: 'carregando-cesta-por-uf' });
+      stubRegistry(filtered({ ...SEM_GRADE, basketGeoLoadError: 'HTTP 503' }));
+      expect(pedir(view)).toMatchObject({ erro: true, motivo: 'falha-cesta-por-uf' });
+      stubRegistry(filtered());
+      expect(pedir(view).erro).toBe(false); // counter-proof: the basket's grid is here
+    });
+
+  it('the município file reads the view’s own rows, which carry the basket: it does not wait', () => {
+    stubRegistry(filtered({ ...SEM_GRADE, basketGridPending: true }));
+    window.geoExportScope = 'municipio';
+    window.geoExportMunis = [{ city: 'Belém', uf: 'PA', value: 4, q_mass: 1, q_vol: 0 }];
+    window.geoExportMuniRead = { loading: false, loadError: null };
+    expect(pedir('geo').erro).toBe(false);
+  });
+
+  it('the rows that do export say they are the basket’s', () => {
+    stubRegistry(filtered());
+    window.exportActiveTableCSV({ view: 'concentration', summary: { basket: ['P1'] }, database: 'ibge_pevs' });
+    expect(lastCsv.split('\n')[1]).toContain('cesta selecionada');
+    expect(lastCsv).not.toContain('todos os produtos');
+  });
+});
+
 // ── As séries por produto sob um recorte sub-UF, e o cruzamento cesta × UF (v1.108.2) ──
 // The per-product series are NATIONAL: under a sub-UF recorte the file carried the whole
 // country's numbers in rows its recorte_geografico column labelled with the mesorregião. No
@@ -1020,7 +1106,7 @@ describe('exportActiveTableCSV — per-product series under a sub-UF recorte, an
     products: PRODUCTS,
     productTS: { P1: [{ y: 2020, v: 1.0, q: 2.0 }] },
     ts: [{ y: 2020, v: 1, q_mass: 1, q_vol: 0, q_count: 0 }],
-    ufData: [], ufLatestYear: 2020, ufYearPartial: false, notFilteredByBasket: false,
+    ufData: [], ufLatestYear: 2020, ufYearPartial: false, basketGridPending: false,
     subUfLoading: false, subUfLoadError: null, geoComboPending: false, geoComboLoadError: null,
     ...extra,
   });
@@ -1137,7 +1223,7 @@ describe('exportActiveTableCSV — a count column per thing counted', () => {
     uf: 'MT', name: 'Mato Grosso', region: 'Centro-Oeste', value: 900, q_mass: 0, q_vol: 0,
     q_count_stock: 80.4, q_count_flow: 3803.2,
   };
-  const GEO = { ufData: [MT], ufLatestYear: 2025, ufYearPartial: false, notFilteredByBasket: false };
+  const GEO = { ufData: [MT], ufLatestYear: 2025, ufYearPartial: false, basketGridPending: false };
   const header = () => lastCsv.replace('﻿', '').split('\n')[0].split(';');
   const firstRow = () => lastCsv.replace('﻿', '').split('\n')[1].split(';');
   const cell = (col) => firstRow()[header().indexOf(col)];

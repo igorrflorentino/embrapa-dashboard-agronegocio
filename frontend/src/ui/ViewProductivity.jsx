@@ -35,22 +35,28 @@ function ViewProductivity({ summary, conventions, database }) {
   }
 
   const activeCrop = data.crop.code;
+  // The crop's name, or none while the very first read of the banco is on its way (the
+  // producer remembers the list from then on): the titles then name no crop, instead of
+  // reading " · produtividade nacional" and "Onde  rende mais" (v1.108.26).
+  const cropName = data.crop.name || '';
   const yUnit = data.yieldUnit;
 
   // roundPresent, não Math.round: `Math.round(null) === 0` transformava um rendimento
   // AUSENTE (UF sem área colhida) em "0 kg/ha", uma afirmação que ninguém mediu.
   const fmtY    = (v) => window.numBR(window.roundPresent(v), 0) + ' ' + yUnit;
   // Sub-1000 values get the bare unit — without this tier they'd divide by 1e3 and round,
-  // so 500 ha rendered as "1 mil ha" and the empty/loading frame (0) as "0 mil ha".
-  const fmtArea = (v) => v >= 1e6 ? window.numBR(v / 1e6, 1) + ' mi ha' : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mil ha' : window.numBR(Math.round(v), 0) + ' ha';
+  // so 500 ha rendered as "1 mil ha" and the empty/loading frame (0) as "0 mil ha". An absent
+  // area or production is '—': `null >= 1e3` is false and `Math.round(null)` is 0, so it fell to
+  // the last tier and read "0 ha" (the serializer keeps the absence since v1.108.26).
+  const fmtArea = (v) => !Number.isFinite(v) ? '—' : v >= 1e6 ? window.numBR(v / 1e6, 1) + ' mi ha' : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mil ha' : window.numBR(Math.round(v), 0) + ' ha';
   // Abacaxi e coco-da-baía são CONTADOS (mil frutos), não pesados: o payload diz a unidade da
   // produção (`prodUnit`) e do rendimento (`yUnit`, frutos/ha). Sem isto, a tela os chamaria de
   // "t" e "kg/ha" — o rótulo errado que a fonte traz e que a base analítica deixou de repetir.
   // A produção chega em MIL frutos: 1 mi dela = 1 bi de frutos.
   const counted = data.prodUnit === 'mil frutos';
   const fmtProd = counted
-    ? (v) => v >= 1e6 ? window.numBR(v / 1e6, 1) + ' bi frutos' : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mi frutos' : window.numBR(Math.round(v), 0) + ' mil frutos'
-    : (v) => v >= 1e6 ? window.numBR(v / 1e6, 1) + ' mi t'  : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mil t'  : window.numBR(Math.round(v), 0) + ' t';
+    ? (v) => !Number.isFinite(v) ? '—' : v >= 1e6 ? window.numBR(v / 1e6, 1) + ' bi frutos' : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mi frutos' : window.numBR(Math.round(v), 0) + ' mil frutos'
+    : (v) => !Number.isFinite(v) ? '—' : v >= 1e6 ? window.numBR(v / 1e6, 1) + ' mi t'  : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mil t'  : window.numBR(Math.round(v), 0) + ' t';
 
   const series = data.series;
   // No series: the read is on its way, it failed, or the window has no year of the crop. Each
@@ -117,11 +123,16 @@ function ViewProductivity({ summary, conventions, database }) {
       {/* Distinct error state when /api/productivity FAILED (not "0% CAGR / sem histórico"). */}
       <window.LoadErrorNote error={data.loadError} />
 
-      {/* Crop selector */}
+      {/* Crop selector. With no list yet (the first read of the banco) it says why it is
+          empty instead of showing a bare label. */}
       <div className="pp-selector">
         <span className="pp-selector-label">Lavoura em análise</span>
         <div className="pp-chips">
-          {data.crops.map(c => (
+          {data.crops.length === 0 && (data.loading || data.loadError) ? (
+            <span className="caption">
+              {data.loadError ? 'não foi possível carregar as lavouras' : 'carregando as lavouras…'}
+            </span>
+          ) : data.crops.map(c => (
             <button key={c.code}
                     className={'pp-chip ' + (c.code === activeCrop ? 'on' : '')}
                     onClick={() => setCrop(c.code)}>
@@ -182,7 +193,7 @@ function ViewProductivity({ summary, conventions, database }) {
         <div className="card">
           <window.SectionHeader
             overline={`Rendimento médio · ${yUnit}`}
-            title={`${data.crop.name} · produtividade ${scopeWord}`}
+            title={cropName ? `${cropName} · produtividade ${scopeWord}` : `Produtividade ${scopeWord}`}
           />
           {semSerie ? semSerieNota : (
             <window.LineChart
@@ -193,7 +204,7 @@ function ViewProductivity({ summary, conventions, database }) {
         <div className="card">
           <window.SectionHeader
             overline={`Área colhida · ${data.areaUnit}`}
-            title={`${data.crop.name} · área colhida`}
+            title={cropName ? `${cropName} · área colhida` : 'Área colhida'}
           />
           {/* roundPresent, as the yield beside it: Math.round(null) === 0 would draw an
               absent area as a harvest of zero. */}
@@ -210,7 +221,7 @@ function ViewProductivity({ summary, conventions, database }) {
         <div className="card">
           <window.SectionHeader
             overline={last ? `Produtividade por UF · ${last.y}` : 'Produtividade por UF'}
-            title={`Onde ${data.crop.name} rende mais`}
+            title={cropName ? `Onde ${cropName} rende mais` : 'Onde a lavoura rende mais'}
             action={<span className="caption">{yUnit}</span>}
           />
           {semSerie ? semSerieNota

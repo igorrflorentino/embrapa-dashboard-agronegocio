@@ -289,6 +289,54 @@ describe('productivityData honours the period window but not the basket', () => 
     expect(shell.national.yieldCagr).toBeNull();
     expect(shell.series).toEqual([]);
   });
+
+  // v1.108.26: a click on a chip opened a read with no crop in its frame — the selector lost
+  // every chip and the titles read " · produtividade nacional" and "Onde  rende mais" until the
+  // series arrived. The crop list is the banco's (the seam reads it from the product list,
+  // whatever the window), so the last list a read brought back stands for the next one.
+  it('the frame of a later read keeps the banco’s crop list and names the crop it will bring', async () => {
+    const PAYLOAD = {
+      crop: { code: 'C1', name: 'Soja' },
+      crops: [
+        { code: 'C1', name: 'Soja', family: 'massa' },
+        { code: 'C9', name: 'Abacaxi', family: 'contagem' },
+      ],
+      yieldUnit: 'kg/ha', prodUnit: 't', areaUnit: 'ha',
+      series: [{ y: 2024, yieldKgHa: 3147, areaHa: 1, prodT: 1 }],
+      national: { yieldCagr: null }, states: [], byUF: [],
+    };
+    // The first read answers; every later one stays on its way.
+    let n = 0;
+    const f = vi.fn(() => (n++ === 0 ? jsonRes(PAYLOAD) : new Promise(() => {})));
+    const w = await loadAll(f);
+    window.UF_DATA = [];
+
+    // Before any read of the banco has come back there is no list to remember.
+    const cold = w.productivityData('ibge_pam', null, {});
+    expect(cold.crops).toEqual([]);
+    expect(cold.crop).toEqual({ code: '', name: '' });
+    await tick();
+    expect(w.productivityData('ibge_pam', null, {}).crop.name).toBe('Soja'); // resolved
+
+    // A click on Abacaxi: the read is on its way, and its frame keeps the chips and names it,
+    // with the units of a COUNTED crop (it is not weighed).
+    const clicked = w.productivityData('ibge_pam', 'C9', {});
+    expect(clicked.loading).toBe(true);
+    expect(clicked.crops.map((c) => c.code)).toEqual(['C1', 'C9']);
+    expect(clicked.crop).toEqual({ code: 'C9', name: 'Abacaxi' });
+    expect([clicked.yieldUnit, clicked.prodUnit]).toEqual(['frutos/ha', 'mil frutos']);
+
+    // A new window with no crop asked: the seam brings the first of the list.
+    const window2 = w.productivityData('ibge_pam', null, { startDate: '2010-01-01', states: ['PA'] });
+    expect(window2.crop).toEqual({ code: 'C1', name: 'Soja' });
+    expect([window2.yieldUnit, window2.prodUnit]).toEqual(['kg/ha', 't']);
+    // And the UFs the read is scoped to, as the payload will echo them: the titles keep their
+    // scope word ("no PA") instead of reading "nacional" until the series lands.
+    expect(window2.states).toEqual(['PA']);
+
+    // Another banco has a list of its own, and none has come back.
+    expect(w.productivityData('outro_banco', null, {}).crops).toEqual([]);
+  });
 });
 
 // The audit gap (deferred item 2): the origin-UF dimension was dropped on the

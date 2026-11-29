@@ -788,6 +788,14 @@ window.monthlyData = function monthlyData(bancoId, summary) {
         series: [],
       };
 };
+// The crop list of each banco, as the last read of it brought back. The list is a property of
+// the BANCO — the seam reads it from the banco's product list, whatever the window or the UFs
+// (seam.productivity) — so it stands for the next read of the same banco while that one is on
+// its way. Without it the shell had no crop at all: a click on a chip emptied the selector, and
+// the titles read " · produtividade nacional" and "Onde  rende mais" until the series arrived
+// (v1.108.26).
+const PRODUCTIVITY_CROPS = new Map();
+
 // PAM área × rendimento (backs ViewProductivity). Resource-backed: fetches the
 // real /api/productivity (production ÷ harvested area → yield kg/ha, server-side)
 // for the selected crop. The router only renders this view for a yield-capable
@@ -820,21 +828,31 @@ window.productivityData = function productivityData(bancoId, crop, summary) {
     // rate is absent. `yieldCagr: 0` read "CAGR +0,0%" beside "0 kg/ha · 0 vs. 0" until the
     // series arrived (v1.108.25).
     const loadError = errorOf(key);
+    // The crop this read will bring, from the banco's remembered list: the one asked for, or,
+    // with none asked, the first of the list — the seam's own fallback. Its family gives the
+    // units, so a counted crop (abacaxi, mil frutos) is not labelled kg/ha while it loads.
+    const crops = PRODUCTIVITY_CROPS.get(bancoId) || [];
+    const known = crop ? crops.find((c) => c.code === crop) : crops[0];
+    const counted = !!known && known.family === 'contagem';
     return {
       preview: false,
       loading: !loadError,
       loadError,
       notApplicable,
-      crop: { code: '', name: '' },
-      crops: [],
-      yieldUnit: 'kg/ha',
+      crop: known ? { code: known.code, name: known.name } : { code: crop || '', name: '' },
+      crops,
+      yieldUnit: counted ? 'frutos/ha' : 'kg/ha',
+      prodUnit: counted ? 'mil frutos' : 't',
       areaUnit: 'ha',
       series: [],
       national: { yieldCagr: null },
-      states: [],
+      // The UFs the read is scoped to, as the payload will echo them: the scope word of the
+      // titles ("nacional", "no PA") must not change when the series lands.
+      states: Array.isArray(summary && summary.states) ? summary.states : [],
       byUF: [],
     };
   }
+  if (Array.isArray(data.crops) && data.crops.length) PRODUCTIVITY_CROPS.set(bancoId, data.crops);
   // The per-UF tile map needs col/row tile coords the /api omits — decorate from
   // the UF_DATA registry, exactly like the snapshot's ufData (decorate.js).
   return { ...data, notApplicable, byUF: decorateUfRows(data.byUF) };

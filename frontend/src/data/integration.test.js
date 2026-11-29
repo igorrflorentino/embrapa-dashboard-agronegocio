@@ -156,7 +156,8 @@ describe('integration: snapshot → decorate → applyFilters (baseline, no filt
 
     // All-time UF universe (the "/27" denominator) spans every covered year.
     expect(view.ufDataFull.map((u) => u.uf).sort()).toEqual(['PA', 'RS']);
-    expect(view.notFilteredByBasket).toBe(false);
+    expect(view.basketGridPending).toBe(false);
+    expect(view.basketGeoLoadError).toBeNull();
   });
 
   it('decorates the quality breakdown via the shared taxonomy', async () => {
@@ -216,25 +217,27 @@ describe('integration: a state filter reaches the per-product series through /ap
 });
 
 describe('integration: a product basket pulls the geoYearly cube through to the map', () => {
-  it('is honest (notFilteredByBasket) while the cube loads, then narrows to it', async () => {
+  it('holds the grid empty while the cube loads, then narrows to it', async () => {
     const f = makeFetch();
     const { ds, applyFilters } = await boot(f);
     await ds.load('ibge_pevs');
 
-    // First render: the cube fetch is COLD → geoYearly returns null → the territorial
-    // split still shows the all-products snapshot, flagged honestly.
+    // First render: the cube fetch is COLD → geoYearly has no rows yet → the territorial split
+    // is EMPTY and says it is on its way. Until v1.108.26 it showed the all-products snapshot
+    // (PA 100) under the basket's chip meanwhile.
     const cold = applyFilters({ basket: ['A'] }, 'ibge_pevs');
-    expect(cold.notFilteredByBasket).toBe(true);
-    expect(cold.ufData.find((u) => u.uf === 'PA').value).toBe(100); // all-products snapshot
+    expect(cold.basketGridPending).toBe(true);
+    expect(cold.ufData).toEqual([]);
+    expect(cold.regionData).toEqual([]);
     // The national series IS basket-aware via productTS even before the cube (product A only).
     expect(cold.ts.find((d) => d.y === 2021).v).toBeCloseTo(0.033); // 33/1000
 
     // The geoYearly resource fetch resolves; the boundary would re-render.
     await settle();
 
-    // Second render: the cube is hot → the map reflects product A × UF, note cleared.
+    // Second render: the cube is hot → the map reflects product A × UF, nothing waits.
     const hot = applyFilters({ basket: ['A'] }, 'ibge_pevs');
-    expect(hot.notFilteredByBasket).toBe(false);
+    expect(hot.basketGridPending).toBe(false);
     expect(hot.ufData.find((u) => u.uf === 'PA').value).toBe(55); // cube 2021 PA, decorated
     expect(hot.ufData.find((u) => u.uf === 'PA')).toMatchObject({ col: 7, row: 2, region: 'N' });
     // Series from the cube: Σ all cube UFs ÷ 1000 for 2021 = (55+9)/1000.

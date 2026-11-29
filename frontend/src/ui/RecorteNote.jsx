@@ -92,16 +92,60 @@ function SeriesPorUfNote({ filtered }) {
 }
 window.SeriesPorUfNote = SeriesPorUfNote;
 
-// Why a geo card under a product basket still shows ALL products (applyFilters'
-// notFilteredByBasket): the basket's UF cube is on its way, or it failed. One clause for the
-// three cards that say it (Visão geral, Geografia, Concentração), so they cannot disagree.
-// Until v1.108.2 they gave a third reason in both states — "sem grão produto × UF nesta
-// agregação" — written before the cube existed, and a failed cube was never told apart.
-window.cestaPorUfMotivo = function cestaPorUfMotivo(filtered) {
-  return filtered && filtered.basketGeoLoadError
-    ? 'não foi possível carregar a distribuição por UF da cesta selecionada (falha de rede ou do servidor)'
-    : 'a distribuição por UF da cesta selecionada ainda está carregando';
+// Where an active basket's UF grid stands (applyFilters' basketGridPending and
+// basketGeoLoadError, v1.108.26) — what a geographic card says in its numbers' place. Until the
+// basket's cube lands, or after it failed, the grid is EMPTY: the all-products grid is not the
+// basket's, and until v1.108.26 the cards drew it under a note ("reflete todos os produtos"),
+// so a screen read the whole banco under the basket's chip for the seconds of a cold cube, and
+// for good after a failure. One place for the wording, so the screens that hold their maps,
+// rankings and concentration by UF cannot describe one read in different words.
+//   { estado: 'carregando', texto, curto }     — on its way;
+//   { estado: 'falha', erro, texto, curto }    — failed for good;
+// `texto` is a sentence for a card's body, `curto` a clause for a KPI's subtitle. Null when
+// nothing needs saying: no basket, its cube is here, or a sub-UF recorte owns the grid (its
+// own state is said apart).
+window.cestaPorUf = function cestaPorUf(filtered) {
+  if (!filtered) return null;
+  if (filtered.basketGeoLoadError) {
+    return {
+      estado: 'falha',
+      erro: filtered.basketGeoLoadError,
+      texto: 'Não foi possível carregar a distribuição por UF da cesta selecionada.',
+      curto: 'cesta por UF não carregada',
+    };
+  }
+  if (filtered.basketGridPending) {
+    return {
+      estado: 'carregando',
+      texto: 'Carregando a distribuição por UF da cesta selecionada…',
+      curto: 'carregando a cesta por UF…',
+    };
+  }
+  return null;
 };
+
+// The alert a screen shows above its geographic cards when the basket's UF grid FAILED: each
+// card then says it has no number and points here. Nothing while it loads (each card says that
+// itself) or with nothing to say. LoadErrorNote's generic sentence ("os valores exibidos podem
+// estar incompletos") would be wrong here: no value of the basket by UF is shown at all.
+// `efeito` names what goes without numbers on the screen that mounts it, as a clause.
+function CestaPorUfNote({ filtered, efeito = 'Os mapas e os rankings por UF e por região ficam sem números' }) {
+  const cesta = window.cestaPorUf(filtered);
+  if (!cesta || cesta.estado !== 'falha') return null;
+  return (
+    <div className="card subtle na-note" role="alert"
+         style={{ borderLeft: '4px solid var(--err, #b71c1c)' }}>
+      <p className="cs-note" style={{ margin: 0 }}>
+        <window.Icon name="warning" size={14} />
+        <span>
+          {cesta.texto} {efeito} (falha de rede ou do servidor). Recarregue a página para tentar
+          de novo.
+        </span>
+      </p>
+    </div>
+  );
+}
+window.CestaPorUfNote = CestaPorUfNote;
 
 window.RecorteNote = RecorteNote;
 export default RecorteNote;

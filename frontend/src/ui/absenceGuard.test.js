@@ -127,9 +127,13 @@ const TOTAL_MASCARADO = /\b(?:const|let|var)\s+\w+\s*=[^;\n]*\|\|\s*1\s*;/;
 // v1.108.8, and the per-product CSV's `(d.q || 0)` went through this sweep unseen. `shareV`
 // (Valor agregado) came in the same way; its function returns null whole before it could emit
 // it null, and listing it only makes the sweep check who reads it.
+// `q_mass`, `q_vol` and `q_count` (products by UF and by município) and `areaHa` and `prodT`
+// (Produtividade) are nullable since v1.108.26: until then `_num` zeroed them on the server, so
+// a herd counted in heads carried a mass of 0, and the sweep had nothing to look at.
 const CAMPOS_ANULAVEIS = [
-  'coefPct', 'fobPricedShare', 'gatePricedShare', 'markup', 'price', 'pricedShare', 'q',
-  'qPriced', 'share', 'shareV', 'v', 'vPriced', 'value', 'valueShare', 'yieldKgHa',
+  'areaHa', 'coefPct', 'fobPricedShare', 'gatePricedShare', 'markup', 'price', 'pricedShare',
+  'prodT', 'q', 'q_count', 'q_mass', 'q_vol', 'qPriced', 'share', 'shareV', 'v', 'vPriced',
+  'value', 'valueShare', 'yieldKgHa',
 ];
 const _campos = CAMPOS_ANULAVEIS.join('|');
 
@@ -436,7 +440,20 @@ describe('varredura: coerção da ausência para zero', () => {
 // posição (vai para o fim), e nenhum número sai para a tela.
 const CAMPO_ZERADO = new RegExp(`\\.(?:${_campos})\\s*\\|\\|\\s*0(?![.0-9])`);
 
+// The four quantity sums of dataFilters (v1.108.26). `q_mass` and `q_vol` became nullable in ONE
+// contract, products by UF and by município; these sums read another, the UF × year grid and
+// the município cube, which share the names and not the rule.
+const GRADE_SOMA_NUMEROS =
+  'a grade UF × ano e o cubo por município (`_uf_yearly` e `_municipio_yearly` no servidor) ' +
+  'somam cada família com `_num` e mandam a quantidade sempre como número, então o `|| 0` não ' +
+  'dispara com o dado real. O `q_mass`/`q_vol` que pode chegar nulo é o de products-by-uf e ' +
+  'products-by-municipio (v1.108.26), que não passa por esta soma.';
+
 const PERMITIDOS_CAMPO_ZERADO = [
+  { trecho: 'row.q_mass += r.q_mass || 0;', razao: `dataFilters.rollupMuniCubeToUf: ${GRADE_SOMA_NUMEROS}` },
+  { trecho: 'row.q_vol += r.q_vol || 0;', razao: `dataFilters.rollupMuniCubeToUf: ${GRADE_SOMA_NUMEROS}` },
+  { trecho: 'qMass += (r.q_mass || 0);', razao: `dataFilters.sumStates: ${GRADE_SOMA_NUMEROS}` },
+  { trecho: 'qVol  += (r.q_vol  || 0);', razao: `dataFilters.sumStates: ${GRADE_SOMA_NUMEROS}` },
   {
     trecho: '.map(c => ({ c, v: filtered.allProductTS[c].slice(-1)[0]?.v || 0 }))',
     razao: 'Comparativo e Perfil do produto: é a CHAVE que escolhe os produtos padrão, e a ' +

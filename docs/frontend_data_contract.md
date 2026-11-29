@@ -442,7 +442,13 @@ município passes the cascade iff it clears every active facet (intersection).
   PPM from their serving marts and COMEX from its export side (PAM and PPM since v1.107.0).
   `measure_kind` is `'stock' | 'flow'` on PPM rows and `null` elsewhere: a herd arrives with
   `value: null` BY NATURE, a flow the convention does not reach with `value: null` too, and only
-  this field tells the two apart. **`available` is whether the banco has a reader at that grain
+  this field tells the two apart. Each quantity family is summed apart (`sum(case when family =
+  … then qty_base end)`), so `q_mass` / `q_vol` / `q_count` are `null` in every family but the
+  product's own (v1.108.26): a product counted in heads has no mass, not a mass of zero. Until
+  then the serializer zeroed them (`_num`), and a screen ranking by mass could not name the
+  products the source records at zero without naming every product of another unit beside them.
+  `GET /api/productivity` follows the same rule for `areaHa` and `prodT` (§ `ProductivityData` in
+  `contracts.js`). **`available` is whether the banco has a reader at that grain
   at all** — an empty `products` with `available: false` was never measured (COMTRADE; COMEX by
   município); with `available: true` it is a measured "nothing registered". The producers
   (`productsByUf`, `productsByMunicipio`) add `loading` and `loadError` on top, so a screen never

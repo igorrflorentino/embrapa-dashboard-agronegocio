@@ -15,7 +15,8 @@ import './countUnits.js';
    * @param {object}   a
    * @param {string[]} a.families     the basket's quantity families ('mass', 'volume', 'count')
    * @param {object[]} a.countGroups  applyFilters' countGroups for the basket
-   * @param {object[]} a.rows         the per-UF rows the map draws (real UFs only)
+   * @param {object[]|null} a.rows    the per-UF rows the map draws (real UFs only); null while
+   *                                   they are not known (the grid on its way, or failed)
    * @param {object}   a.units        { value, mass, volume: {unit, mul}, count: {mul} }
    * @param {object}   a.conv         the active conventions (names a count group's unit)
    * @returns {{dims: object[], refused: object[], massUnavail: boolean, volUnavail: boolean}}
@@ -26,7 +27,12 @@ import './countUnits.js';
     const fam = (f) => (families || []).includes(f);
     // A metric is offered only when the per-UF rows CARRY it: a family in the basket whose
     // per-UF reader returns no quantity would otherwise draw an all-zero map.
-    const has = (key) => (rows || []).some((u) => (u[key] || 0) > 0);
+    // With the rows not known yet (null), every metric of the basket's families stays offered
+    // and none is said to be missing (v1.108.26). Decided from an empty grid, the selector fell
+    // to Valor alone, the view threw the researcher's metric away, and a note said the
+    // quantities "ainda não estão disponíveis nesta fonte" while they were on their way.
+    const known = Array.isArray(rows);
+    const has = (key) => !known || rows.some((u) => (u[key] || 0) > 0);
     const massAvail = fam('mass') && has('q_mass');
     const volAvail = fam('volume') && has('q_vol');
     const groups = fam('count') ? (countGroups || []) : [];

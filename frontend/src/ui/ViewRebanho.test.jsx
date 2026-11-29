@@ -110,6 +110,22 @@ describe('ViewRebanho — the herd (efetivo) perspective', () => {
     expect(bov.data[bov.data.length - 1].v).toBeCloseTo(234e6, 0);
   });
 
+  // v1.108.26: Plotly's legend sat above the plot in an 18 px margin, and with the eight species
+  // of the PPM it wrapped over the start of the lines (157 px of legend, 129 px of it over the
+  // plot at 1280 px, with a scroll bar). The legend is a row under the chart now, one item per
+  // line in the line's own colour.
+  it('the evolution’s legend is a row under the chart, not Plotly’s over the lines', () => {
+    stubGlobals(FIXTURE);
+    const { container } = render(<ViewRebanho summary={{}} database="ibge_ppm" conventions={conv()} />);
+    expect(multiLineProps.showLegend).toBe(false);
+    const card = container.querySelector('.mlc').closest('.card');
+    const itens = [...card.querySelectorAll('.pc-legend .pc-legend-item')];
+    expect(itens.map(i => i.textContent)).toEqual(['Bovino', 'Suíno']);
+    // Each dot is its line's colour, so the row reads as the chart's legend.
+    expect(itens.map(i => i.querySelector('.pc-legend-dot').style.background))
+      .toEqual(multiLineProps.series.map(s => s.color));
+  });
+
   it('defaults focus to the largest herd (Bovino) and shows its efetivo headcount KPI', () => {
     stubGlobals(FIXTURE);
     const { container } = render(<ViewRebanho summary={{}} database="ibge_ppm" conventions={conv()} />);

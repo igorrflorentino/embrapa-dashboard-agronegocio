@@ -769,6 +769,51 @@ describe('ViewTerritoryProfile — at UF level under a sub-UF narrowing', () => 
   });
 });
 
+// v1.108.26: an active basket owns the UF grid too, EMPTY until its cube lands or after it
+// failed. The trajectory and the two indicators read off the grid wait, naming the basket's
+// read; until then they drew the whole banco's grid under the basket's chip (Notas da v1.108.23).
+describe('ViewTerritoryProfile — at UF level under a basket whose UF grid is not here', () => {
+  const val = (c, label) => kpi(c, label).querySelector('.kpi-value').textContent;
+  const sub = (c, label) => kpi(c, label).querySelector('.kpi-sub').textContent;
+  const open = (filtered) => {
+    stubGlobals(filtered);
+    return render(<View summary={{}} database="ibge_pevs" conventions={CONV} />).container;
+  };
+
+  it('on its way: the trajectory and every indicator wait, naming the basket', () => {
+    const c = open({ ...BASE, basketGridPending: true, basketGeoLoadError: null });
+    expect(val(c, 'Participação')).toBe('…');
+    expect(sub(c, 'Participação')).toBe('carregando a cesta por UF…');
+    expect(val(c, 'Posição')).toBe('…');
+    expect(sub(c, 'Posição')).toBe('carregando a cesta por UF…');
+    expect(sub(c, 'Valor')).toBe('carregando a série…');
+    expect(c.textContent).toContain('Carregando a série…');
+    expect(c.querySelector('.line-chart')).toBeNull();
+    expect(c.textContent).not.toContain('sub-UF');
+  });
+
+  it('failed: "—", the basket’s own alert, and nothing says it is still coming', () => {
+    const c = open({ ...BASE, basketGridPending: false, basketGeoLoadError: 'HTTP 503' });
+    expect(val(c, 'Participação')).toBe('—');
+    expect(sub(c, 'Participação')).toBe('indisponível: a cesta por UF não carregou');
+    expect(sub(c, 'Posição')).toBe('indisponível: a cesta por UF não carregou');
+    expect(sub(c, 'Valor')).toBe('não foi possível carregar a série');
+    const alerta = c.querySelector('[role="alert"]');
+    expect(alerta.textContent).toContain('Não foi possível carregar a distribuição por UF da cesta selecionada.');
+    expect(alerta.textContent).toContain('A trajetória, a participação e a posição da UF ficam sem números');
+    // The generic note says the values shown "podem estar incompletos": none is shown.
+    expect(c.querySelector('.load-err')).toBeNull();
+    expect(c.textContent).not.toMatch(/[Cc]arregando|sub-UF/);
+  });
+
+  it('control: with the basket’s grid here, the trajectory and the share are measured', () => {
+    const c = open({ ...BASE, basketGridPending: false, basketGeoLoadError: null });
+    expect(c.querySelector('.line-chart')).not.toBeNull();
+    expect(val(c, 'Participação')).not.toMatch(/^(…|—)$/);
+    expect(c.querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
 // A combination is named in the plural, and the verb after it must agree: the composition
 // card read "O que 2 municípios selecionados produz" until v1.108.2.
 describe('ViewTerritoryProfile — o título da composição concorda com o lugar', () => {

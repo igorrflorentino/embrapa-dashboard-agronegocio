@@ -417,7 +417,7 @@ describe('applyFilters — share e valueShare vêm ambos do ACERVO', () => {
   });
 });
 describe('applyFilters — state + basket narrowing (geoYearly cube)', () => {
-  it('a loaded basket cube drives ufData/ts and clears the notFilteredByBasket transient', () => {
+  it('a loaded basket cube drives ufData/ts, and the grid no longer waits (basketGridPending)', () => {
     const snap = makeSnapshot();
     // Basket-scoped (UF × year) cube — value in mi, decorated client-side.
     const geoCube = [
@@ -430,7 +430,7 @@ describe('applyFilters — state + basket narrowing (geoYearly cube)', () => {
       'ibge_pevs',
     );
     // cube loaded → not pending, basket honoured by the territorial grid.
-    expect(out.notFilteredByBasket).toBe(false);
+    expect(out.basketGridPending).toBe(false);
     expect(out.geoComboPending).toBe(false);
     // ufData restricted to PA (the selected state) via the cube rollup.
     expect(out.ufData.map((u) => u.uf)).toEqual(['PA']);
@@ -439,11 +439,12 @@ describe('applyFilters — state + basket narrowing (geoYearly cube)', () => {
     expect(y2021.v).toBeCloseTo(6, 6);
   });
 
-  it('basket active but cube NOT loaded (rows: null) flags notFilteredByBasket', () => {
+  it('basket active but cube NOT loaded (rows: null): the grid waits EMPTY (basketGridPending)', () => {
     const snap = makeSnapshot();
     installGlobals(snap, { geoCube: null }); // geoYearly's rows are null → cube pending
     const out = window.applyFilters({ basket: ['P1', 'P2'] }, 'ibge_pevs');
-    expect(out.notFilteredByBasket).toBe(true);
+    expect(out.basketGridPending).toBe(true);
+    expect(out.ufData).toEqual([]); // never the all-products snapshot under the basket
   });
 
   it('basket + state both active with no cube → geoComboPending (refuse the wrong number)', () => {

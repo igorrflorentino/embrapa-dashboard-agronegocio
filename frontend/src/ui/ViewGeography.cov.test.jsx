@@ -185,7 +185,9 @@ function fullFixture(overrides = {}) {
     yearEnd: 2020,
     ufLatestYear: 2020,
     ufYearPartial: false,
-    notFilteredByBasket: false,
+    // Where an active basket's UF grid stands (v1.108.26): on its way, or failed for good.
+    basketGridPending: false,
+    basketGeoLoadError: null,
     ufYearlySeries: UF_YEARLY,
     muniYearlySeries: [],
     subUfActive: false,
@@ -360,25 +362,109 @@ describe('ViewGeography — gating and honest-note branches', () => {
     expect(container.textContent).not.toContain('Distribuição por município');
   });
 
-  it('shows the basket note when the territorial split is not basket-filtered', () => {
-    stubGlobals(fullFixture({ notFilteredByBasket: true }));
+  // v1.108.26: an active basket owns the UF grid, EMPTY until its cube lands or after it failed
+  // (applyFilters). Until then the cards drew the snapshot's all-products grid under a note —
+  // measured on prod 2026-11-28, PAM's açaí × AP + RS drew RS at R$ 51 bi and AP at R$ 243 mi
+  // for 5 to 15 s, before AP settled at R$ 92 mi.
+  const CESTA_A_CAMINHO = { basketGridPending: true, ufData: [], regionData: [], ufYearlySeries: [] };
+  const CESTA_FALHOU = { basketGeoLoadError: 'HTTP 503', ufData: [], regionData: [], ufYearlySeries: [] };
+
+  it('the basket’s UF grid on its way: the maps wait, the metric stays, and nothing reads as data', () => {
+    stubGlobals(fullFixture(CESTA_A_CAMINHO));
     const { container } = render(
-      <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: true }} />
+      <ViewGeography families={['mass']} summary={AT_REGIAO} database="ibge_pevs" conventions={{ autoScale: true }} />
     );
-    expect(container.textContent).toContain('todos os produtos');
-    // The reason is the cube's state: on its way here. Until v1.108.2 the note claimed there
-    // was no product × UF grain at all — which exists, and arrives a moment later.
-    expect(container.textContent).toContain('a distribuição por UF da cesta selecionada ainda está carregando');
-    expect(container.textContent).not.toContain('não há grão produto × UF');
+    // No map of an empty grid (every UF "sem dado") and no bars saying no região produced.
+    expect(choroProps).toBeUndefined();
+    expect(regionBarsProps).toBeUndefined();
+    expect(container.textContent).toContain('Carregando a distribuição por UF da cesta selecionada…');
+    expect(container.textContent).toContain('Carregando o histórico da cesta selecionada…');
+    expect(container.textContent).not.toMatch(
+      /todos os produtos|Nenhuma macrorregião|ainda não est(á|ão) disponíve|Sem histórico anual/);
+    // The selector does not read the empty grid as a source without quantities.
+    expect(container.textContent).toContain('Quantidade (massa)');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('says the basket’s UF split FAILED when it did — not that it is still coming', () => {
-    stubGlobals(fullFixture({ notFilteredByBasket: true, basketGeoLoadError: 'HTTP 503' }));
+  it('the basket’s UF grid FAILED: one alert, and each card by UF or região says it has no number', () => {
+    stubGlobals(fullFixture(CESTA_FALHOU));
     const { container } = render(
       <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: true }} />
     );
-    expect(container.textContent).toContain('não foi possível carregar a distribuição por UF da cesta selecionada');
-    expect(container.textContent).not.toContain('ainda está carregando');
+    const alertas = container.querySelectorAll('[role="alert"]');
+    expect(alertas).toHaveLength(1);
+    expect(alertas[0].textContent).toContain('Não foi possível carregar a distribuição por UF da cesta selecionada.');
+    expect(choroProps).toBeUndefined();
+    expect(tileMapProps).toBeUndefined();
+    expect(barChartCalls).toHaveLength(0);
+    // The map, the UF ranking and the region sum, each in its numbers' place.
+    expect(container.textContent.match(/Sem números: a distribuição por UF da cesta não foi carregada/g))
+      .toHaveLength(3);
+    expect(container.textContent).toContain('Sem histórico: a distribuição por UF da cesta não foi carregada');
+    expect(container.textContent).not.toMatch(/[Cc]arregando|todos os produtos|Nenhuma UF/);
+  });
+
+  it('the tiles wait too, and the UF in the trail keeps its name with no row to read it from', () => {
+    stubGlobals(fullFixture(CESTA_A_CAMINHO));
+    const { container } = render(
+      <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: true }} />
+    );
+    fireEvent.click([...container.querySelectorAll('button')].find((b) => b.textContent === 'Blocos'));
+    expect(tileMapProps).toBeUndefined();
+    expect(container.textContent).toContain('Carregando a distribuição por UF da cesta selecionada…');
+    cleanup();
+    stubGlobals(fullFixture(CESTA_A_CAMINHO));
+    const c2 = render(
+      <ViewGeography families={['mass']} summary={atMunicipio('PA')} database="ibge_pevs" conventions={{ autoScale: true }} />
+    ).container;
+    expect(c2.querySelector('.geo-trail').textContent).toContain('Pará');
+  });
+
+  it('the "Base de dados" read waits for the map year while the basket’s grid is on its way', () => {
+    stubGlobals(fullFixture(CESTA_A_CAMINHO), {
+      productsByUf: { products: [{ code: 'P1', name: 'Açaí', value: 40 }] },
+    });
+    const { container } = render(
+      <ViewGeography families={['mass']} summary={{ states: ['PA'], basket: ['P1'] }} database="ibge_pevs"
+                     conventions={{ autoScale: true }} />
+    );
+    // ufLatestYear is a stand-in meanwhile: a read now would ask a year the screen may not
+    // show, and ask again when the grid lands.
+    expect(productsByUfCalls).toHaveLength(0);
+    // The card stays, and says why it has no bars, in the words of the cards above it.
+    const card = [...container.querySelectorAll('.card')]
+      .find((c) => c.textContent.includes('Produtos do estado (PA)'));
+    expect(card).toBeTruthy();
+    expect(card.textContent).toContain('Carregando a distribuição por UF da cesta selecionada…');
+    expect(card.textContent).not.toMatch(/Açaí|ranking por|\d{4}/);
+  });
+
+  it('the "Base de dados" card waits for a sub-UF recorte too, and reads once it lands', () => {
+    stubGlobals(fullFixture({ subUfLoading: true }), {
+      productsByUf: { products: [{ code: 'P1', name: 'Açaí', value: 40 }] },
+    });
+    const { container } = render(
+      <ViewGeography families={['mass']} summary={{ states: ['PA'] }} database="ibge_pevs"
+                     conventions={{ autoScale: true }} />
+    );
+    expect(productsByUfCalls).toHaveLength(0);
+    const card = [...container.querySelectorAll('.card')]
+      .find((c) => c.textContent.includes('Produtos do estado (PA)'));
+    expect(card.textContent).toContain('Carregando o recorte geográfico…');
+    cleanup();
+    // Control: the grid resolved, the card reads its year and shows the product.
+    stubGlobals(fullFixture(), {
+      productsByUf: { products: [{ code: 'P1', name: 'Açaí', value: 40 }] },
+    });
+    const c2 = render(
+      <ViewGeography families={['mass']} summary={{ states: ['PA'] }} database="ibge_pevs"
+                     conventions={{ autoScale: true }} />
+    ).container;
+    expect(productsByUfCalls).toHaveLength(1);
+    const lido = [...c2.querySelectorAll('.card')]
+      .find((c) => c.textContent.includes('Produtos do estado (PA)'));
+    expect(lido.textContent).toContain('ranking por');
+    expect(lido.textContent).not.toContain('Carregando');
   });
 
   it('shows the mass-unavailable note when the family is in the basket but per-UF has no mass', () => {
@@ -1079,7 +1165,7 @@ describe('ViewGeography — the município read loading, failed or empty', () =>
 
   it('a read that answered empty is the only one that says "sem dados"', () => {
     const c = openPA()(() => { window.geoMeshState = meshOk; window.municipioYearly = cube({ rows: [] }); });
-    expect(c.textContent).toContain('Sem dados por município na seleção atual: nenhum município de PA tem');
+    expect(c.textContent).toContain('Sem dados por município em 2020: nenhum município de PA tem');
     expect(c.textContent).toContain('Sem histórico anual por município na seleção atual.');
     expect(c.textContent).not.toMatch(/Carregando|falhou/);
     expect(c.querySelector('.load-err')).toBeNull();
@@ -1169,6 +1255,35 @@ describe('ViewGeography — the município read loading, failed or empty', () =>
     );
     expect(container.textContent).not.toMatch(/Sem números|Carregando o recorte geográfico/);
     expect(cardOf(container, '10 maiores').querySelector('.barchart')).not.toBeNull();
+  });
+
+  // The view's own município read ranked at the cube's latest year, the STATE's, under the map
+  // year, the latest of the whole UF grid (v1.108.26). A produto the state stopped reporting
+  // before the others: the card measured the state's last year under the label of another, and
+  // the município CSV wrote that other year in `ano` beside the older rows.
+  const linhasPA = (ano, [abaetetuba, abel]) => [
+    { year: ano, cityCode: '1500107', uf: 'PA', value: abaetetuba, q_mass: 1, q_vol: 0, q_count_stock: 0, q_count_flow: 0 },
+    { year: ano, cityCode: '1500131', uf: 'PA', value: abel, q_mass: 1, q_vol: 0, q_count_stock: 0, q_count_flow: 0 },
+  ];
+  it('a state whose municípios stop before the map year: nothing from an older year under its label', () => {
+    const c = openPA()(() => {
+      window.geoMeshState = meshOk;
+      window.municipioYearly = cube({ rows: linhasPA(2019, [40, 10]) });
+    });
+    expect(c.textContent).toContain('Sem dados por município em 2020: nenhum município de PA tem '
+      + 'registro de valor nesse ano.');
+    expect(c.querySelector('.munimap')).toBeNull();
+    expect(window.geoExportMunis).toEqual([]);
+  });
+
+  it('control: with the map year in the cube, the card draws that year’s municípios', () => {
+    // Abel Figueiredo leads in 2020 and Abaetetuba in 2019: the order says which year is drawn.
+    openPA()(() => {
+      window.geoMeshState = meshOk;
+      window.municipioYearly = cube({ rows: [...linhasPA(2019, [40, 10]), ...linhasPA(2020, [10, 40])] });
+    });
+    expect(muniMapProps.data.map((m) => m.city)).toEqual(['Abel Figueiredo', 'Abaetetuba']);
+    expect(window.geoExportMunis.map((m) => m.city)).toEqual(['Abel Figueiredo', 'Abaetetuba']);
   });
 
   it('hands the município read state to the CSV export, so an empty list is not read as "nada"', () => {
@@ -1362,6 +1477,51 @@ describe('ViewGeography — os rankings mostram só quem produziu (v1.108.25)', 
       expect(container.textContent).toContain('Nenhum município de PA tem valor acima de zero em 2020.');
       expect(container.textContent).toContain('Valor zero em 2020: Portel.');
     });
+
+    // Past the 100th the list just ended (v1.108.26): MG has 853 municípios, and one missing
+    // from the list read as one that did not produce. The cut is said, and so is where the rest is.
+    const muitos = (n, uf = () => 'PA') => Array.from({ length: n }, (_, i) => ({
+      ...muni(String(1500000 + i), `Cidade ${i + 1}`, n - i, 1), uf: uf(i),
+    }));
+    const corte = (container) => [...container.querySelectorAll('.caption')]
+      .map((p) => p.textContent).find((t) => t.includes('maiores dos'));
+
+    it('com mais de 100 municípios, a lista diz que mostra os 100 maiores e onde estão os outros', () => {
+      stubGlobals(fullFixture({ topMunis: muitos(101), subUfActive: true, subUfLoaded: true }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={atMunicipio()} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      clickButton(container, 'Ranking');
+      expect(listed(container)).toHaveLength(100);
+      expect(corte(container)).toBe('Os 100 maiores dos 101 municípios com valor acima de zero em 2020. '
+        + 'O mapa e o arquivo do botão Exportar CSV trazem todos.');
+      // The map, a drawing, and the exported rows keep the 101st.
+      expect(muniMapProps.data).toHaveLength(101);
+      expect(window.geoExportMunis).toHaveLength(101);
+    });
+
+    it('sem mapa (municípios de duas UFs), o corte aponta só para o arquivo', () => {
+      stubGlobals(fullFixture({
+        topMunis: muitos(101, (i) => (i === 100 ? 'SP' : 'PA')), subUfActive: true, subUfLoaded: true,
+      }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={{ munis: ['1500000', '1500100'] }} database="ibge_pevs"
+                       conventions={{ autoScale: false }} />
+      );
+      expect(container.querySelector('.munimap')).toBeNull();
+      expect(corte(container)).toBe('Os 100 maiores dos 101 municípios com valor acima de zero em 2020. '
+        + 'O arquivo do botão Exportar CSV traz todos.');
+    });
+
+    it('controle: com 100 municípios ou menos, não há corte a dizer', () => {
+      stubGlobals(fullFixture({ topMunis: muitos(100), subUfActive: true, subUfLoaded: true }));
+      const { container } = render(
+        <ViewGeography families={['mass']} summary={atMunicipio()} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      clickButton(container, 'Ranking');
+      expect(listed(container)).toHaveLength(100);
+      expect(corte(container)).toBeUndefined();
+    });
   });
 
   // PAM, açaí × RS at município level: every município of the UF at zero, and the heatmap drew
@@ -1489,6 +1649,41 @@ describe('ViewGeography — os rankings mostram só quem produziu (v1.108.25)', 
       expect(barChartCalls).toHaveLength(0);
       expect(container.textContent).toContain('Nenhum produto do estado tem valor acima de zero em 2020.');
       expect(container.textContent).toContain('Valor zero em 2020: Castanha.');
+    });
+
+    // v1.108.26: the reader sent a product's mass as zero when the product is counted in another
+    // unit, so ranked by mass a zero said nothing and the card named none. It keeps that null
+    // now: the source's zero is named, as the value's is, and so is a product of the metric's
+    // own family with no figure — never one of another family, which the banner already explains.
+    it('em massa, nomeia o zero da fonte e o produto sem registro, não o de outra unidade', () => {
+      stubGlobals(fullFixture({
+        products: [
+          { code: 'P1', name: 'Açaí', family: 'mass' },
+          { code: 'P2', name: 'Castanha', family: 'mass' },
+          { code: 'P3', name: 'Cupuaçu', family: 'mass' },
+          { code: 'P4', name: 'Madeira', family: 'volume' },
+        ],
+      }), {
+        productsByUf: {
+          products: [
+            { code: 'P1', name: 'Açaí', value: 40, q_mass: 12, q_vol: null },
+            { code: 'P2', name: 'Castanha', value: 1, q_mass: 0, q_vol: null },
+            { code: 'P3', name: 'Cupuaçu', value: 2, q_mass: null, q_vol: null },
+            { code: 'P4', name: 'Madeira', value: 9, q_mass: null, q_vol: 3 },
+          ],
+        },
+      });
+      const { container } = render(
+        <ViewGeography families={['mass', 'volume']} summary={{ states: ['PA'] }} database="ibge_pevs" conventions={{ autoScale: false }} />
+      );
+      fireEvent.click([...container.querySelectorAll('[aria-label="Métrica"] button')]
+        .find((b) => b.textContent.trim() === 'Quantidade (massa)'));
+      expect(lastBars()).toEqual(['Açaí']);
+      const txt = container.textContent;
+      expect(txt).toContain('Quantidade zero em 2020: Castanha. A fonte registra zero, por isso não entra no ranking.');
+      expect(txt).toContain('Sem registro em 2020: Cupuaçu. A fonte não registra a quantidade em 2020, '
+        + 'por isso não entra no ranking.');
+      expect(txt).not.toContain('Madeira');
     });
   });
 });

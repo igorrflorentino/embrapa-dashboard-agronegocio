@@ -35,6 +35,8 @@ function CsvExportModal({ preview, chips, conventions, onClose }) {
       'falha-series-uf': 'Não foi possível carregar as séries por produto das UFs escolhidas (falha de rede ou do servidor). Recarregue a página e tente de novo.',
       'carregando-cesta-uf': 'O cruzamento dos produtos escolhidos com as UFs ainda está carregando. Espere a tela terminar e tente de novo, para o arquivo sair com os dois filtros aplicados.',
       'falha-cesta-uf': 'Não foi possível carregar o cruzamento dos produtos escolhidos com as UFs (falha de rede ou do servidor). Recarregue a página e tente de novo.',
+      'carregando-cesta-por-uf': 'A distribuição por UF dos produtos escolhidos ainda está carregando. Espere a tela terminar e tente de novo, para o arquivo sair com a cesta aplicada.',
+      'falha-cesta-por-uf': 'Não foi possível carregar a distribuição por UF dos produtos escolhidos (falha de rede ou do servidor). Recarregue a página e tente de novo.',
     };
     const msg = MSG[preview.motivo]
       || `O banco ${preview.banco} ainda não está liberado, então não há dados para baixar.`;

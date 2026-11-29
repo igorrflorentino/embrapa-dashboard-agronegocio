@@ -1021,6 +1021,81 @@ def test_serialize_productivity_one_year_has_no_growth_rate():
     assert out["national"]["yieldCagr"] is None
 
 
+def _linhas_de_rendimento(*linhas):
+    """(year, UF, production_t, area_harvested_ha) → the productivity reader's frame."""
+    return pd.DataFrame(
+        [
+            {
+                "reference_year": y,
+                "state_acronym": uf,
+                "state_name": uf,
+                "region": "Sul",
+                "region_abbrev": "S",
+                "production_t": prod,
+                "area_planted_ha": area,
+                "area_harvested_ha": area,
+            }
+            for y, uf, prod, area in linhas
+        ]
+    )
+
+
+def _rendimento(rows):
+    return s.serialize_productivity(
+        {"crops": [{"code": "1", "name": "X"}], "active": "1", "active_name": "X", "rows": rows}
+    )
+
+
+def test_serialize_productivity_absent_production_or_area_stays_absent():
+    """A production or an area the source does not record is ABSENT, not zero (v1.108.26).
+
+    `_num` sent both as 0.0, and a zero is a measurement: "this state harvested no hectare".
+    Nationally, pandas summed a year that no UF records to 0.0 before `_num` saw it, so the
+    series drew a year of "0 t" over "0 ha". No PAM crop × year × UF lacks either today (0 of
+    18.158, measured on prod 2026-11-29): the contract said zero for a case that does not
+    occur, and would have said it the day it did."""
+    out = _rendimento(
+        _linhas_de_rendimento(
+            (2023, "PR", None, None),
+            (2023, "SC", None, None),
+            (2024, "PR", 1200.0, None),
+            (2024, "SC", None, 100.0),
+            (2024, "RS", 0.0, 0.0),
+        )
+    )
+    y2023, y2024 = out["series"]
+    # A year no UF records: absent on both halves, and no ratio.
+    assert (y2023["prodT"], y2023["areaHa"], y2023["yieldKgHa"]) == (None, None, None)
+    # Each total sums what is recorded: a TOTAL is right to be lenient.
+    assert (y2024["prodT"], y2024["areaHa"]) == (1200.0, 100.0)
+    por_uf = {u["uf"]: u for u in out["byUF"]}
+    assert (por_uf["PR"]["prodT"], por_uf["PR"]["areaHa"]) == (1200.0, None)
+    assert (por_uf["SC"]["prodT"], por_uf["SC"]["areaHa"]) == (None, 100.0)
+    assert por_uf["PR"]["yieldKgHa"] is None and por_uf["SC"]["yieldKgHa"] is None
+    # Counter-proof: a MEASURED zero stays zero.
+    assert (por_uf["RS"]["prodT"], por_uf["RS"]["areaHa"]) == (0.0, 0.0)
+
+
+def test_serialize_productivity_national_yield_pairs_its_halves():
+    """The national yield divides the production and the area of the SAME UFs (v1.108.26).
+
+    `sum(prod) / sum(area)` with each sum skipping its own gaps divides PR's tonnes by
+    SC's hectares: 1200 t over 100 ha read 12.000 kg/ha, a yield no state reaches. Paired,
+    only the UFs that record both enter the ratio, and here none does."""
+    out = _rendimento(_linhas_de_rendimento((2024, "PR", 1200.0, None), (2024, "SC", None, 100.0)))
+    assert out["series"][0]["yieldKgHa"] is None
+    out = _rendimento(
+        _linhas_de_rendimento(
+            (2024, "PR", 1200.0, None), (2024, "SC", 300.0, 100.0), (2024, "RS", None, 50.0)
+        )
+    )
+    # Only SC records both: 300 t × 1000 ÷ 100 ha. Unpaired, 1500 t ÷ 150 ha = 10.000.
+    assert out["series"][0]["yieldKgHa"] == pytest.approx(3000.0)
+    assert out["national"]["yieldKgHa"] == pytest.approx(3000.0)
+    # The totals beside it stay the totals.
+    assert (out["national"]["prodT"], out["national"]["areaHa"]) == (1500.0, 150.0)
+
+
 def test_uf_data_emits_per_family_quantities():
     """ufData q_mass/q_vol are real (from the by-UF per-family qty_base sums),
     scaled like overviewTS: massa ÷1e3 → mil t, volume ÷1e6 → mi m³."""
@@ -1949,14 +2024,16 @@ def test_serialize_products_by_uf_scales_value_and_quantities():
         "value": 19.0,  # 19_000_000 ÷1e6 → mi
         "q_mass": 2.0,  # 2_000 ÷1e3 → mil t
         "q_vol": 19.0,  # 19_000_000 ÷1e6 → mi m³
-        "q_count": 0.0,  # absent → 0 (a herd row carries it for the 'Produtos do estado' rank)
+        # No count column → no count (v1.108.26; it read 0.0). A herd row carries it, for the
+        # 'Produtos do estado' rank by headcount.
+        "q_count": None,
         # Sem coluna `tabela` no df (banco de tabela única) → None, e a chave CONTINUA
         # presente: uma chave que aparece e some por banco faz o consumidor adivinhar.
         "tabela": None,
         # Idem para o discriminador estoque|fluxo, que só a PPM tem.
         "measure_kind": None,
     }
-    assert out["products"][1]["q_mass"] == 0.0  # None → 0
+    assert out["products"][1]["q_mass"] is None  # None stays None (v1.108.26; it read 0.0)
     # A livestock row carries q_count (mi un) so a value-less herd ranks by headcount.
     herd = s.serialize_products_by_uf(
         pd.DataFrame(
@@ -2005,6 +2082,31 @@ def test_serialize_products_by_uf_tells_a_herd_from_a_flow_without_value():
     rows = s.serialize_products_by_uf(df)["products"]
     assert [r["measure_kind"] for r in rows] == ["flow", "stock", None]  # NaN → None (JSON)
     assert [r["value"] for r in rows] == [None, None, 1.0]
+
+
+def test_serialize_products_by_uf_keeps_another_family_apart_from_a_measured_zero():
+    """Each family is summed apart (`sum(case when family = 'massa' then qty_base end)`), so a
+    product counted in another unit has NULL in this family's column, and that is not a mass
+    of zero (v1.108.26). `_num` made it one: ranking by mass, the Geografia's Base de dados
+    could not name the products the source records at zero without naming every product in
+    m³ or in heads beside them, so it named none."""
+    nan = float("nan")
+    df = pd.DataFrame(
+        [
+            {"product_code": "3403", "product_name": "Açaí", "total_value": 5e6, "q_mass": 0.0},
+            {"product_code": "3435", "product_name": "Madeira", "total_value": 9e6, "q_vol": 2e6},
+            {"product_code": "2670", "product_name": "Bovino", "total_value": nan, "q_count": 3e7},
+        ]
+    )
+    rows = {r["code"]: r for r in s.serialize_products_by_uf(df)["products"]}
+    assert rows["3403"]["q_mass"] == 0.0  # measured: the source records zero tonnes
+    assert (rows["3403"]["q_vol"], rows["3403"]["q_count"]) == (None, None)
+    assert (rows["3435"]["q_mass"], rows["3435"]["q_vol"]) == (None, 2.0)
+    assert (rows["2670"]["q_mass"], rows["2670"]["q_vol"], rows["2670"]["q_count"]) == (
+        None,
+        None,
+        30.0,
+    )
 
 
 def test_serialize_products_by_uf_says_whether_the_banco_has_a_reader():
