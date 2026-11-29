@@ -640,3 +640,23 @@ describe('applyFilters — regionData keeps an absent value absent', () => {
     expect(out.regionData.find((r) => r.id === 'SE').value).toBe(0);
   });
 });
+
+// ── The basket, product by product (v1.108.27) ───────────────────────────────────────────────
+// Visão geral (v1.108.26) and Perfil do território (v1.108.27) account for every basket product
+// in their composition, so both read the basket, and tell one product from another, here.
+describe('basketProducts / sameProduct — the basket a composition accounts for', () => {
+  it('keeps the basket’s order, and drops a code the banco does not have', () => {
+    const products = [{ code: 'A', name: 'Açaí' }, { code: 'B', name: 'Babaçu' }, { code: 'C', name: 'Castanha' }];
+    expect(window.basketProducts({ selectedProducts: ['C', 'X', 'A'], products }).map((p) => p.name))
+      .toEqual(['Castanha', 'Açaí']);
+    expect(window.basketProducts({})).toEqual([]);
+    expect(window.basketProducts(null)).toEqual([]);
+  });
+
+  it('one product on both sides: the same code, and the same table when both carry it', () => {
+    expect(window.sameProduct({ code: 3409, tabela: '289' }, { code: '3409', tabela: 289 })).toBe(true);
+    expect(window.sameProduct({ code: '3409', tabela: '289' }, { code: '3409', tabela: '291' })).toBe(false);
+    expect(window.sameProduct({ code: '3409' }, { code: '3409', tabela: '291' })).toBe(true);
+    expect(window.sameProduct({ code: '3409', tabela: '289' }, { code: '3410', tabela: '289' })).toBe(false);
+  });
+});

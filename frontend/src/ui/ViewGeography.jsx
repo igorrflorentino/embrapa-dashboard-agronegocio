@@ -235,6 +235,14 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
     () => (filtered.ufData || []).filter(isRealUfRow),
     [filtered],
   );
+  // The basket's whole per-UF grid, every UF and every year: what the metric selector reads to
+  // know which quantities the source carries by UF (v1.108.27). The map year's rows of the
+  // selection answer a narrower question: AM has no silvicultura charcoal in 2025, and the note
+  // said the source had no mass by UF. A payload without the grid falls back to those rows.
+  const realUfGrid = useGeoMemo(
+    () => (filtered.ufYearlySeries || []).filter(isRealUfRow),
+    [filtered],
+  );
 
   // The metrics this basket can be mapped by (geoDimensions.js): Valor, massa, volume —
   // each only when the per-UF rows carry it — and ONE per count group. Heads, eggs and
@@ -252,7 +260,7 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
     families,
     countGroups,
     // Not known while the grid is unresolved: an empty grid is not a source without quantities.
-    rows: gridUnresolved ? null : realUfData,
+    rows: gridUnresolved ? null : (realUfGrid.length ? realUfGrid : realUfData),
     units: {
       value: { unit: valueUnitLabel, mul: valueMul },
       mass: { unit: massUnitLabel, mul: massMul },

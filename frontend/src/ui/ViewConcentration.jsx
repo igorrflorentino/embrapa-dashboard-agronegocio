@@ -274,14 +274,16 @@ function ViewConcentration({ summary, conventions, database }) {
           value={geoKpi(hhiValue(ufHHI))}
           sub={geoSub(hhiBand(ufHHI).label)}
         />
+        {/* fmtPctCum (v1.108.27): the five largest of sixteen read "100,0%" over a sub line that
+            counts the sixteen. Only when the five are every UF is the share the whole. */}
         <window.KpiCardSpark
           label="Concentração nas 5 maiores UFs"
-          value={geoKpi(window.fmtPct(top5UF))}
+          value={geoKpi(window.fmtPctCum(top5UF, ufSorted.length <= 5))}
           sub={geoSub(`de ${ufSorted.length} ${ufSorted.length === 1 ? 'UF' : 'UFs'} com produção`)}
         />
         <window.KpiCardSpark
           label="Concentração nos 3 maiores produtos"
-          value={prodKpi(window.fmtPct(top3Prod))}
+          value={prodKpi(window.fmtPctCum(top3Prod, prodValues.length <= 3))}
           sub={prodSub(`de ${prodValues.length} ${prodValues.length === 1 ? 'produto' : 'produtos'} ${recorteProds ? 'no recorte' : 'na cesta'}`)}
         />
         </>
@@ -299,7 +301,7 @@ function ViewConcentration({ summary, conventions, database }) {
         />
         <window.KpiCardSpark
           label="Concentração nos 3 maiores produtos"
-          value={window.fmtPct(top3Prod)}
+          value={window.fmtPctCum(top3Prod, prodValues.length <= 3)}
           sub={`de ${prodValues.length} ${prodValues.length === 1 ? 'produto' : 'produtos'} na cesta`}
         />
         </>
@@ -340,32 +342,51 @@ function ViewConcentration({ summary, conventions, database }) {
             overline={geoSegura ? 'Participação acumulada · UFs' : `Participação acumulada · UFs · ${geoYearTag}`}
             title="Quem concentra a produção"
           />
-          {geoSegura ? geoAviso() : (
-          <div className="conc-list">
-            {(() => {
-              const total = ufSorted.reduce((s, u) => s + u.value, 0) || 1;
-              let acc = 0;
-              return ufSorted.slice(0, 10).map((u, i) => {
-                const share = u.value / total;
-                acc += share;
-                return (
-                  <div key={u.uf} className="conc-row">
-                    <span className="conc-rank tnum">#{i + 1}</span>
-                    <span className="conc-name">{u.uf} · {u.name}</span>
-                    <div className="conc-bar"><div style={{ width: (share * 100).toFixed(1) + '%', background: 'var(--viz-2)' }}></div></div>
-                    <span className="conc-share tnum">{window.fmtPct(share)}</span>
-                    <span className="conc-acc tnum">{window.fmtPct(acc)}</span>
-                  </div>
-                );
-              });
-            })()}
-            <div className="conc-head-note">
-              <span></span><span></span><span></span>
-              <span className="caption">indiv.</span>
-              <span className="caption">acum.</span>
-            </div>
-          </div>
-          )}
+          {geoSegura ? geoAviso() : (() => {
+            // v1.108.27: a UF above zero with a share under 0,05% read "0,0%" (PAM · açaí, 2025:
+            // "#9 CE 0,0% · #10 ES 0,0%"), and the running total "100,0%" from #9 on, with six UFs
+            // still to add. fmtPctSig keeps a digit of the share; fmtPctCum keeps the running total
+            // below 100% until the last UF; and the cut at ten is said, with what the rest adds.
+            const total = ufSorted.reduce((s, u) => s + u.value, 0) || 1;
+            const LIMITE = 10;
+            let somado = 0;
+            const linhas = ufSorted.slice(0, LIMITE).map((u, i) => {
+              const share = u.value / total;
+              somado += u.value;
+              // The sum over the total, not a running sum of shares: the same values added in the
+              // same order as `total`, so the complete list ends on exactly 1.
+              const acc = somado / total;
+              return (
+                <div key={u.uf} className="conc-row">
+                  <span className="conc-rank tnum">#{i + 1}</span>
+                  <span className="conc-name">{u.uf} · {u.name}</span>
+                  <div className="conc-bar"><div style={{ width: (share * 100).toFixed(1) + '%', background: 'var(--viz-2)' }}></div></div>
+                  <span className="conc-share tnum">{window.fmtPctSig(share)}</span>
+                  <span className="conc-acc tnum">{window.fmtPctCum(acc, i === ufSorted.length - 1)}</span>
+                </div>
+              );
+            });
+            const fora = ufSorted.length - LIMITE;
+            const resto = (total - somado) / total;
+            return (
+              <div className="conc-list">
+                {linhas}
+                <div className="conc-head-note">
+                  <span></span><span></span><span></span>
+                  <span className="caption">indiv.</span>
+                  <span className="caption">acum.</span>
+                </div>
+                {fora > 0 && (
+                  <p className="caption conc-cut" style={{ margin: '8px 0 0' }}>
+                    As {LIMITE} maiores das {ufSorted.length} UFs com {measureLabel} acima de zero
+                    em {geoYearTag}. {fora === 1
+                      ? `A outra soma ${window.fmtPctSig(resto)}.`
+                      : `As outras ${fora} somam ${window.fmtPctSig(resto)}.`}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
         </div>
         )}
 

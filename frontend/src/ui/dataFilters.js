@@ -179,6 +179,25 @@ import './productOrigin.js';
     };
   };
 
+  // The basket as product rows (code, name, tabela, measure_kind), in the basket's order: what a
+  // composition must account for, product by product. The readers of what a place produces
+  // (products-by-uf, products-by-municipio, the recorte's products) return a row only for what
+  // the place records, so a basket product it does not record has to be named from here.
+  // Shared by Visão geral (v1.108.26) and Perfil do território (v1.108.27).
+  window.basketProducts = function basketProducts(filtered) {
+    const f = filtered || {};
+    return (f.selectedProducts || [])
+      .map(code => (f.products || []).find(p => String(p.code) === String(code)))
+      .filter(Boolean);
+  };
+
+  // One product of the banco on both sides: the same code and, when both carry it, the same
+  // table. PEVS has madeira, lenha and carvão in its two halves, under the same name.
+  window.sameProduct = function sameProduct(a, b) {
+    return String(a.code) === String(b.code)
+      && (!a.tabela || !b.tabela || String(a.tabela) === String(b.tabela));
+  };
+
   window.applyFilters = function (summary, bancoId) {
     summary = summary || {};
 

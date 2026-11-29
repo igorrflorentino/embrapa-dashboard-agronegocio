@@ -29,6 +29,9 @@
 
 // window.CestaPorUfNote — the alert when an active basket's UF grid failed (v1.108.26).
 import './RecorteNote.jsx';
+// window.basketProducts / window.sameProduct — the basket, product by product, which the
+// composition accounts for whole (v1.108.27), by the same rule as the Visão geral.
+import './dataFilters.js';
 
 const { useState: useTPState, useMemo: useTPMemo } = React;
 
@@ -56,23 +59,34 @@ function tpGrains(database) {
 //              three (bicho-da-seda, ovos de codorna, lã) and listed codornas, 0 heads in
 //              every year, among its herds. Zero is not production (topPositive, v1.108.22),
 //              and these two lists name them instead (v1.108.24).
+//   semDado  — a basket product the reader returned NO row for (v1.108.27): the readers of
+//              what a place produces answer only for what the place records, so Portel +
+//              Breves, with a basket of açaí and carvão vegetal da silvicultura, showed the açaí
+//              alone. A herd with no row joins semCabecas instead: no year records a head.
+//              Named only when the read returned something; a read with no row at all is the
+//              card's own sentence, as in the Visão geral (v1.108.26).
 // Names are disambiguated over everything the card SHOWS (bars + the lists), because
 // labelProductRows adds the PEVS half only when a name repeats in the displayed set. The
 // lists are alphabetical: they have no value to rank by, and ranking the herd by head
 // count would compare species, which cabeças cannot do.
-function tpComposition(products, database, limit = 12) {
+function tpComposition(products, database, cesta = [], limit = 12) {
   const todos = products || [];
-  const rebanhoTodo = todos.filter((p) => p.measure_kind === 'stock');
-  const fluxos = todos.filter((p) => p.measure_kind !== 'stock');
+  const naoLidos = todos.length
+    ? cesta.filter((p) => !todos.some((x) => window.sameProduct(x, p)))
+    : [];
+  const ehRebanho = (p) => p.measure_kind === 'stock';
+  const rebanhoTodo = todos.filter(ehRebanho);
+  const fluxos = todos.filter((p) => !ehRebanho(p));
   // A herd's q_count is its heads summed over the window, so above zero means some year has
   // a head. A herd at zero and one with no figure at all (null since v1.108.26, when the
   // serializer stopped zeroing it with `_num`) both land in semCabecas: no year records a head.
   const rebanho = rebanhoTodo.filter((p) => p.q_count > 0);
-  const semCabecas = rebanhoTodo.filter((p) => !(p.q_count > 0));
+  const semCabecas = [...rebanhoTodo.filter((p) => !(p.q_count > 0)), ...naoLidos.filter(ehRebanho)];
   const semValor = fluxos.filter((p) => p.value == null);
   const comValor = window.topPositive(fluxos, (p) => p.value, limit);
   const valorZero = fluxos.filter((p) => Number.isFinite(p.value) && !(p.value > 0));
-  const grupos = [comValor, rebanho, semValor, valorZero, semCabecas];
+  const semDado = naoLidos.filter((p) => !ehRebanho(p));
+  const grupos = [comValor, rebanho, semValor, valorZero, semCabecas, semDado];
   const rotulados = window.labelProductRows(grupos.flat(), database);
   const nomes = (rows) => rows.map((p) => p.name || p.code)
     .sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -83,13 +97,14 @@ function tpComposition(products, database, limit = 12) {
     inicio += g.length;
     return parte;
   });
-  const [rebanhoRot, semValorRot, valorZeroRot, semCabecasRot] = listas.map(nomes);
+  const [rebanhoRot, semValorRot, valorZeroRot, semCabecasRot, semDadoRot] = listas.map(nomes);
   return {
     barras,
     rebanho: rebanhoRot,
     semValor: semValorRot,
     valorZero: valorZeroRot,
     semCabecas: semCabecasRot,
+    semDado: semDadoRot,
   };
 }
 
@@ -396,7 +411,7 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
   // categorias homônimas o Plotly funde numa posição só. Madeira, lenha e carvão existem
   // nas DUAS metades do PEVS com o mesmo nome: sem `labelProductRows` (dentro de
   // tpComposition) aparecia UMA barra com os DOIS rótulos impressos por cima um do outro.
-  const comp = tpComposition(breakdown.products, database);
+  const comp = tpComposition(breakdown.products, database, window.basketProducts(filtered));
   // scalePresent, não `(p.value || 0) * …`: o `|| 0` refazia na tela o zero que o
   // serializer passou a recusar, e `null * fator === 0` faria o mesmo sozinho.
   const prodRows = comp.barras
@@ -597,7 +612,7 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
                 }} />
               )
               : !prodRows.length && !comp.rebanho.length && !comp.semValor.length
-                && !comp.valorZero.length && !comp.semCabecas.length
+                && !comp.valorZero.length && !comp.semCabecas.length && !comp.semDado.length
                 ? <window.EmptyCard>Sem produtos registrados para este território na seleção atual.</window.EmptyCard>
                 : (
                   <>
@@ -642,6 +657,14 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
                       regra={comp.semCabecas.length === 1
                         ? 'Nenhum ano da janela selecionada registra cabeças desse rebanho, por isso não entra no efetivo dos rebanhos.'
                         : 'Nenhum ano da janela selecionada registra cabeças desses rebanhos, por isso não entram no efetivo dos rebanhos.'}
+                    />
+                    <window.CollapsingNameList
+                      titulo="Sem dado na janela"
+                      itens={comp.semDado}
+                      substantivo="produtos"
+                      regra={comp.semDado.length === 1
+                        ? 'A fonte não traz esse produto para este território em nenhum ano da janela selecionada, por isso não entra na composição.'
+                        : 'A fonte não traz esses produtos para este território em nenhum ano da janela selecionada, por isso não entram na composição.'}
                     />
                   </>
                 )}

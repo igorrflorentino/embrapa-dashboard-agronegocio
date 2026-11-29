@@ -440,11 +440,9 @@ function ViewOverview({ families, summary, database, conventions }) {
             // (v1.108.26). The read returns a row only for what the recorte's municípios record
             // that year, so a basket product they do not record left the card unnamed. The herd
             // is named whole, as there: a stock is no slice whether or not the recorte has it.
-            const mesmo = (a, b) => String(a.code) === String(b.code)
-              && (!a.tabela || !b.tabela || String(a.tabela) === String(b.tabela));
-            const cesta = (filtered.selectedProducts || [])
-              .map((code) => (filtered.products || []).find((p) => String(p.code) === String(code)))
-              .filter(Boolean);
+            // One rule with Perfil do território (dataFilters.js, v1.108.27).
+            const mesmo = window.sameProduct;
+            const cesta = window.basketProducts(filtered);
             const ehRebanho = (p) => p.measure_kind === 'stock';
             const rebanho = cesta.filter(ehRebanho);
             lidos.filter(ehRebanho).forEach((p) => { if (!rebanho.some((x) => mesmo(x, p))) rebanho.push(p); });

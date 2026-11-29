@@ -359,6 +359,42 @@ describe('pricedShareLow / fmtPctSig — the share of the value behind a price (
   });
 });
 
+// ── A cumulative share short of the whole never reads the whole (v1.108.27) ──────────────
+// Concentração, PAM · açaí, 2025 (prod, 2026-11-29): the running total down the UF ranking read
+// "100,0%" at #9 of 16, with seven UFs still to add. fmtPct's one decimal rounds 99,97% up.
+describe('fmtPctCum — a running total or the N largest’s share', () => {
+  it('short of the whole, adds the decimals that keep it below 100%', () => {
+    expect(window.fmtPct(0.99968)).toBe('100,0%'); // what fmtPct alone prints
+    expect(window.fmtPctCum(0.99968, false)).toBe('99,97%');
+    expect(window.fmtPctCum(0.99995, false)).toBe('99,995%');
+    expect(window.fmtPctCum(0.9999997, false)).toBe('99,99997%');
+  });
+
+  it('a share that does not round to the whole is printed as fmtPct prints it', () => {
+    expect(window.fmtPctCum(0.6789, false)).toBe('67,9%');
+    expect(window.fmtPctCum(0.9994, false)).toBe('99,9%');
+    expect(window.fmtPctCum(0.0003, false)).toBe('0,0%'); // the small end is fmtPctSig's job
+  });
+
+  it('every unit added: the whole, as it is', () => {
+    expect(window.fmtPctCum(1, true)).toBe('100,0%');
+    expect(window.fmtPctCum(0.75, true)).toBe('75,0%');
+  });
+
+  it('never "100" short of the whole, over remainders from 0,05% down to 10⁻⁹ %', () => {
+    for (let e = 3.3; e <= 11; e += 0.1) {
+      const x = 1 - 10 ** -e;
+      expect(window.fmtPctCum(x, false)).not.toMatch(/^100/);
+    }
+  });
+
+  it('absence is a dash, never a share', () => {
+    expect(window.fmtPctCum(null, false)).toBe('—');
+    expect(window.fmtPctCum(undefined, true)).toBe('—');
+    expect(window.fmtPctCum(NaN, false)).toBe('—');
+  });
+});
+
 // ── A ranking holds only rows that produced (v1.108.22) ──────────────────────────────────
 // Visão geral and Rebanho sorted every UF row, and PAM publishes a zeroed row for every
 // município: açaí × RS read "3 maiores: RS" with RS at R$ 0 in every year.
