@@ -7,6 +7,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.30] - 2026-11-29
+
+**A perspectiva Rebanho segue a cesta de produtos.** Fecha o achado das Notas da v1.108.29. A
+perspectiva lia as espécies do banco inteiro, e não as da seleção. Com uma cesta de galináceos e
+bubalinos, o filtro de produtos dizia "2 de 14", e a tela mostrava as 8 espécies da PPM no
+indicador "Espécies no efetivo", nos botões de espécie, na rosca e nas linhas da evolução. Agora
+ela lê a mesma seleção que a Visão geral, o Perfil do produto e a Concentração: a cesta, dentro
+da origem da tela. A tela já dizia, quando não achava rebanho, "Nenhum rebanho (estoque) na
+seleção atual", então a intenção era essa desde que a perspectiva nasceu (#150).
+
+### Corrigido
+- **Rebanho: as espécies vêm da seleção.**
+  - A lista vinha de `filtered.products`, o banco inteiro. Agora vem de `selectedProducts`, a
+    cesta dentro da origem da tela.
+  - No Brasil, em 2025, com galináceos e bubalinos, a tela passa de 8 espécies a 2, e a rosca,
+    de "83%" … "0,09%" a "99,9%" e "0,1%". São as participações que o Perfil do produto já dá às
+    duas espécies nessa mesma cesta ("Participação no efetivo": 99,9% e 0,1%).
+  - Em SC, com bovinos e bubalinos, o foco abria em galináceos, que estão fora da cesta. Agora
+    abre em bovinos, e a rosca passa de "90%" … "0,008%" a "99,7%" e "0,3%".
+  - Uma cesta sem espécie do efetivo (só leite, por exemplo) e uma cesta vazia mostravam o
+    rebanho inteiro. Agora cada uma tem a sua frase (abaixo).
+  - Os botões de espécie seguem a ordem do banco, em qualquer ordem que a cesta tenha sido
+    montada. Se a espécie em foco sai da cesta, o foco passa para a maior espécie da cesta.
+  - Sem cesta, com todos os produtos do banco, a tela não muda.
+  - A rosca escreve as cestas de duas espécies com as casas que elas pedem desde a v1.108.29: a
+    fatia de 99,9% não sai "100%".
+- **Rebanho: a tela vazia diz o motivo.** Antes, toda tela vazia usava a mesma frase, e ela pedia
+  para incluir espécies até a quem já tinha todas, numa janela sem dado. Agora cada motivo tem a
+  sua:
+  - nada selecionado: "Nenhum produto selecionado nos filtros.", como na Visão geral;
+  - nenhuma espécie do efetivo na seleção: a frase de antes, "Nenhum rebanho (estoque) na seleção
+    atual. Ajuste os filtros para incluir espécies do efetivo dos rebanhos.";
+  - espécies sem dado na janela: "Nenhum rebanho da seleção tem dado em 1950–1960. A fonte
+    registra o efetivo dessas espécies de 1974 a 2025." Com uma UF, a frase diz "na UF
+    escolhida"; com várias, "nas UFs escolhidas"; e os anos são os delas. Com a seleção de UFs
+    vazia, a frase é "Nenhuma UF selecionada nos filtros.";
+  - quando a janela cai num intervalo entre os anos que a fonte registra, os anos não são
+    nomeados, porque leriam como se cobrissem a janela.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-11-29, com o código do
+  `main` e o desta versão:
+
+  | onde (Rebanho, PPM) | antes | agora |
+  |---|---|---|
+  | Brasil, 2025, cesta com galináceos e bubalinos | 8 espécies; "83%", "12%", "2%", "1%", "0,9%", "0,7%", "0,3%" e "0,09%" | 2 espécies; "99,9%" e "0,1%" |
+  | SC, 2025, cesta com bovinos e bubalinos | 8 espécies, foco em galináceos; "90%", "6%", "3%", "2%", "0,2%", "0,07%", "0,02%" e "0,008%" | 2 espécies, foco em bovinos; "99,7%" e "0,3%" |
+  | Brasil, cesta só com leite | o rebanho inteiro, 8 espécies | "Nenhum rebanho (estoque) na seleção atual. …" |
+  | Brasil, cesta vazia (`pb=-`) | o rebanho inteiro, 8 espécies | "Nenhum produto selecionado nos filtros." |
+  | Brasil, todos os produtos, 1950–1960 | "Nenhum rebanho (estoque) na seleção atual. Ajuste os filtros para incluir espécies do efetivo dos rebanhos." | "Nenhum rebanho da seleção tem dado em 1950–1960. A fonte registra o efetivo dessas espécies de 1974 a 2025." |
+  | SC, todos os produtos, 1950–1960 | a mesma frase da linha acima | "Nenhum rebanho da seleção tem dado na UF escolhida em 1950–1960. A fonte registra o efetivo dessas espécies na UF escolhida de 1974 a 2025." |
+  | Brasil, 2025, todos os produtos (controle) | 8 espécies; "83%" … "0,09%" | igual |
+
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 11 testes novos em `ViewRebanho.test.jsx`:
+  - a cesta de duas espécies: dois botões, duas linhas, duas fatias e "2" no indicador;
+  - as participações são as da cesta, e o foco abre na maior espécie dela;
+  - 1 controle, o banco inteiro selecionado: todas as espécies, como antes;
+  - uma espécie em foco que a nova cesta deixa de fora: o foco passa para a maior da cesta;
+  - 7 para a tela vazia: a cesta sem rebanho; a cesta vazia; espécies sem dado na janela, com os
+    anos nomeados; uma espécie só, numa janela de um ano; uma janela num intervalo entre os
+    registros, sem os anos; uma UF e duas UFs escolhidas; a seleção de UFs vazia.
+- Nenhum teste existente foi ajustado.
+- Contraprova com o código do `main` (os testes desta versão sobre a tela de lá): 10 dos 11 novos
+  falham, cada um pelo motivo esperado. Com as duas espécies da cesta, por exemplo, a participação
+  dos galináceos sai 0,853 em vez de 0,974, porque o `main` divide pelo rebanho do banco inteiro. O
+  que passa lá é o controle. Os 45 testes que o arquivo tem no `main` passam nos dois códigos.
+- vitest: 2.511 passando em 112 arquivos (11 a mais que na v1.108.29), com a cobertura acima dos
+  mínimos, numa rodada só e sem tempo limite estourado. pytest: 2.663 passando (15 pulados no
+  Windows, que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
+  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- Achado vizinho, fora desta versão, medido na mesma prévia:
+  - **Um link com a cesta vazia (`pb=-`) mostra o filtro "Produtos: Todos (14)".** A seleção
+    ativa diz "Produtos 0 / 14", e a Visão geral e o Rebanho dizem "Nenhum produto selecionado
+    nos filtros.". A causa está em `resolveChipBasket` (`chipCoverage.js`): a regra que trata como
+    "sem filtro" uma cesta sem nenhum código do banco (um link de outro banco, um produto que a
+    Curadoria escondeu) também pega a cesta vazia, e o filtro escreve "Todos". Com a contagem
+    zero, `chipFmt.products` escreveria "Nenhum".
+
 ## [1.108.29] - 2026-11-29
 
 **A legenda da rosca não escreve mais "100%" para uma fatia que divide o todo com outra.** Fecha o

@@ -21,10 +21,19 @@ function ViewRebanho({ summary, conventions, database }) {
   const conv     = conventions || window.DEFAULT_CONVENTIONS;
   const filtered = window.applyFilters(summary || {}, database);
 
-  // Herd = STOCK products (measure_kind='stock', count family). Animal-product flows
-  // (eggs, milk) share the count/volume families but belong to the value views — the
-  // measure_kind discriminator is exactly what separates them.
-  const herdCodes = filtered.products.filter(p => p.measure_kind === 'stock').map(p => p.code);
+  // Herd = the STOCK products of the SELECTION (measure_kind='stock', count family). Animal-
+  // product flows (eggs, milk) share the count/volume families but belong to the value views —
+  // the measure_kind discriminator is exactly what separates them. The selection is the basket
+  // within the screen's origin (applyFilters' selectedProducts), which the Visão geral, the Perfil
+  // do produto and the Concentração read too.
+  // Until v1.108.30 this read `filtered.products`, the whole banco: with a basket of galináceos
+  // and bubalinos the chip said "Produtos 2 de 14" and the screen drew the eight species of the
+  // PPM, in the count, the chips, the donut and the lines. The banco's order is kept, so the
+  // chips read in the order of the product list whatever order the basket was built in.
+  const naSelecao = new Set((filtered.selectedProducts || []).map(String));
+  const herdCodes = filtered.products
+    .filter(p => p.measure_kind === 'stock' && naSelecao.has(String(p.code)))
+    .map(p => p.code);
   // COM PONTO NA JANELA, não apenas presente no banco: o card "Espécies no efetivo"
   // traz o período no subtítulo, então contar espécies que não têm dado nele nomeia uma
   // coisa e conta outra. Medido na tela em 2026-09-08 com a janela em 1950–1960 (fora da
@@ -35,6 +44,7 @@ function ViewRebanho({ summary, conventions, database }) {
   );
 
   const yearStart = filtered.yearStart, yearEnd = filtered.yearEnd;
+  const periodo = yearStart === yearEnd ? String(yearStart) : `${yearStart}–${yearEnd}`;
   const qtyMul = window.countQtyMul(conv);
   const PALETTE = ['var(--viz-1)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-4)',
                    'var(--viz-5)', 'var(--viz-6)', 'var(--viz-7)', 'var(--viz-9)'];
@@ -119,10 +129,32 @@ function ViewRebanho({ summary, conventions, database }) {
   })();
 
   if (!available.length) {
+    // Each reason with its own sentence (v1.108.30), now that the selection decides the herd.
+    // An empty selection is said as the Visão geral says it. Herd species with no point in the
+    // window ask for another period, not other products: they shared the sentence below, which
+    // told a researcher whose selection held every species, under a window outside the survey
+    // (1950–1960), to include species. The years the source records them are named, unless the
+    // window falls in a gap between those years, where naming them would read as covering it.
+    // Under a UF subset they are the UFs' years, and the sentence says so; an empty UF selection
+    // is said like an empty basket, since "nas UFs escolhidas" would name UFs nobody chose.
+    const ufsEscolhidas = (summary && summary.states) || [];
+    const ondeUf = !escopoUf ? '' : ufsEscolhidas.length === 1 ? ' na UF escolhida' : ' nas UFs escolhidas';
+    const anos = herdCodes.flatMap(c => (filtered.allProductTS[c] || [])
+      .filter(d => Number.isFinite(d.q)).map(d => d.y));
+    const y0 = anos.length ? Math.min(...anos) : null;
+    const y1 = anos.length ? Math.max(...anos) : null;
+    const cobertura = y0 != null && (yearEnd < y0 || yearStart > y1)
+      ? ` A fonte registra o efetivo ${herdCodes.length === 1 ? 'dessa espécie' : 'dessas espécies'}${ondeUf} `
+        + (y0 === y1 ? `em ${window.rotuloDoAno(database, y1)}.`
+          : `de ${y0} a ${window.rotuloDoAno(database, y1)}.`)
+      : '';
     return (
       <window.EmptyCard>
-        Nenhum rebanho (estoque) na seleção atual. Ajuste os filtros para incluir
-        espécies do efetivo dos rebanhos.
+        {!naSelecao.size ? 'Nenhum produto selecionado nos filtros.'
+          : !herdCodes.length
+            ? 'Nenhum rebanho (estoque) na seleção atual. Ajuste os filtros para incluir espécies do efetivo dos rebanhos.'
+          : escopoUf && !ufsEscolhidas.length ? 'Nenhuma UF selecionada nos filtros.'
+          : `Nenhum rebanho da seleção tem dado${ondeUf} em ${periodo}.${cobertura}`}
       </window.EmptyCard>
     );
   }
@@ -141,7 +173,8 @@ function ViewRebanho({ summary, conventions, database }) {
   // município, so a species can have points in the window and no head in any of them:
   // codornas × AP, 2015–2024, was one of "Espécies no efetivo: 8". peakOf's reason sorts the
   // rest, every figure at zero or no figure at all, and the card names them. The chips still
-  // offer every species: a selector lists what the basket holds, as the map draws every UF.
+  // offer every species of the selection: a selector lists what the basket holds, as the map
+  // draws every UF.
   const nameOf = (c) => filtered.products.find(x => x.code === c).name;
   const herdWhy = Object.fromEntries(available.map(c => [c, window.peakOf(
     filtered.allProductTS[c].filter(d => d.y >= yearStart && d.y <= yearEnd), (d) => d.q).why]));
@@ -170,7 +203,6 @@ function ViewRebanho({ summary, conventions, database }) {
       : (filtered.allProductTS[c].find(d => d.y === compYear) || null);
   });
   const compAno = window.rotuloDoAno(database, compYear);
-  const periodo = yearStart === yearEnd ? String(yearStart) : `${yearStart}–${yearEnd}`;
   // Idem: rebanho todo zerado não é "0% de cada espécie", é ausência de composição.
   // scalePresent: a species with no headcount in the latest year adds nothing to the total and
   // has no share, rather than a counted zero.

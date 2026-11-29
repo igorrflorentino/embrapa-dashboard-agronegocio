@@ -12,7 +12,7 @@
 
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
 let donutProps, multiLineProps, tileMapProps;
 
@@ -611,5 +611,118 @@ describe('ViewRebanho — the composition is one year of the window (v1.108.25)'
     expect(donutProps).toBeUndefined();
     expect(c.textContent).toContain('Nenhuma espécie tem cabeças em 2021.');
     expect(c.textContent).toContain('Sem cabeças em 2021: Bovino, Suíno. O efetivo dessas espécies é zero nesse ano');
+  });
+});
+
+// ── The herd is the selection's (v1.108.30) ────────────────────────────────────────────────
+// The species came from `filtered.products`, the whole banco. Measured on prod 2026-11-29: a
+// basket of galináceos and bubalinos, under a chip that said "Produtos 2 de 14", drew "Espécies
+// no efetivo: 8", eight chips, eight lines and an eight-slice donut. The species are now the
+// selection's stock products, in the banco's order, and an empty screen says which reason it is.
+describe('ViewRebanho — the herd is the selection’s (v1.108.30)', () => {
+  const GALINACEOS = { code: '32796', name: 'Galináceos - total', family: 'count', unit: 'un', measure_kind: 'stock', unit_native: 'Cabeças' };
+  // The fixture's banco (Bovino, Suíno, Ovos de galinha) plus a third herd, so a basket of two
+  // species is a proper part of it.
+  const BANCO = {
+    ...FIXTURE,
+    products: [...FIXTURE.products, GALINACEOS],
+    allProductTS: { ...FIXTURE.allProductTS,
+      '32796': [{ y: 2020, v: 0, q: 1500, family: 'count' }, { y: 2021, v: 0, q: 1600, family: 'count' }] },
+  };
+  const UF = { productUfRequested: true, productUfLoading: false, productUfLoadError: null, productUfUnavailable: false };
+  const visao = (summary = {}) => (
+    <ViewRebanho summary={summary} database="ibge_ppm" conventions={window.DEFAULT_CONVENTIONS} />
+  );
+  const renderCesta = (selectedProducts, extra = {}, summary = {}) => {
+    stubGlobals({ ...BANCO, selectedProducts, ...extra });
+    return render(visao(summary));
+  };
+  const chips = (c) => [...c.querySelectorAll('.pp-chip')].map((e) => e.textContent);
+  const card = (c, label) => {
+    const k = [...c.querySelectorAll('.kpi')].find((e) => e.querySelector('.kpi-label').textContent === label);
+    return k && { value: k.querySelector('.kpi-value').textContent, sub: k.querySelector('.kpi-sub').textContent };
+  };
+
+  beforeEach(async () => { await import('./CollapsingNameList.jsx'); });
+
+  it('a basket of two species: two chips, two lines, two slices, and the count says 2', () => {
+    // Built in the other order: the chips and the lines keep the banco's.
+    const { container: c } = renderCesta(['32796', '2675']);
+    expect(chips(c)).toEqual(['Suíno', 'Galináceos - total']);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Suíno', 'Galináceos - total']);
+    expect(donutProps.data.map((d) => d.name)).toEqual(['Galináceos - total', 'Suíno']);
+    expect(card(c, 'Espécies no efetivo')).toEqual({ value: '2', sub: '2020–2021' });
+    expect(c.textContent).not.toContain('Bovino');
+  });
+
+  it('the shares are of the basket’s herd, and the focus opens on its largest species', () => {
+    const { container: c } = renderCesta(['32796', '2675']);
+    // 1.600 and 42 million heads in 2021: 97,4% and 2,6% of the basket's herd. Over the whole
+    // banco (with Bovino's 234) they would be 85% and 2,2%.
+    const [gal, sui] = donutProps.data.map((d) => d.share);
+    expect(gal).toBeCloseTo(1600 / 1642, 12);
+    expect(sui).toBeCloseTo(42 / 1642, 12);
+    expect(c.textContent).toContain('Efetivo · Galináceos - total');
+  });
+
+  it('the whole banco selected: every species, as before (control)', () => {
+    const { container: c } = renderCesta(['2670', '2675', '2685', '32796']);
+    expect(chips(c)).toEqual(['Bovino', 'Suíno', 'Galináceos - total']);
+    expect(card(c, 'Espécies no efetivo').value).toBe('3');
+  });
+
+  it('a focused species the new basket leaves out: the focus moves to the basket’s largest', () => {
+    const { container: c, rerender } = renderCesta(['2670', '2675']);
+    fireEvent.click([...c.querySelectorAll('.pp-chip')].find((e) => e.textContent === 'Suíno'));
+    expect(c.textContent).toContain('Efetivo · Suíno');
+    window.applyFilters = () => ({ ...BANCO, selectedProducts: ['2670', '32796'] });
+    rerender(visao());
+    expect(chips(c)).toEqual(['Bovino', 'Galináceos - total']);
+    expect(c.textContent).toContain('Efetivo · Galináceos - total');
+  });
+
+  it('a basket with only an animal product: the selection has no herd, and the screen says so', () => {
+    const { container: c } = renderCesta(['2685']);
+    expect(c.textContent).toBe('Nenhum rebanho (estoque) na seleção atual. Ajuste os filtros para incluir espécies do efetivo dos rebanhos.');
+    expect(donutProps).toBeUndefined();
+  });
+
+  it('an empty basket: nothing selected, as the Visão geral says it', () => {
+    const { container: c } = renderCesta([]);
+    expect(c.textContent).toBe('Nenhum produto selecionado nos filtros.');
+  });
+
+  // The window case shared the sentence above, whose advice (include species) was wrong for a
+  // selection that held every species: the period is what to change.
+  it('herd species with no point in the window: the period is the reason, and the years are named', () => {
+    const { container: c } = renderCesta(['2670', '2675'], { yearStart: 1950, yearEnd: 1960 });
+    expect(c.textContent).toBe('Nenhum rebanho da seleção tem dado em 1950–1960. A fonte registra o efetivo dessas espécies de 2020 a 2021.');
+  });
+
+  it('one species past the records: the sentence speaks of one, and names a one-year window as a year', () => {
+    const { container: c } = renderCesta(['2670'], { yearStart: 2030, yearEnd: 2030 });
+    expect(c.textContent).toBe('Nenhum rebanho da seleção tem dado em 2030. A fonte registra o efetivo dessa espécie de 2020 a 2021.');
+  });
+
+  it('a window in a gap between the records: the years are not named, as they would read as covering it', () => {
+    const { container: c } = renderCesta(['2670'], {
+      yearStart: 2014, yearEnd: 2016,
+      allProductTS: { ...BANCO.allProductTS,
+        '2670': [{ y: 2010, v: 0, q: 100, family: 'count' }, { y: 2020, v: 0, q: 200, family: 'count' }] },
+    });
+    expect(c.textContent).toBe('Nenhum rebanho da seleção tem dado em 2014–2016.');
+  });
+
+  it('under a UF subset the years are the UFs’, and the sentence says so, for one UF or several', () => {
+    const { container: c, rerender } = renderCesta(['2670', '2675'], { ...UF, yearStart: 1950, yearEnd: 1960 }, { states: ['PA'] });
+    expect(c.textContent).toBe('Nenhum rebanho da seleção tem dado na UF escolhida em 1950–1960. A fonte registra o efetivo dessas espécies na UF escolhida de 2020 a 2021.');
+    rerender(visao({ states: ['PA', 'SC'] }));
+    expect(c.textContent).toBe('Nenhum rebanho da seleção tem dado nas UFs escolhidas em 1950–1960. A fonte registra o efetivo dessas espécies nas UFs escolhidas de 2020 a 2021.');
+  });
+
+  it('an empty UF selection is said like an empty basket, never as UFs nobody chose', () => {
+    // An empty UF selection reads no series: "none", measured (dataFilters.js).
+    const { container: c } = renderCesta(['2670'], { ...UF, allProductTS: {} }, { states: [] });
+    expect(c.textContent).toBe('Nenhuma UF selecionada nos filtros.');
   });
 });
