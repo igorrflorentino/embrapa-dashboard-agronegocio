@@ -131,11 +131,52 @@ describe('geoDimensions — the per-UF rows not known yet (null)', () => {
     expect(out.refused.map((g) => g.id)).toEqual(['count_flow']);
   });
 
-  it('control: the same basket over a known, empty grid still falls back to Valor and flags', () => {
+  // Adjusted in v1.108.27: a known, empty grid still falls back to Valor, but it is no evidence
+  // that the source lacks quantities by UF (a basket the banco never records has no row at all).
+  it('control: the same basket over a known, empty grid falls back to Valor, and flags nothing', () => {
     const out = window.geoDimensions({
       families: ['mass', 'volume'], countGroups: [], rows: [], units: UNITS, conv: CONV,
     });
     expect(out.dims.map((d) => d.id)).toEqual(['value']);
-    expect([out.massUnavail, out.volUnavail]).toEqual([true, true]);
+    expect([out.massUnavail, out.volUnavail]).toEqual([false, false]);
+  });
+});
+
+// v1.108.27: the rows are the basket's whole per-UF grid, every UF and every year. Decided on the
+// map year's rows of the selection, PEVS · carvão vegetal da silvicultura × AM, 2025 (AM records
+// none that year) fell to Valor and said the mass by UF "ainda não está disponível nesta fonte".
+describe('geoDimensions — the whole grid is the evidence, and a missing quantity needs some', () => {
+  it('one row with mass, in any UF and any year, is the source carrying mass by UF', () => {
+    const out = window.geoDimensions({
+      families: ['mass'], countGroups: [],
+      rows: [
+        { uf: 'AM', year: 2019, value: 0.12, q_mass: 0.004 },
+        { uf: 'PR', year: 2025, value: 900, q_mass: 300 },
+      ],
+      units: UNITS, conv: CONV,
+    });
+    expect(out.dims.map((d) => d.id)).toEqual(['value', 'mass']);
+    expect(out.massUnavail).toBe(false);
+  });
+
+  it('a grid at zero everywhere says nothing about the source', () => {
+    const out = window.geoDimensions({
+      families: ['mass'], countGroups: [],
+      rows: [{ uf: 'AM', year: 2025, value: 0, q_mass: 0 }, { uf: 'PA', year: 2024, value: null, q_mass: null }],
+      units: UNITS, conv: CONV,
+    });
+    expect(out.dims.map((d) => d.id)).toEqual(['value']);
+    expect(out.massUnavail).toBe(false);
+  });
+
+  it('a grid that measures something, and no mass anywhere, is the source without mass by UF', () => {
+    // The evidence can come from any measure: here the heads of a herd beside a mass product.
+    const out = window.geoDimensions({
+      families: ['mass', 'count'], countGroups: groupsOf(BOVINO),
+      rows: [{ uf: 'MT', year: 2024, value: null, q_mass: 0, q_count_stock: 80.4 }],
+      units: UNITS, conv: CONV,
+    });
+    expect(out.dims.map((d) => d.id)).toEqual(['count_stock']);
+    expect(out.massUnavail).toBe(true);
   });
 });

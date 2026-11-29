@@ -982,3 +982,71 @@ describe('ViewTerritoryProfile — a window of one year (v1.108.25)', () => {
     expect(kpi(container, 'Valor').querySelector('.kpi-sub').textContent).toBe('2021 vs. 2020');
   });
 });
+
+// ── Every basket product lands in one place (v1.108.27) ──────────────────────────────────────
+// Portel + Breves, cesta açaí + carvão vegetal da silvicultura (prod, 2026-11-29): "O que 2
+// municípios selecionados produzem" showed the açaí alone (R$ 193 mi, soma de 1986 a 2025), and
+// the charcoal nowhere. The readers return a row only for what the place records; the card now
+// names the rest of the basket, by the rule the Visão geral follows since v1.108.26.
+describe('ViewTerritoryProfile — the composition names the basket products the place does not record (v1.108.27)', () => {
+  const MESH_PA = [
+    { cityCode: '1501808', cityName: 'Breves', uf: 'PA' },
+    { cityCode: '1505809', cityName: 'Portel', uf: 'PA' },
+  ];
+  const ACAI = { code: '3403', name: 'Açaí (fruto)', tabela: '289', measure_kind: 'flow' };
+  const CARVAO_EXTR = { code: '3409', name: 'Carvão vegetal', tabela: '289', measure_kind: 'flow' };
+  const CARVAO_SILV = { code: '3457', name: 'Carvão vegetal', tabela: '291', measure_kind: 'flow' };
+  const LENHA_SILV = { code: '3458', name: 'Lenha', tabela: '291', measure_kind: 'flow' };
+  const composicao = (c) => [...c.querySelectorAll('.sh')]
+    .find((h) => h.textContent.includes('Composição')).parentElement;
+  const nosMunicipios = (cesta, lidos) => {
+    const codigos = MESH_PA.map((m) => m.cityCode);
+    stubGlobals({ ...BASE, scopedCityCodes: codigos, selectedProducts: cesta.map((p) => p.code), products: cesta },
+      { mesh: MESH_PA, productsByMunicipio: () => MEDIDO(lidos) });
+    const { container } = render(<View summary={{ munis: codigos }} database="ibge_pevs" conventions={CONV} />);
+    fireEvent.click([...container.querySelectorAll('.seg-opt')].find((b) => b.textContent === 'Município'));
+    return composicao(container);
+  };
+
+  it('the basket product the municipalities do not record is named, with the reason', () => {
+    const card = nosMunicipios([ACAI, CARVAO_SILV], [{ ...ACAI, value: 193 }]);
+    expect(card.querySelector('.bar-chart').getAttribute('data-cats')).toBe('Açaí (fruto)');
+    expect(card.textContent).toContain('Sem dado na janela: Carvão vegetal. A fonte não traz esse produto '
+      + 'para este território em nenhum ano da janela selecionada, por isso não entra na composição.');
+  });
+
+  it('several of them, in the plural and in alphabetical order', () => {
+    const card = nosMunicipios([ACAI, LENHA_SILV, CARVAO_SILV], [{ ...ACAI, value: 193 }]);
+    expect(card.textContent).toContain('Sem dado na janela: Carvão vegetal, Lenha. A fonte não traz esses '
+      + 'produtos para este território em nenhum ano da janela selecionada, por isso não entram na composição.');
+  });
+
+  it('the two halves of the PEVS keep their names apart, the bar and the list', () => {
+    const card = nosMunicipios([CARVAO_EXTR, CARVAO_SILV], [{ ...CARVAO_EXTR, value: 12 }]);
+    expect(card.querySelector('.bar-chart').getAttribute('data-cats')).toBe('Carvão vegetal · extração');
+    expect(card.textContent).toContain('Sem dado na janela: Carvão vegetal · silvicultura.');
+  });
+
+  it('a herd the UF does not record joins "Sem cabeças na janela", not the products', () => {
+    const BOVINO = { code: '2670', name: 'Bovino', tabela: '3939', measure_kind: 'stock' };
+    const LEITE = { code: '2682', name: 'Leite', tabela: '74', measure_kind: 'flow' };
+    stubGlobals({ ...BASE, selectedProducts: ['2670', '2682'], products: [BOVINO, LEITE] },
+      { productsByUf: () => MEDIDO([{ ...LEITE, value: 125 }]) });
+    const card = composicao(render(<View summary={{ states: ['PA'] }} database="ibge_ppm" conventions={CONV} />).container);
+    expect(card.textContent).toContain('Sem cabeças na janela: Bovino. Nenhum ano da janela selecionada '
+      + 'registra cabeças desse rebanho');
+    expect(card.textContent).not.toContain('Sem dado na janela');
+  });
+
+  it('control: a read with no row at all keeps the card’s own sentence, and lists nothing', () => {
+    const card = nosMunicipios([ACAI, CARVAO_SILV], []);
+    expect(card.textContent).toContain('Sem produtos registrados para este território na seleção atual.');
+    expect(card.textContent).not.toContain('Sem dado na janela');
+  });
+
+  it('control: every basket product read, nothing is listed', () => {
+    const card = nosMunicipios([ACAI, CARVAO_SILV], [{ ...ACAI, value: 193 }, { ...CARVAO_SILV, value: 4 }]);
+    expect(card.querySelector('.bar-chart').getAttribute('data-points')).toBe('2');
+    expect(card.textContent).not.toContain('Sem dado na janela');
+  });
+});

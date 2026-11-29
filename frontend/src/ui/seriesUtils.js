@@ -185,6 +185,21 @@ window.fmtPctSig = (x, minDigits = 1) => {
   return window.fmtPct(x, digits);
 };
 
+// A cumulative share (a running total down a ranking, the N largest's share) that never reads
+// "100%" while a unit is still outside it: the mirror of the zero fmtPctSig keeps from
+// appearing. fmtPct's one decimal rounds 99,97% up to "100,0%", a whole the data does not have
+// (Concentração, PAM · açaí, 2025: "100,0%" at #9 of 16 UFs, v1.108.27). Short of the whole it
+// adds decimals until the rounding stays below 100%; `complete` (every unit added) prints the
+// whole as it is. Below 5·10⁻¹³ % the remainder is past what a double tells apart from the
+// whole, and the plain rounding stands.
+window.fmtPctCum = (x, complete) => {
+  if (!Number.isFinite(x)) return '—';
+  if (complete || !(x < 1)) return window.fmtPct(x);
+  let digits = 1;
+  while (digits < 12 && Number((x * 100).toFixed(digits)) >= 100) digits += 1;
+  return Number((x * 100).toFixed(digits)) >= 100 ? window.fmtPct(x) : window.fmtPct(x, digits);
+};
+
 // Diferença entre duas medidas, preservando a ausência. Para grandezas que já são
 // percentuais (uma participação de mercado, por exemplo), onde a variação se declara em
 // PONTOS PERCENTUAIS e não em variação relativa — deltaPct responderia outra pergunta.

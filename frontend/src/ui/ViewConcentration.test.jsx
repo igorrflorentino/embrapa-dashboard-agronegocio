@@ -13,6 +13,10 @@ import './RecorteNote.jsx';
 // The REAL count rule: which counts may be added, and what each one is called.
 import './countUnits.js';
 
+// The REAL fmtPct (data.js, loaded by vitest.setup.js), kept before stubGlobals replaces it:
+// the ranking tests of v1.108.27 read the digits it prints.
+const REAL_FMT_PCT = window.fmtPct;
+
 function stubGlobals(filtered) {
   window.applyFilters = () => filtered;
   // O stub tem de devolver '—' para ausente, como o fmtPct REAL: com `(x || 0)` ele
@@ -390,5 +394,83 @@ describe('ViewConcentration — under a UF subset the product half is the UFs’
     expect(c.textContent).toContain('Desigualdade entre produtos · Gini 0,10');
     expect(c.querySelector('.na-note').textContent)
       .toContain('As séries por produto deste banco existem só para o Brasil inteiro');
+  });
+});
+
+// ── The ranking of UFs: a digit for every share, the whole only at the end (v1.108.27) ──────
+// PAM · açaí, 2025 (prod, 2026-11-29): "#9 CE 0,0% · #10 ES 0,0%" for two UFs above zero, and
+// the running total "100,0%" from #9 on, with six UFs still to add and no word about the cut.
+// Sixteen UFs shaped like that case: #9 and #10 under 0,05%, and #9 the first above 99,95%.
+const UFS = [
+  ['PA', 954000], ['AM', 25000], ['AP', 9000], ['BA', 6000], ['MA', 3000], ['RO', 1500],
+  ['AC', 700], ['RR', 250], ['CE', 230], ['ES', 200],
+  ['TO', 40], ['PI', 30], ['PE', 20], ['PB', 15], ['RN', 10], ['SE', 5],
+];   // total 1.000.000; the six after #10 add 120
+const comUfs = (pares) => {
+  const rows = pares.map(([uf, value]) => ({ uf, name: uf, value, real: true }));
+  return {
+    ufDataFull: rows, ufData: rows,
+    productTS: { P1: [{ y: 2025, v: 1 }] }, products: [{ code: 'P1', name: 'Açaí' }],
+    yearEnd: 2025, ufLatestYear: 2025, ufYearPartial: false,
+  };
+};
+const abrirRanking = (pares) => {
+  stubGlobals(comUfs(pares));
+  window.fmtPct = REAL_FMT_PCT;
+  return render(<ViewConcentration summary={{}} conventions={{}} database="ibge_pam" />).container;
+};
+const linha = (c, uf) => {
+  const row = [...c.querySelectorAll('.conc-row')].find((r) => r.querySelector('.conc-name').textContent.startsWith(uf));
+  return [row.querySelector('.conc-share').textContent, row.querySelector('.conc-acc').textContent];
+};
+
+describe('ViewConcentration — the ranking of UFs keeps a digit and says where it cuts (v1.108.27)', () => {
+  it('a UF above zero keeps a digit of its share: "0,02%", never "0,0%"', () => {
+    const c = abrirRanking(UFS);
+    expect(linha(c, 'CE')[0]).toBe('0,02%');
+    expect(linha(c, 'ES')[0]).toBe('0,02%');
+    expect(linha(c, 'PA')[0]).toBe('95,4%');
+  });
+
+  it('the running total stays below 100% while UFs remain: "99,97%" at #9, not "100,0%"', () => {
+    const c = abrirRanking(UFS);
+    expect(linha(c, 'RR')[1]).toBe('99,9%');
+    expect(linha(c, 'CE')[1]).toBe('99,97%');
+    expect(linha(c, 'ES')[1]).toBe('99,99%');
+    expect([...c.querySelectorAll('.conc-acc')].map((e) => e.textContent)).not.toContain('100,0%');
+  });
+
+  it('the cut at ten is said, with what the other UFs add', () => {
+    const c = abrirRanking(UFS);
+    expect(c.querySelectorAll('.conc-row')).toHaveLength(10);
+    expect(c.querySelector('.conc-cut').textContent.replace(/\s+/g, ' ').trim())
+      .toBe('As 10 maiores das 16 UFs com valor acima de zero em 2025. As outras 6 somam 0,01%.');
+  });
+
+  it('one UF past the cut is said in the singular', () => {
+    const c = abrirRanking([...UFS.slice(0, 10), ['TO', 120]]);
+    expect(c.querySelector('.conc-cut').textContent.replace(/\s+/g, ' ').trim())
+      .toBe('As 10 maiores das 11 UFs com valor acima de zero em 2025. A outra soma 0,01%.');
+  });
+
+  it('control: a list that ends inside ten closes on "100,0%", and names no cut', () => {
+    const c = abrirRanking([['PA', 75], ['SP', 25]]);
+    expect(linha(c, 'PA')).toEqual(['75,0%', '75,0%']);
+    expect(linha(c, 'SP')).toEqual(['25,0%', '100,0%']);
+    expect(c.querySelector('.conc-cut')).toBeNull();
+  });
+
+  it('the five largest of seven read "99,996%" over "de 7 UFs com produção", not "100,0%"', () => {
+    const c = abrirRanking([['PA', 999000], ['AM', 500], ['AP', 300], ['BA', 100], ['MA', 60],
+      ['RO', 30], ['AC', 10]]);
+    const kpi = c.querySelector('.kpi[data-label="Concentração nas 5 maiores UFs"]');
+    expect(kpi.querySelector('.kpi-value').textContent).toBe('99,996%');
+    expect(kpi.querySelector('.kpi-sub').textContent).toBe('de 7 UFs com produção');
+  });
+
+  it('control: when the five are every UF, the share is the whole', () => {
+    const c = abrirRanking([['PA', 999000], ['AM', 500], ['AP', 300]]);
+    const kpi = c.querySelector('.kpi[data-label="Concentração nas 5 maiores UFs"]');
+    expect(kpi.querySelector('.kpi-value').textContent).toBe('100,0%');
   });
 });

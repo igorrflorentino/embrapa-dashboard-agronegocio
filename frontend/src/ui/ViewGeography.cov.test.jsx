@@ -470,10 +470,17 @@ describe('ViewGeography — gating and honest-note branches', () => {
   it('shows the mass-unavailable note when the family is in the basket but per-UF has no mass', () => {
     // mass family present, but every per-UF q_mass is 0 → massAvail false → note shown,
     // and the metric segment falls back to Valor only.
+    // The basket's whole grid carries no quantity either (v1.108.27): that grid, not the map
+    // year's rows, is what tells a source without quantities by UF.
     const fx = fullFixture({
       ufData: [
         { uf: 'PA', value: 75, q_mass: 0, q_vol: 0, q_count_stock: 0, real: true },
         { uf: 'SP', value: 25, q_mass: 0, q_vol: 0, q_count_stock: 0, real: true },
+      ],
+      ufYearlySeries: [
+        { uf: 'PA', name: 'Pará', year: 2019, value: 60, q_mass: 0, q_vol: 0, q_count_stock: 0 },
+        { uf: 'PA', name: 'Pará', year: 2020, value: 75, q_mass: 0, q_vol: 0, q_count_stock: 0 },
+        { uf: 'SP', name: 'São Paulo', year: 2020, value: 25, q_mass: 0, q_vol: 0, q_count_stock: 0 },
       ],
     });
     stubGlobals(fx);
@@ -850,6 +857,8 @@ describe('ViewGeography — "Soma por região" must name what it actually summed
       ufData: [{ uf: 'PA', value: 0, q_mass: 30, q_vol: 0, q_count_stock: 0, real: true }],
       regionData: [{ id: 'N', label: 'Norte', value: 0, q_mass: 30, q_vol: 0, q_count_stock: 0,
                      ufs: 1, ufsTotal: 7, partial: true, ufNames: ['Pará'] }],
+      // The grid the selector reads (v1.108.27), value-less like the map year's rows.
+      ufYearlySeries: [{ uf: 'PA', name: 'Pará', year: 2020, value: 0, q_mass: 30, q_vol: 0, q_count_stock: 0 }],
     }));
     const { container } = render(
       <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: false }} />
@@ -1433,7 +1442,7 @@ describe('ViewGeography — os rankings mostram só quem produziu (v1.108.25)', 
     const munis = [
       muni('1501402', 'Belém', 40, 5),
       muni('1500800', 'Ananindeua', 10, 16),
-      muni('1501709', 'Breves', null, 0),
+      muni('1501808', 'Breves', null, 0),
       muni('1505809', 'Portel', 0, 0),
     ];
     const listed = (container) =>
@@ -1685,5 +1694,55 @@ describe('ViewGeography — os rankings mostram só quem produziu (v1.108.25)', 
         + 'por isso não entra no ranking.');
       expect(txt).not.toContain('Madeira');
     });
+  });
+});
+
+// ── A UF with no record in the map year is not a source without quantities (v1.108.27) ──
+// PEVS, carvão vegetal da silvicultura × AM, 2025 (prod, 2026-11-29): AM records none that
+// year, and the screen said "A quantidade por UF (massa) ainda não está disponível nesta fonte"
+// over a metric selector fallen to Valor. The selector read the map year's rows of the
+// selection; it reads the basket's whole grid, every UF and every year.
+describe('ViewGeography — which quantities the source carries comes from the basket’s whole grid (v1.108.27)', () => {
+  // The selection's rows in the map year: none. The basket's grid: mass in SP that year, and in
+  // PA the year before.
+  const SEM_LINHA_NO_ANO = {
+    ufData: [],
+    regionData: [],
+    ufYearlySeries: [
+      { uf: 'PA', name: 'Pará', year: 2019, value: 0.12, q_mass: 0.004, q_vol: 0, q_count_stock: 0 },
+      { uf: 'SP', name: 'São Paulo', year: 2020, value: 25, q_mass: 10, q_vol: 0, q_count_stock: 0 },
+    ],
+  };
+  const abrir = (fixture) => {
+    stubGlobals(fullFixture(fixture));
+    return render(
+      <ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: true }} />
+    ).container;
+  };
+  const metricas = (c) => [...c.querySelectorAll('[aria-label="Métrica"] button')].map((b) => b.textContent.trim());
+
+  it('a selection with no row in the map year keeps the mass metric, and blames no source', () => {
+    const c = abrir(SEM_LINHA_NO_ANO);
+    expect(metricas(c)).toEqual(['Valor', 'Quantidade (massa)']);
+    expect(c.textContent).not.toMatch(/ainda não est(á|ão) disponíve/);
+  });
+
+  it('counter-proof: value and no mass in any UF or year is a source without mass by UF', () => {
+    const c = abrir({
+      ...SEM_LINHA_NO_ANO,
+      ufYearlySeries: SEM_LINHA_NO_ANO.ufYearlySeries.map((r) => ({ ...r, q_mass: 0 })),
+    });
+    expect(c.textContent).toContain('A quantidade por UF (massa) ainda não está disponível nesta fonte');
+    expect(c.textContent).not.toContain('Quantidade (massa)');
+  });
+
+  it('a basket with no row in the whole grid says nothing about the source', () => {
+    const c = abrir({ ufData: [], regionData: [], ufYearlySeries: [] });
+    expect(c.textContent).not.toMatch(/ainda não est(á|ão) disponíve/);
+  });
+
+  it('a payload without the grid falls back to the map year’s rows', () => {
+    const c = abrir({ ufYearlySeries: [] });
+    expect(metricas(c)).toEqual(['Valor', 'Quantidade (massa)']);
   });
 });

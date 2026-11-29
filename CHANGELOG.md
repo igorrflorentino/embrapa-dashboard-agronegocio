@@ -7,6 +7,130 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.27] - 2026-11-29
+
+**Um arredondamento não cria mais um zero nem um todo que o dado não tem, a Geografia só diz que
+a fonte não traz uma quantidade quando tem prova disso, e o Perfil do território nomeia os
+produtos da cesta sem registro.** Fecha os três achados das Notas da v1.108.26. A Concentração
+escrevia "0,0%" para UFs com produção e fechava o acumulado em "100,0%" com UFs ainda por somar; a
+Geografia concluía que a fonte não tem massa por UF porque o estado escolhido não registra o
+produto no ano do mapa; e o Perfil do território, com municípios somados, deixava fora da
+composição, sem dizer, o produto da cesta que eles não registram. As três correções seguem a
+regra das versões anteriores: ausência não é zero, e o que fica de fora de uma lista é nomeado,
+com o motivo.
+
+### Corrigido
+- **A Concentração não escreve "0,0%" para UF com produção nem fecha o acumulado antes da última
+  UF.**
+  - PAM, açaí, 2025: "Quem concentra a produção" escrevia "#9 CE 0,0% · #10 ES 0,0%", e a lista
+    só inclui UFs acima de zero. O acumulado chegava a "100,0%" no #9, com seis UFs ainda por
+    somar, e as cinco UFs depois da 10ª não apareciam em lugar nenhum da lista.
+  - Agora a participação de cada UF segue a regra que a v1.108.24 deu ao Perfil do território
+    (`fmtPctSig`): abaixo de 1%, as casas que o primeiro dígito significativo pede. O acumulado
+    ganha a regra espelhada no topo (`fmtPctCum`, em `seriesUtils.js`): antes do todo, acrescenta
+    casas até o arredondamento ficar abaixo de 100%, e a última UF da lista fecha no todo, como
+    ele é. A mesma cena diz "#9 CE 0,05% · 99,96%" e "#10 ES 0,01% · 99,98%".
+  - A lista corta nas 10 maiores e agora diz o corte, logo abaixo: "As 10 maiores das 15 UFs com
+    valor acima de zero em 2025. As outras 5 somam 0,02%." Com uma só de fora, "A outra soma …".
+  - A mesma regra vale nos dois indicadores de concentração, "Concentração nas 5 maiores UFs" e
+    "Concentração nos 3 maiores produtos". PPM, lã, 2025: o indicador dizia "100,0% de 6 UFs com
+    produção", com SP fora das cinco; agora diz "99,98%". PPM, cesta leite + ovos de galinha + mel
+    de abelha + lã: "100,0% de 4 produtos na cesta" passa a "99,96%". Quando as cinco UFs (ou os
+    três produtos) são todas as da lista, o indicador segue dizendo "100,0%".
+  - Medido nas tabelas pré-agregadas em 2026-11-29, no ano mais recente de cada banco e em R$
+    nominal: a lã é o único produto da PAM, da PEVS e da PPM com mais de 5 UFs em que as 5 maiores
+    somam 99,9% ou mais. Nos 3 maiores produtos, o banco inteiro fica longe do todo (PAM 73,3%,
+    PEVS 87,8%, PPM 99,3%): o defeito só aparece numa cesta com uma cauda minúscula, como a do
+    exemplo.
+- **A Geografia só diz que a fonte não traz uma quantidade por UF quando tem prova disso.**
+  - PEVS, carvão vegetal da silvicultura × AM, 2025: o seletor de métrica oferecia só "Valor", e a
+    tela dizia "A quantidade por UF (massa) ainda não está disponível nesta fonte — apenas o valor
+    é exibido no mapa.", logo abaixo de "Família de unidades: Massa · … as quantidades são
+    somáveis". O AM não registra o produto em 2025, e o seletor decidia pelas linhas da seleção no
+    ano do mapa, que não havia (`geoDimensions`). A fonte traz a massa: com ela escolhida, o mapa
+    de calor mostra seis municípios do AM em toneladas, com escala até 202 t.
+  - Agora o seletor decide pela grade inteira da cesta por UF, todas as UFs e todos os anos
+    (`filtered.ufYearlySeries`, em `ViewGeography.jsx`): uma linha com massa, em qualquer UF e
+    ano, basta para oferecer a massa. E a nota pede evidência: alguma linha da grade mede alguma
+    coisa, e nenhuma traz aquela quantidade. Uma grade vazia, ou só de zeros, não prova nada sobre
+    a fonte. Sem a grade, a tela decide pelas linhas do ano do mapa, como antes.
+  - A mesma cena oferece agora "Valor" e "Quantidade (massa)", sem a nota. Em massa, os cartões
+    dizem "Sem dados por município em 2025: nenhum município de AM tem registro de quantidade
+    (massa) nesse ano." e "Nenhuma macrorregião do recorte tem quantidade (massa) acima de zero em
+    2025."
+- **O Perfil do território nomeia os produtos da cesta que os municípios somados não registram.**
+  - PEVS, Portel + Breves, cesta açaí + carvão vegetal da silvicultura: "O que 2 municípios
+    selecionados produzem" mostrava só "Açaí (fruto)", R$ 193 mi na soma de 1986 a 2025, e o
+    carvão não aparecia em lugar nenhum. Agora diz também "Sem dado na janela: Carvão vegetal. A
+    fonte não traz esse produto para este território em nenhum ano da janela selecionada, por isso
+    não entra na composição."
+  - Cada produto da cesta cai num lugar só, como na Visão geral desde a v1.108.26: uma barra, ou
+    uma lista com o motivo. Um rebanho da cesta sem registro entra em "Sem cabeças na janela",
+    junto dos rebanhos sem efetivo. Com as duas metades da PEVS na cesta, os nomes não se
+    confundem: a barra "Carvão vegetal · extração" e "Sem dado na janela: Carvão vegetal ·
+    silvicultura."
+  - As duas telas usam as mesmas funções para saber que produtos a cesta tem e se duas linhas são
+    o mesmo produto (`window.basketProducts` e `window.sameProduct`, em `dataFilters.js`): o
+    código e, quando as duas trazem, a tabela.
+  - No modo UF nada muda: a mesma cesta no AP diz "Valor zero na janela: Carvão vegetal", porque a
+    tabela do IBGE publica zero ("-") para a UF. Ali há linha, com zero, e não ausência.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-11-29, com o código do
+  `main` e o desta versão:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | Concentração, PAM · açaí, 2025 | "#9 CE 0,0% · 100,0%" e "#10 ES 0,0% · 100,0%"; as 5 UFs depois da 10ª em lugar nenhum da lista | "#9 CE 0,05% · 99,96%" e "#10 ES 0,01% · 99,98%"; "As 10 maiores das 15 UFs com valor acima de zero em 2025. As outras 5 somam 0,02%." |
+  | Concentração, PPM · lã, 2025 | "Concentração nas 5 maiores UFs 100,0% de 6 UFs com produção"; "#5 MG 0,1% · 100,0%" e "#6 SP 0,0% · 100,0%" | "99,98% de 6 UFs com produção"; "#5 MG 0,1% · 99,98%" e "#6 SP 0,02% · 100,0%" |
+  | Concentração, PPM · leite + ovos de galinha + mel de abelha + lã | "Concentração nos 3 maiores produtos 100,0% de 4 produtos na cesta" | "99,96% de 4 produtos na cesta" |
+  | Geografia, PEVS · carvão vegetal da silvicultura × AM | métrica só "Valor"; "A quantidade por UF (massa) ainda não está disponível nesta fonte — apenas o valor é exibido no mapa." | "Valor" e "Quantidade (massa)", sem a nota; em massa, mapa de calor do AM até 202 t e "Sem dados por município em 2025: nenhum município de AM tem registro de quantidade (massa) nesse ano." |
+  | Perfil do território, PEVS · Portel + Breves, açaí + carvão vegetal da silvicultura | "Açaí (fruto) 193 mi"; o carvão em lugar nenhum | "Açaí (fruto) 193 mi" e "Sem dado na janela: Carvão vegetal. …" |
+
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 27 testes novos:
+  - 7 em `ViewConcentration.test.jsx`: a participação com um dígito significativo; o acumulado
+    abaixo de 100% com UFs por somar; o corte em 10, no plural e no singular; o indicador das 5
+    maiores; e 2 controles;
+  - 6 em `ViewTerritoryProfile.cov.test.jsx`: o produto da cesta sem registro, no singular e no
+    plural; as duas metades da PEVS; o rebanho sem registro; e 2 controles;
+  - 5 em `seriesUtils.test.js` (`fmtPctCum`, com restos de 0,05% a 10⁻⁹ %);
+  - 4 em `ViewGeography.cov.test.jsx`: a seleção sem linha no ano do mapa; a cesta sem linha na
+    grade inteira; a contraprova sem massa em lugar nenhum; e a resposta sem a grade;
+  - 3 em `geoDimensions.test.js` (a grade inteira como evidência) e 2 em `dataFilters.cov.test.js`
+    (`basketProducts` e `sameProduct`).
+- 3 testes ajustados, de propósito: 1 de `geoDimensions.test.js`, renomeado, porque a grade
+  conhecida e vazia segue caindo em Valor mas deixa de dizer que a fonte não tem quantidade, que é
+  a regra que esta versão muda; e 2 de `ViewGeography.cov.test.jsx` ganham uma grade por UF
+  coerente com as próprias linhas do ano do mapa: herdavam uma grade comum que as contradizia, e a
+  grade agora decide a métrica. Os dados de teste de "a lista de municípios" chamavam de Breves o
+  código 1501709, que na malha do IBGE é Bragança; agora 1501808.
+- Contraprova com o código do `main` (as telas de lá, com os testes desta versão):
+  - 19 dos 27 testes novos falham, e o ajustado de `geoDimensions.test.js` também;
+  - os 8 que passam no `main`: 7 controles, e 1 que fixa o que a função já fazia (`geoDimensions`
+    oferece a massa com uma linha de massa em qualquer UF e ano). A correção desse ponto mora na
+    tela, que passa a entregar a grade inteira, e os testes da Geografia que a cobrem falham no
+    `main`;
+  - os 2 ajustados de `ViewGeography.cov.test.jsx` passam nos dois códigos.
+- vitest: 2.472 passando em 112 arquivos (27 a mais que na v1.108.26), com a cobertura acima dos
+  mínimos, numa rodada só e sem tempo limite estourado. pytest: 2.663 passando (15 pulados no
+  Windows, que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
+  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- Achado vizinho, fora desta versão, medido na mesma prévia (também no `main`):
+  - **Visão geral: o cartão de qualidade escreve "0k 0,0%" para as marcas com poucas linhas.** A
+    contagem sai em milhares sem casa decimal, e a participação com uma casa (`ViewOverview.jsx`),
+    então uma marca com menos de 500 linhas e menos de 0,05% parece vazia. Na PEVS, "Quantidade
+    muito alta" (224 linhas), "Pico num único ano" (87), "Valor provavelmente errado" (17) e
+    "Quantidade provavelmente errada" (10) saem todas assim. O mesmo acontece na PAM ("Pico num
+    único ano" 105, "Valor provavelmente errado" 6, "Área plantada menor que a colhida" 2,
+    "Quantidade provavelmente errada" 2), na PPM ("Pico num único ano" 10, "Quantidade
+    provavelmente errada" 1) e no COMEX ("Valor provavelmente errado" 18, "Quantidade
+    provavelmente errada" 8). As duas marcas de "provavelmente errado" são os prováveis erros de
+    digitação, as linhas que mais pedem um olhar. Na perspectiva Qualidade, o cartão de cada marca
+    tem o mesmo "0,0%" (`ViewQuality.jsx`), mas com a contagem inteira logo abaixo.
+
 ## [1.108.26] - 2026-11-29
 
 **Sob uma cesta, o painel não mostra mais os números do banco inteiro enquanto a cesta carrega,
