@@ -20,7 +20,10 @@
 -- dim_date for the localized month label so the chart axis needs no client-side
 -- month mapping. COMTRADE is annual and never reaches this mart (= "Not applicable").
 --
--- Grain: one row per (reference_year, reference_month, flow, ncm_code, state_acronym).
+-- Grain: one row per
+-- (reference_year, reference_month, flow, ncm_code, state_acronym, absent_measures).
+-- The last key adds a row only while some Gold rows of a key lack a measure others carry
+-- (macros/absent_measures.sql); every other day the grain is the first five.
 -- ────────────────────────────────────────────────────────────────────────────
 
 with comex as (
@@ -35,6 +38,20 @@ with comex as (
         -- mart tem a MESMA forma em todos e o consumidor não ramifica por banco.
         tabela,
         state_acronym,
+        -- Which of the summed measures these Gold rows lack, IN the grain: every Gold row
+        -- under a mart row then agrees on which measures it has, so a reader's value ÷
+        -- weight, conditioned at the mart row, pairs the same Gold rows
+        -- (macros/absent_measures.sql). A month's deflator covers the whole month, so a
+        -- group here splits only if some country or transport route of one NCM × UF ×
+        -- month carried a value or a weight the others did not.
+        {{ absent_measures([
+            'val_yearfx_brl', 'val_yearfx_usd', 'val_yearfx_eur',
+            'val_real_ipca_brl', 'val_real_ipca_usd', 'val_real_ipca_eur',
+            'val_real_igpm_brl', 'val_real_igpm_eur',
+            'val_real_igpdi_brl', 'val_real_igpdi_eur',
+            'val_real_cpi_usd', 'val_real_hicp_eur',
+            'net_weight_kg'
+        ]) }}                          as absent_measures,
         any_value(ncm_description)  as ncm_description,
         -- The full currency matrix, the same column set as serving_comex_annual. Until
         -- v1.77.0 this mart carried only nominal US$, so the seasonality view could not
@@ -75,7 +92,9 @@ with comex as (
         max(fx_eur_base_date)       as fx_eur_base_date
     from {{ ref('gold_comex_flows') }}
     where {{ hidden_code_predicate('comex', 'ncm_code') }}
-    group by reference_year, reference_month, flow, ncm_code, tabela, state_acronym
+    group by
+        reference_year, reference_month, flow, ncm_code, tabela, state_acronym,
+        absent_measures
 
 )
 
@@ -104,6 +123,7 @@ select
     c.val_real_hicp_eur,
     c.net_weight_kg,
     c.source_rows,
+    c.absent_measures,
     c.ipca_base_month,
     c.igpm_base_month,
     c.igpdi_base_month,

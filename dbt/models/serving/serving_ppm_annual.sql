@@ -25,7 +25,9 @@
 -- Backs (frontend_data_contract.md §3): overviewTS (GROUP BY year), productTS
 -- (GROUP BY year, product_code), ufData (GROUP BY state_acronym).
 --
--- Grain: one row per (reference_year, state_acronym, product_code, family).
+-- Grain: one row per (reference_year, state_acronym, product_code, family, absent_measures);
+-- the last key adds a row only while some Gold rows of a key lack a measure others carry
+-- (macros/absent_measures.sql).
 -- ────────────────────────────────────────────────────────────────────────────
 
 with ppm as (
@@ -41,6 +43,19 @@ with ppm as (
         -- e a metade exibida seria arbitrária. O irmão `serving_pevs_annual` já agrupava
         -- certo; era a mesma regra aplicada a um e não ao outro.
         tabela,
+        -- Which of the summed measures these Gold rows lack, IN the grain: every Gold row
+        -- under a mart row then agrees on which measures it has, so a reader's value ÷
+        -- quantity, conditioned at the mart row, pairs the same Gold rows
+        -- (macros/absent_measures.sql). A herd is STOCK and has no value in any row, by
+        -- design: that absence is uniform, so it splits nothing and is not a defect.
+        {{ absent_measures([
+            'qty_native', 'qty_base',
+            'val_yearfx_brl', 'val_yearfx_usd', 'val_yearfx_eur',
+            'val_real_ipca_brl', 'val_real_ipca_usd', 'val_real_ipca_eur',
+            'val_real_igpm_brl', 'val_real_igpm_eur',
+            'val_real_igpdi_brl', 'val_real_igpdi_eur',
+            'val_real_cpi_usd', 'val_real_hicp_eur'
+        ]) }}                              as absent_measures,
         any_value(product_description)  as product_description,
         -- `measure_kind` CONTINUA levantado, e isso é correto: ele é DERIVADO da tabela
         -- (silver_ibge_ppm) e portanto constante dentro do grupo agora que a tabela está no
@@ -86,7 +101,7 @@ with ppm as (
         max(fx_eur_base_date)           as fx_eur_base_date
     from {{ ref('gold_ppm_production') }}
     where {{ hidden_code_predicate('ppm', 'product_code') }}
-    group by reference_year, state_acronym, product_code, tabela, family
+    group by reference_year, state_acronym, product_code, tabela, family, absent_measures
 
 ),
 
@@ -158,6 +173,7 @@ select
     p.val_real_hicp_eur,
     p.n_cities,
     p.source_rows,
+    p.absent_measures,
     p.ipca_base_month,
     p.igpm_base_month,
     p.igpdi_base_month,
