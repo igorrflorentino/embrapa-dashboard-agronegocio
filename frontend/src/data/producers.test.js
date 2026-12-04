@@ -863,10 +863,13 @@ describe('an empty basket asks nothing, and answers measured-empty (v1.108.31)',
 // and the literals froze where they were typed: COMEX closed at 2024 with 2025 complete in Gold,
 // so the landing pair (PEVS × COMEX) lost a whole year, and the BFF's own copy disagreed
 // (COMTRADE 1989–2024 there, 2000–2025 here). The window now comes from /api/source-meta.
-// FROZEN is the registry main carried, kept on the stub so the tests fail on main's code for
-// the right reason: it reads these literals instead of what the source serves.
+// FROZEN is exactly the pairs main's bancos.js carried (the 1989 lived only in the BFF's copy,
+// which test_webapi_seam.py covers), kept on the stub so the tests fail on main's code for the
+// right reason: it reads these literals instead of what the source serves.
 describe('crossCommonWindow reads the served coverage (v1.108.39)', () => {
-  const FROZEN = { ibge_pevs: [1986, 2025], mdic_comex: [1997, 2024], un_comtrade: [1989, 2024] };
+  const FROZEN = {
+    ibge_pevs: [1986, 2025], mdic_comex: [1997, 2024], un_comtrade: [2000, 2025], sefaz_nf: [2010, 2024],
+  };
   const SERVED = { ibge_pevs: [1986, 2025], mdic_comex: [1997, 2026], un_comtrade: [2000, 2025] };
   const METRICS = ['prod_value', 'exp_value', 'imp_value', 'world_exp', 'internal_value'];
   const ref = (banco, metric) => ({ banco, metric });
@@ -888,10 +891,12 @@ describe('crossCommonWindow reads the served coverage (v1.108.39)', () => {
     // Every metric id the tests ask for, each with its banco's frozen pair — so main's code
     // reads the literals, and not its empty-registry fallback (the current year).
     w.bancoById = (id) => ({ id, short: id, metrics: METRICS.map((m) => ({ id: m, years: FROZEN[id] })) });
+    // …and through metricById, where main's series shell read its coverage.
+    w.metricById = (b, m) => ({ id: m, label: m, family: 'currency', years: FROZEN[b] });
     w.dataStore = store(served, opts);
     return w;
   };
-  afterEach(() => { delete window.dataStore; delete window.bancoById; });
+  afterEach(() => { delete window.dataStore; delete window.bancoById; delete window.metricById; });
 
   it('the landing pair reaches 2025, the last year both sources serve', async () => {
     const w = await load();
@@ -899,10 +904,13 @@ describe('crossCommonWindow reads the served coverage (v1.108.39)', () => {
       .toEqual({ y0: 1997, y1: 2025, union: [1986, 2026], pending: false });
   });
 
-  it('COMTRADE starts where its Gold starts, 2000, not at a typed 1989', async () => {
+  it('control: COMTRADE × PEVS stays 2000–2025, where the SPA pair was already right', async () => {
+    // Served and frozen agree here, so this passes on main too: the served read changes
+    // nothing where the literal happened to be right. It compares the window only (main's
+    // result has no `pending` flag).
     const w = await load();
     expect(w.crossCommonWindow([ref('un_comtrade', 'exp_value'), ref('ibge_pevs', 'prod_value')]))
-      .toEqual({ y0: 2000, y1: 2025, union: [1986, 2025], pending: false });
+      .toMatchObject({ y0: 2000, y1: 2025, union: [1986, 2025] });
   });
 
   it('one banco twice keeps its whole span, the partial current year included', async () => {

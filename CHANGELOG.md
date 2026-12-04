@@ -60,13 +60,13 @@ linha de `gold_source_metadata` que a ficha de cada banco já lê (`/api/source-
 
 ### Testes
 - vitest, 12 testes novos:
-  - `producers.test.js` (8): a abertura chega a 2025, o último ano que as duas fontes publicam; o
-    COMTRADE começa em 2000, onde a base analítica começa, e não no 1989 escrito; um banco
-    escolhido duas vezes mantém toda a cobertura, com o ano parcial; a janela anda com o dado, sem
-    mudança no código; um banco cuja cobertura não chegou deixa a janela pendente, e só a leitura
-    dele é pedida; um banco sem cobertura fica de fora, e sem nenhuma não há janela; coberturas que
-    não se cruzam caem na união, como antes; a série, antes de a leitura chegar, já leva a
-    cobertura publicada.
+  - `producers.test.js` (8): a abertura chega a 2025, o último ano que as duas fontes publicam; um
+    banco escolhido duas vezes mantém toda a cobertura, com o ano parcial; a janela anda com o dado,
+    sem mudança no código; um banco cuja cobertura não chegou deixa a janela pendente, e só a
+    leitura dele é pedida; um banco sem cobertura fica de fora, e sem nenhuma não há janela;
+    coberturas que não se cruzam caem na união, como antes; a série, antes de a leitura chegar, já
+    leva a cobertura publicada; e o controle, COMTRADE × PEVS em 2000–2025, onde o par do painel já
+    estava certo.
   - `ViewCrossSource.cov.test.jsx` (4): com a cobertura a caminho, "…", sem seletores de ano, sem
     tabela e sem leitura de série; sem cobertura nenhuma, "—" e o motivo; uma janela que chega a um
     ano parcial o marca em todo lugar onde ele é escrito e nomeia o banco e os meses; e o controle,
@@ -101,9 +101,24 @@ linha de `gold_source_metadata` que a ficha de cada banco já lê (`/api/source-
     `banco_coverage` não existe; e a métrica do PEVS sem tabela nem chega à guarda, porque sem anos
     escritos o `main` desiste antes. Os 25 que passam são a guarda do instrumento, a paridade do
     PEVS e do COMEX (que já concordavam) e os casos existentes dos dois arquivos de guarda.
-  - vitest: 11 dos 12 novos reprovam. A abertura termina em 2024, o COMTRADE começa em 1989, a
-    série sai com a cobertura `[0, 0]`, e a perspectiva quebra quando a seleção não tem janela
-    (`Cannot read properties of null`). O que passa é o controle.
+  - vitest: 10 dos 12 novos reprovam. A abertura e o COMEX escolhido duas vezes terminam em 2024,
+    a série do COMEX leva `[1997, 2024]`, o SEFAZ planejado entra com os anos escritos
+    (2010–2024), e a tela do `main` não conhece a janela pendente ou ausente que o produtor novo
+    devolve: quebra com ela (`Cannot read properties of null`). Os 2 que passam são os controles,
+    COMTRADE × PEVS e a janela que termina num ano completo. O cenário reproduz os pares que o
+    `bancos.js` do `main` tinha.
+- Medição sem a tela, na base de produção, só leitura (2026-12-04):
+  - `/api/cross/series` sem janela, pelo cliente de teste do Flask, com o código do `main` e com o
+    desta versão: COMEX `[1997, 2024]` → `[1997, 2026]`, com valor em 2025 e em 2026; COMTRADE do
+    Brasil `[1989, 2024]`, com valores só a partir de 2000 → `[2000, 2025]`; exportação mundial
+    `[2022, 2023]`, com 2 pontos → `[2000, 2025]`, com 26; PEVS `[1986, 2025]` nos dois.
+    `/api/source-meta` manda os anos como números inteiros e, para o COMEX, 10 meses em 2026.
+  - Os módulos reais do painel (`bancos.js`, `seriesUtils.js`, `dataStore.js` e `producers.js`),
+    com essa resposta de `/api/source-meta`: no `main`, as quatro seleções da tabela acima dão
+    1997–2024, 1997–2024, 2000–2024 e 2000–2025, e não mudam quando a cobertura chega. Nesta
+    versão a primeira leitura fica pendente, e com a cobertura elas dão 1997–2025, 1997–2026,
+    2000–2025 e 2000–2025. `anoParcial` marca o 2026 do COMEX (10 meses) e nenhum outro ano, e
+    cada banco tem uma só leitura de `/api/source-meta`.
 - vitest: 2.556 passando em 113 arquivos (os 12 novos sobre os 2.544 da v1.108.32), com a cobertura
   acima dos mínimos (90,07% das instruções, 81,85% dos ramos, 88,46% das funções, 92,48% das
   linhas), numa rodada só. pytest: 2.694 passando (15 pulados no Windows, que só rodam no Linux),
@@ -115,8 +130,13 @@ linha de `gold_source_metadata` que a ficha de cada banco já lê (`/api/source-
   memorizada de `/api/source-meta` (`fetch_source_metadata(source=…)`), que o painel já faz para
   cada banco visível ao abrir. Numa instância fria, a primeira das duas leituras paga a consulta, e
   a outra a encontra pronta. A consulta custa de 13 a 41 MB por banco (`--dry_run`).
-- O trabalho desta versão faturou 483,4 MB: a medição das tabelas pré-agregadas em 2026-11-29,
-  181,4 MB, e a leitura de `gold_source_metadata` e dos meses do COMEX em 2026-12-04, 302,0 MB.
+- O trabalho desta versão faturou 647,0 MB:
+  - a medição das tabelas pré-agregadas em 2026-11-29, 181,4 MB;
+  - a leitura de `gold_source_metadata` e dos meses do COMEX em 2026-12-04, 302,0 MB;
+  - a medição sem a tela, também em 2026-12-04, 142,6 MB. Quase todas as consultas dela acharam o
+    resultado no cache do BigQuery; só as séries sem janela do COMEX e do COMTRADE desta versão,
+    que pedem anos novos, foram lidas. A consulta que mediu esse custo faturou mais 21,0 MB.
+
   Os testes unitários não leem a base.
 
 ### Notas
