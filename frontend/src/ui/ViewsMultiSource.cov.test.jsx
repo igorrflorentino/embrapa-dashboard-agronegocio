@@ -445,6 +445,42 @@ describe('ViewPriceSpread', () => {
     cleanup();
     expect(floorNote(undefined)).toBeNull();
   });
+
+  // Soja CE, measured in production (2026-12-04): the floor takes all nine years, from 75 to
+  // 870 kg, and the series comes back empty. An empty chart must not read as "the source has
+  // nothing": the chart gets no point, the KPIs say "—", the note names every year with its
+  // weight and says they left the chart, and nothing on the screen claims "sem dados".
+  it('when the floor takes every year, the empty chart is explained by the note, never by "sem dados"', () => {
+    const ce = [
+      [2008, 75], [2018, 80], [2019, 209], [2020, 802], [2021, 240],
+      [2022, 310], [2023, 754], [2024, 870], [2025, 679],
+    ].map(([y, weightKg]) => ({ y, weightKg, share: 1e-8 }));
+    const desenhado = [];
+    const original = window.MultiLineChart;
+    window.MultiLineChart = ({ series }) => {
+      desenhado.push(series);
+      return <div className="mlc" />;
+    };
+    try {
+      window.priceSpread = () => ({ incompatible: false, series: [], belowFloor: ce });
+      const { container } = render(<ViewPriceSpread />);
+      expect(desenhado.at(-1).map((s) => s.data.length)).toEqual([0, 0]);
+      const valor = (label) => container.querySelector(`[data-label="${label}"] .kpi-value`).textContent;
+      for (const label of ['Preço FOB atual', 'Preço na porteira', 'Multiplicador de preço', 'Diferença de preço']) {
+        expect(valor(label)).toBe('—');
+      }
+      const nota = [...container.querySelectorAll('p.caption')]
+        .map((p) => p.textContent)
+        .find((t) => t.startsWith('Fora da comparação por peso exportado'));
+      expect(nota).toMatch(
+        /^Fora da comparação por peso exportado: 2024 \(870 kg\), 2020 \(802 kg\), 2023 \(754 kg\), 2025 \(679 kg\), 2022 \(310 kg\), 2021 \(240 kg\), 2019 \(209 kg\), 2018 \(80 kg\), 2008 \(75 kg\)\. /,
+      );
+      expect(nota).toContain('Esses anos saem do gráfico e dos indicadores.');
+      expect(container.textContent).not.toMatch(/sem dados|nenhum dado/i);
+    } finally {
+      window.MultiLineChart = original;
+    }
+  });
 });
 
 // ── ViewMirror ──────────────────────────────────────────────────────────────

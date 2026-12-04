@@ -116,9 +116,11 @@ exportados e passa a nomear os anos que tirou.
     coeficiente, e o eixo Tipo de mercado, congelado;
   - `test_absence_contract_fields.py`: `present` e `scale_present` entram na derivação dos campos
     anuláveis. Acrescentam só `w` nesta versão, e nada no código do `main`.
-- vitest: `ViewsMultiSource.cov.test.jsx`, 3 casos (a nota do piso, o peso truncado, o silêncio
-  quando nada sai); `ViewValueAdded.test.jsx`, novo, 3 casos (a nota de cobertura por nível, o ano
-  sem preço não nomeado, a lacuna entregue ao gráfico); `absenceGuard.test.js` ganha `w`.
+- vitest: `ViewsMultiSource.cov.test.jsx`, 4 casos: a nota do piso, o peso truncado, o silêncio
+  quando nada sai, e o Ceará, onde o piso tira os nove anos. Ali o gráfico fica vazio e os
+  indicadores dizem "—", mas a nota nomeia os nove anos e nada na tela diz "sem dados".
+  `ViewValueAdded.test.jsx`, novo, 3 casos: a nota de cobertura por nível, o ano sem preço não
+  nomeado, a lacuna entregue ao gráfico. `absenceGuard.test.js` ganha `w`.
 - **Contraprova com o código do `main`** (uma cópia por `git archive 40edbe3`, com os testes desta
   versão por cima): 30 testes Python falham, cada um pelo motivo esperado. O leitor do FOB devolve
   os quatro anos do Amazonas e nenhum `belowFloor`; a regra e a calibração não existem; a unidade
@@ -126,10 +128,11 @@ exportados e passa a nomear os anos que tirou.
   família, `massa` contra `volume`; o preço do nível sai 13,85 US$/kg em vez de 10,0; o nível sem
   embarque sai `{"y": 2020, "v": 0}`; o rendimento sai 15.000 kg/ha em vez de 3.000; as varreduras
   acham `_value_added_accumulate` lendo duas séries e os três `.get(…, 0)` (o peso, o pivô e o
-  prêmio, este sem efeito, porque o seam sempre manda a chave). No painel, 3 testes falham com as
-  telas do `main`, porque as duas notas não existem lá; os de guarda passam nos dois.
-- Na árvore com o `main` mesclado (v1.108.36): vitest, 2.634 passando em 115 arquivos, com a
-  cobertura acima dos mínimos (90,16% das instruções, 82,04% dos ramos, 88,62% das funções,
+  prêmio, este sem efeito, porque o seam sempre manda a chave). No painel, com as telas do
+  `main` de agora (43e5607), 4 testes falham e 30 passam: as duas notas não existem lá, e os de
+  guarda passam nos dois.
+- Na árvore com o `main` mesclado (v1.108.36): vitest, 2.635 passando em 115 arquivos, com a
+  cobertura acima dos mínimos (90,16% das instruções, 82,06% dos ramos, 88,62% das funções,
   92,57% das linhas), numa rodada só. pytest, 2.737 passando (15 pulados no Windows, que só rodam
   no Linux), cobertura de 99,33%, e 100% das 39 linhas mensuráveis que esta versão muda
   (`diff-cover` contra o `main`). As quatro linhas sem cobertura nos módulos alterados
