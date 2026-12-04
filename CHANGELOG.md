@@ -155,10 +155,7 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
   duas metades somam o total: em 2024, R$ 5.867.051.000 e R$ 37.136.592.000 dão os
   R$ 43.003.643.000 das duas juntas.
 - PENDENTE, antes do merge: as mesmas cenas na tela, pelo botão "Exportar CSV" de uma prévia
-  local contra a produção. Na mesma prévia, a dica de passar o mouse do gráfico da soja da PAM,
-  de 1974 a 1982, para registrar a diferença: esta versão não muda a tela, e a dica segue com
-  duas casas onde o arquivo passa a trazer algarismos significativos. O servidor de prévia pede
-  aprovação no app do computador.
+  local contra a produção. O servidor de prévia pede aprovação no app do computador.
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
@@ -220,6 +217,15 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
 - **"Mundo (203)" e "Todos (246)" contam a lista, não o ano.** No arquivo, como no chip, o
   número é o de países da lista do filtro. Cada linha é um ano, e nem todo país publicou em todos
   os anos.
+- **A tela tem o mesmo zero, no rótulo do gráfico.** Lido no código, ainda não na tela: o rótulo
+  de passar o mouse do `LineChart` tem duas casas fixas (`%{y:,.2f}`, igual no `main` da
+  v1.108.36). No Perfil do produto, com a soja da PAM em R$ nominais:
+  - o preço (R$/t) mostra "0,00" de 1974 a 1990;
+  - o valor mostra "0,00" em 1974 e 1975 na escala fixa, com que o painel abre, e de 1974 a 1992
+    na escala automática.
+
+  O `LineChart` é comum a muitas telas, e esta versão não muda tela nenhuma. A correção e a
+  leitura na tela ficam com o PR seguinte dos gráficos de linha.
 - **Com municípios escolhidos, a tela não nomeia o recorte.** `applyFilters.recorte` vem de
   `subUfChipText`, que deixa os municípios de fora. Com uma seleção só de municípios, o cartão
   "Recorte territorial ativo" (`RecorteNote`) não aparece na Visão geral, na Geografia nem na
