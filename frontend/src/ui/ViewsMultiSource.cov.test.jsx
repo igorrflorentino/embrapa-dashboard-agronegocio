@@ -405,6 +405,46 @@ describe('ViewPriceSpread', () => {
       cleanup();
     }
   });
+
+  // v1.108.35: a UF's FOB price over a trickle of exports is a sample, not a price (soja PE
+  // 2021: 2 kg, a multiplier of 372). The server takes the year out of the series and returns
+  // it in `belowFloor`; the screen names every one, with its weight and the rule it failed.
+  const floorNote = (belowFloor) => {
+    window.priceSpread = () => ({ ...goodSpread(), belowFloor });
+    const { container } = render(<ViewPriceSpread />);
+    return [...container.querySelectorAll('p.caption')]
+      .map((p) => p.textContent)
+      .find((t) => t.startsWith('Fora da comparação por peso exportado')) ?? null;
+  };
+
+  it('names each year cut by the floor, heaviest first, with the rule the server applied', () => {
+    expect(floorNote([
+      { y: 2021, weightKg: 2, share: 0.00000002 },
+      { y: 2022, weightKg: 359, share: 0.0000035 },
+    ])).toBe(
+      'Fora da comparação por peso exportado: 2022 (359 kg), 2021 (2 kg). '
+      + 'Cada um fica abaixo de 0.1% do peso que o Brasil exportou do agrupamento no ano e de '
+      + '100 t no total — exportação pequena demais para o preço FOB representar a UF. '
+      + 'Esses anos saem do gráfico e dos indicadores.',
+    );
+  });
+
+  it('truncates the weight: 99.959 kg is not "100 t" beside a rule that says below 100 t', () => {
+    expect(floorNote([{ y: 2019, weightKg: 99959, share: 0.0002 }]))
+      .toMatch(/^Fora da comparação por peso exportado: 2019 \(99\.9 t\)\./);
+    cleanup();
+    expect(floorNote([{ y: 2019, weightKg: 999.9, share: 0.0002 }]))
+      .toMatch(/^Fora da comparação por peso exportado: 2019 \(999 kg\)\./);
+    cleanup();
+    expect(floorNote([{ y: 2019, weightKg: 1000, share: 0.0002 }]))
+      .toMatch(/^Fora da comparação por peso exportado: 2019 \(1 t\)\./);
+  });
+
+  it('says nothing when no year was cut, or the payload predates the floor', () => {
+    expect(floorNote([])).toBeNull();
+    cleanup();
+    expect(floorNote(undefined)).toBeNull();
+  });
 });
 
 // ── ViewMirror ──────────────────────────────────────────────────────────────

@@ -130,10 +130,12 @@ const TOTAL_MASCARADO = /\b(?:const|let|var)\s+\w+\s*=[^;\n]*\|\|\s*1\s*;/;
 // `q_mass`, `q_vol` and `q_count` (products by UF and by município) and `areaHa` and `prodT`
 // (Produtividade) are nullable since v1.108.26: until then `_num` zeroed them on the server, so
 // a herd counted in heads carried a mass of 0, and the sweep had nothing to look at.
+// `w` (the weight of an industrialization level in Valor agregado) is nullable since v1.108.35:
+// it was `wt.get(y, 0.0)`, a weight of 0 kg for a year whose shipments carried none.
 const CAMPOS_ANULAVEIS = [
   'areaHa', 'coefPct', 'fobPricedShare', 'gatePricedShare', 'markup', 'price', 'pricedShare',
   'prodT', 'q', 'q_count', 'q_mass', 'q_vol', 'qPriced', 'share', 'shareV', 'v', 'vPriced',
-  'value', 'valueShare', 'yieldKgHa',
+  'value', 'valueShare', 'w', 'yieldKgHa',
 ];
 const _campos = CAMPOS_ANULAVEIS.join('|');
 
