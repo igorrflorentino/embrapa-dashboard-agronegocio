@@ -956,3 +956,43 @@ describe('crossCommonWindow reads the served coverage (v1.108.39)', () => {
     expect(w.crossSeries('un_comtrade', 'world_exp', {}).coverage).toEqual([0, 0]);
   });
 });
+
+// ── A series on its way is not a series without data (v1.108.39) ─────────────────────────────
+// The cache's get() is null in flight AND after the BFF answers null (a banco with no served
+// span). The view took the in-flight shell for data: "Não há ano em que todas as séries tenham
+// medida", and a ratio panel "em [unidade vazia]". The shell now says which it is.
+describe('crossSeries tells a read on its way from an answer (v1.108.39)', () => {
+  it('in flight: loading, no error, nothing to read off it', async () => {
+    const w = await loadAll(vi.fn(() => new Promise(() => {})));
+    expect(w.crossSeries('ibge_pevs', 'prod_value', {}))
+      .toMatchObject({ loading: true, loadError: null, unit: '', points: [] });
+  });
+
+  it('answered null (a banco with no served span): neither loading nor failed — measured, nothing', async () => {
+    const w = await loadAll(vi.fn(() => jsonRes(null)));
+    w.crossSeries('sefaz_nf', 'internal_value', {});
+    await tick();
+    expect(w.crossSeries('sefaz_nf', 'internal_value', {}))
+      .toMatchObject({ loading: false, loadError: null, points: [] });
+  });
+
+  it('answered with the series: not loading', async () => {
+    const serie = { banco: 'ibge_pevs', metric: 'prod_value', unit: 'R$ bi', points: [{ y: 2024, v: 4.1 }] };
+    const w = await loadAll(vi.fn(() => jsonRes(serie)));
+    w.crossSeries('ibge_pevs', 'prod_value', {});
+    await tick();
+    expect(w.crossSeries('ibge_pevs', 'prod_value', {})).toMatchObject({ ...serie, loading: false });
+  });
+
+  it('a failure being retried still reads as loading; out of retries it is an error', async () => {
+    const w = await loadAll(vi.fn(() => Promise.reject(new Error('HTTP 500'))));
+    w.crossSeries('mdic_comex', 'exp_value', {});
+    await tick();
+    expect(w.crossSeries('mdic_comex', 'exp_value', {})).toMatchObject({ loading: true, loadError: null });
+    for (let i = 0; i < 3; i++) {
+      w.crossSeries('mdic_comex', 'exp_value', {});
+      await tick();
+    }
+    expect(w.crossSeries('mdic_comex', 'exp_value', {})).toMatchObject({ loading: false, loadError: 'HTTP 500' });
+  });
+});

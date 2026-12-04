@@ -12,7 +12,7 @@
 // edit-driven + real via the "Tipo de Mercado" matrix, see window.marketNatureAnalysis below.)
 
 import { decorateUfRows } from './decorate';
-import { ensure, errorOf, get } from './resource';
+import { ensure, errorOf, get, isPending } from './resource';
 
 const API = '/api';
 const qs = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v != null)).toString();
@@ -451,7 +451,7 @@ window.crossSeries = function crossSeries(bancoId, metricId, opts = {}) {
   const bancoMeta = window.bancoById ? window.bancoById(bancoId) : null;
   const metricMeta = window.metricById ? window.metricById(bancoId, metricId) : null;
   const data = get(key);
-  if (data) return { ...data, bancoMeta, metricMeta };
+  if (data) return { ...data, bancoMeta, metricMeta, loading: false };
   return {
     banco: bancoId,
     metric: metricId,
@@ -462,6 +462,12 @@ window.crossSeries = function crossSeries(bancoId, metricId, opts = {}) {
     unit: '',
     family: (metricMeta && metricMeta.family) || '',
     preview: false, // real data, just loading — not a demo (no PreviewBanner)
+    // On its way (in flight, or a failure being retried): the view says it is reading, and
+    // reads nothing off this shell (v1.108.39). Not `!loadError`, as the other shells infer it:
+    // the BFF ANSWERS null for a banco with no served span, a measurement that must not read
+    // as loading forever. Until v1.108.39 the view took the in-flight shell for data: "Não há
+    // ano em que todas as séries tenham medida", and a ratio panel "em [unidade vazia]".
+    loading: isPending(key),
     loadError: errorOf(key), // a settled fetch failure → the view shows LoadErrorNote, not "no overlap"
     // The banco's served span until the series lands with its own ([0, 0] = not known yet).
     coverage: servedCoverage(bancoId) || [0, 0],

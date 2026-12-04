@@ -125,6 +125,32 @@ describe('?xm= — the mode is one of the three the view draws', () => {
   });
 });
 
+// Until v1.108.39 the mode and the window were read only beside `?xs=`: a link carrying them
+// alone opened the default comparison in base 100 over the whole window, whatever it asked.
+describe('?xm=, ?xy0= and ?xy1= without ?xs= still open what they ask', () => {
+  it('the mode alone: the default series, in that mode, with nothing named as left out', () => {
+    const st = decode('?v=cross_source&xm=dual').crossState;
+    expect(st.series).toEqual(window.DEFAULT_CROSS_STATE.series);
+    expect(st.mode).toBe('dual');
+    expect(st.ignored).toBeUndefined();
+    expect(st.fallback).toBeUndefined();
+  });
+
+  it('the window alone: the default series over those years', () => {
+    expect(decode('?v=cross_source&xy0=2010&xy1=2020').crossState).toEqual({
+      series: window.DEFAULT_CROSS_STATE.series, mode: 'base100', y0: 2010, y1: 2020,
+    });
+  });
+
+  it('the same clamp as beside the series: a mode no chart draws opens the base 100', () => {
+    expect(decode('?v=cross_source&xm=xyz&xy1=2020').crossState).toMatchObject({ mode: 'base100', y1: 2020 });
+  });
+
+  it('control: a link with none of the four opens the default comparison itself', () => {
+    expect(decode('?v=cross_source').crossState).toBe(window.DEFAULT_CROSS_STATE);
+  });
+});
+
 describe('the link the decoder rewrites carries only what is drawn', () => {
   it('buildUrlState writes the kept pairs, never the ignored ones', () => {
     const st = decode('?v=cross_source&xs=comex:exp_value|ibge_pevs:prod_value&xm=xyz');

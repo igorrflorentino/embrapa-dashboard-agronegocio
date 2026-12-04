@@ -594,6 +594,82 @@ describe('ViewCrossSource — the served window (v1.108.39)', () => {
   });
 });
 
+// ── With the window known, the series themselves are still on their way (v1.108.39) ──────────
+// The years arrive first (/api/source-meta), then each series (/api/cross/series). In between,
+// window.crossSeries returns a shell with no points and no unit, and the view read it as data:
+// "Não há ano em que todas as séries tenham medida", and two shells matched units ('' === '')
+// into "Razão média (par)" and a ratio panel "Ambas as séries estão em ,". Reproduced with the
+// real producer before the fix (a probe that left every series request pending). The shell
+// below is the real producer's in flight: `loading: true`, since v1.108.39.
+describe('ViewCrossSource — the series on their way (v1.108.39)', () => {
+  const emVoo = (b, m) => ({
+    banco: b, metric: m, key: `${b}:${m}`, bancoMeta: { short: b === 'ibge_pevs' ? 'IBGE' : 'MDIC' },
+    label: SERIES[`${b}:${m}`].label, unit: '', family: SERIES[`${b}:${m}`].family,
+    preview: false, loading: true, loadError: null, coverage: [0, 0], points: [],
+  });
+  const kpi4 = (c) => c.querySelectorAll('.kpi')[3];
+  const celulas = (c) => [...c.querySelectorAll('.pc-table tbody tr')]
+    .map((tr) => [...tr.querySelectorAll('td.num')].map((td) => td.textContent));
+
+  it('says it is reading — never that no year has data — and draws, divides and correlates nothing', () => {
+    window.crossSeries = (b, m) => emVoo(b, m);
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    const texto = container.textContent;
+    expect(texto).toContain('Lendo as séries…');
+    expect(texto).not.toContain('Não há ano em que');
+    expect(texto).not.toContain('Cada série reindexada');
+    expect(multiLineProps).toBeUndefined();
+    expect(kpi4(container).dataset.label).toBe('Correlação (par principal)');
+    expect(kpi4(container).querySelector('.kpi-value').textContent).toBe('…');
+    expect(celulas(container)).toEqual([['…', '…', '…', '…'], ['…', '…', '…', '…']]);
+    const corr = [...container.querySelectorAll('.pc-corr tbody td')].map((td) => td.textContent);
+    expect(corr).toEqual(['—', '…', '…', '—']);
+    expect([...container.querySelectorAll('.xs-legend-src')].map((s) => s.textContent))
+      .toEqual(['IBGE · …', 'MDIC · …']);
+  });
+
+  it('two shells on their way are no same-unit pair: no ratio until both units arrive', () => {
+    const par = { ...defaultState(), series: [{ b: 'ibge_pevs', m: 'prod_value' }, { b: 'mdic_comex', m: 'exp_brl' }] };
+    window.crossSeries = (b, m) => emVoo(b, m);
+    const { container, rerender } = render(<ViewCrossSource value={par} onChange={vi.fn()} />);
+    expect(container.textContent).not.toContain('Razão entre séries');
+    expect(container.textContent).not.toContain('Ambas as séries estão em');
+    expect(kpi4(container).dataset.label).toBe('Correlação (par principal)');
+    // Control: once they land in the same unit (R$ mil), the ratio is offered.
+    window.crossSeries = (b, m) => ({ ...SERIES[`${b}:${m}`], loading: false });
+    rerender(<ViewCrossSource value={{ ...par }} onChange={vi.fn()} />);
+    expect(container.textContent).toContain('Ambas as séries estão em R$ mil');
+    expect(kpi4(container).dataset.label).toBe('Razão média (par)');
+  });
+
+  it('dual axis: names no unit it does not have yet', () => {
+    window.crossSeries = (b, m) => emVoo(b, m);
+    const { container } = render(<ViewCrossSource value={{ ...defaultState(), mode: 'dual' }} onChange={vi.fn()} />);
+    expect(container.textContent).toContain('Lendo as séries…');
+    expect(container.textContent).not.toContain('Cada unidade no seu próprio eixo');
+    expect(dualAxisProps).toBeUndefined();
+  });
+
+  it('one landed, one on its way: the landed row has its numbers, the other waits', () => {
+    window.crossSeries = (b, m) => (b === 'ibge_pevs' ? { ...SERIES[`${b}:${m}`], loading: false } : emVoo(b, m));
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(container.textContent).toContain('Lendo as séries…');
+    const [ibge, mdic] = celulas(container);
+    expect(ibge.every((v) => v !== '…')).toBe(true);
+    expect(mdic).toEqual(['…', '…', '…', '…']);
+  });
+
+  it('control: a series that ANSWERED with no points is a measurement, and the screen says so', () => {
+    window.crossSeries = (b, m) => (b === 'ibge_pevs'
+      ? { ...SERIES[`${b}:${m}`], loading: false }
+      : { ...emVoo(b, m), loading: false });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(container.textContent).not.toContain('Lendo as séries…');
+    expect(container.textContent).toContain('Não há ano em que');
+    expect(multiLineProps).toBeTruthy();
+  });
+});
+
 // ── The export price says how much of the value stands behind it (v1.108.36) ─────────────────
 // Since v1.108.13 each `exp_price` point carries `pricedShare`, and until v1.108.36 the view read
 // it as {y, v} only: a price over part of the value would have been drawn as if it were whole.

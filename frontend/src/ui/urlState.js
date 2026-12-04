@@ -254,8 +254,12 @@ window.readStateFromURL = (search = location.search) => {
   };
   let crossState = window.DEFAULT_CROSS_STATE;
   const xs = q.get('xs');
-  if (xs) {
-    const { series, ignored } = window.decodeCrossSeries(xs);
+  // Any of the four opens the link's comparison, not only `xs`: until v1.108.39 the mode and the
+  // window were read only beside the series, and `?xm=dual&xy0=2010` alone opened the default
+  // in base 100 over the whole window. With no `xs` the default series are drawn, and nothing
+  // was left out of a list the link never gave, so there is no `ignored` to name.
+  if (['xs', 'xm', 'xy0', 'xy1'].some((k) => q.get(k) != null)) {
+    const { series, ignored } = xs ? window.decodeCrossSeries(xs) : { series: [], ignored: [] };
     // The mode is clamped to the three the view draws, like ?cur= to the offered currencies: an
     // unknown one matched none of the charts and the card drew nothing.
     const xm = q.get('xm');

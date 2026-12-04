@@ -128,11 +128,17 @@ function ViewCrossSource({ value, onChange }) {
     return p.meses ? `${p.meses} ${p.meses === 1 ? 'mês' : 'meses'} no ${short}` : `parte dos meses no ${short}`;
   });
 
-  const units = [...new Set(seriesResults.map(s => s.unit))];
+  // '' is a series with no unit yet (on its way, or answered with nothing), not a unit: counted,
+  // it disabled the Eixo duplo for a third "unit" while one series loaded.
+  const units = [...new Set(seriesResults.map(s => s.unit).filter(Boolean))];
   const families = [...new Set(seriesResults.map(s => s.family))];
   // Any selected series whose /api/cross/series fetch FAILED (settled error) → surface it
   // instead of plotting an empty line as legitimate "sem sobreposição".
   const anyLoadError = seriesResults.some((s) => s.loadError);
+  // A series still on its way has no points and no unit yet, and nothing is read off it until
+  // it lands (v1.108.39). Read as data, its shell wrote "Não há ano em que todas as séries
+  // tenham medida", and two of them matched units ('' === '') into a ratio "em [vazio]".
+  const lendoSeries = seriesResults.some((s) => s.loading);
 
   // ── Toggle a (banco, metric) ref in/out of the selection ──────────────
   const toggleRef = (b, m) => {
@@ -193,7 +199,9 @@ function ViewCrossSource({ value, onChange }) {
   const corrColor = window.corrColor;
 
   // ── Ratio panel: only when exactly 2 series share an identical unit ───
-  const ratioEligible = items.length === 2 && items[0].unit === items[1].unit;
+  // A unit the series ANSWERED: two shells on their way both carry '' (v1.108.39).
+  const ratioEligible = items.length === 2 && !lendoSeries && !!items[0].unit
+    && items[0].unit === items[1].unit;
   // Pair the two series BY YEAR (not array index): align on the years both cover,
   // so an internal gap in either series cannot shift the ratio onto wrong years.
   const ratioSeries = ratioEligible
@@ -273,7 +281,7 @@ function ViewCrossSource({ value, onChange }) {
         <window.KpiCardSpark label={ratioEligible ? 'Razão média (par)' : 'Correlação (par principal)'}
           value={ratioEligible
             ? window.pctBR(ratioMean, 1)
-            : (items.length >= 2 ? window.numBR(corr[0][1], 2) : '—')}
+            : (items.length >= 2 ? (lendoSeries ? '…' : window.numBR(corr[0][1], 2)) : '—')}
           sub={ratioEligible ? `${items[1].label} ÷ ${items[0].label}` : 'variação interanual'} />
       </div>
 
@@ -398,6 +406,11 @@ function ViewCrossSource({ value, onChange }) {
           </p>
         ) : (
         <>
+        {/* The series on their way: the screen says it is reading, as it does for the years
+            above, and draws nothing until they land (v1.108.39). */}
+        {lendoSeries ? (
+          <p className="caption" style={{ padding: '24px 4px', textAlign: 'center' }}>Lendo as séries…</p>
+        ) : (
         <div className="xs-mode-note">
           {mode === 'base100' && (csBaseYear
             ? <>Cada série reindexada a <strong>100 em {csBaseYear}</strong> — compara trajetórias independentemente da unidade ({units.join(' · ')}).</>
@@ -406,6 +419,7 @@ function ViewCrossSource({ value, onChange }) {
           {mode === 'dual' && dualTooManyUnits && <>Eixo duplo comporta 2 unidades; a seleção tem {units.length} ({units.join(' · ')}). Use <strong>Base 100</strong> ou <strong>Painéis</strong> para ver todas com fidelidade.</>}
           {mode === 'panels' && <>Um painel por série, alinhados no eixo de tempo — leitura fiel das unidades nativas, sem forçar escala comum.</>}
         </div>
+        )}
 
         {uf && refs.some(r => r.b === 'un_comtrade') && (
           <div className="xs-mode-note">
@@ -414,9 +428,9 @@ function ViewCrossSource({ value, onChange }) {
           </div>
         )}
 
-        {mode === 'base100' && <window.MultiLineChart series={base100} label={`índice (${csBaseYear ?? '—'}=100)`} valueKey="v" height={320} trend showLegend={false} />}
-        {mode === 'dual' && <window.DualAxisLineChart series={axisSeries} height={320} showLegend={false} />}
-        {mode === 'panels' && <window.StackedPanels series={axisSeries} />}
+        {!lendoSeries && mode === 'base100' && <window.MultiLineChart series={base100} label={`índice (${csBaseYear ?? '—'}=100)`} valueKey="v" height={320} trend showLegend={false} />}
+        {!lendoSeries && mode === 'dual' && <window.DualAxisLineChart series={axisSeries} height={320} showLegend={false} />}
+        {!lendoSeries && mode === 'panels' && <window.StackedPanels series={axisSeries} />}
 
         <div className="xs-legend">
           {items.map(it => (
@@ -424,7 +438,7 @@ function ViewCrossSource({ value, onChange }) {
               <span className="xs-legend-dot" style={{ background: it.color }}></span>
               <strong>{it.label}</strong>
               <span className="xs-legend-src">
-                {it.bancoShort} · {it.unit}
+                {it.bancoShort} · {it.loading ? '…' : it.unit}
                 {/* The month a corrected series is at (v1.105.0): "R$ bi" alone does not say
                     whose reais. Only PEVS's production value is corrected here. */}
                 {it.priceBase && window.precosDe ? ` · ${window.precosDe(it.priceBase)}` : ''}
@@ -484,10 +498,11 @@ function ViewCrossSource({ value, onChange }) {
                 <tr key={it.key}>
                   <td><span className="pc-row-dot" style={{ background: it.color }}></span>{it.label}</td>
                   <td>{it.bancoShort}</td>
-                  <td className="num tnum">{fmtV(it.v0, it.unit)}{apoioDoPreco(it.apoio0)}</td>
-                  <td className="num tnum">{fmtV(it.vT, it.unit)}{apoioDoPreco(it.apoioT)}</td>
-                  <td className="num tnum" style={{ color: window.deltaColor(it.accum) }}>{window.fmtSigned(it.accum, 0)}</td>
-                  <td className="num tnum" style={{ color: window.deltaColor(it.cagr) }}>{window.fmtSigned(it.cagr, 1)}</td>
+                  {/* A series on its way has no value yet, and '—' would say it has none. */}
+                  <td className="num tnum">{it.loading ? '…' : <>{fmtV(it.v0, it.unit)}{apoioDoPreco(it.apoio0)}</>}</td>
+                  <td className="num tnum">{it.loading ? '…' : <>{fmtV(it.vT, it.unit)}{apoioDoPreco(it.apoioT)}</>}</td>
+                  <td className="num tnum" style={{ color: window.deltaColor(it.accum) }}>{it.loading ? '…' : window.fmtSigned(it.accum, 0)}</td>
+                  <td className="num tnum" style={{ color: window.deltaColor(it.cagr) }}>{it.loading ? '…' : window.fmtSigned(it.cagr, 1)}</td>
                 </tr>
               ))}
             </tbody>
@@ -557,7 +572,9 @@ function ViewCrossSource({ value, onChange }) {
                           {/* `r` é null quando não há base para correlacionar (menos de dois
                               pares comparáveis, ou variância zero num dos lados). "0,00" ali
                               afirmava descorrelação perfeita sobre um único ponto. */}
-                          {i === j || !Number.isFinite(r) ? '—' : r.toFixed(2).replace('.', ',')}
+                          {i === j ? '—'
+                            : rowIt.loading || colIt.loading ? '…'
+                              : !Number.isFinite(r) ? '—' : r.toFixed(2).replace('.', ',')}
                         </td>
                       );
                     })}
