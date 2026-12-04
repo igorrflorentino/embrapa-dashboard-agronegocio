@@ -260,6 +260,22 @@ describe('yearAxis (width-adaptive year x-axis — audit AXIS-1)', () => {
     it('the caller still has the last word', () => {
       expect(yearAxis({ showticklabels: false }, [2020, 2021])).toMatchObject({ showticklabels: false, dtick: 1 });
     });
+
+    // The Perfil sazonal médio draws 'Jan' … 'Dez' on a category axis. Read as years, the
+    // labels were no year, and the rule for an empty axis hid all twelve (measured on
+    // 2026-12-04, Sazonalidade of MDIC COMEX: range [0, 11], no tick label).
+    it('labels are not years: the axis keeps the labels Plotly gives them', () => {
+      const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+      expect(yearAxis({}, meses)).toEqual({ tickformat: 'd' });
+      expect(yearAxis({}, [null, ...meses])).toEqual({ tickformat: 'd' });
+      expect(yearAxis({ autorangeoptions: { clipmin: 0 } }, meses))
+        .toEqual({ tickformat: 'd', autorangeoptions: { clipmin: 0 } });
+    });
+
+    it('a year written as a string is still a year, and an empty string is no label', () => {
+      expect(yearAxis({}, ['2020', '2021'])).toEqual({ tickformat: 'd', tickmode: 'linear', tick0: 2020, dtick: 1 });
+      expect(yearAxis({}, ['', 2020])).toMatchObject({ tickvals: [2020] });
+    });
   });
 });
 

@@ -14,13 +14,46 @@ window.DEFAULT_CROSS_STATE = {
     { b: 'ibge_pevs', m: 'prod_value' },
     { b: 'mdic_comex', m: 'exp_value' },
   ],
-  mode: 'base100',   // 'base100' | 'dual' | 'panels'
+  mode: 'base100',   // one of window.CROSS_MODES
   y0: null,          // null → use the common comparable window
   y1: null,
 };
 
+// The three ways to draw the selection. The deep-link decoder (urlState.js) clamps `?xm=` to
+// these ids: an unknown mode matched none of the three charts, and the card drew nothing
+// (v1.108.36).
+window.CROSS_MODES = [
+  { id: 'base100', label: 'Base 100' },
+  { id: 'dual', label: 'Eixo duplo' },
+  { id: 'panels', label: 'Painéis' },
+];
+
+// How many series the Cruzamento compares at once: the picker's cap, which the decoder also
+// applies to a link.
+window.CROSS_SERIES_MAX = 4;
+
+// Why the Cruzamento cannot draw a (banco, métrica) pair, or null when it can. A pair that comes
+// from OUTSIDE the picker, in a link's `?xs=`, is checked here by strict membership. Not through
+// bancoById or metricById: both resolve an unknown banco id to IBGE PEVS, and that is how
+// `comex:exp_value` (the catalog's token for MDIC COMEX, whose banco id is `mdic_comex`) became a
+// nameless series credited to IBGE PEVS, with no point in any year, that took away the base 100
+// of the series beside it (v1.108.36).
+//   'banco'      no banco the picker offers has this id
+//   'metrica'    the banco offers no series with this id
+//   'sem-dados'  the banco has no data yet, and the picker disables its chips. Known only once
+//                its maturity loads (/api/source-meta): while it loads the pair is not refused,
+//                so nothing is dropped on a guess (crossViewApplies, views.js, reads it alike).
+window.crossRefProblem = (b, m) => {
+  const banco = (window.visibleBancos ? window.visibleBancos() : []).find((x) => x.id === b);
+  if (!banco) return 'banco';
+  if (!(banco.metrics || []).some((x) => x.id === m)) return 'metrica';
+  const mat = window.maturityMeta ? window.maturityMeta(banco) : null;
+  if (mat && mat.id !== 'loading' && !mat.hasData) return 'sem-dados';
+  return null;
+};
+
 const CS_COLORS = ['var(--viz-1)', 'var(--viz-3)', 'var(--viz-9)', 'var(--viz-10)'];
-const CS_MAX = 4;
+const CS_MAX = window.CROSS_SERIES_MAX;
 
 function ViewCrossSource({ value, onChange }) {
   const cs = value || window.DEFAULT_CROSS_STATE;
@@ -32,8 +65,28 @@ function ViewCrossSource({ value, onChange }) {
   const [uf, setUf] = React.useState('');
   const ufStates = uf ? [uf] : undefined;
 
-  const refs = cs.series || [];
+  // Only the pairs the view can draw (crossRefProblem). The decoder already drops a pair it can
+  // judge from the link alone; this is the second guard, and the only one for a banco whose lack
+  // of data is known after its maturity loads. A pair that falls here is named in the note of
+  // the picker and leaves the selection (the effect below), so the hero, the citation and the
+  // link stop naming a series nobody sees. With nothing left to draw, the default comparison
+  // opens, and the note says so.
   const refKey = (r) => r.b + ':' + r.m;
+  const avaliadas = (cs.series || []).map((r) => ({ r, motivo: window.crossRefProblem(r.b, r.m) }));
+  const validas = avaliadas.filter((x) => !x.motivo).map((x) => x.r);
+  const fora = avaliadas.filter((x) => x.motivo)
+    .map(({ r, motivo }) => ({ ref: refKey(r), b: r.b, m: r.m, motivo }));
+  const refs = validas.length || !fora.length
+    ? validas
+    : window.DEFAULT_CROSS_STATE.series.filter((r) => !window.crossRefProblem(r.b, r.m));
+  const abriuPadrao = !!cs.fallback || (!validas.length && fora.length > 0);
+  const ignoradas = [...(cs.ignored || []), ...fora];
+  // No deps on purpose: it runs after every render and acts only while something is left to
+  // move. The update it sends leaves nothing to move, so it cannot loop.
+  React.useEffect(() => {
+    if (!fora.length || !onChange) return;
+    onChange({ ...cs, series: refs, ignored: ignoradas, fallback: abriuPadrao });
+  });
   const selectedKeys = refs.map(refKey);
 
   // Common comparable window: the intersection of the bancos' SERVED coverage
@@ -93,9 +146,20 @@ function ViewCrossSource({ value, onChange }) {
       if (refs.length >= CS_MAX) return;  // cap at 4
       next = [...refs, { b, m }];
     }
-    // New selection ⇒ let the window recompute from the new overlap.
-    set({ series: next, y0: null, y1: null });
+    // New selection ⇒ let the window recompute from the new overlap. The researcher's own
+    // selection replaces the link's, so the note on what the link asked for goes with it.
+    set({ series: next, y0: null, y1: null, ignored: null, fallback: false });
   };
+
+  // ── Price coverage (v1.108.36) ────────────────────────────────────────
+  // The export price divides the value and the weight of the SAME shipments (v1.108.13), and
+  // each of its points carries `pricedShare`, the share of the year's export value behind it.
+  // Below window.PRICED_SHARE_MIN the screen names the year, as the Perfil do produto and the
+  // Preço: porteira vs. FOB do. Only `mdic_comex:exp_price` carries the share, and a selection
+  // holds each pair once, so at most one series is named. A share with no price is moot: the
+  // year has no price to qualify. None falls below it today: measured 2026-12-04, the 781
+  // points of Brasil and the 27 UFs stand on 100% of the value.
+  const apoioBaixo = (p) => !!p && p.v != null && window.pricedShareLow(p.pricedShare);
 
   // ── Per-series metrics (variação acumulada, CAGR) ─────────────────────
   const items = seriesResults.map(s => {
@@ -105,9 +169,17 @@ function ViewCrossSource({ value, onChange }) {
     // cagrPct recusam, e fmtV já escreve '—'.
     // One span for both columns: a series with one year in the window has none, and both
     // refuse instead of reading "+0%" (v1.108.25).
-    const v0 = pts[0]?.v ?? null, vT = pts[pts.length - 1]?.v ?? null;
+    const p0 = pts[0], pT = pts[pts.length - 1];
+    const v0 = p0?.v ?? null, vT = pT?.v ?? null;
     const anos = window.spanYears(pts);
-    return { ...s, v0, vT, cagr: window.cagrPct(v0, vT, anos), accum: window.accumPct(v0, vT, anos) };
+    return {
+      ...s, v0, vT, cagr: window.cagrPct(v0, vT, anos), accum: window.accumPct(v0, vT, anos),
+      // The table's first and last year are points of the series too: a price there that
+      // stands on part of the value says so beside the number.
+      apoio0: apoioBaixo(p0) ? p0.pricedShare : null,
+      apoioT: apoioBaixo(pT) ? pT.pricedShare : null,
+      precoParcial: pts.filter(apoioBaixo),
+    };
   });
 
   // ── Pairwise correlation on YoY growth, aligned BY YEAR (point.y), not array
@@ -155,15 +227,35 @@ function ViewCrossSource({ value, onChange }) {
     label: it.label, color: it.color, unit: it.unit, bancoShort: it.bancoShort, data: it.points,
   }));
 
-  const MODES = [
-    { id: 'base100', label: 'Base 100' },
-    { id: 'dual', label: 'Eixo duplo' },
-    { id: 'panels', label: 'Painéis' },
-  ];
-  const mode = cs.mode || 'base100';
+  const MODES = window.CROSS_MODES;
+  // A mode outside the three drew no chart at all; the decoder clamps a link's, and this holds
+  // any other way in.
+  const mode = MODES.some((o) => o.id === cs.mode) ? cs.mode : 'base100';
   const dualTooManyUnits = mode === 'dual' && units.length > 2;
 
   const fmtV = (v, unit) => (v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: v < 10 ? 2 : v < 1000 ? 1 : 0 }) + ' ' + unit);
+  // Under a price in the table, the share of the value behind it when it is too little to go
+  // unsaid (the "apoiado em X% do valor" of the other price screens). Null otherwise.
+  const apoioDoPreco = (parcela) => (parcela == null ? null : (
+    <div className="caption">apoiado em {window.fmtPctSig(parcela)} do valor</div>
+  ));
+
+  // One ignored pair of a link, as the note lists it: the series by its name when the registry
+  // knows it, else the pair exactly as the link wrote it, and the reason.
+  const bancoDoPar = (id) => (window.visibleBancos ? window.visibleBancos() : []).find((b) => b.id === id);
+  const MOTIVOS = {
+    banco: () => 'nenhum banco com esse nome',
+    metrica: (x) => `o ${bancoDoPar(x.b)?.short || x.b} não oferece essa série`,
+    'sem-dados': () => 'banco ainda sem dados',
+    repetida: () => 'repetida',
+    limite: () => `além do limite de ${CS_MAX} séries`,
+  };
+  const descreveIgnorada = (x) => {
+    const banco = bancoDoPar(x.b);
+    const metrica = banco && (banco.metrics || []).find((mm) => mm.id === x.m);
+    const nome = metrica ? `${metrica.label} · ${banco.short}` : x.ref;
+    return `${nome} (${MOTIVOS[x.motivo] ? MOTIVOS[x.motivo](x) : x.motivo})`;
+  };
 
   return (
     <>
@@ -192,6 +284,21 @@ function ViewCrossSource({ value, onChange }) {
           title="Selecione as séries a comparar"
           action={<span className="caption">{refs.length} de {CS_MAX} · mín. 1</span>}
         />
+        {/* What a link asked for and the Cruzamento cannot draw, by name and reason
+            (v1.108.36). Until then such a pair was drawn as a series with no point in any
+            year, and took the base 100 of the others with it. */}
+        <window.CollapsingNameList
+          titulo="Séries do link que ficaram de fora"
+          itens={ignoradas.map(descreveIgnorada)}
+          substantivo="séries"
+          marginTop={0}
+          regra={
+            <>
+              O cruzamento só desenha as séries que o seletor abaixo permite escolher, no máximo{' '}
+              {CS_MAX} de cada vez e sem repetição.
+              {abriuPadrao ? ' Nenhuma série do link pôde ser desenhada, e o painel abriu a comparação padrão.' : ''}
+            </>
+          } />
         <div className="xs-picker">
           {/* Only bancos that can actually contribute a comparable series: a banco with
               NO metrics (e.g. PAM — not cross-wired) is hidden entirely; a banco with
@@ -333,6 +440,22 @@ function ViewCrossSource({ value, onChange }) {
             período selecionado — a comparação com os anos completos não é direta.
           </p>
         )}
+        {/* The price stands on the shipments with both measures; a year where they hold too
+            little of the value says so, by name, with the wording of the other price screens. */}
+        {items.filter((it) => it.precoParcial.length).map((it) => (
+          <window.CollapsingNameList
+            key={it.key}
+            titulo="Preço apoiado em parte do valor"
+            itens={it.precoParcial.map((p) => `${p.y} (${window.fmtPctSig(p.pricedShare)})`)}
+            substantivo="anos"
+            regra={
+              <>
+                Nesses anos, parte do valor exportado está em embarques sem peso líquido. Um
+                preço só pode ser calculado onde valor e quantidade existem juntos, e a
+                porcentagem é quanto do valor do ano sustenta o preço exibido.
+              </>
+            } />
+        ))}
         </>
         )}
       </div>
@@ -361,8 +484,8 @@ function ViewCrossSource({ value, onChange }) {
                 <tr key={it.key}>
                   <td><span className="pc-row-dot" style={{ background: it.color }}></span>{it.label}</td>
                   <td>{it.bancoShort}</td>
-                  <td className="num tnum">{fmtV(it.v0, it.unit)}</td>
-                  <td className="num tnum">{fmtV(it.vT, it.unit)}</td>
+                  <td className="num tnum">{fmtV(it.v0, it.unit)}{apoioDoPreco(it.apoio0)}</td>
+                  <td className="num tnum">{fmtV(it.vT, it.unit)}{apoioDoPreco(it.apoioT)}</td>
                   <td className="num tnum" style={{ color: window.deltaColor(it.accum) }}>{window.fmtSigned(it.accum, 0)}</td>
                   <td className="num tnum" style={{ color: window.deltaColor(it.cagr) }}>{window.fmtSigned(it.cagr, 1)}</td>
                 </tr>

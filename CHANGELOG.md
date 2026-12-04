@@ -155,6 +155,230 @@ linha de `gold_source_metadata` que a ficha de cada banco já lê (`/api/source-
 - O merge muda o painel e o servidor (com tag, pela política de release). O dbt não muda, então
   o merge não dispara um build de produção.
 
+## [1.108.36] - 2026-12-04
+
+**O Cruzamento entre fontes desenha só o que o seletor de séries oferece, e diz quando o preço de
+exportação se apoia em parte do valor.** Fecha as pendências registradas nas Notas da v1.107.1 e
+da v1.108.13: as séries do `?xs=` não eram conferidas, e a cobertura do preço de exportação não
+aparecia na tela. O link `?v=cross_source&xs=comex:exp_value|ibge_pevs:prod_value` (`comex` é o
+nome do MDIC COMEX no catálogo; o id do banco é `mdic_comex`) pedia
+`/api/cross/series?banco=comex&metric=exp_value&y0=1986&y1=2025`, com a janela do IBGE PEVS
+emprestada pelo `bancoById`, que resolve um id desconhecido para o primeiro banco. A API
+respondia 200 com `null`, e a perspectiva desenhava uma série sem nome atribuída ao IBGE PEVS,
+sem medida em ano nenhum. A base 100 precisa de um ano em que todas as séries tenham medida, e a
+série verdadeira perdia a sua: "Não há ano em que todas as séries tenham medida…". Um `?xm=` fora
+dos três modos não casava com nenhum gráfico, e o cartão ficava sem desenho.
+
+### Corrigido
+- **O link só traz o que o seletor de séries poderia escolher.** Cada par `banco:métrica` do
+  `?xs=` é conferido contra o registro do seletor, por pertencimento estrito
+  (`window.crossRefProblem`, em `ViewCrossSource.jsx`), como o `?b=` e o `?v=` desde a v1.107.1.
+  Nem `bancoById` nem `metricById`: os dois resolvem um banco desconhecido para o IBGE PEVS, e uma
+  guarda feita com eles nunca recusaria nada. Ficam de fora, cada um com o seu motivo:
+  - um banco que o seletor não oferece (`comex`, `comtrade`, `MDIC_COMEX`: o id é comparado
+    exatamente, maiúsculas incluídas);
+  - uma série que o banco não oferece (`ibge_pevs:exp_value`, `mdic_comex:prod_value` e toda série
+    da PAM e da PPM, que não entram no cruzamento);
+  - um par repetido, e o que passa do limite de 4 séries do seletor.
+- **Um banco ainda sem dados sai quando isso se sabe.** O SEFAZ NFe está no registro com três
+  séries, mas planejado: o seletor desabilita os seus botões, e um link o trazia mesmo assim
+  (`/api/cross/series?banco=sefaz_nf…`, a mesma série vazia). A maturidade de cada banco chega
+  depois da abertura (`/api/source-meta`), e até ela chegar o par não é recusado, para nada sair por
+  palpite (a mesma regra de `crossViewApplies`). Quando chega, a perspectiva tira o par. Na
+  produção, `/api/source-meta?banco=sefaz_nf` responde `planejado`.
+- **A tela diz o que ficou de fora, e por quê.** Acima do seletor: "Séries do link que ficaram de
+  fora: comex:exp_value (nenhum banco com esse nome). O cruzamento só desenha as séries que o
+  seletor abaixo permite escolher, no máximo 4 de cada vez e sem repetição." A série que o
+  registro conhece aparece pelo nome ("Valor das operações · SEFAZ NFe (banco ainda sem dados)",
+  "Valor da extração vegetal · IBGE PEVS (repetida)"); a que ele não conhece, como o link a
+  escreveu. Sem nenhuma série que possa desenhar, abre a comparação padrão, e a nota diz isso.
+  Quando o pesquisador muda a seleção, a nota sai.
+- **O par sai também da seleção.** O cabeçalho, a citação e o link regravado leem a seleção e
+  passam a nomear só o que está desenhado. O que o link pediu e não se desenha fica na nota, e não
+  volta ao link.
+- **O modo do link é um dos três.** Um `?xm=` fora de `base100`, `dual` e `panels` abre a base
+  100, no decodificador e na perspectiva (`window.CROSS_MODES`, a lista que a perspectiva oferece).
+- **O preço de exportação diz quando se apoia em parte do valor.** Os pontos de
+  `mdic_comex:exp_price` trazem `pricedShare` desde a v1.108.13, e a perspectiva os lia como
+  `{y, v}`. Abaixo de 90% (`window.PRICED_SHARE_MIN`, o limiar do Perfil do produto, de Parceiros e
+  de Preço: porteira vs. FOB), uma nota sob o gráfico nomeia os anos, com a porcentagem: "Preço
+  apoiado em parte do valor: 2018 (72,0%), 2020 (80,0%). Nesses anos, parte do valor exportado
+  está em embarques sem peso líquido. …". O preço do primeiro e do último ano na tabela de
+  métricas leva "apoiado em X% do valor". A redação é a de Preço: porteira vs. FOB, e abaixo de 1%
+  a porcentagem ganha casas ("0,03%", nunca "0,0%"). Uma parcela desconhecida (uma resposta de
+  antes da v1.108.13) nunca é lida como baixa, e um ano sem preço não tem o que qualificar. Hoje
+  nada aparece: medido na produção em 2026-12-04, os 781 pontos do preço de exportação (Brasil e
+  as 27 UFs, de 1997 a 2024) se apoiam em 100% do valor, como na v1.108.13.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-12-04, com o código do
+  `main` e o desta versão:
+
+  | onde (Cruzamento entre fontes) | antes | agora |
+  |---|---|---|
+  | `xs=comex:exp_value\|ibge_pevs:prod_value` | pede `banco=comex&metric=exp_value&y0=1986&y1=2025`; "Não há ano em que todas as séries tenham medida…"; "Fontes IBGE PEVS · IBGE PEVS" e "Séries 2 de 4"; uma linha sem nome, atribuída ao IBGE PEVS, na tabela; a citação nomeia "IBGE PEVS · IBGE PEVS" e "comex:exp_value × Valor da extração vegetal (IBGE PEVS)" | nenhum pedido a `banco=comex`; base 100 em 1986; "Fontes IBGE PEVS" e "Séries 1 de 4"; a nota "Séries do link que ficaram de fora: comex:exp_value (nenhum banco com esse nome). …"; a citação nomeia só "Valor da extração vegetal (IBGE PEVS)"; o link regravado sem o par |
+  | `xs=sefaz_nf:internal_value\|ibge_pevs:prod_value` | pede `banco=sefaz_nf&metric=internal_value&y0=2010&y1=2024`; "Não há ano…"; o SEFAZ com "—" na tabela, mesmo com a maturidade (planejado) já carregada | o mesmo pedido sai uma vez, enquanto a maturidade carrega; quando ela chega, o par sai: a nota "Valor das operações · SEFAZ NFe (banco ainda sem dados)", a base 100 em 1986 e o link sem o par |
+  | `xs=ibge_pevs:prod_value&xm=xyz` | nenhum gráfico no cartão, nenhum modo ligado, `xm=xyz` no link | "Base 100" ligado e desenhado, `xm=base100` no link |
+  | `xs=ibge_pevs:prod_value\|mdic_comex:exp_price` (controle) | base 100 em 1997; extração de 8,28 a 6,5 R$ bi; preço de 0,32 a 0,39 US$/kg; nenhuma nota de cobertura | igual; os 28 pontos do preço no Brasil têm `pricedShare` 1, e nenhuma nota aparece |
+
+  - Enquanto a maturidade carrega, nada é recusado por palpite, e a tela mostra o estado de antes
+    até `/api/source-meta` responder: 13 s nesta leitura, com o cache da produção frio. O teste de
+    ponta a ponta abre com a maturidade já conhecida e por isso não vê esse pedido.
+  - As capturas de antes e depois estão na pasta de notas das sessões, no computador local
+    (`v1.108.34_cena*.jpg`).
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 36 testes novos:
+  - `deepLinkCross.test.jsx` (24, arquivo novo), sobre o registro, o menu, o decodificador, a
+    perspectiva e o produtor reais, com o cache de recursos real; só a rede e os componentes de
+    desenho são substituídos:
+    - o decodificador (15): cada par inválido, com o seu motivo (9); o link relatado; todo par
+      que o seletor oferece (16 no registro de hoje), mantido ao lado do par recusado; o SEFAZ,
+      mantido enquanto a maturidade carrega; o repetido e o que passa do limite; a comparação
+      padrão quando nada sobra; espaços em volta do par;
+    - o modo (4): os três que a perspectiva oferece, e três que nenhum gráfico desenha;
+    - o link regravado (1): só os pares desenhados, com o modo da base 100;
+    - a tela (4): nenhum pedido a `banco=comex` nem a `banco=sefaz_nf` (este com a maturidade
+      já conhecida), a base 100 da série verdadeira e a nota de cada caso; a nota de cobertura do
+      preço; o modo desconhecido.
+  - `ViewCrossSource.cov.test.jsx` (12): a nota de cobertura e as marcas da tabela; um ano de preço
+    inteiro nas pontas; "0,03%"; só o ano abaixo de 90% (nem 90% exatos, nem a parcela
+    desconhecida, nem um ano sem preço; e, sem nota, o estado medido na produção); a nota nos três
+    modos; o par não pedido, não desenhado e nomeado; cada motivo; o repetido e o que passa do
+    limite, pelo nome da série; a comparação padrão; a escolha do pesquisador tira a nota; a
+    seleção é atualizada uma vez só; o modo desconhecido desenha a base 100.
+- Um ajuste no fixture de `ViewCrossSource.cov.test.jsx`: o registro ganhou `exp_price` e
+  `exp_brl` no MDIC. O teste da razão já desenhava `mdic_comex:exp_brl` sem que o registro o
+  conhecesse, e a perspectiva agora recusa um par fora do registro.
+- Contraprova com o código do `main` (os testes desta versão sobre o `ViewCrossSource.jsx` e o
+  `urlState.js` de lá): os 36 novos reprovam, cada um pelo sintoma. O par inválido segue na
+  seleção; nenhuma nota aparece; `?xm=xyz` segue `xyz`; o modo desconhecido não desenha gráfico; e
+  a tela pede `/api/cross/series?banco=comex&metric=exp_value&y0=1986&y1=2025` e
+  `/api/cross/series?banco=sefaz_nf&metric=internal_value&y0=2010&y1=2024`. Os 25 testes que já
+  existiam passam nos dois códigos.
+- vitest: 2.589 passando em 114 arquivos (36 a mais que no `main`, que tem 2.553 em 113), com a
+  cobertura acima dos mínimos (90,08% das instruções, 81,96% dos ramos, 88,53% das funções,
+  92,50% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows, que só rodam
+  no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`, `npm run build`,
+  `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **A regra da cobertura está escrita em três telas.** A frase "Um preço só pode ser calculado
+  onde valor e quantidade existem juntos…" aparece agora no Perfil do produto, em Preço: porteira
+  vs. FOB e no Cruzamento entre fontes, cada uma com a sua lista de anos. Um componente comum
+  juntaria as três; os outros dois arquivos são de versões em curso, e isso fica para uma versão
+  própria.
+
+---
+
+## [1.108.35] - 2026-12-04
+
+**As linhas dos gráficos deixam de desenhar o que não existe.** Fecha as pendências registradas nas
+Notas da v1.108.17 e da v1.108.18: o ano que falta no vetor e o preenchimento que atravessa as
+lacunas (v1.108.17), e o minigráfico que desenha a ausência como zero (v1.108.18). A terceira
+pendência da v1.108.17, os rótulos de ano repetidos num eixo curto, já estava fechada pela
+v1.108.25 (`yearAxis`): conferido de novo hoje no Perfil do produto do 440333, no UN COMTRADE com
+todos os países, o eixo de 2000 a 2001 diz "2000 2001" nos quatro gráficos. A mesma rodada fecha
+duas falhas da mesma família, achadas ao reproduzir as outras: os Painéis do Cruzamento de fontes
+ficavam em branco com um ano só, e o Perfil sazonal médio da Sazonalidade tinha perdido os nomes
+dos meses.
+
+### Corrigido
+- **Minigráfico: a ausência é lacuna, não zero.**
+  - O minigráfico dos cartões lia o valor ausente como 0 (`Math.min(null, …)` dá 0) e passava a
+    linha por ele, no piso. Na Visão geral da soja (PAM) em IPCA, de 1974 a 1985, os seis
+    primeiros pontos, de 1974 a 1979, ficavam no piso, onde cairia um zero: são os anos que o
+    IPCA não alcança, e a API os entrega sem valor.
+  - Agora a linha, o preenchimento e a escala saem só dos valores presentes. No mesmo cartão, a
+    linha começa em 1980, com o menor valor do período (1982) no piso e o maior (1984) no topo.
+  - Um ano que a série pula ganha posição própria. No Perfil do produto do 440392, no UN COMTRADE
+    com todos os países, os minigráficos de quantidade e de preço iam de 2017 a 2024 num passo só,
+    como se fossem anos seguidos. Agora a linha para em 2017, e 2024 fica só, na ponta direita.
+  - Um valor sem vizinho com valor ganha um ponto pequeno, e o ano mais recente só ganha o seu
+    ponto quando tem valor. Com menos de dois valores, o minigráfico não desenha nada.
+  - A correção mora no componente (`Sparkline.jsx`) e vale para todas as perspectivas que o usam:
+    Visão geral, Produtividade, Rebanho, Perfil do produto e Perfil do território. Uma série sem
+    lacuna sai idêntica, byte a byte.
+- **Um ano que falta no vetor não é mais atravessado.**
+  - O Plotly liga entradas seguidas do vetor. Um ano sem linha nenhuma na base, e não um ano com
+    valor nulo, fica fora do vetor, e a linha e o preenchimento passavam reto por cima dele, como
+    se ali houvesse valor.
+  - Medido hoje nas séries nacionais do Perfil do produto, em reais nominais e na série inteira:
+    no MDIC COMEX, 26 séries de valor com 43 pontes (trechos de anos seguidos que faltam) e 101
+    anos ao todo; no UN COMTRADE com o Brasil, 17 séries, 32 pontes e 74 anos; com todos os
+    países, 6 séries, 6 pontes e 21 anos (no 440392, 2022). Nos bancos do IBGE, nenhuma. Os
+    números das Notas da v1.108.17 (43, 32 e 6 "anos atravessados") batem com as pontes, não com
+    os anos.
+  - Agora cada ano que falta entre o primeiro e o último ano da série entra como valor nulo, e a
+    linha se interrompe ali (`withMissingYears`, em `isolatedPoints.js`). Vale só para séries de
+    anos inteiros em ordem crescente: rótulos de mês, datas e o resto ficam como estão.
+  - As pontas nunca se estendem, e isso responde à razão das Notas da v1.108.17 para não mexer
+    nisso (o gráfico não sabe se um ano ausente é "sem registro" ou "fora do período"): um ano
+    fora do período só pode estar antes do primeiro ou depois do último, e o eixo já termina ali.
+    Dentro do intervalo, um ano que falta é um ano sem registro ou com valor recusado como
+    ausente: conferido nas 29 chamadas dos quatro gráficos de linha (`LineChart`,
+    `MultiLineChart`, `DualAxisLineChart` e `StackedPanels`).
+- **O preenchimento sob a linha não atravessa mais as lacunas.**
+  - O Plotly preenche até o zero com um polígono só sobre todos os trechos da linha e liga o fim
+    de um ao começo do seguinte. No 440392, com todos os países, o cartão de preço sombreava de
+    2018 a 2023 sob uma reta de 585 a 557 R$/m³, seis anos sem dado, e o de quantidade ia de 2017
+    a 2024 rente ao zero.
+  - Além das pontes acima, medido hoje nas séries em que a linha já parava no nulo e só o
+    preenchimento atravessava: nenhuma série de valor; de preço, 10 no MDIC COMEX (44 anos sob o
+    preenchimento), 1 no UN COMTRADE com o Brasil (3 anos) e 4 com todos os países (29 anos); de
+    quantidade, 1 com o Brasil (3 anos) e 4 com todos os países (29 anos).
+  - Agora uma linha com lacuna passa o preenchimento a traços próprios, um por trecho de dois
+    pontos ou mais, desenhados por baixo das linhas, sem dica e sem legenda. Uma linha sem lacuna
+    continua com o traço de sempre.
+- **Painéis do Cruzamento de fontes: o ano sozinho.**
+  - Com a janela de 2020 a 2020, cada painel tinha um ponto só, que o Plotly desenha como nada. Os
+    dois painéis (valor da extração do IBGE PEVS e valor exportado do MDIC COMEX) ficavam em
+    branco, embora a dica e a legenda trouxessem os valores.
+  - `StackedPanels` ganha o tratamento que os outros três gráficos de linha receberam na
+    v1.108.17: um marcador para o ponto sem vizinho com valor, no painel da sua série. O recorte
+    do eixo de anos vai em todos os eixos x, porque o Plotly calcula uma vez o intervalo dos eixos
+    sincronizados e o copia para os outros. Agora cada painel mostra o seu ponto de 2020.
+- **Sazonalidade: o Perfil sazonal médio volta a mostrar os meses.**
+  - Desde a v1.108.25, `yearAxis` (`_base.jsx`) tira os rótulos de um eixo sem ano. "Jan" a "Dez"
+    não são anos, e o eixo do Perfil sazonal médio perdeu os doze rótulos: medido no MDIC COMEX,
+    eixo de categorias de 0 a 11, nenhum rótulo.
+  - Agora rótulos que não são números ficam fora da regra dos anos, e o Plotly rotula cada mês.
+
+### Testes
+- 39 testes novos e 4 alterados de propósito, em `isolatedPoints.test.js`, `LineChart.test.jsx`,
+  `StackedPanels.test.jsx`, `DualAxisLineChart.test.jsx`, `_base.test.jsx` e
+  `atoms.cov.test.jsx`.
+- Contraprova: com os 7 arquivos de código do `main` e os testes desta versão, 37 falham, 35 dos
+  novos e 2 dos alterados. Os 4 novos que passam no `main` guardam o que não pode mudar: o
+  minigráfico de uma série sem lacuna, comparado byte a byte com uma cópia literal do componente
+  anterior; a linha sem lacuna do `LineChart`; o ano escrito como texto no `yearAxis`; e o
+  preenchimento que não mexe no eixo de anos.
+- Os alterados: o resultado sem linhas ganhou `fills: []`; o teste do recorte do eixo no 440392
+  tinha um vetor que pulava 20 anos e passou a ter a forma real, sem 2022; e dois do `LineChart`,
+  porque a linha com lacuna deixou de ser o primeiro traço e de levar o preenchimento.
+
+### Validação
+- Prévia local contra os dados de produção, nas mesmas cenas, antes (código do `main`) e depois:
+  o caminho do minigráfico e os traços de cada gráfico lidos na página, e uma captura de cada
+  cena. Os pontos dos minigráficos (a soja de 1980 a 1985, o 440392 em 2017 e 2024) caíram nas
+  posições calculadas antes da leitura. Nas outras cenas: os preenchimentos de preço e de
+  quantidade do 440392 terminam em 2017, cada painel de 2020 tem o seu marcador, o eixo da
+  Sazonalidade tem os doze meses, e o eixo de 2000 a 2001 do 440333 não mudou.
+
+### Notas
+- Visto de passagem, fora dos arquivos desta mudança:
+  - o Perfil do produto ainda tira os valores ausentes antes de entregá-los ao minigráfico
+    (`presentes`, v1.108.18), e o comentário ao lado diz que o minigráfico desenha ausência como
+    zero. O filtro não muda mais o desenho (o componente devolve a posição dos anos que faltam),
+    e o comentário ficou velho;
+  - Comparar territórios desenha 0 num ano sem linha nenhuma no cubo (`territoryCompare.js`, por
+    decisão escrita ali: o cubo é esparso). O Perfil do território entrega a série sem esses anos
+    e agora mostra lacuna. As duas perspectivas leem a mesma ausência de jeitos diferentes;
+  - num eixo de rótulos, como o do Perfil sazonal médio, um mês com valor entre dois meses sem
+    valor não ganharia marcador, porque o marcador só lê x numérico. O caso não foi procurado na
+    base;
+  - no Cruzamento de fontes, em Painéis e com a convenção Nominal, a legenda da série do IBGE
+    PEVS diz "a preços de outubro de 2026".
+
 ## [1.108.34] - 2026-12-04
 
 **Os mapas da Geografia desenham o contorno da UF e do município selecionados.** Fecha a

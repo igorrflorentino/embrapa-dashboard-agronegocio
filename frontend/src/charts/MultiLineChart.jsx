@@ -16,8 +16,10 @@ function MultiLineChart({ series = [], valueKey = 'v', label = '', height = 200,
   // series omits its color so concurrent lines stay visually distinct.
   // A point with no present neighbour is a one-point run of its line, which Plotly draws
   // as nothing: it gets a marker of its own, drawn last (isolatedPoints.js), and the year
-  // axis keeps the lines' range around it. With Plotly's legend shown, the series and its
-  // markers share a legend group, so hiding one hides both.
+  // axis keeps the lines' range around it. A year a series skips comes back as a null, so
+  // its line breaks there instead of bridging it. With Plotly's legend shown, the series and
+  // its markers share a legend group, so hiding one hides both. No line here fills, so there
+  // are no fill traces to draw.
   const { lines, markers, legend: legendOrder, xaxis: xClip } = withIsolatedPoints(
     series.map((s, i) => ({
       x: (s.data || []).map((d) => d.y),
