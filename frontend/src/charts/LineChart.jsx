@@ -10,9 +10,11 @@ function LineChart({ data = [], height = 200, color = 'var(--viz-1)', label = ''
   const c = resolveColor(color);
   // A point with no present neighbour is a one-point run of the line, which Plotly draws as
   // nothing (no stroke, a fill of zero area): it gets a marker of its own, drawn last
-  // (isolatedPoints.js), and the year axis keeps the lines' range around it. This chart has
-  // no legend, so there is nothing to link it to.
-  const { lines, markers, xaxis: xClip } = withIsolatedPoints([
+  // (isolatedPoints.js), and the year axis keeps the lines' range around it. A year the data
+  // skips becomes a null, so the line breaks there instead of bridging it, and a line with a
+  // gap fills each of its runs on its own, under the line: one fill over all the runs would
+  // shade the gap. This chart has no legend, so there is nothing to link them to.
+  const { lines, fills, markers, xaxis: xClip } = withIsolatedPoints([
     {
       x: data.map((d) => d.y),
       y: data.map((d) => d[valueKey]),
@@ -25,7 +27,7 @@ function LineChart({ data = [], height = 200, color = 'var(--viz-1)', label = ''
       name: label,
     },
   ]);
-  const traces = [...lines];
+  const traces = [...fills, ...lines];
   // Optional linear (OLS) trend overlay — a thin dashed line of the fitted slope.
   const fit = trend && window.linearFit ? window.linearFit(data, valueKey) : null;
   if (fit) {

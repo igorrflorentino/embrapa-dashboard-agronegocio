@@ -108,3 +108,20 @@ describe('DualAxisLineChart — the isolated point', () => {
     expect(reactState.layout.xaxis).toEqual(baseLayout({ xaxis: yearAxis({}, [2020, 2021]) }).xaxis);
   });
 });
+
+// The Perfil sazonal médio (ViewSeasonality) draws the twelve month names on x. They are
+// labels, not years: measured on 2026-12-04 in the Sazonalidade of MDIC COMEX, the axis had
+// lost all twelve (showticklabels false), because the year rule found no year in 'Jan'.
+describe('DualAxisLineChart — month labels on x', () => {
+  const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+  it('keeps the month names on the axis and leaves the series as they came', () => {
+    render(<DualAxisLineChart showLegend={false} series={[
+      { label: 'Volume', unit: 'mil t', data: MESES.map((y, m) => ({ y, v: m + 1 })) },
+      { label: 'Capital', unit: 'US$', data: MESES.map((y, m) => ({ y, v: 10 * (m + 1) })) },
+    ]} />);
+    expect(reactState.layout.xaxis.showticklabels).not.toBe(false);
+    expect(reactState.layout.xaxis.tickmode).toBeUndefined();
+    expect(reactState.traces.map((t) => t.x)).toEqual([MESES, MESES]);
+  });
+});
