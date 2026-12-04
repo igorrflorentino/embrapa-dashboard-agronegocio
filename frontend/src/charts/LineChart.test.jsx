@@ -2,10 +2,12 @@
 // Valor × Volume, Produtividade, Qualidade, Perfil do território and the multi-source views.
 // Locks the isolated point: a present value with no present neighbour is a one-point run of
 // the line, which Plotly draws as nothing (a bare "move to", a fill of zero area), so the
-// chart adds a marker for it — and ONLY for it: the line, its fill, its hover and the trend
-// are the traces they were, and a gap stays open. We capture the traces handed to Plotly;
-// plotlyBundle is mocked (jsdom cannot draw it), and the browser measurement is in the
-// v1.108.17 CHANGELOG entry.
+// chart adds a marker for it — and ONLY for it: the line, its hover and the trend are the
+// traces they were, and a gap stays open. Locks the two gaps the line used to draw across: a
+// year missing from the data breaks the line, and a line with a gap fills each of its runs on
+// its own, under the line, where one fill shaded the gap. We capture the traces handed to
+// Plotly; plotlyBundle is mocked (jsdom cannot draw it), and the browser measurements are in
+// the CHANGELOG entries of v1.108.17 and of this fix.
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
@@ -40,6 +42,8 @@ afterEach(() => {
 
 const RED = '#aa0000';
 const markersOf = (traces) => traces.filter((t) => t.mode === 'markers');
+const fillsOf = (traces) => traces.filter((t) => t.mode === 'none');
+const lineOf = (traces) => traces.find((t) => t.mode === 'lines' && t.name !== 'Tendência');
 
 describe('LineChart — the isolated point', () => {
   it('draws a value with no present neighbour as a marker (440333, every reporter: price only in 2001)', () => {
@@ -92,7 +96,8 @@ describe('LineChart — the isolated point', () => {
       { y: 2007, v: 8 }, // alone at the end
     ];
     render(<LineChart data={data} color={RED} />);
-    const [line] = reactState.traces;
+    // The line is no longer the first trace: the fill of 2004–2005 is drawn under it.
+    const line = lineOf(reactState.traces);
     expect(line.y).toEqual([4, null, 3, null, 5, 6, null, 8]);
     const [m] = markersOf(reactState.traces);
     expect(m.x).toEqual([2000, 2002, 2007]);
@@ -131,19 +136,18 @@ describe('LineChart — the isolated point', () => {
     expect(reactState.layout.xaxis).toEqual(plainYearAxis([2001, 2002, 2003]));
   });
 
-  it('leaves the fill, the hover and the trend as they were, and draws the marker last', () => {
+  it('keeps the hover and the trend as they were, fills under the line and draws the marker last', () => {
     // A stand-in fit: the chart only reads `line` from it.
     window.linearFit = () => ({ line: [{ y: 2000, v: 1 }, { y: 2004, v: 5 }] });
     const data = [{ y: 2000, v: 1 }, { y: 2001, v: 2 }, { y: 2002, v: null }, { y: 2003, v: 4 }, { y: 2004, v: null }];
     render(<LineChart data={data} color={RED} label="t" trend />);
-    const [line, trend, marker] = reactState.traces;
-    expect(reactState.traces).toHaveLength(3);
-    expect(line).toMatchObject({
-      mode: 'lines',
-      fill: 'tozeroy',
-      fillcolor: 'rgba(170, 0, 0, 0.1)',
-      hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra></extra>',
-    });
+    const [area, line, trend, marker] = reactState.traces;
+    expect(reactState.traces).toHaveLength(4);
+    // The line has a gap, so its fill moves to a trace of its own, under it, over 2000–2001
+    // only: the lone 2003 has no area.
+    expect(area).toMatchObject({ mode: 'none', fill: 'tozeroy', fillcolor: 'rgba(170, 0, 0, 0.1)', x: [2000, 2001] });
+    expect(line).toMatchObject({ mode: 'lines', hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra></extra>' });
+    expect(line.fill).toBeUndefined();
     expect(line.legendgroup).toBeUndefined();
     expect(trend).toEqual({
       x: [2000, 2004],
@@ -167,5 +171,60 @@ describe('LineChart — the isolated point', () => {
   it('draws nothing extra for an empty series', () => {
     render(<LineChart data={[]} color={RED} />);
     expect(reactState.traces).toHaveLength(1);
+  });
+});
+
+describe('LineChart — no area and no line across a gap', () => {
+  it('fills each run on its own, under the line, and nothing across the gap', () => {
+    const data = [{ y: 2000, v: 1 }, { y: 2001, v: 2 }, { y: 2002, v: null }, { y: 2003, v: 4 }, { y: 2004, v: 5 }];
+    render(<LineChart data={data} color={RED} label="t" />);
+    const area = {
+      type: 'scatter',
+      mode: 'none',
+      fill: 'tozeroy',
+      fillcolor: 'rgba(170, 0, 0, 0.1)',
+      name: 't',
+      showlegend: false,
+      hoverinfo: 'skip',
+    };
+    expect(reactState.traces).toEqual([
+      { x: [2000, 2001], y: [1, 2], ...area },
+      { x: [2003, 2004], y: [4, 5], ...area },
+      {
+        x: [2000, 2001, 2002, 2003, 2004],
+        y: [1, 2, null, 4, 5],
+        type: 'scatter',
+        mode: 'lines',
+        line: { color: RED, width: 2, shape: 'linear' },
+        hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra></extra>',
+        name: 't',
+      },
+    ]);
+    // No marker, so the year axis is the one the chart always had.
+    expect(reactState.layout.xaxis).toEqual(plainYearAxis([2000, 2001, 2002, 2003, 2004]));
+  });
+
+  it('breaks the line and its fill at a year missing from the data (440392, every reporter: the price)', () => {
+    // No value 2018–2021 or 2023, and no 2022 at all: the line joined 2021 to 2023 in the
+    // array, and the one fill shaded 2018–2023 under a ramp from 585 to 557 R$/m³.
+    const data = [2015, 2016, 2017, 2018, 2019, 2020, 2021, 2023, 2024].map((y) => ({ y, v: null }));
+    data[0].v = 600;
+    data[1].v = 590;
+    data[2].v = 585.41;
+    data[8].v = 556.62;
+    render(<LineChart data={data} color={RED} label="R$/m³" />);
+    const line = lineOf(reactState.traces);
+    expect(line.x).toEqual([2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]);
+    expect(line.y).toEqual([600, 590, 585.41, null, null, null, null, null, null, 556.62]);
+    expect(line.fill).toBeUndefined();
+    expect(fillsOf(reactState.traces).map((f) => f.x)).toEqual([[2015, 2016, 2017]]);
+    expect(markersOf(reactState.traces).map((m) => m.x)).toEqual([[2024]]);
+    expect(reactState.layout.xaxis.autorangeoptions).toEqual({ clipmin: 2015, clipmax: 2024 });
+  });
+
+  it('keeps a line with no gap exactly as it was: one trace, its own fill', () => {
+    render(<LineChart data={[{ y: 2000, v: 1 }, { y: 2001, v: 2 }]} color={RED} />);
+    expect(reactState.traces).toHaveLength(1);
+    expect(reactState.traces[0]).toMatchObject({ mode: 'lines', fill: 'tozeroy', x: [2000, 2001] });
   });
 });

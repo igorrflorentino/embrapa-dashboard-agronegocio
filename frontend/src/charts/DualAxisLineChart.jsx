@@ -26,8 +26,11 @@ function DualAxisLineChart({ series = [], height = 200, showLegend = true }) {
   const palette = vizPalette();
   // A point with no present neighbour is a one-point run of its line, which Plotly draws
   // as nothing: it gets a marker of its own, on its series' axis, drawn last
-  // (isolatedPoints.js), and the year axis keeps the lines' range around it. With Plotly's
-  // legend shown, the series and its markers share a legend group, so hiding one hides both.
+  // (isolatedPoints.js), and the year axis keeps the lines' range around it. A year a series
+  // skips comes back as a null, so its line breaks there instead of bridging it (month labels
+  // are not years and are left alone). With Plotly's legend shown, the series and its markers
+  // share a legend group, so hiding one hides both. No line here fills, so there are no fill
+  // traces to draw.
   const { lines, markers, legend: legendOrder, xaxis: xClip } = withIsolatedPoints(
     series.map((s, i) => {
       const onRight = rightUnit !== undefined && s.unit === rightUnit;
