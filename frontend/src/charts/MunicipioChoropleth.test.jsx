@@ -12,6 +12,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 
+// The map resolves its outline colour with `cssVar` from _base.jsx, which imports the Plotly
+// bundle. Nothing here draws a Plotly chart, so it is mocked, as in every other chart test.
+vi.mock('./plotlyBundle', () => ({ default: {} }));
+
 const SQUARE = [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]];
 const meshFC = (...codes) => ({
   type: 'FeatureCollection',
@@ -25,6 +29,14 @@ let fakeMap;
 let MunicipioChoropleth;
 let mapOptions; // what the component passed to new maplibregl.Map(...)
 
+// maplibre does not read CSS custom properties: a paint value holding one makes `addLayer`
+// fire an 'error' event and return WITHOUT creating the layer, and `setPaintProperty` fire
+// one and keep the old value. The fake refuses the same way — it used to take anything, and
+// the selected município's outline, coloured `var(--embrapa-green-darker, …)`, passed here
+// while no browser ever drew it (CHANGELOG v1.108.16, Notas; see BrazilChoropleth.test.jsx).
+const holdsCssVar = (v) =>
+  typeof v === 'string' ? v.includes('var(') : Array.isArray(v) && v.some(holdsCssVar);
+
 class FakeMap {
   constructor() {
     this.paintProps = {};
@@ -34,20 +46,38 @@ class FakeMap {
     this.handlers = {};
     this.touchZoomRotate = { disableRotation() {} };
     this.scrollZoom = { disable: vi.fn() };
+    this.errors = []; // the messages of the 'error' events maplibre would have fired
   }
   isStyleLoaded() { return true; }
   getLayer(id) { return this.layers.has(id) ? { id } : undefined; }
-  setPaintProperty(l, p, v) { this.paintCalls = (this.paintCalls || 0) + 1; this.paintProps[`${l}.${p}`] = v; }
+  getPaintProperty(l, p) { return this.layers.has(l) ? this.paintProps[`${l}.${p}`] : undefined; }
+  /** What maplibre does with a paint value it cannot read: an 'error' event, this message. */
+  rejectPaint(l, p, v) {
+    const error = new Error(`layers.${l}.paint.${p}: color expected, ${JSON.stringify(v)} found`);
+    this.errors.push(error.message);
+    if (this.handlers.error) this.handlers.error({ error });
+  }
+  setPaintProperty(l, p, v) {
+    this.paintCalls = (this.paintCalls || 0) + 1;
+    if (holdsCssVar(v)) { this.rejectPaint(l, p, v); return; }
+    this.paintProps[`${l}.${p}`] = v;
+  }
   setFilter(l, f) { this.filters[l] = f; }
   get fill() { return this.paintProps['mun-fill.fill-color']; }
   addSource() {}
   addLayer(spec) {
+    const bad = Object.entries(spec.paint || {}).find(([, v]) => holdsCssVar(v));
+    if (bad) { this.rejectPaint(spec.id, ...bad); return; } // no layer: maplibre returns here
     this.layers.add(spec.id);
+    for (const [p, v] of Object.entries(spec.paint || {})) this.paintProps[`${spec.id}.${p}`] = v;
     if (spec.filter) this.filters[spec.id] = spec.filter;
   }
   on(evt, a, b) {
     if (evt === 'load') this.loadHandler = a;
     else if (typeof b === 'function') this.handlers[`${a}:${evt}`] = b;
+    // Map-wide handlers ('error', the background click) were dropped, so a refused layer
+    // could not even reach the component's own error log.
+    else if (typeof a === 'function') this.handlers[evt] = a;
   }
   once() {}
   addControl() {}
@@ -488,4 +518,66 @@ it('deixa o maplibre acompanhar o tamanho do contêiner (trackResize no padrão)
   await renderMap();
   expect(mapOptions).toBeTruthy();
   expect(mapOptions.trackResize).not.toBe(false);
+});
+
+// ── The selected município's outline ─────────────────────────────────────────
+//
+// Coloured 'var(--embrapa-green-darker, #003c1d)', the layer was refused by maplibre: the
+// município chosen on the map (or by the filter) was drawn with no outline, and the error
+// was logged on every município map. The fake refuses such a value the same way, so each
+// test below — and 'highlights the selected município…' above — fails on that code.
+describe('MunicipioChoropleth — the selected município outline', () => {
+  const maplibreWarnings = (spy) =>
+    spy.mock.calls.filter(([msg]) => String(msg).includes('maplibre error'));
+
+  it('exists, in a colour maplibre accepts, and outlines the selected município', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await renderMap({ selectedCity: '1500107' });
+      await waitFor(() => expect(Array.isArray(fakeMap.fill)).toBe(true));
+      expect(fakeMap.getLayer('mun-selected')).toBeDefined();
+      // jsdom loads no stylesheet, so the token is undefined and its fallback is used.
+      expect(fakeMap.getPaintProperty('mun-selected', 'line-color')).toBe('#003c1d');
+      expect(fakeMap.filters['mun-selected']).toEqual(['==', ['get', 'codarea'], '1500107']);
+      expect(fakeMap.errors).toEqual([]);
+      expect(maplibreWarnings(warn)).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('takes its colour from the design-system token when the page defines it', async () => {
+    document.documentElement.style.setProperty('--embrapa-green-darker', '#123456');
+    try {
+      await renderMap({ selectedCity: '1500107' });
+      await waitFor(() => expect(Array.isArray(fakeMap.fill)).toBe(true));
+      expect(fakeMap.getPaintProperty('mun-selected', 'line-color')).toBe('#123456');
+    } finally {
+      document.documentElement.style.removeProperty('--embrapa-green-darker');
+    }
+  });
+
+  it('logs no maplibre error with no município selected', async () => {
+    // The layer is created on every load, so the refused colour was logged on every
+    // município map, selection or not.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await renderMap();
+      await waitFor(() => expect(Array.isArray(fakeMap.fill)).toBe(true));
+      expect(fakeMap.getLayer('mun-selected')).toBeDefined();
+      expect(fakeMap.errors).toEqual([]);
+      expect(maplibreWarnings(warn)).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('the fake refuses a CSS variable as maplibre does: no layer, and the error it fires', () => {
+    const m = new FakeMap();
+    const seen = [];
+    m.on('error', (e) => seen.push(e.error.message));
+    m.addLayer({ id: 'x', type: 'line', paint: { 'line-color': 'var(--a, #000)' } });
+    expect(m.getLayer('x')).toBeUndefined();
+    expect(seen).toEqual(['layers.x.paint.line-color: color expected, "var(--a, #000)" found']);
+  });
 });
