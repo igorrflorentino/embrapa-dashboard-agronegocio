@@ -73,10 +73,12 @@ chegar ao maplibre.
   agora importam o `cssVar` de `_base.jsx`, que importa o Plotly.
 - Nenhuma asserção existente mudou.
 - Contraprova com o código do `main` (os testes desta versão sobre os dois mapas de lá): 7 dos 57
-  testes dos dois arquivos falham. São os 6 novos dos mapas, cada um porque a camada do contorno
-  não existe (`expected undefined to be defined`), e o teste antigo do destaque do município
-  ("highlights the selected município…"), que só passava porque o simulado aceitava a cor. Os 3
-  testes do simulado passam nos dois códigos, porque testam o simulado.
+  testes dos dois arquivos falham. São os 6 novos dos mapas, todos porque a camada do contorno não
+  existe: o mapa devolve `undefined` no lugar da camada (`expected undefined to be defined`, em 4)
+  ou da cor dela (`expected undefined to be '#123456'`, nos 2 da variável). O sétimo é o teste
+  antigo do destaque do município ("highlights the selected município…"), que só passava porque o
+  simulado aceitava a cor. Os 3 testes do simulado passam nos dois códigos, porque testam o
+  simulado.
 - vitest: 2.553 passando em 113 arquivos (9 a mais que no `main` da v1.108.33), com a cobertura
   acima dos mínimos (89,66% das instruções, 81,46% dos ramos, 87,97% das funções, 92,13% das
   linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows, que só rodam no Linux),
