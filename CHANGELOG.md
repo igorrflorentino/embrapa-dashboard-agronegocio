@@ -9,6 +9,91 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ## [1.108.33] - 2026-11-29
 
+**Os mapas da Geografia desenham o contorno da UF e do município selecionados.** Fecha a
+pendência registrada nas Notas da v1.108.16: o mapa do Brasil e o mapa municipal entregavam ao
+maplibre a cor do contorno da seleção como uma variável CSS (`var(--embrapa-green-darker,
+#003c1d)`), e o maplibre não lê variáveis CSS. Ele recusava a camada inteira, com o aviso `color
+expected` no console, e o contorno nunca era desenhado. Agora a cor é lida da página antes de
+chegar ao maplibre.
+
+### Corrigido
+- **Geografia: o contorno da seleção aparece.**
+  - O que se via:
+    - no MDIC COMEX, com o Pará escolhido (`st=PA`), o mapa se enquadrava no Pará, mas o estado
+      aparecia só com o preenchimento, sem o contorno verde-escuro que marca a seleção;
+    - num banco do IBGE, com um município escolhido (Breves, `mn=1501808`), o mapa mostrava só
+      Breves, também sem contorno;
+    - toda visita à Geografia registrava no console `maplibre error:
+      layers.uf-selected.paint.line-color: color expected, "var(--embrapa-green-darker,
+      #003c1d)" found`, e todo mapa municipal o aviso equivalente de `mun-selected`, com ou sem
+      seleção, porque a camada é criada quando o mapa carrega.
+  - A causa: o maplibre confere cada cor contra a especificação de estilo dele, e uma variável CSS
+    não é uma cor para ele. Com o erro, o `addLayer` dispara o aviso e sai sem criar a camada. As
+    Notas da v1.108.16 tinham lido isso no código do maplibre. Agora está conferido na tela: o
+    mapa tinha as camadas `bg`, `uf-fill` e `uf-line`, e nenhuma `uf-selected`.
+  - Agora a cor vem da variável `--embrapa-green-darker` da página, com `#003c1d` como reserva,
+    lida quando a camada é criada. O leitor é o `cssVar` de `_base.jsx`, o mesmo dos gráficos. A
+    espessura não muda: 2,5 px na UF e 2 px no município.
+  - Uma leitura só, na criação da camada, porque as outras cores dos mapas (a rampa verde, o cinza
+    sem dado, as divisas brancas) já são cores escritas no código. O painel não tem tema claro e
+    escuro, então nenhuma troca de tema deixaria a cor lida para trás.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-12-04, com o código do
+  `main` e o desta versão:
+
+  | onde (Geografia) | antes | agora |
+  |---|---|---|
+  | MDIC COMEX, `st=PA` (mapa de UF) | camadas `bg`, `uf-fill`, `uf-line`; Pará sem contorno; 1 aviso no console | `uf-selected` em `#003c1d`, 2,5 px, filtrada no PA; Pará contornado; console vazio |
+  | IBGE PEVS, `st=PA&mn=1501808` (Breves) | camadas `bg`, `mun-fill`, `mun-line`; Breves sem contorno; 1 aviso | `mun-selected` em `#003c1d`, 2 px, filtrada em 1501808; Breves contornado; console vazio |
+  | IBGE PEVS, `st=PA` (municípios do Pará, nenhum escolhido) | sem `mun-selected`; 1 aviso | `mun-selected` criada, sem município no filtro; console vazio |
+  | IBGE PEVS, entrada da Geografia (mapa de regiões) | sem `uf-selected`; 1 aviso | `uf-selected` criada, sem UF no filtro; console vazio |
+
+  - O painel do navegador ficou oculto durante a medição, e oculto ele não desenha: o maplibre
+    nem carregava o estilo. Para medir, a página recebeu um temporizador no lugar do quadro de
+    animação do navegador. A recusa da camada acontece na validação do estilo e não depende de
+    quadro. As capturas de antes e depois, com a borda ampliada, estão na pasta de notas das
+    sessões, no computador local (`mapas-contorno-v1.108.33/`).
+- Só o painel muda. O servidor e o dbt não mudam, e o merge publica o painel sem reconstruir a
+  base analítica.
+
+### Testes
+- O maplibre simulado de `BrazilChoropleth.test.jsx` e de `MunicipioChoropleth.test.jsx` passa a
+  recusar, como o maplibre, qualquer cor que contenha `var(`. O `addLayer` não cria a camada e
+  dispara o aviso com o texto do maplibre, e o `setPaintProperty` mantém a cor anterior. Antes ele
+  aceitava qualquer valor, e foi assim que a cor inválida passou por todos os testes. O simulado do
+  mapa municipal também passa a guardar os avisos do mapa inteiro (`on('error')`), que ele
+  descartava.
+- vitest, 9 testes novos:
+  - em cada mapa, 3: a camada do contorno existe, em `#003c1d`, filtrada na UF ou no município
+    escolhido, sem aviso no console; a cor segue a variável quando a página a define (`#123456`
+    num teste); e nenhuma visita sem seleção registra aviso;
+  - 3 do próprio maplibre simulado, que precisa recusar o que o maplibre recusa: o `addLayer`
+    não cria a camada e dispara o aviso do maplibre (um em cada arquivo), e o `setPaintProperty`
+    mantém a cor anterior, também dentro de uma expressão.
+- Os dois arquivos simulam o pacote do Plotly, como os outros testes de gráfico, porque os mapas
+  agora importam o `cssVar` de `_base.jsx`, que importa o Plotly.
+- Nenhuma asserção existente mudou.
+- Contraprova com o código do `main` (os testes desta versão sobre os dois mapas de lá): 7 dos 57
+  testes dos dois arquivos falham. São os 6 novos dos mapas, cada um porque a camada do contorno
+  não existe (`expected undefined to be defined`), e o teste antigo do destaque do município
+  ("highlights the selected município…"), que só passava porque o simulado aceitava a cor. Os 3
+  testes do simulado passam nos dois códigos, porque testam o simulado.
+- vitest: 2.553 passando em 113 arquivos (9 a mais que no `main` da v1.108.33), com a cobertura
+  acima dos mínimos (89,66% das instruções, 81,46% dos ramos, 87,97% das funções, 92,13% das
+  linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows, que só rodam no Linux),
+  cobertura de 99,33%, sem mudança no Python. `npm run lint`, `npm run build`, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam. O pedaço do Plotly no build sai com o mesmo hash do
+  `main` (`plotly-CIufR2h_.js`): importar o `cssVar` nos mapas não move o Plotly de lugar.
+
+### Notas
+- O mapa de UF só recebe uma UF escolhida num banco sem grão municipal (hoje, o MDIC COMEX). Nos
+  bancos do IBGE, escolher uma UF leva direto ao mapa dos municípios dela, e `?v=geo&b=ibge_pevs&st=PA`
+  mostra os municípios do Pará. O contorno de UF aparece, então, no COMEX; nos bancos do IBGE, o
+  contorno que se vê é o do município.
+- Se o painel ganhar tema escuro, as cores dos mapas terão de ser relidas na troca de tema: a
+  rampa, o cinza sem dado, as divisas brancas e este contorno. Hoje nenhuma é.
+
+## [1.108.33] - 2026-11-29
+
 **As tabelas pré-agregadas passam a parear valor e quantidade por construção.** Fecha o terceiro
 achado das Notas da v1.108.13 ("O par vale sobre as tabelas pré-agregadas"). Cada linha de uma
 tabela pré-agregada soma várias linhas da base analítica, e o servidor divide duas dessas somas
