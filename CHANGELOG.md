@@ -122,6 +122,115 @@ dos três modos não casava com nenhum gráfico, e o cartão ficava sem desenho.
 
 ---
 
+## [1.108.35] - 2026-12-04
+
+**As linhas dos gráficos deixam de desenhar o que não existe.** Fecha as pendências registradas nas
+Notas da v1.108.17 e da v1.108.18: o ano que falta no vetor e o preenchimento que atravessa as
+lacunas (v1.108.17), e o minigráfico que desenha a ausência como zero (v1.108.18). A terceira
+pendência da v1.108.17, os rótulos de ano repetidos num eixo curto, já estava fechada pela
+v1.108.25 (`yearAxis`): conferido de novo hoje no Perfil do produto do 440333, no UN COMTRADE com
+todos os países, o eixo de 2000 a 2001 diz "2000 2001" nos quatro gráficos. A mesma rodada fecha
+duas falhas da mesma família, achadas ao reproduzir as outras: os Painéis do Cruzamento de fontes
+ficavam em branco com um ano só, e o Perfil sazonal médio da Sazonalidade tinha perdido os nomes
+dos meses.
+
+### Corrigido
+- **Minigráfico: a ausência é lacuna, não zero.**
+  - O minigráfico dos cartões lia o valor ausente como 0 (`Math.min(null, …)` dá 0) e passava a
+    linha por ele, no piso. Na Visão geral da soja (PAM) em IPCA, de 1974 a 1985, os seis
+    primeiros pontos, de 1974 a 1979, ficavam no piso, onde cairia um zero: são os anos que o
+    IPCA não alcança, e a API os entrega sem valor.
+  - Agora a linha, o preenchimento e a escala saem só dos valores presentes. No mesmo cartão, a
+    linha começa em 1980, com o menor valor do período (1982) no piso e o maior (1984) no topo.
+  - Um ano que a série pula ganha posição própria. No Perfil do produto do 440392, no UN COMTRADE
+    com todos os países, os minigráficos de quantidade e de preço iam de 2017 a 2024 num passo só,
+    como se fossem anos seguidos. Agora a linha para em 2017, e 2024 fica só, na ponta direita.
+  - Um valor sem vizinho com valor ganha um ponto pequeno, e o ano mais recente só ganha o seu
+    ponto quando tem valor. Com menos de dois valores, o minigráfico não desenha nada.
+  - A correção mora no componente (`Sparkline.jsx`) e vale para todas as perspectivas que o usam:
+    Visão geral, Produtividade, Rebanho, Perfil do produto e Perfil do território. Uma série sem
+    lacuna sai idêntica, byte a byte.
+- **Um ano que falta no vetor não é mais atravessado.**
+  - O Plotly liga entradas seguidas do vetor. Um ano sem linha nenhuma na base, e não um ano com
+    valor nulo, fica fora do vetor, e a linha e o preenchimento passavam reto por cima dele, como
+    se ali houvesse valor.
+  - Medido hoje nas séries nacionais do Perfil do produto, em reais nominais e na série inteira:
+    no MDIC COMEX, 26 séries de valor com 43 pontes (trechos de anos seguidos que faltam) e 101
+    anos ao todo; no UN COMTRADE com o Brasil, 17 séries, 32 pontes e 74 anos; com todos os
+    países, 6 séries, 6 pontes e 21 anos (no 440392, 2022). Nos bancos do IBGE, nenhuma. Os
+    números das Notas da v1.108.17 (43, 32 e 6 "anos atravessados") batem com as pontes, não com
+    os anos.
+  - Agora cada ano que falta entre o primeiro e o último ano da série entra como valor nulo, e a
+    linha se interrompe ali (`withMissingYears`, em `isolatedPoints.js`). Vale só para séries de
+    anos inteiros em ordem crescente: rótulos de mês, datas e o resto ficam como estão.
+  - As pontas nunca se estendem, e isso responde à razão das Notas da v1.108.17 para não mexer
+    nisso (o gráfico não sabe se um ano ausente é "sem registro" ou "fora do período"): um ano
+    fora do período só pode estar antes do primeiro ou depois do último, e o eixo já termina ali.
+    Dentro do intervalo, um ano que falta é um ano sem registro ou com valor recusado como
+    ausente: conferido nas 29 chamadas dos quatro gráficos de linha (`LineChart`,
+    `MultiLineChart`, `DualAxisLineChart` e `StackedPanels`).
+- **O preenchimento sob a linha não atravessa mais as lacunas.**
+  - O Plotly preenche até o zero com um polígono só sobre todos os trechos da linha e liga o fim
+    de um ao começo do seguinte. No 440392, com todos os países, o cartão de preço sombreava de
+    2018 a 2023 sob uma reta de 585 a 557 R$/m³, seis anos sem dado, e o de quantidade ia de 2017
+    a 2024 rente ao zero.
+  - Além das pontes acima, medido hoje nas séries em que a linha já parava no nulo e só o
+    preenchimento atravessava: nenhuma série de valor; de preço, 10 no MDIC COMEX (44 anos sob o
+    preenchimento), 1 no UN COMTRADE com o Brasil (3 anos) e 4 com todos os países (29 anos); de
+    quantidade, 1 com o Brasil (3 anos) e 4 com todos os países (29 anos).
+  - Agora uma linha com lacuna passa o preenchimento a traços próprios, um por trecho de dois
+    pontos ou mais, desenhados por baixo das linhas, sem dica e sem legenda. Uma linha sem lacuna
+    continua com o traço de sempre.
+- **Painéis do Cruzamento de fontes: o ano sozinho.**
+  - Com a janela de 2020 a 2020, cada painel tinha um ponto só, que o Plotly desenha como nada. Os
+    dois painéis (valor da extração do IBGE PEVS e valor exportado do MDIC COMEX) ficavam em
+    branco, embora a dica e a legenda trouxessem os valores.
+  - `StackedPanels` ganha o tratamento que os outros três gráficos de linha receberam na
+    v1.108.17: um marcador para o ponto sem vizinho com valor, no painel da sua série. O recorte
+    do eixo de anos vai em todos os eixos x, porque o Plotly calcula uma vez o intervalo dos eixos
+    sincronizados e o copia para os outros. Agora cada painel mostra o seu ponto de 2020.
+- **Sazonalidade: o Perfil sazonal médio volta a mostrar os meses.**
+  - Desde a v1.108.25, `yearAxis` (`_base.jsx`) tira os rótulos de um eixo sem ano. "Jan" a "Dez"
+    não são anos, e o eixo do Perfil sazonal médio perdeu os doze rótulos: medido no MDIC COMEX,
+    eixo de categorias de 0 a 11, nenhum rótulo.
+  - Agora rótulos que não são números ficam fora da regra dos anos, e o Plotly rotula cada mês.
+
+### Testes
+- 39 testes novos e 4 alterados de propósito, em `isolatedPoints.test.js`, `LineChart.test.jsx`,
+  `StackedPanels.test.jsx`, `DualAxisLineChart.test.jsx`, `_base.test.jsx` e
+  `atoms.cov.test.jsx`.
+- Contraprova: com os 7 arquivos de código do `main` e os testes desta versão, 37 falham, 35 dos
+  novos e 2 dos alterados. Os 4 novos que passam no `main` guardam o que não pode mudar: o
+  minigráfico de uma série sem lacuna, comparado byte a byte com uma cópia literal do componente
+  anterior; a linha sem lacuna do `LineChart`; o ano escrito como texto no `yearAxis`; e o
+  preenchimento que não mexe no eixo de anos.
+- Os alterados: o resultado sem linhas ganhou `fills: []`; o teste do recorte do eixo no 440392
+  tinha um vetor que pulava 20 anos e passou a ter a forma real, sem 2022; e dois do `LineChart`,
+  porque a linha com lacuna deixou de ser o primeiro traço e de levar o preenchimento.
+
+### Validação
+- Prévia local contra os dados de produção, nas mesmas cenas, antes (código do `main`) e depois:
+  o caminho do minigráfico e os traços de cada gráfico lidos na página, e uma captura de cada
+  cena. Os pontos dos minigráficos (a soja de 1980 a 1985, o 440392 em 2017 e 2024) caíram nas
+  posições calculadas antes da leitura. Nas outras cenas: os preenchimentos de preço e de
+  quantidade do 440392 terminam em 2017, cada painel de 2020 tem o seu marcador, o eixo da
+  Sazonalidade tem os doze meses, e o eixo de 2000 a 2001 do 440333 não mudou.
+
+### Notas
+- Visto de passagem, fora dos arquivos desta mudança:
+  - o Perfil do produto ainda tira os valores ausentes antes de entregá-los ao minigráfico
+    (`presentes`, v1.108.18), e o comentário ao lado diz que o minigráfico desenha ausência como
+    zero. O filtro não muda mais o desenho (o componente devolve a posição dos anos que faltam),
+    e o comentário ficou velho;
+  - Comparar territórios desenha 0 num ano sem linha nenhuma no cubo (`territoryCompare.js`, por
+    decisão escrita ali: o cubo é esparso). O Perfil do território entrega a série sem esses anos
+    e agora mostra lacuna. As duas perspectivas leem a mesma ausência de jeitos diferentes;
+  - num eixo de rótulos, como o do Perfil sazonal médio, um mês com valor entre dois meses sem
+    valor não ganharia marcador, porque o marcador só lê x numérico. O caso não foi procurado na
+    base;
+  - no Cruzamento de fontes, em Painéis e com a convenção Nominal, a legenda da série do IBGE
+    PEVS diz "a preços de outubro de 2026".
+
 ## [1.108.34] - 2026-12-04
 
 **Os mapas da Geografia desenham o contorno da UF e do município selecionados.** Fecha a
