@@ -9,33 +9,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ## [1.108.38] - 2026-12-04
 
-**O CSV por produto do UN COMTRADE diz de que país é a série.** Fecha o achado das Notas da
-v1.108.14. No Perfil do produto e no Comparativo entre produtos, a coluna `abrangencia_geografica`
-do arquivo olhava só o filtro de UF, que o UN COMTRADE não tem, e por isso dizia "Brasil" em toda
-linha. Só que a série por produto desse banco é a do país reporter escolhido: o Brasil, todos os
-países ("Mundo") ou os países escolhidos. Com todos os países, o arquivo trazia os números do mundo
-com "Brasil" em cada linha. A tela já dizia certo, no chip "Reporter" da faixa de filtros, na
-janela de confirmação do CSV e na citação.
+**Os arquivos CSV dizem de quem é a série, em que fluxo e com que parceiro, e um número pequeno
+não sai mais 0.** Quatro correções no botão "Exportar CSV". A primeira fecha o achado das Notas da
+v1.108.14, e as outras três foram vistas ao conferir a primeira:
+- no UN COMTRADE, o arquivo por produto (Perfil do produto, Comparativo entre produtos) dizia
+  "Brasil" em toda linha, também com todos os países reporter escolhidos, quando a série é a do
+  mundo;
+- o arquivo da série agregada (Visão geral, Valor e volume) não dizia de onde era a série: no UN
+  COMTRADE com todos os países, a do mundo; no IBGE com UFs escolhidas, a das UFs;
+- nenhum arquivo dizia o fluxo nem o parceiro: um arquivo do COMEX só com a importação se lia
+  como um da exportação;
+- um número pequeno saía 0: o arquivo arredondava o valor e a quantidade para unidades inteiras,
+  e o preço para quatro casas. Na PAM, em R$ nominais, a soja de 1974 a 1982 vale de R$ 0,003
+  a R$ 0,15 depois da conversão das moedas antigas para o real (`historical_currency_factors`), e
+  o arquivo trazia valor 0 e preço 0 ao lado de milhões de toneladas. O valor existe, e o zero
+  dizia o contrário.
+
+A tela já dizia o país, o fluxo e o parceiro, nos chips da faixa de filtros, na janela de
+confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao lado.
 
 ### Corrigido
-- **A coluna diz o que o chip diz.** No UN COMTRADE, `abrangencia_geografica` vem do mesmo
-  resolvedor que escreve o chip "Reporter" na faixa de filtros, na janela de confirmação e na
-  citação (`window.axisScopeChips`): "Brasil", "Mundo (203)" ou o nome do país. O 203 é o tamanho
-  da lista de países reporter do filtro, como no chip.
-- **Vários países saem pelo nome.** O chip só os conta ("2 países"). O arquivo não tem o menu de
-  filtros ao lado, então escreve os nomes em ordem alfabética, numa célula só ("China, EUA"),
-  como já escreve as siglas das UFs onde o chip de Geografia diz "2 UFs". Os nomes vêm de
-  `chipFmt.reporterNames`, ao lado da regra do rótulo e com os mesmos argumentos: o rótulo e os
-  nomes não descrevem seleções diferentes.
-- **Os outros bancos não mudam.** No IBGE e no COMEX, a coluna segue a regra da v1.108.3:
-  "Brasil", as siglas das UFs, ou "Brasil (este banco não tem séries por UF)". Um país reporter
-  que tenha ficado na seleção também não muda nada ali.
-- `docs/frontend_data_contract.md` diz o que a coluna traz no UN COMTRADE.
+- **O país reporter, no arquivo por produto do UN COMTRADE.** `abrangencia_geografica` vem do
+  mesmo resolvedor que escreve o chip "Reporter" (`window.axisScopeChips`): "Brasil",
+  "Mundo (203)" ou o nome do país. O 203 é o tamanho da lista de países reporter do filtro, como
+  no chip. Vários países saem pelo nome, em ordem alfabética e numa célula só ("China, EUA"),
+  onde o chip só os conta ("2 países"). É como a coluna já escreve as siglas das UFs onde o chip
+  de Geografia diz "2 UFs". Os nomes vêm de `chipFmt.countryNames`, ao lado da regra do rótulo e
+  com os mesmos argumentos, para que o rótulo e os nomes não descrevam seleções diferentes. No
+  IBGE e no COMEX, a coluna segue a regra da v1.108.3.
+- **A série agregada diz de quem é.** O arquivo da Visão geral e de Valor e volume ganha a coluna
+  `abrangencia_geografica`. A regra é a do arquivo por produto, num ajudante só para os dois
+  (`abrangenciaDe`, em `csvExport.js`):
+  - no UN COMTRADE, o país reporter;
+  - num recorte abaixo da UF, o recorte, nas palavras de `recorte_geografico`;
+  - com UFs escolhidas, as siglas, quando a série é a delas; num banco sem séries por UF,
+    "Brasil (este banco não tem séries por UF)";
+  - fora disso, "Brasil".
+
+  `applyFilters` passa a dizer se a série agregada foi somada da grade por UF (`tsFromGrid`): é
+  o que separa, nessa regra, a série das UFs da série do Brasil.
+- **`recorte_geografico` nomeia os municípios escolhidos.** Com uma seleção só de municípios, os
+  arquivos de Geografia e de Concentração escreviam "sem recorte sub-UF" sobre números só desses
+  municípios: `geoDrill.subUfChipText` deixa os municípios de fora, porque o chip de Geografia os
+  conta à parte. Agora a coluna os nomeia depois das facetas, cada um com a sua UF, como o
+  Comparativo entre territórios já os nomeia ("Marajó (PA) · Breves (PA)"). Há cinco Bom Jesus.
+- **Fluxo e parceiro.** Os arquivos do COMEX e do UN COMTRADE ganham `fluxo` ("Exportação",
+  "Importação" ou "Todos os fluxos"), e os do UN COMTRADE, `parceiro` ("Todos (246)", o nome do
+  país, ou os nomes onde o chip diz "2 de 246"). Os valores vêm do mesmo resolvedor dos chips e
+  vão no fim da linha, antes de `correcao_monetaria`, nos arquivos da série agregada, por
+  produto, de Geografia (UF, região e município), de Concentração e do Comparativo entre
+  territórios. O arquivo de qualidade não os recebe: o servidor lê a qualidade do banco inteiro,
+  sem filtrar por fluxo, parceiro ou reporter, e a coluna afirmaria um recorte que os números não
+  têm.
+- **Um número pequeno não sai 0.** Todo número do arquivo tem no mínimo quatro algarismos
+  significativos (`numeroCsv`). De 1.000 para cima, ele segue em unidades inteiras e nada muda;
+  abaixo disso, ganha as casas decimais que faltam, com a vírgula decimal que o preço já usava.
+  Vale para o valor, o preço (que mantém o piso de quatro casas), a quantidade, as contagens e as
+  células do Comparativo entre territórios, que tinham um `Math.round` próprio. A participação do
+  arquivo de qualidade passa a `fmtPctPart`, a regra da tela de qualidade desde a v1.108.28: uma
+  marca rara saía "0,00%".
+- `docs/frontend_data_contract.md` diz o que as colunas trazem e como os números são escritos.
 - Conferido contra a produção (só leitura), em 2026-12-04, com o código do `main` e o desta
-  versão. O arquivo foi montado pelo código real do painel (`applyFilters` e `prepareTableCSV`,
-  com os módulos que a tela carrega) sobre as respostas de `/api/snapshot`, `/api/product-ts` e
-  `/api/countries`, lidas pelo cliente de teste do Flask. Valores em US$ e R$ nominais, todos os
-  fluxos somados, como no padrão da tela:
+  versão, em 25 arquivos, cada um com o mesmo número de linhas antes e depois. Os arquivos foram
+  montados pelo código real do painel (`applyFilters` e `prepareTableCSV`, com os módulos que a
+  tela carrega) sobre as respostas de `/api/snapshot`, `/api/product-ts`, `/api/countries`,
+  `/api/geo-mesh` e `/api/municipio-yearly`, lidas pelo cliente de teste do Flask. Valores em US$
+  e R$ nominais.
+
+  A primeira correção, na coluna `abrangencia_geografica` do arquivo por produto:
 
   | recorte | linhas | chip "Reporter" | `abrangencia_geografica` antes | agora |
   |---|---|---|---|---|
@@ -46,52 +87,104 @@ janela de confirmação do CSV e na citação.
   | IBGE PAM, Perfil do produto, soja em grão (40124) | 52 | (não tem) | Brasil | Brasil |
   | idem, PR e SC | 52 | (não tem) | PR, SC | PR, SC |
 
-  Fora dessa coluna, nenhuma célula muda nos seis arquivos. Com todos os países, a linha de 2025
-  do arquivo de antes trazia US$ 146,4 bi de soja, a soma de todos os países reporter, com
-  "Brasil" ao lado. A série do Brasil, no mesmo ano, é de US$ 43,9 bi.
+  Com todos os países, a linha de 2025 do arquivo de antes trazia US$ 146,4 bi de soja, a soma de
+  todos os países reporter, com "Brasil" ao lado. A série do Brasil, no mesmo ano, é de
+  US$ 43,9 bi. Só com a primeira correção (31a4884), nenhuma outra célula mudou nesses seis
+  arquivos. Com a versão inteira, os quatro do UN COMTRADE ganham também `fluxo` ("Todos os
+  fluxos") e `parceiro` ("Todos (246)"), e os números abaixo de 1.000 ganham casas: a soja da PAM,
+  e três quantidades da castanha-do-pará (892 t em 2013 sai "892,4").
+
+  As outras três correções:
+
+  | arquivo | antes | agora |
+  |---|---|---|
+  | PAM, Perfil do produto, soja em grão (40124) | valor 0 de 1974 a 1982; preço 0 de 1974 a 1988 | valor de "0,002824" (1974) a "0,149" (1982); preço de "0,0000000003585" (1974) a "0,00001449" (1988) |
+  | PAM, Visão geral | sem a coluna; valor 0 de 1974 a 1980 | "Brasil"; "0,01741" em 1974 |
+  | idem, PR e SC | sem a coluna; valor 0 de 1974 a 1983 | "PR, SC"; "0,004066" em 1974 |
+  | idem, Ananindeua e Breves (PA) | sem a coluna; valor 0 de 1974 a 1988 | "Ananindeua (PA), Breves (PA)"; "0,000001406" em 1974 |
+  | PAM, Geografia, Ananindeua e Breves | `recorte_geografico` "sem recorte sub-UF" | "Ananindeua (PA), Breves (PA)" |
+  | PAM, Qualidade | 4 marcas com "0,00%" | "0,003%", "0,0002%", "0,00006%" e "0,00006%" |
+  | UN COMTRADE, Visão geral, todos os países | sem as três colunas | "Mundo (203)", "Todos os fluxos", "Todos (246)" |
+  | idem, China e EUA como reporters | sem as três colunas | "China, EUA", "Todos os fluxos", "Todos (246)" |
+  | idem, padrão | sem as três colunas | "Brasil", "Todos os fluxos", "Todos (246)" |
+  | UN COMTRADE, Visão geral e Perfil do produto (soja, 120190), exportação para a China | sem fluxo nem parceiro | "Exportação" e "China" |
+  | UN COMTRADE, Visão geral, China e EUA como parceiros | sem parceiro | "China, EUA" (o chip diz "2 de 246") |
+  | COMEX, exportação: Visão geral, Perfil do produto (soja, 12019000), Geografia, Concentração e Comparativo entre territórios (MT e PR) | sem fluxo | "Exportação" (a Visão geral também ganha a abrangência, "Brasil") |
+  | COMEX, Geografia, exportação, PB em 2026 | 15 t | "15,29" t |
+  | COMEX, Qualidade, exportação | 2 marcas com "0,00%" | "0,004%" e "0,002%", sem `fluxo` |
+  | UN COMTRADE, Qualidade | — | nenhuma célula muda |
+
+  Fora das colunas novas, de `recorte_geografico` com municípios e dos números abaixo de 1.000,
+  nenhuma célula muda nos 25 arquivos. Nas mesmas cenas, os chips de Fluxo, Reporter e Parceiro
+  dizem o que as colunas novas dizem, com os nomes onde o chip conta.
 - PENDENTE, antes do merge: as mesmas cenas na tela, pelo botão "Exportar CSV" de uma prévia
-  local contra a produção. O servidor de prévia pede aprovação no app do computador.
+  local contra a produção, e o rótulo do gráfico da soja da PAM de 1974 a 1992 (nas Notas). O
+  servidor de prévia pede aprovação no app do computador.
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
-- vitest, 11 testes novos:
-  - `csvExport.cov.test.js` (8): com todos os países, cada linha diz "Mundo", no Perfil do
-    produto e no Comparativo entre produtos; um país sai pelo nome, e vários pelos nomes em
-    ordem; o Brasil por padrão; o rótulo publicado pelo menu de filtros prevalece, como no chip;
-    antes de a lista de países chegar, o arquivo diz o que o chip diz nesse momento (o código do
-    país); um banco sem o eixo ignora o país reporter deixado na seleção (IBGE PAM, com e sem
-    UFs). Cada caso compara a célula com o chip da faixa (`window.activeFilterChips`), sobre o
-    `chipFmt` e o `scopeChips` reais.
-  - `chipFmt.test.js` (3): os nomes de vários países, em ordem; nenhum nome quando o rótulo já
-    diz o escopo; os nomes existem exatamente quando o rótulo é uma contagem.
-- Contraprova com o código do `main` (os testes desta versão sobre `csvExport.js`,
-  `scopeChips.js` e `chipFmt.js` de lá): 9 reprovam. Os 6 do arquivo esperam o país e recebem
-  "Brasil"; os 3 do formatador não acham `chipFmt.reporterNames`. Só com o `csvExport.js` do
-  `main`, os mesmos 6 reprovam. Os 2 controles (o Brasil por padrão e o IBGE) passam nos dois.
-- vitest: 2.555 passando em 113 arquivos (11 a mais que na v1.108.33), com a cobertura acima dos
-  mínimos (89,68% das instruções, 81,53% dos ramos, 87,99% das funções, 92,14% das linhas),
-  numa rodada só. pytest: 2.685 passando (15 pulados no Windows, que só rodam no Linux),
-  cobertura de 99,33%, sem mudança no Python. `npm run lint`, `npm run build`, `uv lock --check`,
-  `ruff check` e `ruff format --check` passam.
+- vitest, 41 testes novos (2.585 em 113 arquivos, contra 2.544 na v1.108.33):
+  - `csvExport.cov.test.js` (33):
+    - 8 do país reporter no arquivo por produto. Cada caso compara a célula com o chip da faixa
+      (`window.activeFilterChips`), sobre o `chipFmt` e o `scopeChips` reais: com todos os
+      países, "Mundo", no Perfil do produto e no Comparativo entre produtos; um país pelo nome, e
+      vários pelos nomes em ordem; o Brasil por padrão; o rótulo publicado pelo menu de filtros
+      prevalece, como no chip; antes de a lista de países chegar, o código do país, como no chip;
+      um banco sem o eixo ignora o país reporter deixado na seleção (IBGE PAM, com e sem UFs).
+    - 5 dos números pequenos, com os números reais da PAM: o valor e o preço por produto, a série
+      agregada, a Geografia por município, o Comparativo entre territórios e a participação da
+      qualidade.
+    - 6 da série agregada, cada um exigindo a mesma célula na série agregada e na por produto: o
+      país reporter, "Mundo" e nunca "Brasil"; vários reporters pelo nome; as UFs, quando a série
+      é a delas; as UFs que a série não pôde seguir; o Brasil; e o recorte abaixo da UF, que só a
+      série agregada alcança, com os municípios.
+    - 3 do `recorte_geografico`: os municípios sozinhos; os municípios depois de outra faceta; e
+      o controle, em que a malha inteira e a lista vazia não recortam.
+    - 11 do fluxo e do parceiro: os seis arquivos do COMEX com a importação; todos os fluxos e o
+      rótulo publicado pelo menu; o fluxo e o parceiro do UN COMTRADE nos dois arquivos de série;
+      vários parceiros pelo nome e todos os parceiros como o chip os diz; e dois controles, o
+      arquivo de qualidade e um banco sem os eixos, que não recebem as colunas.
+  - `chipFmt.test.js` (4): os nomes de vários países, em ordem; nenhum nome quando o rótulo já
+    diz o escopo; os nomes existem exatamente quando o rótulo é uma contagem, para o reporter e
+    para o parceiro.
+  - `dataFilters.cov.test.js` (4): `tsFromGrid` é verdadeiro com UFs somadas da grade e com um
+    recorte abaixo da UF, e falso sem filtro e quando a grade não traz as UFs, em que a série
+    segue a nacional.
+- 5 testes que já existiam mudam de expectativa: o arquivo da série agregada ganha
+  `abrangencia_geografica` ("Brasil", no padrão).
+- Contraprova com o código do `main` (`csvExport.js`, `chipFmt.js`, `scopeChips.js` e
+  `dataFilters.js` de lá, sob os testes desta versão): 41 dos 197 testes dos três arquivos
+  reprovam, os 36 novos que não são controle e os 5 de expectativa mudada. Os 5 controles passam
+  nos dois. No sentido inverso, dos 106 testes de `csvExport.cov.test.js` do `main` sobre o
+  código desta versão, reprovam só os 5 cuja expectativa esta versão muda.
+- vitest: cobertura acima dos mínimos (89,71% das instruções, 81,63% dos ramos, 88,02% das
+  funções, 92,17% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
+  que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
+  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
 
 ### Notas
-- **Vários países pelo nome é uma escolha.** O chip conta os países e o arquivo os nomeia,
-  seguindo o precedente da própria coluna, que nomeia as UFs. Voltar à contagem é uma linha em
-  `csvExport.js`.
-- **"Mundo (203)" conta a lista, não o ano.** No arquivo, como no chip, o 203 é o número de países
-  da lista de reporters do filtro. Cada linha é um ano, e nem todo país publicou em todos os anos.
-- **Fica para outra versão: a série agregada não diz de onde é.** O arquivo da Visão geral e de
-  Valor e volume (`serie_agregada`) não tem coluna de abrangência nenhuma. No UN COMTRADE com
-  todos os países, ele traz a série do mundo; no IBGE com UFs escolhidas, a das UFs. Nada no
-  arquivo diz isso.
-- **Fica para outra versão: fluxo e parceiro não saem em arquivo nenhum.** Um arquivo do COMEX ou
-  do UN COMTRADE baixado só com a exportação, ou do UN COMTRADE só com a China como parceiro, não
-  diz isso em coluna nenhuma.
-- **Fica para outra versão: o valor nominal antigo sai 0 no arquivo.** Na PAM, em R$ nominais, a
-  soja de 1974 a 1982 vale de R$ 0,003 a R$ 0,15 depois da conversão das moedas antigas para o
-  real (`historical_currency_factors`). A coluna escreve reais inteiros, e o arquivo traz valor 0
-  e preço 0 nesses anos, ao lado de milhões de toneladas: o valor existe, e o zero diz o
-  contrário. Visto ao conferir esta versão. Não muda aqui, e a tela não foi conferida.
+- **Nomes onde o chip conta é uma escolha.** Os chips contam os países ("2 países", "2 de 246")
+  e o arquivo os nomeia, seguindo o precedente da própria coluna, que nomeia as UFs. Os
+  municípios seguem a mesma regra. Voltar à contagem é uma linha em `csvExport.js`.
+- **"Mundo (203)" e "Todos (246)" contam a lista, não o ano.** No arquivo, como no chip, o
+  número é o de países da lista do filtro. Cada linha é um ano, e nem todo país publicou em todos
+  os anos.
+- **A tela tem o mesmo zero, no rótulo do gráfico.** Lido no código, ainda não na tela: o rótulo
+  de passar o mouse do `LineChart` tem duas casas fixas (`%{y:,.2f}`, igual no `main` depois da
+  v1.108.35). No Perfil do produto, com a soja da PAM em R$ nominais:
+  - o preço (R$/t) mostra "0,00" de 1974 a 1990;
+  - o valor mostra "0,00" em 1974 e 1975 na escala fixa, com que o painel abre, e de 1974 a 1992
+    na escala automática.
+
+  O `LineChart` é comum a muitas telas, e esta versão não muda tela nenhuma.
+- **Com municípios escolhidos, a tela não nomeia o recorte.** `applyFilters.recorte` vem de
+  `subUfChipText`, que deixa os municípios de fora. Com uma seleção só de municípios, o cartão
+  "Recorte territorial ativo" (`RecorteNote`) não aparece na Visão geral, na Geografia nem na
+  Concentração, e o popup do mapa da Geografia não diz o recorte. Os números são só desses
+  municípios. O arquivo agora os nomeia, e a tela não. Não muda aqui.
+- **Três facetas ou mais saem contadas.** Com três códigos de faceta ou mais (mesorregião,
+  microrregião, região intermediária ou imediata), `recorte_geografico` e a abrangência da série
+  agregada dizem "3 recortes (PA)", como o chip. Os municípios saem sempre pelo nome.
 
 ## [1.108.33] - 2026-11-29
 

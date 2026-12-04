@@ -246,6 +246,13 @@ One annual series per product, keyed by the same `code` as `products`.
 > series did not already read: every read processes the same bytes as before.
 > The per-product CSV writes an absent quantity as an empty cell (until v1.108.10,
 > `(d.q || 0)` wrote 0).
+> A present value is not written 0 either (v1.108.38): every number in every CSV keeps at least
+> four significant digits (`numeroCsv` in `csvExport.js`): whole units from 1.000 up, decimals
+> below, with the comma as the decimal mark the price column always used. `Math.round` wrote
+> 0 for PAM's soja in nominal R$, worth R$ 0,003 to R$ 0,15 a year from 1974 to 1982 once the
+> old currencies are carried to reais, and wrote its price as 0 through 1988. The quality
+> file's share column follows the quality screen (`fmtPctPart`), where a rare tag used to read
+> "0,00%".
 
 The snapshot's series are **national**: the marts carry a UF grain and the snapshot sums it
 away. Under a UF subset `applyFilters` swaps them for the selected UFs' own series from
@@ -487,13 +494,39 @@ município passes the cascade iff it clears every active facet (intersection).
   - *unavailable* (no reader for the banco) keeps the NATIONAL series, and the screens say
     plainly that the numbers per product are Brazil's;
   - *resolved* is a measurement: `{}` means the UFs record none of the banco's products.
-  The CSV of per-product series carries an `abrangencia_geografica` column ("Brasil", or the
-  UF acronyms), since a file has no chip beside it. In UN COMTRADE, whose series are a
-  reporter's, the column names the reporter (v1.108.38) from the resolver behind the chip row
-  (`window.axisScopeChips(...).reporter`): its label ("Brasil", "Mundo (N)" with N the size of
-  the reporter universe, one country's name), or the countries' names when the label only
-  counts them ("2 países", from `chipFmt.reporterNames`). Until v1.108.38 it read only the UF
-  filter and said "Brasil" under every reporter.
+  Both series files carry an `abrangencia_geografica` column, since a file has no chip beside
+  it: the per-product one (Perfil do produto, Comparativo entre produtos) and, since v1.108.38,
+  the aggregate one (Visão geral, Valor e volume). One rule writes it for both (`abrangenciaDe`
+  in `csvExport.js`):
+  - In UN COMTRADE, whose series are a reporter's, the column names the reporter from the
+    resolver behind the chip row (`window.axisScopeChips(...).reporter`). That is the label
+    ("Brasil", "Mundo (N)" with N the size of the reporter universe, one country's name), or
+    the countries' names when the label only counts them ("2 países", from
+    `chipFmt.countryNames`).
+  - Under a sub-UF recorte the aggregate series is the recorte's (summed from the município
+    cube), and the column names it in the words of the grid files' `recorte_geografico`. The
+    per-product series go no finer than a whole UF, and their file refuses a recorte
+    (`recorte-nao-se-aplica`, below).
+  - Under a UF subset the column holds the UF acronyms when the series is theirs
+    (`applyFilters.tsFromGrid` for the aggregate, `!productUfUnavailable` per product).
+    Otherwise it says "Brasil (este banco não tem séries por UF)".
+  - Anything else is "Brasil".
+
+  Until v1.108.38 the per-product file read only the UF filter and said "Brasil" under every
+  reporter. The aggregate file had no such column at all, while holding the world's series
+  under every reporter and the UFs' under a UF subset. The same version closed the trade
+  files' other unnamed axes, from the same resolver:
+  - `fluxo`, in COMEX and UN COMTRADE: "Exportação", "Importação" or "Todos os fluxos";
+  - `parceiro`, in UN COMTRADE: "Todos (N)", one country, or the countries' names where the
+    chip says "2 de N".
+
+  Both go at the end of the row, before `correcao_monetaria`. The quality file takes neither,
+  because the server reads quality for the whole banco, whatever the flow, partner or reporter.
+  `recorte_geografico` names the municípios chosen after the facets ("Marajó (PA) · Breves
+  (PA)"), each with its UF as `territoryCompare.labelOf` writes it. `geoDrill.subUfChipText`
+  leaves them out because the Geografia chip counts them on its own. Until v1.108.38 a
+  selection of municípios alone was written "sem recorte sub-UF" over those municípios'
+  numbers.
 - **What a sub-UF recorte can and cannot narrow (v1.108.2).** `applyFilters.subUfRequested` is
   true whenever a sub-UF recorte is ASKED for — loading, failed or resolved. Three rules hang
   on it:

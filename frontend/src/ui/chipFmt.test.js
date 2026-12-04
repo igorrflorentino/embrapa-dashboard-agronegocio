@@ -18,31 +18,38 @@ describe('chipFmt.reporter — país reporter chip', () => {
   });
 });
 
-// The names behind a label that only counts (v1.108.38): the per-product CSV writes them in its
-// abrangencia_geografica column, where the chip says "2 países".
-describe('chipFmt.reporterNames — the countries a "N países" label counts', () => {
+// The names behind a label that only counts (v1.108.38): the CSV writes them where the chip says
+// "2 países" (the series files' abrangencia_geografica) or "2 de 246" (their parceiro column).
+describe('chipFmt.countryNames — the countries a reporter or partner label counts', () => {
   const nameOf = (iso) => ({ BRA: 'Brasil', CHN: 'China', USA: 'Estados Unidos', ARG: 'Argentina' })[iso];
 
   it('several countries short of the universe → their names, sorted as pt-BR reads them', () => {
-    expect(window.chipFmt.reporterNames(['USA', 'CHN', 'ARG'], 203, nameOf))
+    expect(window.chipFmt.countryNames(['USA', 'CHN', 'ARG'], 203, nameOf))
       .toEqual(['Argentina', 'China', 'Estados Unidos']);
     // A name the universe does not know yet stays as its code, as the single-country chip does.
-    expect(window.chipFmt.reporterNames(['USA', 'XYZ'], 203, nameOf)).toEqual(['Estados Unidos', 'XYZ']);
+    expect(window.chipFmt.countryNames(['USA', 'XYZ'], 203, nameOf)).toEqual(['Estados Unidos', 'XYZ']);
   });
 
-  it('every case the label already names gets none: Brasil, Mundo, one country', () => {
+  it('every case the label already names gets none: Brasil, Mundo, Todos, one country', () => {
     for (const sel of [null, undefined, '__all__', [], ['CHN'], new Array(203).fill('X')]) {
-      expect(window.chipFmt.reporterNames(sel, 203, nameOf)).toBeNull();
+      expect(window.chipFmt.countryNames(sel, 203, nameOf)).toBeNull();
     }
   });
 
-  it('names exist exactly when the label is a count — the two read one selection', () => {
+  // One rule for both labels (v1.108.38): "2 países" and "2 de 246" count on the same branch, a
+  // list of two or more short of the universe, so the names and the label cannot describe two
+  // selections — for the reporter or for the partner.
+  it.each([
+    ['reporter', /^\d+ países$/],
+    ['partner', /^\d+ de \d+$/],
+  ])('names exist exactly when the %s label is a count — the two read one selection', (label, conta) => {
     const casos = [null, '__all__', [], ['CHN'], ['BRA', 'CHN'], ['USA', 'CHN', 'ARG'],
       ['BRA', 'CHN', 'USA', 'ARG']];
     for (const total of [4, 203, 0]) {
       for (const sel of casos) {
-        const conta = /^\d+ países$/.test(window.chipFmt.reporter(sel, total, nameOf));
-        expect(window.chipFmt.reporterNames(sel, total, nameOf) !== null).toBe(conta);
+        const contou = conta.test(window.chipFmt[label](sel, total, nameOf));
+        expect(window.chipFmt.countryNames(sel, total, nameOf) !== null, `${label} ${JSON.stringify(sel)} / ${total}`)
+          .toBe(contou);
       }
     }
   });

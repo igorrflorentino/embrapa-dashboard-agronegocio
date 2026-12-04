@@ -52,13 +52,14 @@ window.chipFmt = {
     return `${sel.length} países`;
   },
 
-  // The reporters' names when `reporter` above only COUNTS them ("2 países"), sorted; null in
-  // every other case, where the label already names the scope (Brasil, Mundo, one country).
-  // Same arguments, same branches: the label and the names cannot describe two selections.
-  // The chip has the filter menu beside it to say which countries; a downloaded file has not,
-  // and the per-product CSV writes these names (v1.108.38), as it writes the UFs' acronyms
-  // where the Geografia chip says "2 UFs".
-  reporterNames(sel, total, nameOf) {
+  // The countries' names when `reporter` or `partner` only COUNTS them ("2 países", "2 de 246"),
+  // sorted; null in every other case, where the label already names the scope (Brasil, Mundo,
+  // Todos, one country). The two labels count on the same branch — a list of two or more,
+  // short of the whole universe — so one rule serves both, with the same arguments as the
+  // label: the label and the names cannot describe two selections. The chip has the filter
+  // menu beside it to say which countries; a downloaded file has not, and the CSV writes these
+  // names (v1.108.38), as it writes the UFs' acronyms where the Geografia chip says "2 UFs".
+  countryNames(sel, total, nameOf) {
     if (!Array.isArray(sel) || sel.length < 2 || (total && sel.length >= total)) return null;
     return sel.map((iso) => (nameOf && nameOf(iso)) || iso)
       .sort((a, b) => a.localeCompare(b, 'pt-BR'));
