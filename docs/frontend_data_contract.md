@@ -762,6 +762,13 @@ COMEX Gold has `reference_month`. Build `matrix[year][1..12]`, `monthlyAvg[12]`,
 `crossSeries(banco, metric, {y0,y1})` → annual `points:[{y,v}]` in the **DISPLAY_UNIT
 magnitude**.
 
+The SPA asks only for the pairs the series picker offers. A link's `?xs=` is checked
+against the registry by strict membership (`window.crossRefProblem`, v1.108.36; never
+`bancoById`/`metricById`, which resolve an unknown banco to IBGE PEVS), and the view drops
+a banco whose maturity says it has no data once that maturity loads. Until then nothing is
+refused on a guess, so such a pair is still asked for once (13 s on a cold production cache,
+measured 2026-12-04). `/api/cross/series` answers 200 `null` to a pair it does not serve.
+
 | metric.id | source | formula (per year, in scope) | DISPLAY_UNIT |
 |---|---|---|---|
 | `ibge_pevs:prod_value` | serving_pevs_annual | `SUM(val_real_ipca_brl WHERE tabela='289')` ÷1e9 | `R$ bi` |
@@ -807,8 +814,11 @@ no price, or no value to divide): `exp_price` points are `{y, v, pricedShare}`, 
 `priceSpread.series` point carries `fobPricedShare` and `gatePricedShare`. Below 0,9
 (`window.PRICED_SHARE_MIN`, shared with §3.3 and the partners' `pricedShare`, §4.2) Preço:
 porteira vs. FOB names the year and the side, and its KPI says "apoiado em X% do valor".
-`exp_price`'s `pricedShare` is not drawn yet in Cruzamento entre fontes (that view reads
-the points as `{y, v}`).
+Cruzamento entre fontes reads `exp_price`'s `pricedShare` too (v1.108.36): each plotted
+point below 0,9 is named under the chart, by year and share, in the note "Preço apoiado em
+parte do valor" (e.g. `2023 (61,0%)`), and the price in the first or last year of the
+metrics table carries "apoiado em X% do valor". A null share (no price that year, or a
+payload from before v1.108.13) is never read as low (`window.pricedShareLow`).
 
 **Each PEVS metric is ONE half of the survey** (v1.106.0): `prod_*` is native-forest
 extraction (SIDRA 289) and `silv_*` is planted-forest silviculture (SIDRA 291). The

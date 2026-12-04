@@ -14,6 +14,10 @@ import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 
+// The REAL list atom (v1.108.36): the view names what a link asked for and could not draw, and
+// the years whose export price stands on part of the value, through it.
+import './CollapsingNameList.jsx';
+
 // The REAL growth helpers (seriesUtils.js and data.js, loaded by vitest.setup.js), kept before
 // stubGlobals replaces them: the one-year tests at the end check the rule, and the stand-ins
 // below know nothing of a span of zero years.
@@ -37,7 +41,13 @@ const BANCOS = [
     id: 'mdic_comex',
     short: 'MDIC',
     status: 'live',
-    metrics: [{ id: 'exp_value', label: 'Valor exportado', unit: 'US$ mil', family: 'currency', agg: 'soma', years: [1997, 2023] }],
+    // Since v1.108.36 the view draws only a pair its registry offers (crossRefProblem), so every
+    // pair a test draws is declared here: `exp_brl` (the ratio test) was drawn without one.
+    metrics: [
+      { id: 'exp_value', label: 'Valor exportado', unit: 'US$ mil', family: 'currency', agg: 'soma', years: [1997, 2023] },
+      { id: 'exp_brl', label: 'Exportação (R$)', unit: 'R$ mil', family: 'currency', agg: 'soma', years: [1997, 2023] },
+      { id: 'exp_price', label: 'Preço médio (US$/kg)', unit: 'US$/kg', family: 'ratio', agg: 'Valor FOB ÷ peso líquido', years: [1997, 2023] },
+    ],
   },
   {
     id: 'un_comtrade',
@@ -104,6 +114,23 @@ const SERIES = {
     family: 'currency',
     coverage: [1997, 2023],
     points: [{ y: 2018, v: 40 }, { y: 2019, v: 60 }, { y: 2020, v: 80 }],
+  },
+  // The export price, as the BFF serves it since v1.108.13: each point carries the share of the
+  // year's export value behind it. Whole here; a test lowers it.
+  'mdic_comex:exp_price': {
+    banco: 'mdic_comex',
+    metric: 'exp_price',
+    key: 'mdic_comex:exp_price',
+    bancoMeta: { short: 'MDIC' },
+    label: 'Preço médio (US$/kg)',
+    unit: 'US$/kg',
+    family: 'ratio',
+    coverage: [1997, 2023],
+    points: [
+      { y: 2018, v: 0.5, pricedShare: 1 },
+      { y: 2019, v: 0.6, pricedShare: 1 },
+      { y: 2020, v: 0.7, pricedShare: 1 },
+    ],
   },
 };
 
@@ -493,5 +520,219 @@ describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
     expect(accum).toBe('+33%'); // IBGE: 150 → 200
     expect(cagr).toBe('+33,3%');
     expect(container.textContent).not.toContain('único ano');
+  });
+});
+
+// ── The export price says how much of the value stands behind it (v1.108.36) ─────────────────
+// Since v1.108.13 each `exp_price` point carries `pricedShare`, and until v1.108.36 the view read
+// it as {y, v} only: a price over part of the value would have been drawn as if it were whole.
+// Below window.PRICED_SHARE_MIN (0,9) the screen names the year, with the wording of the Perfil
+// do produto and of the Preço: porteira vs. FOB. The REAL seriesUtils helpers (pricedShareLow,
+// fmtPctSig) and data.js fmtPct are loaded by vitest.setup.js; stubGlobals does not touch them.
+describe('ViewCrossSource — cobertura do preço de exportação (v1.108.36)', () => {
+  const comPreco = () => ({
+    series: [{ b: 'ibge_pevs', m: 'prod_value' }, { b: 'mdic_comex', m: 'exp_price' }],
+    mode: 'base100', y0: null, y1: null,
+  });
+  // The price points with these shares (2018, 2019, 2020) and, optionally, these prices.
+  const comParcelas = (parcelas, precos = [0.5, 0.6, 0.7]) => {
+    const orig = window.crossSeries;
+    window.crossSeries = (b, m, opts) => {
+      const s = orig(b, m, opts);
+      if (!s || s.key !== 'mdic_comex:exp_price') return s;
+      return { ...s, points: s.points.map((p, i) => ({ ...p, v: precos[i], pricedShare: parcelas[i] })) };
+    };
+  };
+  const linhaDoPreco = (c) => [...[...c.querySelectorAll('.pc-table tbody tr')]
+    .find((tr) => tr.textContent.includes('Preço médio')).querySelectorAll('td')]
+    .map((td) => td.textContent);
+
+  it('nomeia os anos cujo preço se apoia em parte do valor, e marca o preço na tabela', () => {
+    comParcelas([0.72, 0.95, 0.8]);
+    const { container } = render(<ViewCrossSource value={comPreco()} onChange={vi.fn()} />);
+    expect(container.textContent).toContain('Preço apoiado em parte do valor: 2018 (72,0%), 2020 (80,0%). '
+      + 'Nesses anos, parte do valor exportado está em embarques sem peso líquido.');
+    // 2019 stands on 95% of the value: above the threshold, it goes unsaid.
+    expect(container.textContent).not.toContain('2019 (');
+    // The table's first and last year are 2018 and 2020: both prices carry their share.
+    const [, , primeiro, ultimo] = linhaDoPreco(container);
+    expect(primeiro).toBe('0,5 US$/kgapoiado em 72,0% do valor');
+    expect(ultimo).toBe('0,7 US$/kgapoiado em 80,0% do valor');
+  });
+
+  it('um ano de preço inteiro nas pontas da tabela não ganha marca', () => {
+    comParcelas([1, 0.5, 1]);
+    const { container } = render(<ViewCrossSource value={comPreco()} onChange={vi.fn()} />);
+    expect(container.textContent).toContain('Preço apoiado em parte do valor: 2019 (50,0%).');
+    const [, , primeiro, ultimo] = linhaDoPreco(container);
+    expect(primeiro).toBe('0,5 US$/kg');
+    expect(ultimo).toBe('0,7 US$/kg');
+  });
+
+  it('cobertura abaixo de 1% não arredonda para "0,0%" (fmtPctSig)', () => {
+    comParcelas([0.0003, 1, 1]);
+    const { container } = render(<ViewCrossSource value={comPreco()} onChange={vi.fn()} />);
+    expect(container.textContent).toContain('Preço apoiado em parte do valor: 2018 (0,03%).');
+    expect(container.textContent).not.toContain('0,0%');
+  });
+
+  it('nomeia só o ano abaixo de 90%: nem o que está em 90%, nem a parcela desconhecida, nem a de um ano sem preço', () => {
+    for (const [parcelas, precos, nota] of [
+      // Exactly on the threshold is not below it, and a payload from before v1.108.13 has no
+      // share: `null < 0.9` is true in JS, and pricedShareLow must not read it as a low one.
+      [[0.9, 0.5, null], undefined, 'Preço apoiado em parte do valor: 2019 (50,0%).'],
+      // A share with no price is moot: the year has no price to qualify.
+      [[0.3, 0.5, 1], [null, 0.6, 0.7], 'Preço apoiado em parte do valor: 2019 (50,0%).'],
+      [[1, 1, 1], undefined, null],                  // the measured production state (2026-12-04)
+      [[undefined, null, undefined], undefined, null],
+    ]) {
+      comParcelas(parcelas, precos);
+      const { container } = render(<ViewCrossSource value={comPreco()} onChange={vi.fn()} />);
+      if (nota) {
+        expect(container.textContent).toContain(nota);
+        expect(container.textContent.match(/apoiado em/g), String(parcelas)).toHaveLength(1);
+      } else {
+        expect(container.textContent, String(parcelas)).not.toContain('apoiado em');
+      }
+      cleanup();
+      stubGlobals();
+    }
+  });
+
+  it('a nota vale para todo modo de desenho, porque todos desenham o mesmo preço', () => {
+    for (const mode of ['base100', 'dual', 'panels']) {
+      comParcelas([0.72, 1, 1]);
+      const { container } = render(<ViewCrossSource value={{ ...comPreco(), mode }} onChange={vi.fn()} />);
+      expect(container.textContent).toContain('Preço apoiado em parte do valor: 2018 (72,0%).');
+      cleanup();
+      stubGlobals();
+    }
+  });
+});
+
+// ── What a link asked for and the view cannot draw (v1.108.36) ───────────────────────────────
+// `?xs=comex:exp_value|ibge_pevs:prod_value` drew a nameless series credited to IBGE PEVS, with
+// no point in any year, and the base 100 of the real series vanished with it ("Não há ano em que
+// todas as séries tenham medida"). The decoder drops what it can judge from the link alone; the
+// view is the second guard, and the only one for a banco whose lack of data is known after its
+// maturity loads. Both name what they drop.
+describe('ViewCrossSource — séries do link que ficaram de fora (v1.108.36)', () => {
+  const pedidos = () => {
+    const calls = [];
+    const orig = window.crossSeries;
+    window.crossSeries = (b, m, opts) => { calls.push(b + ':' + m); return orig(b, m, opts); };
+    return calls;
+  };
+
+  it('um par que nenhum banco oferece não é pedido, não é desenhado, e a tela o nomeia', () => {
+    const calls = pedidos();
+    const onChange = vi.fn();
+    const value = {
+      series: [{ b: 'comex', m: 'exp_value' }, { b: 'ibge_pevs', m: 'prod_value' }],
+      mode: 'base100', y0: null, y1: null,
+    };
+    const { container } = render(<ViewCrossSource value={value} onChange={onChange} />);
+    expect(calls).not.toContain('comex:exp_value');
+    // The real series keeps its base 100.
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da produção · IBGE']);
+    expect(multiLineProps.series[0].data[0].v).toBe(100);
+    expect(container.textContent).not.toContain('Não há ano em que');
+    expect(container.querySelector('.kpi[data-label="Séries comparadas"] .kpi-value').textContent).toBe('1 / 4');
+    expect(container.textContent).toContain('Séries do link que ficaram de fora: '
+      + 'comex:exp_value (nenhum banco com esse nome). O cruzamento só desenha as séries que o '
+      + 'seletor abaixo permite escolher, no máximo 4 de cada vez e sem repetição.');
+    // The pair also leaves the selection itself, so the hero, the citation and the link stop
+    // naming it; the note keeps it.
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
+      series: [{ b: 'ibge_pevs', m: 'prod_value' }],
+      ignored: [{ ref: 'comex:exp_value', b: 'comex', m: 'exp_value', motivo: 'banco' }],
+      fallback: false,
+    }));
+  });
+
+  it('nomeia cada motivo: banco desconhecido, série que o banco não oferece, banco sem dados', () => {
+    const value = {
+      series: [
+        { b: 'ibge_pevs', m: 'prod_value' },
+        { b: 'ibge_pevs', m: 'exp_value' },   // a real banco, a series it does not offer
+        { b: 'sefaz', m: 'flow_value' },       // in the registry, no data yet (planned)
+      ],
+      ignored: [{ ref: 'comex:exp_value', b: 'comex', m: 'exp_value', motivo: 'banco' }],
+      mode: 'base100', y0: null, y1: null,
+    };
+    const { container } = render(<ViewCrossSource value={value} onChange={vi.fn()} />);
+    expect(container.textContent).toContain('Séries do link que ficaram de fora: '
+      + 'comex:exp_value (nenhum banco com esse nome), '
+      + 'ibge_pevs:exp_value (o IBGE não oferece essa série), '
+      + 'Fluxo interno · SEFAZ (banco ainda sem dados).');
+    expect(multiLineProps.series.length).toBe(1);
+  });
+
+  it('a repetida e a que passa do limite de 4 são nomeadas pelo nome da série', () => {
+    const value = {
+      series: [{ b: 'ibge_pevs', m: 'prod_value' }],
+      ignored: [
+        { ref: 'ibge_pevs:prod_value', b: 'ibge_pevs', m: 'prod_value', motivo: 'repetida' },
+        { ref: 'mdic_comex:exp_price', b: 'mdic_comex', m: 'exp_price', motivo: 'limite' },
+      ],
+      mode: 'base100', y0: null, y1: null,
+    };
+    const { container } = render(<ViewCrossSource value={value} onChange={vi.fn()} />);
+    expect(container.textContent).toContain('Séries do link que ficaram de fora: '
+      + 'Valor da produção · IBGE (repetida), '
+      + 'Preço médio (US$/kg) · MDIC (além do limite de 4 séries).');
+  });
+
+  it('sem nenhuma série que possa desenhar, abre a comparação padrão e diz isso', () => {
+    const onChange = vi.fn();
+    const value = { series: [{ b: 'comex', m: 'exp_value' }], mode: 'base100', y0: null, y1: null };
+    const { container } = render(<ViewCrossSource value={value} onChange={onChange} />);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da produção · IBGE', 'Valor exportado · MDIC']);
+    expect(container.textContent).toContain('Nenhuma série do link pôde ser desenhada, e o painel abriu a comparação padrão.');
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
+      series: window.DEFAULT_CROSS_STATE.series, fallback: true,
+    }));
+  });
+
+  it('a escolha do pesquisador substitui a do link, e a nota sai com ela', () => {
+    const onChange = vi.fn();
+    const value = {
+      series: [{ b: 'ibge_pevs', m: 'prod_value' }],
+      ignored: [{ ref: 'comex:exp_value', b: 'comex', m: 'exp_value', motivo: 'banco' }],
+      mode: 'base100', y0: null, y1: null,
+    };
+    const { container } = render(<ViewCrossSource value={value} onChange={onChange} />);
+    const offChip = [...container.querySelectorAll('.xs-chip:not(.on)')].find((c) => !c.disabled);
+    fireEvent.click(offChip);
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ ignored: null, fallback: false }));
+  });
+
+  it('tira o par da seleção uma vez só, e sem nada a nomear não há nota nem atualização', () => {
+    const onChange = vi.fn();
+    const value = {
+      series: [{ b: 'comex', m: 'exp_value' }, { b: 'ibge_pevs', m: 'prod_value' }],
+      mode: 'base100', y0: null, y1: null,
+    };
+    const { container, rerender } = render(<ViewCrossSource value={value} onChange={onChange} />);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    // The parent stores the cleaned selection (main.jsx does): the effect has nothing left to
+    // move, so it settles instead of writing the state again on every render.
+    const limpa = onChange.mock.calls[0][0];
+    rerender(<ViewCrossSource value={limpa} onChange={onChange} />);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('comex:exp_value (nenhum banco com esse nome)');
+    // Nothing to name (the researcher's own choice clears `ignored`): no note, no update.
+    rerender(<ViewCrossSource value={{ ...limpa, ignored: null }} onChange={onChange} />);
+    expect(container.textContent).not.toContain('ficaram de fora');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('um modo desconhecido desenha a base 100 em vez de nenhum gráfico', () => {
+    // `?xm=xyz` matched none of the three charts: the card kept its legend and drew nothing.
+    const { container } = render(<ViewCrossSource value={{ ...defaultState(), mode: 'xyz' }} onChange={vi.fn()} />);
+    expect(multiLineProps, 'nenhum gráfico desenhado').toBeTruthy();
+    expect(multiLineProps.series.length).toBe(2);
+    const ligado = [...container.querySelectorAll('.seg-opt.on')].map((b) => b.textContent);
+    expect(ligado).toEqual(['Base 100']);
   });
 });

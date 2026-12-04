@@ -264,11 +264,15 @@ export function seriesMax(rows, pick) {
  *      Up to SHORT_YEAR_SPAN years the axis gets one tick per year; one year, that year alone.
  *    - NO year at all. Plotly's empty axis is [-1, 6], labelled "0, 2, 4, 6" under a frame
  *      that measures nothing: no tick labels.
- *  Without `years` (null), the auto ticks as before. */
+ *  Without `years` (null), the auto ticks as before. Nor when the x values are LABELS, not
+ *  years ('Jan' … 'Dez' in the Perfil sazonal médio): Plotly draws them on a category axis,
+ *  which labels each category itself and ignores `tickformat`. Read as years, a label is no
+ *  year, and the rule for an empty axis hid all twelve month names (v1.108.25; measured on
+ *  2026-12-04 in the Sazonalidade of MDIC COMEX). */
 export const SHORT_YEAR_SPAN = 5;
 export function yearAxis(over = {}, years = null) {
   const ax = { tickformat: 'd' };
-  if (years != null) {
+  if (years != null && !years.some(isLabel)) {
     // A missing year is no year: Number(null) and Number('') are 0, which would put the axis
     // at year 0.
     const ys = [...new Set(years.filter((y) => y != null && y !== '').map(Number).filter(Number.isFinite))]
@@ -278,6 +282,11 @@ export function yearAxis(over = {}, years = null) {
     else if (ys[ys.length - 1] - ys[0] <= SHORT_YEAR_SPAN) Object.assign(ax, { tickmode: 'linear', tick0: ys[0], dtick: 1 });
   }
   return { ...ax, ...over };
+}
+
+/** A category label: a string that is neither blank nor a number ('Jan', not '2001' or ''). */
+function isLabel(v) {
+  return typeof v === 'string' && v.trim() !== '' && !Number.isFinite(Number(v));
 }
 
 /** Base layout shared by all charts — transparent bg, DS fonts/colors, light

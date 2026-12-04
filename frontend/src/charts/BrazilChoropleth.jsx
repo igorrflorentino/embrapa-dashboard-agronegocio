@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { cssVar } from './_base';
 import brazilUfGeo from './brazilUfGeo';
 import {
   NODATA, escapeHtml, fillColorExpression, fmtMapValue, presentValue, rowsSignature,
@@ -221,10 +222,18 @@ export function BrazilChoropleth({
         // A dedicated highlight layer for the active click-to-filter selection —
         // starts filtered to nothing; the paint effect below sets its filter to the
         // selected UF (or back to nothing) whenever `selectedUf` changes.
+        //
+        // The colour is RESOLVED here, never handed over as `var(--…)`. maplibre checks
+        // every paint value against its style spec and does not read CSS custom
+        // properties: given the var() it fired "color expected" and `addLayer` returned
+        // WITHOUT creating the layer, so the selected UF was never outlined and every
+        // visit to Geografia logged the error (CHANGELOG v1.108.16, Notas). Resolved once,
+        // when the layer is created: every other colour of this map is a literal, and the
+        // app has no light/dark switch for a resolved colour to fall behind.
         map.addLayer({
           id: 'uf-selected', type: 'line', source: 'uf',
           filter: ['==', ['get', 'uf'], '__none__'],
-          paint: { 'line-color': 'var(--embrapa-green-darker, #003c1d)', 'line-width': 2.5 },
+          paint: { 'line-color': cssVar('--embrapa-green-darker', '#003c1d'), 'line-width': 2.5 },
         });
         // Signal readiness rather than paint()ing here: this callback's `data` is frozen
         // at the first render (see layerReady).
