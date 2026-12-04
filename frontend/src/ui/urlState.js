@@ -158,7 +158,7 @@ window.buildUrlState = ({ view, database, infoPage, conventions, summary, crossS
 // ── The Cruzamento entre fontes selection of a link (?xs=) ──────────────────────
 // `banco:métrica|banco:métrica`, as buildUrlState writes it. Each pair is checked against the
 // registry the series picker offers (window.crossRefProblem, ViewCrossSource.jsx), the way
-// ?b= and ?v= are. Until v1.108.34 the pairs went straight to the view: `comex:exp_value` (the
+// ?b= and ?v= are. Until v1.108.36 the pairs went straight to the view: `comex:exp_value` (the
 // catalog's token for MDIC COMEX, whose banco id is `mdic_comex`) asked /api/cross/series for
 // banco "comex", got 200 `null`, and was drawn as a nameless series credited to IBGE PEVS, with
 // no point in any year, that took away the base 100 of the real series beside it.

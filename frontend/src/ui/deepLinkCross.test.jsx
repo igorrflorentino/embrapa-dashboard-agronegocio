@@ -116,7 +116,7 @@ describe('?xm= — the mode is one of the three the view draws', () => {
     }
   });
 
-  // An absent or empty `?xm=` already opened the base 100 before v1.108.34; the screen test
+  // An absent or empty `?xm=` already opened the base 100 before v1.108.36; the screen test
   // below opens links with no `?xm=` and reads the base 100's caption.
   it.each(['xyz', 'DUAL', 'base-100'])('?xm=%s, which no chart draws, opens the base 100', (xm) => {
     expect(decode(`?v=cross_source&xs=ibge_pevs:prod_value&xm=${xm}`).crossState.mode).toBe('base100');

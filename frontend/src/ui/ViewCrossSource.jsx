@@ -21,7 +21,7 @@ window.DEFAULT_CROSS_STATE = {
 
 // The three ways to draw the selection. The deep-link decoder (urlState.js) clamps `?xm=` to
 // these ids: an unknown mode matched none of the three charts, and the card drew nothing
-// (v1.108.34).
+// (v1.108.36).
 window.CROSS_MODES = [
   { id: 'base100', label: 'Base 100' },
   { id: 'dual', label: 'Eixo duplo' },
@@ -37,7 +37,7 @@ window.CROSS_SERIES_MAX = 4;
 // bancoById or metricById: both resolve an unknown banco id to IBGE PEVS, and that is how
 // `comex:exp_value` (the catalog's token for MDIC COMEX, whose banco id is `mdic_comex`) became a
 // nameless series credited to IBGE PEVS, with no point in any year, that took away the base 100
-// of the series beside it (v1.108.34).
+// of the series beside it (v1.108.36).
 //   'banco'      no banco the picker offers has this id
 //   'metrica'    the banco offers no series with this id
 //   'sem-dados'  the banco has no data yet, and the picker disables its chips. Known only once
@@ -129,7 +129,7 @@ function ViewCrossSource({ value, onChange }) {
     set({ series: next, y0: null, y1: null, ignored: null, fallback: false });
   };
 
-  // ── Price coverage (v1.108.34) ────────────────────────────────────────
+  // ── Price coverage (v1.108.36) ────────────────────────────────────────
   // The export price divides the value and the weight of the SAME shipments (v1.108.13), and
   // each of its points carries `pricedShare`, the share of the year's export value behind it.
   // Below window.PRICED_SHARE_MIN the screen names the year, as the Perfil do produto and the
@@ -261,7 +261,7 @@ function ViewCrossSource({ value, onChange }) {
           action={<span className="caption">{items.length} de {CS_MAX} · mín. 1</span>}
         />
         {/* What a link asked for and the Cruzamento cannot draw, by name and reason
-            (v1.108.34). Until then such a pair was drawn as a series with no point in any
+            (v1.108.36). Until then such a pair was drawn as a series with no point in any
             year, and took the base 100 of the others with it. */}
         <window.CollapsingNameList
           titulo="Séries do link que ficaram de fora"

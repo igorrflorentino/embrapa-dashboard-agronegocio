@@ -14,7 +14,7 @@ import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 
-// The REAL list atom (v1.108.34): the view names what a link asked for and could not draw, and
+// The REAL list atom (v1.108.36): the view names what a link asked for and could not draw, and
 // the years whose export price stands on part of the value, through it.
 import './CollapsingNameList.jsx';
 
@@ -41,7 +41,7 @@ const BANCOS = [
     id: 'mdic_comex',
     short: 'MDIC',
     status: 'live',
-    // Since v1.108.34 the view draws only a pair its registry offers (crossRefProblem), so every
+    // Since v1.108.36 the view draws only a pair its registry offers (crossRefProblem), so every
     // pair a test draws is declared here: `exp_brl` (the ratio test) was drawn without one.
     metrics: [
       { id: 'exp_value', label: 'Valor exportado', unit: 'US$ mil', family: 'currency', agg: 'soma', years: [1997, 2023] },
@@ -523,13 +523,13 @@ describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
   });
 });
 
-// ── The export price says how much of the value stands behind it (v1.108.34) ─────────────────
-// Since v1.108.13 each `exp_price` point carries `pricedShare`, and until v1.108.34 the view read
+// ── The export price says how much of the value stands behind it (v1.108.36) ─────────────────
+// Since v1.108.13 each `exp_price` point carries `pricedShare`, and until v1.108.36 the view read
 // it as {y, v} only: a price over part of the value would have been drawn as if it were whole.
 // Below window.PRICED_SHARE_MIN (0,9) the screen names the year, with the wording of the Perfil
 // do produto and of the Preço: porteira vs. FOB. The REAL seriesUtils helpers (pricedShareLow,
 // fmtPctSig) and data.js fmtPct are loaded by vitest.setup.js; stubGlobals does not touch them.
-describe('ViewCrossSource — cobertura do preço de exportação (v1.108.34)', () => {
+describe('ViewCrossSource — cobertura do preço de exportação (v1.108.36)', () => {
   const comPreco = () => ({
     series: [{ b: 'ibge_pevs', m: 'prod_value' }, { b: 'mdic_comex', m: 'exp_price' }],
     mode: 'base100', y0: null, y1: null,
@@ -610,13 +610,13 @@ describe('ViewCrossSource — cobertura do preço de exportação (v1.108.34)', 
   });
 });
 
-// ── What a link asked for and the view cannot draw (v1.108.34) ───────────────────────────────
+// ── What a link asked for and the view cannot draw (v1.108.36) ───────────────────────────────
 // `?xs=comex:exp_value|ibge_pevs:prod_value` drew a nameless series credited to IBGE PEVS, with
 // no point in any year, and the base 100 of the real series vanished with it ("Não há ano em que
 // todas as séries tenham medida"). The decoder drops what it can judge from the link alone; the
 // view is the second guard, and the only one for a banco whose lack of data is known after its
 // maturity loads. Both name what they drop.
-describe('ViewCrossSource — séries do link que ficaram de fora (v1.108.34)', () => {
+describe('ViewCrossSource — séries do link que ficaram de fora (v1.108.36)', () => {
   const pedidos = () => {
     const calls = [];
     const orig = window.crossSeries;

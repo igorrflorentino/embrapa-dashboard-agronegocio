@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.34] - 2026-12-04
+## [1.108.36] - 2026-12-04
 
 **O Cruzamento entre fontes desenha só o que o seletor de séries oferece, e diz quando o preço de
 exportação se apoia em parte do valor.** Fecha as pendências registradas nas Notas da v1.107.1 e
