@@ -7,6 +7,121 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.36] - 2026-12-04
+
+**O Cruzamento entre fontes desenha só o que o seletor de séries oferece, e diz quando o preço de
+exportação se apoia em parte do valor.** Fecha as pendências registradas nas Notas da v1.107.1 e
+da v1.108.13: as séries do `?xs=` não eram conferidas, e a cobertura do preço de exportação não
+aparecia na tela. O link `?v=cross_source&xs=comex:exp_value|ibge_pevs:prod_value` (`comex` é o
+nome do MDIC COMEX no catálogo; o id do banco é `mdic_comex`) pedia
+`/api/cross/series?banco=comex&metric=exp_value&y0=1986&y1=2025`, com a janela do IBGE PEVS
+emprestada pelo `bancoById`, que resolve um id desconhecido para o primeiro banco. A API
+respondia 200 com `null`, e a perspectiva desenhava uma série sem nome atribuída ao IBGE PEVS,
+sem medida em ano nenhum. A base 100 precisa de um ano em que todas as séries tenham medida, e a
+série verdadeira perdia a sua: "Não há ano em que todas as séries tenham medida…". Um `?xm=` fora
+dos três modos não casava com nenhum gráfico, e o cartão ficava sem desenho.
+
+### Corrigido
+- **O link só traz o que o seletor de séries poderia escolher.** Cada par `banco:métrica` do
+  `?xs=` é conferido contra o registro do seletor, por pertencimento estrito
+  (`window.crossRefProblem`, em `ViewCrossSource.jsx`), como o `?b=` e o `?v=` desde a v1.107.1.
+  Nem `bancoById` nem `metricById`: os dois resolvem um banco desconhecido para o IBGE PEVS, e uma
+  guarda feita com eles nunca recusaria nada. Ficam de fora, cada um com o seu motivo:
+  - um banco que o seletor não oferece (`comex`, `comtrade`, `MDIC_COMEX`: o id é comparado
+    exatamente, maiúsculas incluídas);
+  - uma série que o banco não oferece (`ibge_pevs:exp_value`, `mdic_comex:prod_value` e toda série
+    da PAM e da PPM, que não entram no cruzamento);
+  - um par repetido, e o que passa do limite de 4 séries do seletor.
+- **Um banco ainda sem dados sai quando isso se sabe.** O SEFAZ NFe está no registro com três
+  séries, mas planejado: o seletor desabilita os seus botões, e um link o trazia mesmo assim
+  (`/api/cross/series?banco=sefaz_nf…`, a mesma série vazia). A maturidade de cada banco chega
+  depois da abertura (`/api/source-meta`), e até ela chegar o par não é recusado, para nada sair por
+  palpite (a mesma regra de `crossViewApplies`). Quando chega, a perspectiva tira o par. Na
+  produção, `/api/source-meta?banco=sefaz_nf` responde `planejado`.
+- **A tela diz o que ficou de fora, e por quê.** Acima do seletor: "Séries do link que ficaram de
+  fora: comex:exp_value (nenhum banco com esse nome). O cruzamento só desenha as séries que o
+  seletor abaixo permite escolher, no máximo 4 de cada vez e sem repetição." A série que o
+  registro conhece aparece pelo nome ("Valor das operações · SEFAZ NFe (banco ainda sem dados)",
+  "Valor da extração vegetal · IBGE PEVS (repetida)"); a que ele não conhece, como o link a
+  escreveu. Sem nenhuma série que possa desenhar, abre a comparação padrão, e a nota diz isso.
+  Quando o pesquisador muda a seleção, a nota sai.
+- **O par sai também da seleção.** O cabeçalho, a citação e o link regravado leem a seleção e
+  passam a nomear só o que está desenhado. O que o link pediu e não se desenha fica na nota, e não
+  volta ao link.
+- **O modo do link é um dos três.** Um `?xm=` fora de `base100`, `dual` e `panels` abre a base
+  100, no decodificador e na perspectiva (`window.CROSS_MODES`, a lista que a perspectiva oferece).
+- **O preço de exportação diz quando se apoia em parte do valor.** Os pontos de
+  `mdic_comex:exp_price` trazem `pricedShare` desde a v1.108.13, e a perspectiva os lia como
+  `{y, v}`. Abaixo de 90% (`window.PRICED_SHARE_MIN`, o limiar do Perfil do produto, de Parceiros e
+  de Preço: porteira vs. FOB), uma nota sob o gráfico nomeia os anos, com a porcentagem: "Preço
+  apoiado em parte do valor: 2018 (72,0%), 2020 (80,0%). Nesses anos, parte do valor exportado
+  está em embarques sem peso líquido. …". O preço do primeiro e do último ano na tabela de
+  métricas leva "apoiado em X% do valor". A redação é a de Preço: porteira vs. FOB, e abaixo de 1%
+  a porcentagem ganha casas ("0,03%", nunca "0,0%"). Uma parcela desconhecida (uma resposta de
+  antes da v1.108.13) nunca é lida como baixa, e um ano sem preço não tem o que qualificar. Hoje
+  nada aparece: medido na produção em 2026-12-04, os 781 pontos do preço de exportação (Brasil e
+  as 27 UFs, de 1997 a 2024) se apoiam em 100% do valor, como na v1.108.13.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-12-04, com o código do
+  `main` e o desta versão:
+
+  | onde (Cruzamento entre fontes) | antes | agora |
+  |---|---|---|
+  | `xs=comex:exp_value\|ibge_pevs:prod_value` | pede `banco=comex&metric=exp_value&y0=1986&y1=2025`; "Não há ano em que todas as séries tenham medida…"; "Fontes IBGE PEVS · IBGE PEVS" e "Séries 2 de 4"; uma linha sem nome, atribuída ao IBGE PEVS, na tabela; a citação nomeia "IBGE PEVS · IBGE PEVS" e "comex:exp_value × Valor da extração vegetal (IBGE PEVS)" | nenhum pedido a `banco=comex`; base 100 em 1986; "Fontes IBGE PEVS" e "Séries 1 de 4"; a nota "Séries do link que ficaram de fora: comex:exp_value (nenhum banco com esse nome). …"; a citação nomeia só "Valor da extração vegetal (IBGE PEVS)"; o link regravado sem o par |
+  | `xs=sefaz_nf:internal_value\|ibge_pevs:prod_value` | pede `banco=sefaz_nf&metric=internal_value&y0=2010&y1=2024`; "Não há ano…"; o SEFAZ com "—" na tabela, mesmo com a maturidade (planejado) já carregada | o mesmo pedido sai uma vez, enquanto a maturidade carrega; quando ela chega, o par sai: a nota "Valor das operações · SEFAZ NFe (banco ainda sem dados)", a base 100 em 1986 e o link sem o par |
+  | `xs=ibge_pevs:prod_value&xm=xyz` | nenhum gráfico no cartão, nenhum modo ligado, `xm=xyz` no link | "Base 100" ligado e desenhado, `xm=base100` no link |
+  | `xs=ibge_pevs:prod_value\|mdic_comex:exp_price` (controle) | base 100 em 1997; extração de 8,28 a 6,5 R$ bi; preço de 0,32 a 0,39 US$/kg; nenhuma nota de cobertura | igual; os 28 pontos do preço no Brasil têm `pricedShare` 1, e nenhuma nota aparece |
+
+  - Enquanto a maturidade carrega, nada é recusado por palpite, e a tela mostra o estado de antes
+    até `/api/source-meta` responder: 13 s nesta leitura, com o cache da produção frio. O teste de
+    ponta a ponta abre com a maturidade já conhecida e por isso não vê esse pedido.
+  - As capturas de antes e depois estão na pasta de notas das sessões, no computador local
+    (`v1.108.34_cena*.jpg`).
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 36 testes novos:
+  - `deepLinkCross.test.jsx` (24, arquivo novo), sobre o registro, o menu, o decodificador, a
+    perspectiva e o produtor reais, com o cache de recursos real; só a rede e os componentes de
+    desenho são substituídos:
+    - o decodificador (15): cada par inválido, com o seu motivo (9); o link relatado; todo par
+      que o seletor oferece (16 no registro de hoje), mantido ao lado do par recusado; o SEFAZ,
+      mantido enquanto a maturidade carrega; o repetido e o que passa do limite; a comparação
+      padrão quando nada sobra; espaços em volta do par;
+    - o modo (4): os três que a perspectiva oferece, e três que nenhum gráfico desenha;
+    - o link regravado (1): só os pares desenhados, com o modo da base 100;
+    - a tela (4): nenhum pedido a `banco=comex` nem a `banco=sefaz_nf` (este com a maturidade
+      já conhecida), a base 100 da série verdadeira e a nota de cada caso; a nota de cobertura do
+      preço; o modo desconhecido.
+  - `ViewCrossSource.cov.test.jsx` (12): a nota de cobertura e as marcas da tabela; um ano de preço
+    inteiro nas pontas; "0,03%"; só o ano abaixo de 90% (nem 90% exatos, nem a parcela
+    desconhecida, nem um ano sem preço; e, sem nota, o estado medido na produção); a nota nos três
+    modos; o par não pedido, não desenhado e nomeado; cada motivo; o repetido e o que passa do
+    limite, pelo nome da série; a comparação padrão; a escolha do pesquisador tira a nota; a
+    seleção é atualizada uma vez só; o modo desconhecido desenha a base 100.
+- Um ajuste no fixture de `ViewCrossSource.cov.test.jsx`: o registro ganhou `exp_price` e
+  `exp_brl` no MDIC. O teste da razão já desenhava `mdic_comex:exp_brl` sem que o registro o
+  conhecesse, e a perspectiva agora recusa um par fora do registro.
+- Contraprova com o código do `main` (os testes desta versão sobre o `ViewCrossSource.jsx` e o
+  `urlState.js` de lá): os 36 novos reprovam, cada um pelo sintoma. O par inválido segue na
+  seleção; nenhuma nota aparece; `?xm=xyz` segue `xyz`; o modo desconhecido não desenha gráfico; e
+  a tela pede `/api/cross/series?banco=comex&metric=exp_value&y0=1986&y1=2025` e
+  `/api/cross/series?banco=sefaz_nf&metric=internal_value&y0=2010&y1=2024`. Os 25 testes que já
+  existiam passam nos dois códigos.
+- vitest: 2.589 passando em 114 arquivos (36 a mais que no `main`, que tem 2.553 em 113), com a
+  cobertura acima dos mínimos (90,08% das instruções, 81,96% dos ramos, 88,53% das funções,
+  92,50% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows, que só rodam
+  no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`, `npm run build`,
+  `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **A regra da cobertura está escrita em três telas.** A frase "Um preço só pode ser calculado
+  onde valor e quantidade existem juntos…" aparece agora no Perfil do produto, em Preço: porteira
+  vs. FOB e no Cruzamento entre fontes, cada uma com a sua lista de anos. Um componente comum
+  juntaria as três; os outros dois arquivos são de versões em curso, e isso fica para uma versão
+  própria.
+
+---
+
 ## [1.108.35] - 2026-12-04
 
 **As linhas dos gráficos deixam de desenhar o que não existe.** Fecha as pendências registradas nas

@@ -1,0 +1,244 @@
+// deepLinkCross.test.jsx — a link's Cruzamento entre fontes selection (`?xs=`, `?xm=`) draws only
+// what the series picker could have chosen, and the screen names what it left out.
+//
+// The defect (Notas da v1.107.1, reproduced against production): `?v=cross_source&xs=comex:exp_value|
+// ibge_pevs:prod_value` — `comex` is the CATALOG's token for MDIC COMEX, whose banco id is
+// `mdic_comex` — went straight from the link to the view. The SPA asked /api/cross/series for banco
+// "comex" (200, `null`), and the producer resolved the banco through bancoById, which falls back to
+// IBGE PEVS: a nameless series credited to IBGE PEVS, with no point in any year. The base 100 needs
+// a year where every series has a measure, so the real series lost its own ("Não há ano em que
+// todas as séries tenham medida…"). An unknown `?xm=` matched none of the three charts, and the
+// card drew nothing.
+//
+// The registry (bancos.js), the menu (views.js), the decoder (urlState.js), the view and its rule
+// (ViewCrossSource.jsx) and the producer (data/producers.js, over the real resource cache) are all
+// the REAL modules. Only the network (fetch) and the drawing atoms are stubbed.
+
+import * as React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, waitFor } from '@testing-library/react';
+
+import './bancos.js';
+import './views.js';
+import './urlState.js';
+import './CollapsingNameList.jsx';
+import './ViewCrossSource.jsx';
+
+const decode = (search) => window.readStateFromURL(search);
+
+// The REAL registry's pairs: every (banco, metric) the series picker offers.
+const offeredPairs = () => window.visibleBancos()
+  .flatMap((b) => (b.metrics || []).map((m) => ({ b: b.id, m: m.id })));
+
+describe('?xs= — the decoder keeps only a pair the picker offers', () => {
+  it.each([
+    ['comex:exp_value', 'banco', "the catalog's token for MDIC COMEX (banco id mdic_comex) — the reported link"],
+    ['comtrade:world_exp', 'banco', "the catalog's token for UN COMTRADE (banco id un_comtrade)"],
+    ['MDIC_COMEX:exp_value', 'banco', 'a banco id is matched exactly, case included'],
+    [':prod_value', 'banco', 'no banco at all'],
+    ['ibge_pevs:exp_value', 'metrica', 'a real banco, a series it does not offer'],
+    ['mdic_comex:prod_value', 'metrica', "a real banco, another banco's series"],
+    ['ibge_pam:prod_value', 'metrica', 'a real banco that offers no cross series at all'],
+    ['ibge_pevs', 'metrica', 'a banco with no series named'],
+    ['ibge_pevs:', 'metrica', 'an empty series id'],
+  ])('%s is dropped and named (%s: %s)', (pair, motivo) => {
+    const st = decode(`?v=cross_source&xs=${encodeURIComponent(pair)}|ibge_pevs:prod_value`);
+    expect(st.crossState.series).toEqual([{ b: 'ibge_pevs', m: 'prod_value' }]);
+    expect(st.crossState.ignored).toEqual([expect.objectContaining({ ref: pair, motivo })]);
+    expect(st.crossState.fallback).toBe(false);
+  });
+
+  it('the reported link: the real series stays, the token is named with its reason', () => {
+    const st = decode('?v=cross_source&xs=comex:exp_value|ibge_pevs:prod_value');
+    expect(st.view).toBe('cross_source');
+    expect(st.crossState.series).toEqual([{ b: 'ibge_pevs', m: 'prod_value' }]);
+    expect(st.crossState.ignored).toEqual([
+      { ref: 'comex:exp_value', b: 'comex', m: 'exp_value', motivo: 'banco' },
+    ]);
+  });
+
+  it('keeps every pair the picker offers, exactly as written, beside the token it drops', () => {
+    const pairs = offeredPairs();
+    // The real registry: the PEVS halves, COMEX and COMTRADE, and the planned SEFAZ.
+    expect(pairs.length).toBeGreaterThanOrEqual(13);
+    for (const p of pairs) {
+      const st = decode(`?v=cross_source&xs=comex:exp_value|${p.b}:${p.m}`);
+      expect(st.crossState.series, `${p.b}:${p.m}`).toEqual([p]);
+      expect(st.crossState.ignored.map((x) => x.ref), `${p.b}:${p.m}`).toEqual(['comex:exp_value']);
+    }
+  });
+
+  it('refuses only what the link alone can judge: SEFAZ, whose maturity is still loading, stays', () => {
+    // Whether a banco has data comes from /api/source-meta, which has not answered when the link
+    // is decoded. The view drops it once that is known (ViewCrossSource.cov.test.jsx), and the
+    // screen test below; an unknown token needs no wait.
+    const st = decode('?v=cross_source&xs=sefaz_nf:internal_value|comex:exp_value|ibge_pevs:prod_value');
+    expect(st.crossState.series).toEqual([
+      { b: 'sefaz_nf', m: 'internal_value' }, { b: 'ibge_pevs', m: 'prod_value' },
+    ]);
+    expect(st.crossState.ignored.map((x) => [x.ref, x.motivo])).toEqual([['comex:exp_value', 'banco']]);
+  });
+
+  it('a repeated pair and a pair past the cap of 4 are named too, by reason', () => {
+    const st = decode('?v=cross_source&xs=' + [
+      'ibge_pevs:prod_value', 'ibge_pevs:prod_value', 'mdic_comex:exp_value',
+      'mdic_comex:exp_price', 'un_comtrade:world_exp', 'un_comtrade:exp_value',
+    ].join('|'));
+    expect(st.crossState.series.map((r) => `${r.b}:${r.m}`)).toEqual([
+      'ibge_pevs:prod_value', 'mdic_comex:exp_value', 'mdic_comex:exp_price', 'un_comtrade:world_exp',
+    ]);
+    expect(st.crossState.ignored.map((x) => [x.ref, x.motivo])).toEqual([
+      ['ibge_pevs:prod_value', 'repetida'], ['un_comtrade:exp_value', 'limite'],
+    ]);
+  });
+
+  it('with no pair left, the default comparison opens and `fallback` says so', () => {
+    const st = decode('?v=cross_source&xs=comex:exp_value|pevs:prod_value');
+    expect(st.crossState.series).toEqual(window.DEFAULT_CROSS_STATE.series);
+    expect(st.crossState.ignored.map((x) => x.ref)).toEqual(['comex:exp_value', 'pevs:prod_value']);
+    expect(st.crossState.fallback).toBe(true);
+  });
+
+  it('spaces around a pair are not part of it', () => {
+    const st = decode('?v=cross_source&xs=' + encodeURIComponent(' ibge_pevs : prod_value | mdic_comex:exp_value '));
+    expect(st.crossState.series).toEqual([
+      { b: 'ibge_pevs', m: 'prod_value' }, { b: 'mdic_comex', m: 'exp_value' },
+    ]);
+    expect(st.crossState.ignored).toBeUndefined();
+  });
+});
+
+describe('?xm= — the mode is one of the three the view draws', () => {
+  it('the modes the decoder accepts are the three the view offers, each opening itself', () => {
+    expect(window.CROSS_MODES.map((o) => o.id)).toEqual(['base100', 'dual', 'panels']);
+    for (const { id } of window.CROSS_MODES) {
+      expect(decode(`?v=cross_source&xs=ibge_pevs:prod_value&xm=${id}`).crossState.mode).toBe(id);
+    }
+  });
+
+  // An absent or empty `?xm=` already opened the base 100 before v1.108.36; the screen test
+  // below opens links with no `?xm=` and reads the base 100's caption.
+  it.each(['xyz', 'DUAL', 'base-100'])('?xm=%s, which no chart draws, opens the base 100', (xm) => {
+    expect(decode(`?v=cross_source&xs=ibge_pevs:prod_value&xm=${xm}`).crossState.mode).toBe('base100');
+  });
+});
+
+describe('the link the decoder rewrites carries only what is drawn', () => {
+  it('buildUrlState writes the kept pairs, never the ignored ones', () => {
+    const st = decode('?v=cross_source&xs=comex:exp_value|ibge_pevs:prod_value&xm=xyz');
+    const out = window.buildUrlState({ view: st.view, isCross: true, crossState: st.crossState, summary: {} });
+    expect(out.xs).toBe('ibge_pevs:prod_value');
+    expect(out.xm).toBe('base100');
+    // And it decodes back to the same selection, with nothing left to name.
+    const again = decode(`?v=cross_source&xs=${out.xs}&xm=${out.xm}`);
+    expect(again.crossState.series).toEqual(st.crossState.series);
+    expect(again.crossState.ignored).toBeUndefined();
+  });
+});
+
+// ── The screen, end to end ─────────────────────────────────────────────────────────────────────
+// The real producer over the real resource cache, with only fetch stubbed: what /api/cross/series
+// answers for each (banco, metric), and a record of every request the screen made.
+const API_SERIES = {
+  'ibge_pevs:prod_value': {
+    banco: 'ibge_pevs', metric: 'prod_value', key: 'ibge_pevs:prod_value',
+    label: 'Valor da extração vegetal', unit: 'R$ bi', family: 'currency', coverage: [1986, 2025],
+    points: [{ y: 2022, v: 4.1 }, { y: 2023, v: 4.4 }, { y: 2024, v: 4.0 }],
+  },
+  'mdic_comex:exp_price': {
+    banco: 'mdic_comex', metric: 'exp_price', key: 'mdic_comex:exp_price',
+    label: 'Preço médio (US$/kg)', unit: 'US$/kg', family: 'ratio', coverage: [1997, 2024],
+    points: [
+      { y: 2022, v: 2.1, pricedShare: 1 }, { y: 2023, v: 2.4, pricedShare: 0.61 }, { y: 2024, v: 2.2, pricedShare: 1 },
+    ],
+  },
+};
+
+let requests;
+let multiLineProps;
+let subscribeResource;
+
+function stubAtoms() {
+  window.KpiCardSpark = ({ label, value, sub }) => (
+    <div className="kpi" data-label={label}><span className="kpi-value">{value}</span><span>{sub}</span></div>
+  );
+  window.LoadErrorNote = ({ error }) => (error ? <div className="load-err">{String(error)}</div> : null);
+  window.SectionHeader = ({ overline, title, action }) => (<div>{overline}{title}{action}</div>);
+  window.Icon = () => null;
+  window.UfScopePicker = () => null;
+  window.MultiLineChart = (props) => { multiLineProps = props; return <div className="mlc" />; };
+  window.DualAxisLineChart = () => <div className="dual" />;
+  window.StackedPanels = () => <div className="panels" />;
+}
+
+// The selection lives in React state, as in main.jsx, and the tree re-renders when a fetch
+// lands, as the CrossBoundary does.
+function Harness({ initial }) {
+  const [cs, setCs] = React.useState(initial);
+  const [, tick] = React.useState(0);
+  React.useEffect(() => subscribeResource(() => tick((t) => t + 1)), []);
+  return <window.ViewCrossSource value={cs} onChange={setCs} />;
+}
+
+beforeEach(async () => {
+  requests = [];
+  multiLineProps = undefined;
+  // A fresh resource cache per test, so every request is seen.
+  vi.resetModules();
+  ({ subscribe: subscribeResource } = await import('../data/resource.js'));
+  await import('../data/producers.js');
+  vi.stubGlobal('fetch', vi.fn(async (url) => {
+    const u = new URL(String(url), 'http://painel.test');
+    requests.push(`${u.pathname}?${u.searchParams}`);
+    const key = `${u.searchParams.get('banco')}:${u.searchParams.get('metric')}`;
+    // The real API: 200 with `null` for a pair it does not serve.
+    return { ok: true, json: async () => API_SERIES[key] ?? null };
+  }));
+  stubAtoms();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  for (const b of window.BANCOS) delete b.maturity;
+});
+
+describe('the Cruzamento opened from the reported link', () => {
+  const abre = (search) => render(<Harness initial={decode(search).crossState} />);
+  // The real series has landed when its first year's value is in the metrics table.
+  const carregou = (container) => waitFor(() => expect(container.textContent).toContain('4,1 R$ bi'));
+
+  it('asks nothing for banco "comex", keeps the base 100 of the real series, and names the pair', async () => {
+    const { container } = abre('?v=cross_source&xs=comex:exp_value|ibge_pevs:prod_value');
+    await carregou(container);
+    expect(requests.filter((r) => r.includes('banco=comex&'))).toEqual([]);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da extração vegetal · IBGE PEVS']);
+    expect(container.textContent).toContain('Cada série reindexada a 100 em 2022');
+    expect(container.textContent).not.toContain('Não há ano em que');
+    expect(container.textContent).toContain('Séries do link que ficaram de fora: comex:exp_value (nenhum banco com esse nome).');
+  });
+
+  it('a banco whose maturity says it has no data leaves the selection once that is known', async () => {
+    window.BANCOS.find((b) => b.id === 'sefaz_nf').maturity = 'planejado';
+    window.BANCOS.find((b) => b.id === 'ibge_pevs').maturity = 'estavel';
+    const { container } = abre('?v=cross_source&xs=sefaz_nf:internal_value|ibge_pevs:prod_value');
+    await carregou(container);
+    expect(requests.filter((r) => r.includes('banco=sefaz_nf'))).toEqual([]);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da extração vegetal · IBGE PEVS']);
+    expect(container.textContent).not.toContain('Não há ano em que');
+    expect(container.textContent).toContain('Séries do link que ficaram de fora: '
+      + 'Valor das operações · SEFAZ NFe (banco ainda sem dados).');
+  });
+
+  it('an export price over part of the value says so under the chart', async () => {
+    const { container } = abre('?v=cross_source&xs=ibge_pevs:prod_value|mdic_comex:exp_price');
+    await carregou(container);
+    await waitFor(() => expect(container.textContent).toContain('Preço apoiado em parte do valor: 2023 (61,0%).'));
+  });
+
+  it('an unknown mode draws the base 100', async () => {
+    const { container } = abre('?v=cross_source&xs=ibge_pevs:prod_value&xm=xyz');
+    await carregou(container);
+    expect(multiLineProps, 'no chart was drawn').toBeTruthy();
+  });
+});
