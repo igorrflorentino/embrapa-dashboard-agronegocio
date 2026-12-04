@@ -129,7 +129,8 @@ describe('LineChart — the isolated point', () => {
         line: { color: RED, width: 2, shape: 'linear' },
         fill: 'tozeroy',
         fillcolor: 'rgba(170, 0, 0, 0.1)',
-        hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra></extra>',
+        hovertext: ['—', '2,00', '3,00'],
+        hovertemplate: '<b>%{x}</b>  %{hovertext}<extra></extra>',
         name: 't',
       },
     ]);
@@ -146,7 +147,11 @@ describe('LineChart — the isolated point', () => {
     // The line has a gap, so its fill moves to a trace of its own, under it, over 2000–2001
     // only: the lone 2003 has no area.
     expect(area).toMatchObject({ mode: 'none', fill: 'tozeroy', fillcolor: 'rgba(170, 0, 0, 0.1)', x: [2000, 2001] });
-    expect(line).toMatchObject({ mode: 'lines', hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra></extra>' });
+    expect(line).toMatchObject({
+      mode: 'lines',
+      hovertext: ['1,00', '2,00', '—', '4,00', '—'],
+      hovertemplate: '<b>%{x}</b>  %{hovertext}<extra></extra>',
+    });
     expect(line.fill).toBeUndefined();
     expect(line.legendgroup).toBeUndefined();
     expect(trend).toEqual({
@@ -196,7 +201,8 @@ describe('LineChart — no area and no line across a gap', () => {
         type: 'scatter',
         mode: 'lines',
         line: { color: RED, width: 2, shape: 'linear' },
-        hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra></extra>',
+        hovertext: ['1,00', '2,00', '—', '4,00', '5,00'],
+        hovertemplate: '<b>%{x}</b>  %{hovertext}<extra></extra>',
         name: 't',
       },
     ]);

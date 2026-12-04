@@ -4,7 +4,8 @@
 //   rows: [{ id, label, values: [{ y, v }] }]
 
 import {
-  Plot, VERTICAL_COLORBAR, baseLayout, colorbarAnchors, resolveColor, verticalColorbarUnit, yearAxis,
+  Plot, VERTICAL_COLORBAR, baseLayout, colorbarAnchors, ptBrHoverNumber, resolveColor, verticalColorbarUnit,
+  yearAxis,
 } from './_base';
 
 // The design-system heat ramp (--heat-1…--heat-7), resolved to concrete colors
@@ -114,7 +115,7 @@ function Heatmap({ rows = [], valueKey = 'v', valueLabel = '', height }) {
       zmin: zMin,
       zmax: zMax,
       // Sparse/ragged rows set missing cells to null (drawn as gaps). Suppress hover on
-      // those gaps so a null cell doesn't pop a tooltip with a blank "%{z:,.2f}" value.
+      // those gaps so a null cell doesn't pop a tooltip with no value in it.
       hoverongaps: false,
       // Both branches declare the SAME keys. Plotly.react leaves an omitted nested
       // attribute at its previous value, so a key present in one branch and absent from
@@ -171,7 +172,10 @@ function Heatmap({ rows = [], valueKey = 'v', valueLabel = '', height }) {
               y: 0.5, yanchor: 'middle', yref: 'paper', ypad: VERTICAL_COLORBAR.ypad,
             }),
       },
-      hovertemplate: `<b>%{y}</b> · %{x}<br>%{z:,.2f} ${valueLabel}<extra></extra>`,
+      // Each cell's figure written by the chart (ptBrHoverNumber), never "0,00" for a value
+      // above zero. Plotly reads a 2-D hovertext cell by cell, as it reads z.
+      hovertext: z.map((row) => row.map((v) => ptBrHoverNumber(v))),
+      hovertemplate: `<b>%{y}</b> · %{x}<br>%{hovertext} ${valueLabel}<extra></extra>`,
     },
   ];
 

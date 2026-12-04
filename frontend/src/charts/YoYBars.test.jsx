@@ -88,12 +88,13 @@ describe('YoYBars year-over-year math', () => {
     spy.mockRestore();
   });
 
-  it('uses a sign-flag-free number format so Plotly actually rounds the % (audit HOVER-2)', () => {
-    render(<YoYBars data={[{ y: 2020, v: 100 }, { y: 2021, v: 50 }]} />);
-    const tmpl = reactState.lastTraces?.[0]?.hovertemplate || '';
-    // Plotly's hovertemplate parser silently fails on the d3 `+` sign flag and dumps
-    // the RAW unrounded value; the format MUST stay sign-flag-free (`,.2f`, not `+,.2f`).
-    expect(tmpl).not.toContain(':+');
-    expect(tmpl).toContain('%{y:,.2f}');
+  it('writes the change rounded and with no `+` sign: the colour gives the direction (audit HOVER-2)', () => {
+    render(<YoYBars data={[{ y: 2020, v: 100 }, { y: 2021, v: 136.42796761118921 }]} />);
+    const [bars] = reactState.lastTraces;
+    // Plotly's template parser once dumped `%{y:+,.2f}` unrounded ("36.42796761118921%").
+    // The chart now writes the figure itself (ptBrHoverNumber), and the template formats
+    // nothing (hoverFormatGuard.test.js).
+    expect(bars.hovertemplate).toBe('<b>%{x}</b>  %{hovertext}<extra></extra>');
+    expect(bars.hovertext).toEqual(['36,43%']);
   });
 });
