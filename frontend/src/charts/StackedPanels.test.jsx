@@ -83,3 +83,58 @@ describe('StackedPanels', () => {
     expect(reactState.traces[1].y).toEqual([9, 8]);
   });
 });
+
+// The line charts' treatment of a gap (isolatedPoints.js), panel by panel. Measured on
+// 2026-12-04 in the Cruzamento de fontes, Painéis, 2020 to 2020: each panel held one point,
+// drawn as a bare "move to", and both panels stood empty while the hover read the values.
+describe('StackedPanels — what a panel cannot draw by itself', () => {
+  const markersOf = (traces) => traces.filter((t) => t.mode === 'markers');
+  const fillsOf = (traces) => traces.filter((t) => t.mode === 'none');
+  const linesOf = (traces) => traces.filter((t) => t.mode === 'lines');
+
+  it('draws a panel’s lone year as a marker, in that panel (Painéis, 2020 to 2020)', () => {
+    render(<StackedPanels series={[
+      { label: 'PEVS valor', unit: 'R$ bi', color: '#aa0000', data: [{ y: 2020, v: 5.244 }] },
+      { label: 'COMEX FOB', unit: 'US$ bi', color: '#0000aa', data: [{ y: 2020, v: 44.317 }] },
+    ]} />);
+    expect(markersOf(reactState.traces)).toEqual([
+      expect.objectContaining({ x: [2020], y: [5.244], xaxis: 'x', yaxis: 'y', marker: { color: '#aa0000', size: 6 } }),
+      expect.objectContaining({ x: [2020], y: [44.317], xaxis: 'x2', yaxis: 'y2', marker: { color: '#0000aa', size: 6 } }),
+    ]);
+    // A single year: Plotly centres the axis on it, so there is nothing to clip.
+    expect(reactState.layout.xaxis.autorangeoptions).toBeUndefined();
+  });
+
+  it('clips the year range on EVERY panel’s axis when a marker would widen it', () => {
+    render(<StackedPanels series={[
+      { label: 'A', data: [{ y: 2018, v: 1 }, { y: 2019, v: 2 }, { y: 2020, v: 3 }, { y: 2021, v: 4 }] },
+      { label: 'B', data: [{ y: 2018, v: 5 }, { y: 2019, v: 6 }, { y: 2020, v: null }, { y: 2021, v: 7 }] },
+    ]} />);
+    expect(markersOf(reactState.traces)).toEqual([expect.objectContaining({ x: [2021], xaxis: 'x2', yaxis: 'y2' })]);
+    const clip = { clipmin: 2018, clipmax: 2021 };
+    expect(reactState.layout.xaxis.autorangeoptions).toEqual(clip);
+    expect(reactState.layout.xaxis2.autorangeoptions).toEqual(clip);
+    // The clip joins the axis; it takes nothing away from it.
+    expect(reactState.layout.xaxis2).toMatchObject({ matches: 'x', showticklabels: true, tickmode: 'linear', dtick: 1 });
+  });
+
+  it('breaks a panel’s line at a year its series skips, and fills each run in that panel', () => {
+    render(<StackedPanels series={[
+      { label: 'A', data: [{ y: 2015, v: 1 }, { y: 2016, v: 2 }, { y: 2017, v: 3 }, { y: 2018, v: 4 }, { y: 2019, v: 5 }] },
+      { label: 'B', data: [{ y: 2015, v: 6 }, { y: 2016, v: 7 }, { y: 2018, v: 8 }, { y: 2019, v: 9 }] },
+    ]} />);
+    const [a, b] = linesOf(reactState.traces);
+    // A has no gap: the trace it always had, its fill on it.
+    expect(a).toMatchObject({ x: [2015, 2016, 2017, 2018, 2019], fill: 'tozeroy', xaxis: 'x', yaxis: 'y' });
+    // B skips 2017: the year comes back as a null, and B's fill splits in its own panel.
+    expect(b.x).toEqual([2015, 2016, 2017, 2018, 2019]);
+    expect(b.y).toEqual([6, 7, null, 8, 9]);
+    expect(b.fill).toBeUndefined();
+    expect(fillsOf(reactState.traces)).toEqual([
+      expect.objectContaining({ x: [2015, 2016], y: [6, 7], fill: 'tozeroy', xaxis: 'x2', yaxis: 'y2' }),
+      expect.objectContaining({ x: [2018, 2019], y: [8, 9], fill: 'tozeroy', xaxis: 'x2', yaxis: 'y2' }),
+    ]);
+    // Fills first, then the lines, then the markers: every area sits under every line.
+    expect(reactState.traces.map((t) => t.mode)).toEqual(['none', 'none', 'lines', 'lines']);
+  });
+});

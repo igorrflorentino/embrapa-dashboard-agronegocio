@@ -5,6 +5,7 @@
 //   series: [{ label, color, unit, bancoShort, data: [{ y, v }] }]
 
 import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, withAlpha, yearAxis } from './_base';
+import { withIsolatedPoints } from './isolatedPoints';
 
 function StackedPanels({ series = [], panelHeight = 150 }) {
   // Guard empty/degenerate input — never throw.
@@ -20,7 +21,7 @@ function StackedPanels({ series = [], panelHeight = 150 }) {
   // requires a matched x AND y axis per row; binding only the y axis (the old
   // bug) left x2…xN undefined → an invalid layout that threw and degraded to the
   // error fallback, so "Painéis" never rendered.
-  const traces = series.map((s, si) => {
+  const panelLines = series.map((s, si) => {
     const c = resolveColor(s.color, palette[si % palette.length]);
     const data = s.data || [];
     const axisId = si === 0 ? 'y' : `y${si + 1}`;
@@ -40,6 +41,14 @@ function StackedPanels({ series = [], panelHeight = 150 }) {
       name: s.label || '',
     };
   });
+  // The same treatment as the single line (isolatedPoints.js), panel by panel: each fill and
+  // marker carries its line's own axes, so it lands in that line's panel. A year a series
+  // skips breaks its line, a panel with a gap fills each run on its own, and a lone year gets a
+  // marker. Measured on 2026-12-04 in the Cruzamento de fontes, Painéis, 2020 to 2020: each
+  // panel held one point, drawn as a bare "move to", and both panels stood empty while the
+  // hover read the values. No legend here, so nothing to link.
+  const { lines, fills, markers, xaxis: xClip } = withIsolatedPoints(panelLines);
+  const traces = [...fills, ...lines, ...markers];
 
   // Per-panel identity goes in a HORIZONTAL title ABOVE each panel (a subplot
   // title), NOT a rotated y-axis title. The long "label · source" string rendered
@@ -81,12 +90,18 @@ function StackedPanels({ series = [], panelHeight = 150 }) {
   // Every panel's years go to every axis (they match): a short window gets one tick per
   // year (v1.108.25). The bottom row labels them, unless there is no year to label: an
   // empty axis would read "0, 2, 4, 6".
+  // The marker's clip goes on every x axis. Plotly autoranges a matched group once, on the
+  // first of its axes it reaches, over every panel's traces and with that axis's own
+  // options, and copies the range to the rest (plot_api/subroutines.js,
+  // doAutoRangeAndConstraints): the clip counts only where it is read, so it sits on all of
+  // them rather than on whichever comes first.
   const years = series.flatMap((s) => (s.data || []).map((d) => d.y));
   const temAnos = years.some((y) => Number.isFinite(Number(y)));
   const xaxes = {};
   series.forEach((s, si) => {
     const axisKey = si === 0 ? 'xaxis' : `xaxis${si + 1}`;
     xaxes[axisKey] = yearAxis({
+      ...xClip,
       showticklabels: si === n - 1 && temAnos,
       ...(si === 0 ? {} : { matches: 'x' }),
     }, years);

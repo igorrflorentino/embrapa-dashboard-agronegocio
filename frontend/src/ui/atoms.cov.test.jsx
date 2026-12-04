@@ -131,6 +131,117 @@ describe('Sparkline + KpiCardSpark', () => {
   });
 });
 
+// ── Sparkline: absence is a gap, never a zero ─────────────────────────────────
+// Until 2026-12-04 the sparkline read a null as 0 (`Math.min(null, …)`), drew the line through
+// it on the floor, and joined two years the series skipped as if they were consecutive.
+describe('Sparkline — an absent value is a gap', () => {
+  beforeAll(async () => {
+    await import('./Sparkline.jsx');
+  });
+
+  const W = 120;
+  // x of slot i of n, as the component places it.
+  const xDe = (i, n) => (i / (n - 1)) * (W - 2) + 1;
+  const pontos = (el) => el.getAttribute('points').split(' ').map((p) => p.split(',').map(Number));
+  const serie = (anos, vs, chave = 'v') => anos.map((y, i) => ({ y, [chave]: vs[i] }));
+  const anosDe = (de, ate) => Array.from({ length: ate - de + 1 }, (_, i) => de + i);
+
+  it('draws no point for a year with no value (Visão geral, PAM soja in IPCA, 1974–1985)', () => {
+    // IPCA starts in 1980: 1974–1979 have no corrected value, and were drawn on the floor.
+    const data = serie(anosDe(1974, 1985),
+      [null, null, null, null, null, null, 33417.9, 31466.4, 25506.0, 38775.7, 49010.8, 45567.3]);
+    const { container } = render(h(window.Sparkline, { data }));
+    const linhas = container.querySelectorAll('polyline');
+    expect(linhas).toHaveLength(1);
+    const pts = pontos(linhas[0]);
+    expect(pts).toHaveLength(6);
+    expect(pts[0][0]).toBeCloseTo(xDe(6, 12), 9); // the line starts at 1980
+    // The scale is the present values': 25,506.0 on the floor (y 30), 49,010.8 on top (y 2).
+    expect(Math.max(...pts.map((p) => p[1]))).toBe(30);
+    expect(Math.min(...pts.map((p) => p[1]))).toBe(2);
+    expect(pontos(container.querySelector('polygon'))[0][0]).toBeCloseTo(xDe(6, 12), 9);
+  });
+
+  it('breaks the line and its fill at a null', () => {
+    const { container } = render(h(window.Sparkline, { data: serie(anosDe(2000, 2004), [1, 2, null, 4, 5]) }));
+    const linhas = [...container.querySelectorAll('polyline')].map(pontos);
+    expect(linhas.map((l) => l.map((p) => p[0]))).toEqual([[xDe(0, 5), xDe(1, 5)], [xDe(3, 5), xDe(4, 5)]]);
+    expect(container.querySelectorAll('polygon')).toHaveLength(2);
+    // Each fill closes on its own run: from the run's first x down to the floor and back.
+    const [a, b] = [...container.querySelectorAll('polygon')].map(pontos);
+    expect([a[0][0], a[a.length - 1][0]]).toEqual([xDe(0, 5), xDe(1, 5)]);
+    expect([b[0][0], b[b.length - 1][0]]).toEqual([xDe(3, 5), xDe(4, 5)]);
+  });
+
+  it('gives a lone point a dot, and the latest year its dot only when it has a value', () => {
+    const { container } = render(h(window.Sparkline, { data: serie(anosDe(2000, 2004), [3, null, 5, 6, null]) }));
+    expect(container.querySelectorAll('polyline')).toHaveLength(1);
+    const dots = [...container.querySelectorAll('circle')];
+    // 2000 has no present neighbour: a small dot. 2004 has no value: no "latest value" dot.
+    expect(dots.map((c) => [Number(c.getAttribute('cx')), c.getAttribute('r')])).toEqual([[xDe(0, 5), '1.5']]);
+  });
+
+  it('keeps a slot for a year the series skips (Perfil do produto, 440392: 2017, then 2024)', () => {
+    // The profile hands over only the years with a value: 2012–2017 and 2024, seven points
+    // that were drawn equally spaced, 2017 → 2024 in one step.
+    const anos = [2012, 2013, 2014, 2015, 2016, 2017, 2024];
+    const { container } = render(h(window.Sparkline, {
+      data: serie(anos, [40, 1, 50, 55, 30, 15.01, 54], 'q'), valueKey: 'q',
+    }));
+    const linhas = [...container.querySelectorAll('polyline')].map(pontos);
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0].map((p) => p[0])).toEqual(anosDe(0, 5).map((i) => xDe(i, 13)));
+    const [ultimo] = [...container.querySelectorAll('circle')];
+    expect(Number(ultimo.getAttribute('cx'))).toBe(W - 1);
+    expect(ultimo.getAttribute('r')).toBe('2.2');
+  });
+
+  it('draws nothing with fewer than two values', () => {
+    for (const vs of [[null, null, null], [null, 5, null], [undefined, NaN]]) {
+      const { container } = render(h(window.Sparkline, { data: serie(anosDe(2020, 2019 + vs.length), vs) }));
+      expect(container.innerHTML, JSON.stringify(vs)).toBe('');
+      cleanup();
+    }
+    const { container } = render(h(window.KpiCardSpark, {
+      label: 'Valor', value: '—', spark: serie([2020, 2021, 2022], [null, null, null]),
+    }));
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  // main's Sparkline, verbatim, as the reference: a series with no gap must still draw
+  // exactly what it drew.
+  function SparklineAntes({ data, color = 'var(--viz-1)', valueKey = 'v', width = 120, height = 32 }) {
+    const ys = data.map(d => d[valueKey]);
+    const min = Math.min(...ys), max = Math.max(...ys);
+    const span = max - min || 1;
+    const x = i => (i / (data.length - 1)) * (width - 2) + 1;
+    const y = v => height - 2 - ((v - min) / span) * (height - 4);
+    const pts = data.map((d, i) => `${x(i)},${y(d[valueKey])}`).join(' ');
+    const area = `1,${height - 1} ${pts} ${width - 1},${height - 1}`;
+    const last = data[data.length - 1];
+    return h('svg', { viewBox: `0 0 ${width} ${height}`, width, height, style: { display: 'block' } },
+      h('polygon', { points: area, fill: color, opacity: '0.10' }),
+      h('polyline', { points: pts, fill: 'none', stroke: color, strokeWidth: '1.5', strokeLinejoin: 'round' }),
+      h('circle', { cx: x(data.length - 1), cy: y(last[valueKey]), r: '2.2', fill: color }));
+  }
+
+  it('draws a series with no gap exactly as before, to the byte', () => {
+    const casos = [
+      { data: serie([2020, 2021, 2022], [1, 5, 3]) },
+      { data: [{ v: 7 }, { v: 7 }] }, // flat, no years
+      { data: serie(anosDe(2013, 2024), [3.7, -2, 0, 12.25, 8, 8, 1e9, 4, 0.001, 6, 5, 7]) },
+      { data: serie(['2020', '2021', '2022'], [9, 4, 6]) }, // years as strings
+      { data: serie(anosDe(2000, 2003), [2, 9, 1, 5], 'q'), valueKey: 'q', color: '#123456', width: 80, height: 20 },
+    ];
+    for (const props of casos) {
+      const novo = render(h(window.Sparkline, props)).container.innerHTML;
+      const antes = render(h(SparklineAntes, props)).container.innerHTML;
+      expect(novo, JSON.stringify(props.data)).toBe(antes);
+      cleanup();
+    }
+  });
+});
+
 // ── Status (MaturityTag/UsageDot/UsageTag/MaturityBanner/MaturityLegend) ───────
 describe('Status indicators', () => {
   const MATURITY = {
