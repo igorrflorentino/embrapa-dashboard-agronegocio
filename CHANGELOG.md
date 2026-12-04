@@ -91,8 +91,8 @@ exportados e passa a nomear os anos que tirou.
   COMTRADE, a única tabela cujos códigos misturam unidades (38 dos 100 sob algum filtro), cada linha
   da tabela é uma linha da base.
 - **O preço por parceiro passa por `_measure`**, a mesma coerção que a linha escrevia à mão (None e
-  NaN viram None), para que a derivação dos campos anuláveis (`tests/test_absence_contract_fields.py`)
-  o veja. Nenhum comportamento muda.
+  NaN viram None), para que a derivação dos campos anuláveis
+  (`tests/test_absence_contract_fields.py`) o veja. Nenhum comportamento muda.
 - O contrato do painel (`contracts.js` e `docs/frontend_data_contract.md`) descreve `belowFloor`, o
   preço nulo e a cobertura por nível, o peso anulável, o `premium` nulo (já era) e o rendimento
   pareado.
@@ -120,15 +120,23 @@ exportados e passa a nomear os anos que tirou.
   quando nada sai); `ViewValueAdded.test.jsx`, novo, 3 casos (a nota de cobertura por nível, o ano
   sem preço não nomeado, a lacuna entregue ao gráfico); `absenceGuard.test.js` ganha `w`.
 - **Contraprova com o código do `main`** (uma cópia por `git archive 40edbe3`, com os testes desta
-  versão por cima): 30 testes Python falham, cada um pelo motivo esperado. O leitor do FOB devolve os
-  quatro anos do Amazonas e nenhum `belowFloor`; a regra e a calibração não existem; a unidade
+  versão por cima): 30 testes Python falham, cada um pelo motivo esperado. O leitor do FOB devolve
+  os quatro anos do Amazonas e nenhum `belowFloor`; a regra e a calibração não existem; a unidade
   escolhida é `Toneladas` (3 linhas da base em 2 da tabela) contra `Quilogramas` (4 em 1), e a
   família, `massa` contra `volume`; o preço do nível sai 13,85 US$/kg em vez de 10,0; o nível sem
   embarque sai `{"y": 2020, "v": 0}`; o rendimento sai 15.000 kg/ha em vez de 3.000; as varreduras
   acham `_value_added_accumulate` lendo duas séries e os três `.get(…, 0)` (o peso, o pivô e o
   prêmio, este sem efeito, porque o seam sempre manda a chave). No painel, 3 testes falham com as
   telas do `main`, porque as duas notas não existem lá; os de guarda passam nos dois.
-- TOTAIS_AQUI
+- Na árvore com o `main` mesclado (v1.108.36): vitest, 2.634 passando em 115 arquivos, com a
+  cobertura acima dos mínimos (90,16% das instruções, 82,04% dos ramos, 88,62% das funções,
+  92,57% das linhas), numa rodada só. pytest, 2.737 passando (15 pulados no Windows, que só rodam
+  no Linux), cobertura de 99,33%, e 100% das 39 linhas mensuráveis que esta versão muda
+  (`diff-cover` contra o `main`). As quatro linhas sem cobertura nos módulos alterados
+  (`measures.py` 114 e 117, `seam_attribute_engineering.py` 113, `seam_cross.py` 454) ficam
+  fora do que esta versão muda. `npm run lint`, `npm run build`, `uv lock --check`, `ruff check`
+  e `ruff format --check` passam. O `main` de agora não muda nenhum dos arquivos trocados nas
+  contraprovas.
 
 ### Custo (BigQuery)
 - **Leituras do painel:**
