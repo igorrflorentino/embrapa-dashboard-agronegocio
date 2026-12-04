@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ## [1.108.38] - 2026-12-04
 
-**Os arquivos CSV dizem de quem é a série, em que fluxo e com que parceiro, e um número pequeno
-não sai mais 0.** Quatro correções no botão "Exportar CSV". A primeira fecha o achado das Notas da
-v1.108.14, e as outras três foram vistas ao conferir a primeira:
+**Os arquivos CSV dizem de quem é a série e com que filtros ela foi lida, e um número pequeno
+não sai mais 0.** Cinco correções no botão "Exportar CSV". A primeira fecha o achado das Notas da
+v1.108.14, e as outras quatro foram vistas ao conferir a primeira:
 - no UN COMTRADE, o arquivo por produto (Perfil do produto, Comparativo entre produtos) dizia
   "Brasil" em toda linha, também com todos os países reporter escolhidos, quando a série é a do
   mundo;
@@ -23,10 +23,14 @@ v1.108.14, e as outras três foram vistas ao conferir a primeira:
   e o preço para quatro casas. Na PAM, em R$ nominais, a soja de 1974 a 1982 vale de R$ 0,003
   a R$ 0,15 depois da conversão das moedas antigas para o real (`historical_currency_factors`), e
   o arquivo trazia valor 0 e preço 0 ao lado de milhões de toneladas. O valor existe, e o zero
-  dizia o contrário.
+  dizia o contrário;
+- os arquivos de série não diziam a metade do PEVS nem o nível de industrialização, que os
+  arquivos de Geografia, de Concentração e do Comparativo entre territórios já diziam. A série
+  do PEVS só da extração nativa, a só da silvicultura e a das duas juntas saíam com o mesmo
+  cabeçalho e o mesmo nome de arquivo.
 
-A tela já dizia o país, o fluxo e o parceiro, nos chips da faixa de filtros, na janela de
-confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao lado.
+A tela já dizia o país, o fluxo, o parceiro, a metade e o nível, nos chips da faixa de filtros,
+na janela de confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao lado.
 
 ### Corrigido
 - **O país reporter, no arquivo por produto do UN COMTRADE.** `abrangencia_geografica` vem do
@@ -68,9 +72,19 @@ confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao l
   células do Comparativo entre territórios, que tinham um `Math.round` próprio. A participação do
   arquivo de qualidade passa a `fmtPctPart`, a regra da tela de qualidade desde a v1.108.28: uma
   marca rara saía "0,00%".
+- **A metade do PEVS e o nível de industrialização, nos arquivos de série.** Os arquivos da série
+  agregada e por produto ganham `tabela_sidra` e `nivel_industrializacao`, com os nomes e os
+  valores que os arquivos de Geografia, de Concentração e do Comparativo entre territórios já
+  traziam: "Extração vegetal (nativa)", "Silvicultura (plantada)" ou "ambas as metades"; o nível
+  escolhido, vários unidos por " + " onde o chip os conta, ou "todos os níveis". O servidor
+  filtra as séries pelos dois eixos, como filtra a grade (`routes._with_filter_axes`), e só a
+  grade dizia. As quatro colunas de eixo saem agora de uma lista só (`eixosDaLinha`, em
+  `csvExport.js`), na mesma ordem em todos os arquivos: metade, nível, fluxo e parceiro, no fim
+  da linha, antes de `correcao_monetaria`. A ordem dos arquivos da grade não muda. O arquivo de
+  qualidade não recebe nenhuma.
 - `docs/frontend_data_contract.md` diz o que as colunas trazem e como os números são escritos.
 - Conferido contra a produção (só leitura), em 2026-12-04, com o código do `main` e o desta
-  versão, em 25 arquivos, cada um com o mesmo número de linhas antes e depois. Os arquivos foram
+  versão, em 37 arquivos, cada um com o mesmo número de linhas antes e depois. Os arquivos foram
   montados pelo código real do painel (`applyFilters` e `prepareTableCSV`, com os módulos que a
   tela carrega) sobre as respostas de `/api/snapshot`, `/api/product-ts`, `/api/countries`,
   `/api/geo-mesh` e `/api/municipio-yearly`, lidas pelo cliente de teste do Flask. Valores em US$
@@ -90,9 +104,10 @@ confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao l
   Com todos os países, a linha de 2025 do arquivo de antes trazia US$ 146,4 bi de soja, a soma de
   todos os países reporter, com "Brasil" ao lado. A série do Brasil, no mesmo ano, é de
   US$ 43,9 bi. Só com a primeira correção (31a4884), nenhuma outra célula mudou nesses seis
-  arquivos. Com a versão inteira, os quatro do UN COMTRADE ganham também `fluxo` ("Todos os
-  fluxos") e `parceiro` ("Todos (246)"), e os números abaixo de 1.000 ganham casas: a soja da PAM,
-  e três quantidades da castanha-do-pará (892 t em 2013 sai "892,4").
+  arquivos. Com a versão inteira, os seis ganham `nivel_industrializacao` ("todos os níveis"), os
+  quatro do UN COMTRADE também `fluxo` ("Todos os fluxos") e `parceiro` ("Todos (246)"), e os
+  números abaixo de 1.000 ganham casas: a soja da PAM, e três quantidades da castanha-do-pará
+  (892 t em 2013 sai "892,4").
 
   As outras três correções:
 
@@ -115,16 +130,40 @@ confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao l
   | UN COMTRADE, Qualidade | — | nenhuma célula muda |
 
   Fora das colunas novas, de `recorte_geografico` com municípios e dos números abaixo de 1.000,
-  nenhuma célula muda nos 25 arquivos. Nas mesmas cenas, os chips de Fluxo, Reporter e Parceiro
-  dizem o que as colunas novas dizem, com os nomes onde o chip conta.
+  nenhuma célula muda nesses 25 arquivos. Nas mesmas cenas, os chips de Fluxo, Reporter e
+  Parceiro dizem o que as colunas novas dizem, com os nomes onde o chip conta. Os arquivos de
+  série dessas cenas ganham também `nivel_industrializacao` ("todos os níveis"), da quinta
+  correção, logo depois da abrangência.
+
+  A quinta correção, em 12 arquivos do PEVS (R$ nominais) e do COMEX (exportação, US$), lidos com
+  e sem os dois eixos:
+
+  | arquivo | antes | agora |
+  |---|---|---|
+  | PEVS, Visão geral, as duas metades (R$ 43,00 bi em 2024) | sem as duas colunas | "ambas as metades", "todos os níveis" |
+  | idem, extração vegetal (`tb=289`; R$ 5,87 bi) | o mesmo cabeçalho e o mesmo nome de arquivo (`ibge_pevs_serie_agregada_1986-2025.csv`) | "Extração vegetal (nativa)", "todos os níveis" |
+  | idem, silvicultura (`tb=291`; R$ 37,14 bi) | idem | "Silvicultura (plantada)", "todos os níveis" |
+  | idem, Commodity Pura (`ni=commodity_pura`; R$ 1,16 bi) | idem | "ambas as metades", "Commodity Pura" |
+  | PEVS, Perfil do produto, madeira em tora (3435), extração vegetal | sem as duas colunas | "Extração vegetal (nativa)", "todos os níveis" |
+  | PEVS, Comparativo entre produtos, os três da silvicultura | sem as duas colunas | "Silvicultura (plantada)", "todos os níveis" |
+  | PEVS, Comparativo entre produtos, os três de Commodity Pura (açaí, castanha-de-caju e castanha-do-pará) | sem as duas colunas | "ambas as metades", "Commodity Pura" |
+  | COMEX, Visão geral, exportação, Commodity Pura | sem abrangência, nível nem fluxo | "Brasil", "Commodity Pura", "Exportação" |
+  | PEVS, Geografia, silvicultura e Commodity Pura; COMEX, Geografia, exportação, Commodity Pura | já traziam a metade e o nível | as mesmas células; o COMEX ganha `fluxo` |
+  | PEVS, Qualidade, extração vegetal | — | nenhuma célula muda |
+
+  Nas cinco cenas com série e grade, as células das colunas novas da série são as da grade. As
+  duas metades somam o total: em 2024, R$ 5.867.051.000 e R$ 37.136.592.000 dão os
+  R$ 43.003.643.000 das duas juntas.
 - PENDENTE, antes do merge: as mesmas cenas na tela, pelo botão "Exportar CSV" de uma prévia
-  local contra a produção, e o rótulo do gráfico da soja da PAM de 1974 a 1992 (nas Notas). O
-  servidor de prévia pede aprovação no app do computador.
+  local contra a produção. Na mesma prévia, a dica de passar o mouse do gráfico da soja da PAM,
+  de 1974 a 1982, para registrar a diferença: esta versão não muda a tela, e a dica segue com
+  duas casas onde o arquivo passa a trazer algarismos significativos. O servidor de prévia pede
+  aprovação no app do computador.
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
-- vitest, 41 testes novos (2.585 em 113 arquivos, contra 2.544 na v1.108.33):
-  - `csvExport.cov.test.js` (33):
+- vitest, 49 testes novos (2.593 em 113 arquivos, contra 2.544 na v1.108.33):
+  - `csvExport.cov.test.js` (41):
     - 8 do país reporter no arquivo por produto. Cada caso compara a célula com o chip da faixa
       (`window.activeFilterChips`), sobre o `chipFmt` e o `scopeChips` reais: com todos os
       países, "Mundo", no Perfil do produto e no Comparativo entre produtos; um país pelo nome, e
@@ -144,44 +183,54 @@ confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao l
       rótulo publicado pelo menu; o fluxo e o parceiro do UN COMTRADE nos dois arquivos de série;
       vários parceiros pelo nome e todos os parceiros como o chip os diz; e dois controles, o
       arquivo de qualidade e um banco sem os eixos, que não recebem as colunas.
+    - 8 da metade e do nível nos arquivos de série: os quatro arquivos de série do PEVS, com a
+      extração e Commodity Pura; os nomes e as células da grade, no padrão, com todos os níveis
+      marcados e com dois níveis; o nível antes do fluxo e do parceiro, no COMEX e no
+      UN COMTRADE, na ordem da grade; a PAM, com o nível e sem a metade; e o controle, o arquivo
+      de qualidade. Nenhum teste cobria `nivel_industrializacao` desde a v1.35.0, que criou a
+      coluna: ela só aparece para um banco do registro `window.BANCOS`, que esses testes não
+      carregam. O bloco novo o define só para si, com a escala real de níveis
+      (`data/enrichment.js`).
   - `chipFmt.test.js` (4): os nomes de vários países, em ordem; nenhum nome quando o rótulo já
     diz o escopo; os nomes existem exatamente quando o rótulo é uma contagem, para o reporter e
     para o parceiro.
   - `dataFilters.cov.test.js` (4): `tsFromGrid` é verdadeiro com UFs somadas da grade e com um
     recorte abaixo da UF, e falso sem filtro e quando a grade não traz as UFs, em que a série
     segue a nacional.
-- 5 testes que já existiam mudam de expectativa: o arquivo da série agregada ganha
-  `abrangencia_geografica` ("Brasil", no padrão).
+- 6 testes que já existiam mudam de expectativa: o arquivo da série agregada ganha
+  `abrangencia_geografica` ("Brasil", no padrão) em cinco deles, e os arquivos de série do PEVS
+  ganham `tabela_sidra` ("ambas as metades") em cinco.
 - Contraprova com o código do `main` (`csvExport.js`, `chipFmt.js`, `scopeChips.js` e
-  `dataFilters.js` de lá, sob os testes desta versão): 41 dos 197 testes dos três arquivos
-  reprovam, os 36 novos que não são controle e os 5 de expectativa mudada. Os 5 controles passam
-  nos dois. No sentido inverso, dos 106 testes de `csvExport.cov.test.js` do `main` sobre o
-  código desta versão, reprovam só os 5 cuja expectativa esta versão muda.
-- vitest: cobertura acima dos mínimos (89,71% das instruções, 81,63% dos ramos, 88,02% das
-  funções, 92,17% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
+  `dataFilters.js` de lá, sob os testes desta versão): 49 dos 205 testes dos três arquivos
+  reprovam, os 43 novos que não são controle e os 6 de expectativa mudada. Os 6 controles passam
+  nos dois. Com o código do commit anterior desta versão (ba16734), sem a quinta correção,
+  reprovam 12: os 7 novos dela que não são controle e os 5 cuja expectativa ela muda. No sentido
+  inverso, dos 106 testes de `csvExport.cov.test.js` do `main` sobre o código desta versão,
+  reprovam só os 6 cuja expectativa esta versão muda.
+- vitest: cobertura acima dos mínimos (89,77% das instruções, 81,72% dos ramos, 88,10% das
+  funções, 92,21% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
   que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
   `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
 
 ### Notas
 - **Nomes onde o chip conta é uma escolha.** Os chips contam os países ("2 países", "2 de 246")
   e o arquivo os nomeia, seguindo o precedente da própria coluna, que nomeia as UFs. Os
-  municípios seguem a mesma regra. Voltar à contagem é uma linha em `csvExport.js`.
+  municípios e os níveis de industrialização seguem a mesma regra. Voltar à contagem é uma linha
+  em `csvExport.js`.
 - **"Mundo (203)" e "Todos (246)" contam a lista, não o ano.** No arquivo, como no chip, o
   número é o de países da lista do filtro. Cada linha é um ano, e nem todo país publicou em todos
   os anos.
-- **A tela tem o mesmo zero, no rótulo do gráfico.** Lido no código, ainda não na tela: o rótulo
-  de passar o mouse do `LineChart` tem duas casas fixas (`%{y:,.2f}`, igual no `main` depois da
-  v1.108.35). No Perfil do produto, com a soja da PAM em R$ nominais:
-  - o preço (R$/t) mostra "0,00" de 1974 a 1990;
-  - o valor mostra "0,00" em 1974 e 1975 na escala fixa, com que o painel abre, e de 1974 a 1992
-    na escala automática.
-
-  O `LineChart` é comum a muitas telas, e esta versão não muda tela nenhuma.
 - **Com municípios escolhidos, a tela não nomeia o recorte.** `applyFilters.recorte` vem de
   `subUfChipText`, que deixa os municípios de fora. Com uma seleção só de municípios, o cartão
   "Recorte territorial ativo" (`RecorteNote`) não aparece na Visão geral, na Geografia nem na
   Concentração, e o popup do mapa da Geografia não diz o recorte. Os números são só desses
   municípios. O arquivo agora os nomeia, e a tela não. Não muda aqui.
+- **Com mesorregião e municípios juntos, o chip de Geografia diz só a mesorregião.**
+  `filterSummary.geoChipText` devolve o texto das facetas antes de olhar os municípios, e a
+  citação repete o chip. Pelo menu, a cascata só deixa escolher municípios da mesorregião, e os
+  números são só desses municípios: com o Marajó e Breves, o chip e a citação dizem
+  "Marajó (PA)", e o arquivo, "Marajó (PA) · Breves (PA)". O chip não muda aqui; a correção vem
+  num PR à parte.
 - **Três facetas ou mais saem contadas.** Com três códigos de faceta ou mais (mesorregião,
   microrregião, região intermediária ou imediata), `recorte_geografico` e a abrangência da série
   agregada dizem "3 recortes (PA)", como o chip. Os municípios saem sempre pelo nome.

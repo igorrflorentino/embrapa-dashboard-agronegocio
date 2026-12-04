@@ -514,14 +514,22 @@ município passes the cascade iff it clears every active facet (intersection).
 
   Until v1.108.38 the per-product file read only the UF filter and said "Brasil" under every
   reporter. The aggregate file had no such column at all, while holding the world's series
-  under every reporter and the UFs' under a UF subset. The same version closed the trade
-  files' other unnamed axes, from the same resolver:
-  - `fluxo`, in COMEX and UN COMTRADE: "Exportação", "Importação" or "Todos os fluxos";
+  under every reporter and the UFs' under a UF subset. The same version closed the files'
+  other unnamed axes. One list in `csvExport.js` (`eixosDaLinha`) ends every row of the series,
+  grid and territory files, in this order, before `correcao_monetaria`:
+  - `tabela_sidra`, in PEVS: "Extração vegetal (nativa)", "Silvicultura (plantada)" or "ambas
+    as metades";
+  - `nivel_industrializacao`, in every banco with products: one level's label, several joined
+    by " + ", or "todos os níveis";
+  - `fluxo`, in COMEX and UN COMTRADE: "Exportação", "Importação" or "Todos os fluxos", from
+    the resolver behind the chip row;
   - `parceiro`, in UN COMTRADE: "Todos (N)", one country, or the countries' names where the
-    chip says "2 de N".
+    chip says "2 de N", from the same resolver.
 
-  Both go at the end of the row, before `correcao_monetaria`. The quality file takes neither,
-  because the server reads quality for the whole banco, whatever the flow, partner or reporter.
+  Before v1.108.38 the grid and territory files carried the first two and the series files
+  did not, though the server narrows the series reads by both, as it narrows the grid reads
+  (`routes._with_filter_axes`). The quality file takes none of the four, because the server
+  reads quality for the whole banco, whatever the half, level, flow, partner or reporter.
   `recorte_geografico` names the municípios chosen after the facets ("Marajó (PA) · Breves
   (PA)"), each with its UF as `territoryCompare.labelOf` writes it. `geoDrill.subUfChipText`
   leaves them out because the Geografia chip counts them on its own. Until v1.108.38 a

@@ -188,12 +188,21 @@ import './countUnits.js';
     const eixos = (window.axisScopeChips
       && window.axisScopeChips(summary || {}, window.bancoById ? window.bancoById(database) : null)) || {};
     const nomeado = (e) => (e.names || []).join(', ') || e.label;
-    // `fluxo` and `parceiro` close every file whose numbers were read under them. Until v1.108.38
-    // no file said either, and a file of the imports read the same as one of the exports. The
-    // quality file does not take them: the quality reads are the whole banco's, whatever the flow.
-    const eixosHeaders = [...(eixos.flow ? ['fluxo'] : []), ...(eixos.parceiro ? ['parceiro'] : [])];
-    const eixosCells = [...(eixos.flow ? [eixos.flow.label] : []),
-      ...(eixos.parceiro ? [nomeado(eixos.parceiro)] : [])];
+    // ONE list of the axes that close a row, for every file whose numbers were read under them
+    // (v1.108.38): the PEVS half, the industrialization level, the flow and the partner, in this
+    // order. The server narrows every series and grid read by all four. Until v1.108.38 the
+    // grid files carried the half and the level and the series files carried neither, though
+    // the series follow both; and no file said the flow or the partner, so a file of the imports
+    // read the same as one of the exports. The quality file takes none of them: the quality
+    // reads are the whole banco's, whatever the half, the level, the flow or the partner.
+    const eixosDaLinha = [
+      ...(origem ? [['tabela_sidra', origem]] : []),
+      ...(nivel ? [['nivel_industrializacao', nivel]] : []),
+      ...(eixos.flow ? [['fluxo', eixos.flow.label]] : []),
+      ...(eixos.parceiro ? [['parceiro', nomeado(eixos.parceiro)]] : []),
+    ];
+    const eixosHeaders = eixosDaLinha.map(([coluna]) => coluna);
+    const eixosCells = eixosDaLinha.map(([, valor]) => valor);
     // Whose numbers a series file holds, in its abrangencia_geografica column: ONE rule for the
     // aggregate series and the per-product ones (v1.108.38). A downloaded table has no chip
     // beside it, and until v1.108.3 a file exported under a UF filter carried Brazil's numbers
@@ -387,7 +396,6 @@ import './countUnits.js';
         const sel = tcm ? tcm.selectionOf(ctx.territoryCompare, database, summary) : [];
         const headers = ['ano', 'territorio', 'nivel', 'codigo', `valor_${conv.currency}`,
           'massa_t', 'volume_m3', ...countHeaders]
-          .concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : [])
           .concat(eixosHeaders);
         // Three refusals the generic "sem linhas" would explain wrongly: nothing chosen (its
         // advice to widen the geography does nothing here), a place whose read failed, and
@@ -416,7 +424,6 @@ import './countUnits.js';
               celulaQtd(q('mass'), 1e3),     // mil t → t
               celulaQtd(q('volume'), 1e6),   // mi m³ → m³
               ...countCols.map((g) => celulaQtd(q(g.id), 1e6)),  // mi un → un
-              ...(origem ? [origem] : []), ...(nivel ? [nivel] : []),
               ...eixosCells,
             ]);
           });
@@ -447,14 +454,14 @@ import './countUnits.js';
                    subject: geoScope === 'region' ? 'distribuicao_por_regiao' : 'distribuicao_geografica' };
         }
         if (geoScope === 'region') {
-          const headers = ['ano', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []).concat(eixosHeaders);
+          const headers = ['ano', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
           const rows = (f.regionData || []).map(r => [
             ano, r.label || r.id,
             celulaValor(r.value, 1e6),
             celulaQtd(r.q_mass, 1e3),
             celulaQtd(r.q_vol, 1e6),
             ...countCells(r),
-            escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []), ...eixosCells,
+            escopo, recorte, ...eixosCells,
           ]);
           return { headers, rows, subject: 'distribuicao_por_regiao' };
         }
@@ -467,25 +474,25 @@ import './countUnits.js';
                      motivo: leitura.loadError ? 'falha-recorte' : 'carregando-recorte' };
           }
           const munis = Array.isArray(window.geoExportMunis) ? window.geoExportMunis : [];
-          const headers = ['ano', 'municipio', 'uf', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []).concat(eixosHeaders);
+          const headers = ['ano', 'municipio', 'uf', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
           const rows = munis.map(m => [
             ano, m.city, m.uf,
             celulaValor(m.value, 1e6),
             celulaQtd(m.q_mass, 1e3),
             celulaQtd(m.q_vol, 1e6),
             ...countCells(m),
-            escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []), ...eixosCells,
+            escopo, recorte, ...eixosCells,
           ]);
           return { headers, rows, subject: 'distribuicao_por_municipio' };
         }
-        const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []).concat(eixosHeaders);
+        const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
         const rows = f.ufData.map(u => [
           ano, u.uf, u.name, u.region,
           celulaValor(u.value, 1e6),
           celulaQtd(u.q_mass, 1e3),
           celulaQtd(u.q_vol, 1e6),
           ...countCells(u),
-          escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []), ...eixosCells,
+          escopo, recorte, ...eixosCells,
         ]);
         return { headers, rows, subject: 'distribuicao_geografica' };
       }
@@ -496,9 +503,9 @@ import './countUnits.js';
         }
         const ano = f.ufYearPartial ? `${f.ufLatestYear} (parcial)` : (f.ufLatestYear ?? '');
         const escopo = 'cesta selecionada';
-        const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []).concat(eixosHeaders);
+        const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
         const rows = f.ufData.slice().sort((a, b) => b.value - a.value)
-          .map(u => [ano, u.uf, u.name, u.region, celulaValor(u.value, 1e6), ...countCells(u), escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []), ...eixosCells]);
+          .map(u => [ano, u.uf, u.name, u.region, celulaValor(u.value, 1e6), ...countCells(u), escopo, recorte, ...eixosCells]);
         return { headers, rows, subject: 'concentracao' };
       }
       case 'quality': {
