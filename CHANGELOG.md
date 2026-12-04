@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 ## [1.108.38] - 2026-12-04
 
 **O CSV por produto do UN COMTRADE diz de que país é a série.** Fecha o achado das Notas da
-v1.108.12. No Perfil do produto e no Comparativo entre produtos, a coluna `abrangencia_geografica`
+v1.108.14. No Perfil do produto e no Comparativo entre produtos, a coluna `abrangencia_geografica`
 do arquivo olhava só o filtro de UF, que o UN COMTRADE não tem, e por isso dizia "Brasil" em toda
 linha. Só que a série por produto desse banco é a do país reporter escolhido: o Brasil, todos os
 países ("Mundo") ou os países escolhidos. Com todos os países, o arquivo trazia os números do mundo
