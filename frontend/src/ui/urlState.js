@@ -155,6 +155,38 @@ window.buildUrlState = ({ view, database, infoPage, conventions, summary, crossS
   };
 };
 
+// ── The Cruzamento entre fontes selection of a link (?xs=) ──────────────────────
+// `banco:métrica|banco:métrica`, as buildUrlState writes it. Each pair is checked against the
+// registry the series picker offers (window.crossRefProblem, ViewCrossSource.jsx), the way
+// ?b= and ?v= are. Until v1.108.34 the pairs went straight to the view: `comex:exp_value` (the
+// catalog's token for MDIC COMEX, whose banco id is `mdic_comex`) asked /api/cross/series for
+// banco "comex", got 200 `null`, and was drawn as a nameless series credited to IBGE PEVS, with
+// no point in any year, that took away the base 100 of the real series beside it.
+// A pair that cannot be drawn is dropped and KEPT, with its reason, in `ignored`, for the view to
+// name: nothing leaves silently. A repeated pair and a pair past the picker's cap go the same
+// way. A banco with no data yet is not known here (its maturity has not loaded at startup), and
+// the view drops that one later by the same rule. Returns { series, ignored }; the caller
+// decides what opens when no series is left.
+window.decodeCrossSeries = (xs) => {
+  const series = [];
+  const ignored = [];
+  const max = window.CROSS_SERIES_MAX || 4;
+  for (const token of String(xs || '').split('|').map((t) => t.trim()).filter(Boolean)) {
+    const i = token.indexOf(':');
+    const b = (i < 0 ? token : token.slice(0, i)).trim();
+    const m = (i < 0 ? '' : token.slice(i + 1)).trim();
+    // Fail closed when the rule is not loaded: no pair is drawn on trust.
+    const motivo = window.crossRefProblem ? window.crossRefProblem(b, m) : 'banco';
+    const repetida = series.some((r) => r.b === b && r.m === m);
+    if (motivo || repetida || series.length >= max) {
+      ignored.push({ ref: token, b, m, motivo: motivo || (repetida ? 'repetida' : 'limite') });
+    } else {
+      series.push({ b, m });
+    }
+  }
+  return { series, ignored };
+};
+
 // ── SINGLE decoder: the URL → app state, read once by main.jsx at startup ──────
 // The inverse of buildUrlState above. It lived inside main.jsx until v1.107.1, and main.jsx
 // mounts the app when imported, so no test could reach it: the function that turns a shared
@@ -223,11 +255,19 @@ window.readStateFromURL = (search = location.search) => {
   let crossState = window.DEFAULT_CROSS_STATE;
   const xs = q.get('xs');
   if (xs) {
+    const { series, ignored } = window.decodeCrossSeries(xs);
+    // The mode is clamped to the three the view draws, like ?cur= to the offered currencies: an
+    // unknown one matched none of the charts and the card drew nothing.
+    const xm = q.get('xm');
+    const modes = (window.CROSS_MODES || []).map((o) => o.id);
     crossState = {
-      series: xs.split('|').filter(Boolean).map((s) => { const [b, m] = s.split(':'); return { b, m }; }),
-      mode: q.get('xm') || 'base100',
+      // With no pair left to draw, the default comparison opens, and `fallback` lets the view
+      // say so next to the pairs it names.
+      series: series.length ? series : window.DEFAULT_CROSS_STATE.series,
+      mode: modes.includes(xm) ? xm : 'base100',
       y0: window.urlDecodeNum(q, 'xy0'),
       y1: window.urlDecodeNum(q, 'xy1'),
+      ...(ignored.length ? { ignored, fallback: !series.length } : {}),
     };
   }
   // Comparativo entre territórios: the places, the metric and the scale travel in the URL
