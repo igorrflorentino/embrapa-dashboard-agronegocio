@@ -21,6 +21,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { cssVar } from './_base';
 import {
   NODATA, escapeHtml, fillColorExpression, fmtMapValue, presentValue, rowsSignature,
   ufColorScaleQuantile,
@@ -184,10 +185,13 @@ export function MunicipioChoropleth({
         // Hairlines: at state zoom a 0.8px border (the UF map's) turns a dense UF like
         // MG into a grey mesh where the fill barely shows.
         map.addLayer({ id: 'mun-line', type: 'line', source: 'mun', paint: { 'line-color': '#ffffff', 'line-width': 0.35 } });
+        // The colour is resolved here, as in BrazilChoropleth: maplibre does not read CSS
+        // custom properties, and a `var(--…)` made it reject this layer outright, so the
+        // selected município was drawn with no outline at all.
         map.addLayer({
           id: 'mun-selected', type: 'line', source: 'mun',
           filter: ['==', ['get', 'codarea'], '__none__'],
-          paint: { 'line-color': 'var(--embrapa-green-darker, #003c1d)', 'line-width': 2 },
+          paint: { 'line-color': cssVar('--embrapa-green-darker', '#003c1d'), 'line-width': 2 },
         });
         setLayerReady(true);
         map.on('mousemove', 'mun-fill', onMove);

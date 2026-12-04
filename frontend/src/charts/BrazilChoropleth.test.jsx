@@ -8,6 +8,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 
+// The map resolves its outline colour with `cssVar` from _base.jsx, which imports the Plotly
+// bundle. Nothing here draws a Plotly chart, so it is mocked, as in every other chart test.
+vi.mock('./plotlyBundle', () => ({ default: {} }));
+
 const DATA = [
   { uf: 'PA', name: 'Pará', value: 2907738239 },
   { uf: 'MT', name: 'Mato Grosso', value: 1200000000 },
@@ -18,6 +22,15 @@ let BrazilChoropleth;
 let calls = []; // ordered record of maplibre entry points the component touched
 let workerUrl;
 let mapOptions; // what the component passed to `new maplibregl.Map(...)`
+
+// maplibre checks every paint value against its style spec, and a colour has to BE a colour:
+// it does not read CSS custom properties. Handed one, `addLayer` fires an 'error' event and
+// returns WITHOUT creating the layer, and `setPaintProperty` fires one and keeps the old
+// value (maplibre 6: Style.addLayer, StyleLayer.setPaintProperty). This fake used to take any
+// value, which is how a `var(--embrapa-green-darker, …)` outline passed every test here while
+// no browser ever drew it (CHANGELOG v1.108.16, Notas). It now refuses the same way.
+const holdsCssVar = (v) =>
+  typeof v === 'string' ? v.includes('var(') : Array.isArray(v) && v.some(holdsCssVar);
 
 // Stand-in for maplibre's Map. 'load' is fired MANUALLY by each test so the ordering
 // against the data effect is explicit; 'idle' fires on a later tick, as maplibre's does
@@ -37,6 +50,7 @@ class FakeMap {
     this.touchZoomRotate = { disableRotation() {} };
     this.scrollZoom = { disable() {} };
     this.filters = {};
+    this.errors = []; // the messages of the 'error' events maplibre would have fired
   }
   isStyleLoaded() {
     return this.styleReady;
@@ -44,8 +58,18 @@ class FakeMap {
   getLayer(id) {
     return this.layers.has(id) ? { id } : undefined;
   }
+  getPaintProperty(layer, prop) {
+    return this.layers.has(layer) ? this.paintProps[`${layer}.${prop}`] : undefined;
+  }
+  /** What maplibre does with a paint value it cannot read: an 'error' event, this message. */
+  rejectPaint(layer, prop, value) {
+    const error = new Error(`layers.${layer}.paint.${prop}: color expected, ${JSON.stringify(value)} found`);
+    this.errors.push(error.message);
+    if (this.handlers.error) this.handlers.error({ error });
+  }
   setPaintProperty(layer, prop, value) {
     this.paintCalls += 1;
+    if (holdsCssVar(value)) { this.rejectPaint(layer, prop, value); return; }
     this.paintProps[`${layer}.${prop}`] = value;
   }
   setFilter(layer, filter) {
@@ -59,8 +83,11 @@ class FakeMap {
   }
   addSource() {}
   addLayer(spec) {
+    const bad = Object.entries(spec.paint || {}).find(([, v]) => holdsCssVar(v));
+    if (bad) { this.rejectPaint(spec.id, ...bad); return; } // no layer: maplibre returns here
     this.layers.add(spec.id);
-    if (spec.paint) this.paintProps[`${spec.id}.fill-color`] = spec.paint['fill-color'];
+    for (const [prop, v] of Object.entries(spec.paint || {})) this.paintProps[`${spec.id}.${prop}`] = v;
+    if (spec.filter) this.filters[spec.id] = spec.filter;
   }
   on(evt, a, b) {
     if (evt === 'load') { this.loadHandler = typeof a === 'function' ? a : b; return; }
@@ -495,5 +522,85 @@ describe('BrazilChoropleth — robustez e eficiência', () => {
     await waitForMapInit();
     expect(mapOptions).toBeTruthy();
     expect(mapOptions.trackResize).not.toBe(false);
+  });
+});
+
+// ── The selected UF's outline ────────────────────────────────────────────────
+//
+// Its colour was the string 'var(--embrapa-green-darker, #003c1d)'. maplibre does not read
+// CSS custom properties, so it refused the layer: the selected UF was framed but never
+// outlined, and every visit to Geografia logged "color expected" (CHANGELOG v1.108.16, Notas).
+// The fake refuses such a value the same way, so each test below fails on that code.
+describe('BrazilChoropleth — the selected UF outline', () => {
+  const settle = async (props = {}) => {
+    fakeMap = new FakeMap();
+    render(<BrazilChoropleth data={DATA} valueKey="value" label="R$" {...props} />);
+    await waitForMapInit();
+    await fakeMap.fireLoad();
+    await waitFor(() => expect(Array.isArray(fakeMap.fill)).toBe(true));
+  };
+  const maplibreWarnings = (spy) =>
+    spy.mock.calls.filter(([msg]) => String(msg).includes('maplibre error'));
+
+  it('exists, in a colour maplibre accepts, and outlines the selected UF', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await settle({ selectedUf: 'PA' });
+      expect(fakeMap.getLayer('uf-selected')).toBeDefined();
+      // jsdom loads no stylesheet, so the token is undefined and its fallback is used.
+      expect(fakeMap.getPaintProperty('uf-selected', 'line-color')).toBe('#003c1d');
+      expect(fakeMap.filters['uf-selected']).toEqual(['==', ['get', 'uf'], 'PA']);
+      expect(fakeMap.errors).toEqual([]);
+      expect(maplibreWarnings(warn)).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('takes its colour from the design-system token when the page defines it', async () => {
+    // The token, not a copy of its value: a palette change in colors_and_type.css reaches the
+    // map. Set inline on :root, which getComputedStyle reads the same way as a stylesheet.
+    document.documentElement.style.setProperty('--embrapa-green-darker', '#123456');
+    try {
+      await settle({ selectedUf: 'PA' });
+      expect(fakeMap.getPaintProperty('uf-selected', 'line-color')).toBe('#123456');
+    } finally {
+      document.documentElement.style.removeProperty('--embrapa-green-darker');
+    }
+  });
+
+  it('logs no maplibre error on a visit with no UF selected', async () => {
+    // The landing of Geografia (the região map). The layer is created on every load,
+    // selection or not, so the refused colour logged the error on every visit.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await settle({ seamless: true });
+      expect(fakeMap.getLayer('uf-selected')).toBeDefined();
+      expect(fakeMap.filters['uf-selected']).toEqual(['==', ['get', 'uf'], '__none__']);
+      expect(fakeMap.errors).toEqual([]);
+      expect(maplibreWarnings(warn)).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+// The fake has to refuse what maplibre refuses, or the tests above prove nothing.
+describe('the maplibre fake refuses a CSS variable, as maplibre does', () => {
+  it('addLayer creates nothing and fires the error maplibre fires', () => {
+    const m = new FakeMap();
+    const seen = [];
+    m.on('error', (e) => seen.push(e.error.message));
+    m.addLayer({ id: 'x', type: 'line', paint: { 'line-color': 'var(--a, #000)' } });
+    expect(m.getLayer('x')).toBeUndefined();
+    expect(seen).toEqual(['layers.x.paint.line-color: color expected, "var(--a, #000)" found']);
+  });
+
+  it('setPaintProperty keeps the old value, inside an expression too', () => {
+    const m = new FakeMap();
+    m.addLayer({ id: 'x', type: 'line', paint: { 'line-color': '#ffffff' } });
+    m.setPaintProperty('x', 'line-color', ['match', ['get', 'uf'], 'PA', 'var(--a)', '#ffffff']);
+    expect(m.getPaintProperty('x', 'line-color')).toBe('#ffffff');
+    expect(m.errors).toHaveLength(1);
   });
 });
