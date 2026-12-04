@@ -31,25 +31,25 @@ const BANCOS = [
     id: 'ibge_pevs',
     short: 'IBGE',
     status: 'live',
-    metrics: [{ id: 'prod_value', label: 'Valor da produção', unit: 'R$ mil', family: 'currency', agg: 'soma', years: [1997, 2024] }],
+    metrics: [{ id: 'prod_value', label: 'Valor da produção', unit: 'R$ mil', family: 'currency', agg: 'soma' }],
   },
   {
     id: 'mdic_comex',
     short: 'MDIC',
     status: 'live',
-    metrics: [{ id: 'exp_value', label: 'Valor exportado', unit: 'US$ mil', family: 'currency', agg: 'soma', years: [1997, 2023] }],
+    metrics: [{ id: 'exp_value', label: 'Valor exportado', unit: 'US$ mil', family: 'currency', agg: 'soma' }],
   },
   {
     id: 'un_comtrade',
     short: 'Comtrade',
     status: 'live',
-    metrics: [{ id: 'world_qty', label: 'Quantidade mundial', unit: 'kg', family: 'mass', agg: 'soma', years: [1997, 2022] }],
+    metrics: [{ id: 'world_qty', label: 'Quantidade mundial', unit: 'kg', family: 'mass', agg: 'soma' }],
   },
   {
     id: 'sefaz',
     short: 'SEFAZ',
     status: 'planned',
-    metrics: [{ id: 'flow_value', label: 'Fluxo interno', unit: 'R$ mil', family: 'currency', agg: 'soma', years: [2000, 2024] }],
+    metrics: [{ id: 'flow_value', label: 'Fluxo interno', unit: 'R$ mil', family: 'currency', agg: 'soma' }],
   },
   // A banco with NO metrics — must be hidden entirely from the picker.
   { id: 'ibge_pam', short: 'PAM', status: 'live', metrics: [] },
@@ -493,5 +493,76 @@ describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
     expect(accum).toBe('+33%'); // IBGE: 150 → 200
     expect(cagr).toBe('+33,3%');
     expect(container.textContent).not.toContain('único ano');
+  });
+});
+
+// ── The window is the served coverage: it waits for it, and marks a partial year (v1.108.39) ──
+// crossCommonWindow now reads /api/source-meta instead of a literal year pair per metric, so
+// for a moment after the screen opens the window is not known. The screen waits — a guessed
+// window would draw the wrong years and read every series twice. And COMEX publishes month by
+// month: a window reaching its current year keeps it (the numbers follow the period chosen)
+// and MARKS it, with the Visão geral's rule (window.anoParcial, real here).
+describe('ViewCrossSource — the served window (v1.108.39)', () => {
+  afterEach(() => { delete window.dataStore; });
+  const kpi = (c, campo) => c.querySelector(`.kpi[data-label="Janela comparável"] .kpi-${campo}`).textContent;
+
+  it('while the coverage is on its way: "…", no year selectors, no read for a guessed window', () => {
+    window.crossCommonWindow = () => ({ y0: null, y1: null, union: null, pending: true });
+    const pedidos = [];
+    const orig = window.crossSeries;
+    window.crossSeries = (b, m, opts = {}) => { pedidos.push(opts); return orig(b, m, opts); };
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(kpi(container, 'value')).toBe('…');
+    expect(kpi(container, 'sub')).toBe('lendo os anos de cada fonte');
+    expect(container.querySelector('.kpi[data-label="Séries comparadas"] .kpi-value').textContent).toBe('2 / 4');
+    expect(container.textContent).toContain('Lendo os anos cobertos por cada fonte…');
+    expect(container.querySelectorAll('.xs-select').length).toBe(0);
+    expect(container.querySelector('.pc-table')).toBeNull();
+    // Only the picker's own reads, which carry no window — never one with a year in it.
+    expect(pedidos.length).toBeGreaterThan(0);
+    expect(pedidos.every((o) => o.y0 == null && o.y1 == null)).toBe(true);
+  });
+
+  it('no served span at all: "—" and the reason, never a fabricated year', () => {
+    window.crossCommonWindow = () => ({ y0: null, y1: null, union: null, pending: false });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(kpi(container, 'value')).toBe('—');
+    expect(container.textContent).toContain('Não foi possível ler os anos cobertos pelas fontes selecionadas');
+    expect(container.textContent).not.toContain('null');
+  });
+
+  // MDIC's latest year is partial in this fixture: 10 months, the last complete year 2019.
+  const mdicParcial = () => {
+    window.dataStore = {
+      meta: (id) => ({
+        latest: id === 'mdic_comex'
+          ? { yearComplete: false, completeYear: 2019, monthsInLatestYear: 10 }
+          : { yearComplete: true, completeYear: 2020, monthsInLatestYear: null },
+      }),
+    };
+  };
+
+  it('a window reaching a partial year marks it wherever it is written, and names banco and months', () => {
+    mdicParcial();
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(kpi(container, 'value')).toBe('2018–2020');
+    expect(kpi(container, 'sub')).toBe('fontes cobrem 1997–2024 · 2020 (parcial)');
+    const ths = [...container.querySelectorAll('.pc-table thead th')].map((th) => th.textContent);
+    expect(ths.slice(2, 4)).toEqual(['2018', '2020 (parcial)']);
+    expect(container.textContent).toContain('Métricas comparativas · 2018–2020 (parcial)');
+    const fim = container.querySelectorAll('.xs-select')[1];
+    expect([...fim.options].map((o) => o.textContent)).toEqual(['2018', '2019', '2020 (parcial)']);
+    expect(container.textContent).toContain('2020 (parcial): o ano cobre apenas 10 meses no MDIC.');
+    // Marked, not hidden: the partial year is still the last point drawn.
+    expect(multiLineProps.series[1].data.at(-1).y).toBe(2020);
+  });
+
+  it('control: a window ending on a complete year carries no mark and no note', () => {
+    mdicParcial();
+    const { container } = render(<ViewCrossSource value={{ ...defaultState(), y1: 2019 }} onChange={vi.fn()} />);
+    expect(kpi(container, 'sub')).toBe('fontes cobrem 1997–2024');
+    const ths = [...container.querySelectorAll('.pc-table thead th')].map((th) => th.textContent);
+    expect(ths.slice(2, 4)).toEqual(['2018', '2019']);
+    expect(container.textContent).not.toContain('o ano cobre apenas');
   });
 });

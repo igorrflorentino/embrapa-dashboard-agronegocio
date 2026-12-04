@@ -7,6 +7,134 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.39] - 2026-12-04
+
+**O Cruzamento entre fontes usa os anos que cada fonte publica.** Fecha o achado das Notas da
+v1.108.13. A janela comparável era a interseção de um par de anos escrito à mão em cada métrica, em
+duas cópias: `webapi/registries.py`, de onde o servidor serve as séries, e
+`frontend/src/ui/bancos.js`, de onde o painel calcula a janela. Os pares pararam no ano em que foram
+escritos e divergiam entre si. O do COMEX terminava em 2024 nas duas cópias, com 2025 completo na
+base analítica, e por isso a abertura da perspectiva (valor da extração vegetal × valor exportado)
+perdia 2025 inteiro. O do COMTRADE dizia 1989–2024 no servidor e 2000–2025 no painel; o da
+exportação mundial, 2022–2023 no servidor. Agora a janela vem do que a base analítica publica: a
+linha de `gold_source_metadata` que a ficha de cada banco já lê (`/api/source-meta`).
+
+### Corrigido
+- **A janela é a cobertura publicada de cada banco.** O painel cruza os anos que `/api/source-meta`
+  dá para os bancos da seleção (`crossCommonWindow`), e o servidor janela cada série pela mesma
+  linha (`seam_base.banco_coverage`, lida em `cross_series`). Nenhuma métrica dos dois registros
+  escreve um ano. Quando um banco publica um ano novo, a janela anda sem mudança no código.
+- **Um ano parcial fica na janela e é marcado.** O COMEX publica mês a mês: em produção, 2026 tem 10
+  meses. Uma janela que chega a esse ano o mantém, porque os números seguem o período escolhido, e o
+  marca com a regra da Visão geral (`window.anoParcial`):
+  - "(parcial)" no indicador da janela, no título e nas colunas da tabela de métricas e nos
+    seletores de ano;
+  - abaixo do gráfico, "2026 (parcial): o ano cobre apenas 10 meses no MDIC COMEX. Os valores de
+    2026, a variação acumulada e o CAGR refletem esse ano parcial, conforme o período selecionado —
+    a comparação com os anos completos não é direta."
+- **Enquanto a cobertura não chega, a perspectiva espera.** A janela agora depende de uma leitura.
+  Até ela chegar, o indicador da janela diz "…" ("lendo os anos de cada fonte"), o gráfico diz
+  "Lendo os anos cobertos por cada fonte…", e nenhuma série é pedida: uma janela adivinhada
+  desenharia os anos errados e pediria cada série duas vezes. O painel já pede essa leitura para
+  todos os bancos visíveis ao abrir, então a espera é a de uma consulta que já estava a caminho. Se
+  ela falhar para todos os bancos da seleção, o indicador diz "—" e o gráfico diz por quê.
+- **O servidor deixa de declarar outra cobertura.** Sem janela pedida, `/api/cross/series` usava o
+  par do registro: o COMEX parava em 2024, o COMTRADE começava em 1989 e a exportação mundial lia só
+  2022–2023. Isso não chegava à tela, porque a perspectiva sempre pede a janela, mas o campo
+  `coverage` de cada resposta dizia esses anos, e uma leitura sem janela (a do seletor de séries,
+  que busca a unidade e o mês-base) os usava. Agora usa a cobertura publicada. Um banco sem linha em
+  `gold_source_metadata` não recebe série nenhuma, em vez de uma janela inventada.
+
+  As janelas, pela cobertura medida em produção em 2026-12-04 (PEVS 1986–2025, COMEX 1997–2026 com
+  10 meses em 2026, COMTRADE 2000–2025):
+
+  | seleção | antes | agora |
+  |---|---|---|
+  | Valor da extração vegetal (PEVS) × Valor exportado (COMEX), a abertura | 1997–2024 · "fontes cobrem 1986–2025" | 1997–2025 · "fontes cobrem 1986–2026" |
+  | Valor exportado × Valor importado, os dois do COMEX | 1997–2024 | 1997–2026, com 2026 marcado parcial (10 meses) |
+  | Valor exportado (COMEX) × Exportação mundial (COMTRADE) | 2000–2024 | 2000–2025 |
+  | Valor exportado (BR, COMTRADE) × Valor da extração vegetal (PEVS) | 2000–2025 | 2000–2025, sem mudança: o par do painel já estava certo |
+  | `/api/cross/series` sem janela, COMEX | 1997–2024 | 1997–2026 |
+  | `/api/cross/series` sem janela, COMTRADE (BR) | 1989–2024 | 2000–2025 |
+  | `/api/cross/series` sem janela, exportação mundial | 2022–2023 | 2000–2025 |
+
+### Testes
+- vitest, 12 testes novos:
+  - `producers.test.js` (8): a abertura chega a 2025, o último ano que as duas fontes publicam; o
+    COMTRADE começa em 2000, onde a base analítica começa, e não no 1989 escrito; um banco
+    escolhido duas vezes mantém toda a cobertura, com o ano parcial; a janela anda com o dado, sem
+    mudança no código; um banco cuja cobertura não chegou deixa a janela pendente, e só a leitura
+    dele é pedida; um banco sem cobertura fica de fora, e sem nenhuma não há janela; coberturas que
+    não se cruzam caem na união, como antes; a série, antes de a leitura chegar, já leva a
+    cobertura publicada.
+  - `ViewCrossSource.cov.test.jsx` (4): com a cobertura a caminho, "…", sem seletores de ano, sem
+    tabela e sem leitura de série; sem cobertura nenhuma, "—" e o motivo; uma janela que chega a um
+    ano parcial o marca em todo lugar onde ele é escrito e nomeia o banco e os meses; e o controle,
+    a mesma seleção terminando no último ano completo, sem marca nem nota.
+- pytest, 10 casos novos:
+  - `test_cross_metric_registry_parity.py` (5, arquivo novo): os dois registros declaram as mesmas
+    métricas, campo a campo, nos três bancos do Cruzamento; nenhuma métrica escreve um ano, sob
+    nenhuma chave, em nenhum dos dois (o SEFAZ incluído); e a guarda do instrumento, que reprova se
+    a leitura do `bancos.js` deixar de ver alguma métrica.
+  - `test_webapi_seam.py` (5): sem janela pedida, a série usa a cobertura publicada do próprio
+    banco (COMEX 1997–2026; COMTRADE e exportação mundial 2000–2025), e uma janela pedida
+    prevalece; um banco sem cobertura publicada não recebe série nem leitura de dados;
+    `banco_coverage` só lê bancos em produção e recusa anos nulos.
+- Testes existentes ajustados em 5 arquivos, cada um por uma mudança de propósito:
+  - `test_banco_coverage_claims.py`: sai o teste que conferia os pares do painel contra o rótulo
+    da cobertura. Ele nunca lia os do servidor, e por isso o 1989 do COMTRADE sobreviveu lá. A
+    paridade nova o substitui.
+  - `test_cov_sql_cross.py`: o caso da métrica sem janela declarada virou o do banco sem cobertura
+    publicada, e agora exige também que nenhuma leitura seja feita.
+  - `test_cross_pevs_tabela_guard.py`: a varredura que exige a tabela do PEVS em toda leitura deixa
+    de fora a leitura da cobertura, uma linha por banco, sem tabela a fixar. Toda outra leitura
+    continua tendo de levar a tabela. A métrica recusada deixou de declarar anos.
+  - `test_webapi_seam.py`: cinco casos do Cruzamento passaram a fornecer a cobertura publicada, que
+    a série agora lê.
+  - `ViewCrossSource.cov.test.jsx`: as métricas do cenário deixaram de declarar anos.
+- Contraprova com o código do `main` (os testes desta versão sobre o código de lá):
+  - pytest: 9 de 34 casos reprovam, pelo motivo esperado. Os dois registros divergem no COMTRADE
+    (1989 × 2000); a varredura lista 29 anos escritos, 13 no `registries.py` e 16 no `bancos.js`;
+    sem janela pedida, a série usa o par do registro (COMEX `[1997, 2024]` em vez de
+    `[1997, 2026]`, COMTRADE `[1989, 2024]` em vez de `[2000, 2025]`, exportação mundial
+    `[2022, 2023]` em vez de `[2000, 2025]`); um banco sem cobertura publicada ainda recebe série;
+    `banco_coverage` não existe; e a métrica do PEVS sem tabela nem chega à guarda, porque sem anos
+    escritos o `main` desiste antes. Os 25 que passam são a guarda do instrumento, a paridade do
+    PEVS e do COMEX (que já concordavam) e os casos existentes dos dois arquivos de guarda.
+  - vitest: 11 dos 12 novos reprovam. A abertura termina em 2024, o COMTRADE começa em 1989, a
+    série sai com a cobertura `[0, 0]`, e a perspectiva quebra quando a seleção não tem janela
+    (`Cannot read properties of null`). O que passa é o controle.
+- vitest: 2.556 passando em 113 arquivos (os 12 novos sobre os 2.544 da v1.108.32), com a cobertura
+  acima dos mínimos (90,07% das instruções, 81,85% dos ramos, 88,46% das funções, 92,48% das
+  linhas), numa rodada só. pytest: 2.694 passando (15 pulados no Windows, que só rodam no Linux),
+  cobertura de 99,33% (o piso é 98%): os 10 casos novos e 1 removido sobre os 2.685 da v1.108.33.
+  `npm run lint`, `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Custo (BigQuery)
+- **Leituras do painel: nenhuma consulta nova.** O servidor lê a cobertura pela mesma chamada
+  memorizada de `/api/source-meta` (`fetch_source_metadata(source=…)`), que o painel já faz para
+  cada banco visível ao abrir. Numa instância fria, a primeira das duas leituras paga a consulta, e
+  a outra a encontra pronta. A consulta custa de 13 a 41 MB por banco (`--dry_run`).
+- O trabalho desta versão faturou 483,4 MB: a medição das tabelas pré-agregadas em 2026-11-29,
+  181,4 MB, e a leitura de `gold_source_metadata` e dos meses do COMEX em 2026-12-04, 302,0 MB.
+  Os testes unitários não leem a base.
+
+### Notas
+- **A exportação mundial tem cobertura desigual de países, e a janela não esconde isso.** A base
+  tem de 2000 a 2025, mas o número de países que declaram exportações varia: 166 no máximo, 91 em
+  2017, 143 em 2024 e 126 em 2025 (medido em 2026-11-29). Num ano com menos países, o total
+  mundial é menor, e a série do Cruzamento o desenha como está. A Participação de mercado já para
+  no último ano com ao menos 90% dos países (`_world_latest_complete_year`). Marcar esses anos
+  também no Cruzamento é trabalho de outra versão: o aviso precisa de um campo novo na resposta da
+  série, e o contrato dela (`contracts.js`) é de outra frente.
+- A janela é do banco, não da métrica. As duas metades do PEVS (extração e silvicultura) cobrem
+  1986–2025, e as métricas do COMEX, os mesmos anos. Se uma metade passar a terminar um ano antes,
+  a série dela mostra o último ano como lacuna ("—"), nunca como zero.
+- No `seam_cross.py` muda uma linha de código, a que lê a cobertura em `cross_series` (e o
+  comentário dela). O piso da diferença de preço, no mesmo arquivo, não muda.
+- O merge muda o painel e o servidor (com tag, pela política de release). O dbt não muda, então
+  o merge não dispara um build de produção.
+
 ## [1.108.33] - 2026-11-29
 
 **As tabelas pré-agregadas passam a parear valor e quantidade por construção.** Fecha o terceiro

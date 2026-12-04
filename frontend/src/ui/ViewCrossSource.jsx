@@ -36,22 +36,44 @@ function ViewCrossSource({ value, onChange }) {
   const refKey = (r) => r.b + ':' + r.m;
   const selectedKeys = refs.map(refKey);
 
-  // Common comparable window (intersection of coverages) + union bounds.
+  // Common comparable window: the intersection of the bancos' SERVED coverage
+  // (/api/source-meta), plus their union. Until v1.108.39 it came from a literal year pair per
+  // metric, which froze where it was typed (the landing pair closed at 2024 with 2025 complete).
+  // Unknown while that read is on its way (`pending`): the screen waits, never guesses.
   const common = window.crossCommonWindow(refs.map(r => ({ banco: r.b, metric: r.m })));
+  const janela = common.y0 != null && common.y1 != null;
+  const semJanela = common.pending ? '…' : '—';
   const clamp = (y) => Math.min(common.y1, Math.max(common.y0, y));
-  const effY0 = clamp(cs.y0 || common.y0);
-  const effY1 = clamp(cs.y1 || common.y1);
+  const effY0 = janela ? clamp(cs.y0 || common.y0) : null;
+  const effY1 = janela ? clamp(cs.y1 || common.y1) : null;
   const yearOpts = [];
-  for (let y = common.y0; y <= common.y1; y++) yearOpts.push(y);
+  if (janela) for (let y = common.y0; y <= common.y1; y++) yearOpts.push(y);
 
-  // Resolve each selected ref to an aligned series within the window.
-  const seriesResults = refs
+  // A partial latest year stays in the window — the numbers keep the period chosen — and is
+  // MARKED, with the Visão geral's rule (window.anoParcial): COMEX publishes month by month,
+  // so a window reaching its current year sets some months against full years.
+  const bancosSel = [...new Set(refs.map(r => r.b))];
+  const parciais = (y) => (y == null || !window.anoParcial ? [] : bancosSel
+    .map(b => ({ banco: b, p: window.anoParcial(b, y) }))
+    .filter(x => x.p));
+  const rotuloAno = (y) => (y == null ? semJanela : parciais(y).length ? `${y} (parcial)` : `${y}`);
+  const parciaisFim = parciais(effY1);
+
+  // Resolve each selected ref to an aligned series within the window. No window, no read.
+  const seriesResults = (janela ? refs : [])
     .map((r, i) => {
       const s = window.crossSeries(r.b, r.m, { y0: effY0, y1: effY1, states: ufStates });
       if (!s) return null;
       return { ...s, color: CS_COLORS[i % CS_COLORS.length], bancoShort: s.bancoMeta.short };
     })
     .filter(Boolean);
+
+  // "10 meses no MDIC COMEX": the partial year's months, per banco, for the note.
+  const mesesParciais = parciaisFim.map(({ banco, p }) => {
+    const short = seriesResults.find(s => s.banco === banco)?.bancoShort
+      || (window.bancoById && window.bancoById(banco)?.short) || banco;
+    return p.meses ? `${p.meses} ${p.meses === 1 ? 'mês' : 'meses'} no ${short}` : `parte dos meses no ${short}`;
+  });
 
   const units = [...new Set(seriesResults.map(s => s.unit))];
   const families = [...new Set(seriesResults.map(s => s.family))];
@@ -148,11 +170,13 @@ function ViewCrossSource({ value, onChange }) {
       <window.LoadErrorNote error={anyLoadError} />
       {/* KPI strip */}
       <div className="kpi-row">
-        <window.KpiCardSpark label="Séries comparadas" value={`${items.length} / ${CS_MAX}`}
-          sub={`de ${new Set(items.map(i => i.banco)).size} ${new Set(items.map(i => i.banco)).size === 1 ? 'banco' : 'bancos'}`} />
-        <window.KpiCardSpark label="Janela comparável" value={`${effY0}–${effY1}`}
-          sub={`fontes cobrem ${common.union[0]}–${common.union[1]}`} />
-        <window.KpiCardSpark label="Famílias de unidade" value={families.length}
+        <window.KpiCardSpark label="Séries comparadas" value={`${refs.length} / ${CS_MAX}`}
+          sub={`de ${bancosSel.length} ${bancosSel.length === 1 ? 'banco' : 'bancos'}`} />
+        <window.KpiCardSpark label="Janela comparável" value={janela ? `${effY0}–${effY1}` : semJanela}
+          sub={janela
+            ? `fontes cobrem ${common.union[0]}–${common.union[1]}${parciaisFim.length ? ` · ${effY1} (parcial)` : ''}`
+            : common.pending ? 'lendo os anos de cada fonte' : 'anos das fontes indisponíveis'} />
+        <window.KpiCardSpark label="Famílias de unidade" value={janela ? families.length : semJanela}
           sub={families.map(f => window.METRIC_FAMILIES[f]?.label || f).join(' · ')} />
         <window.KpiCardSpark label={ratioEligible ? 'Razão média (par)' : 'Correlação (par principal)'}
           value={ratioEligible
@@ -166,7 +190,7 @@ function ViewCrossSource({ value, onChange }) {
         <window.SectionHeader
           overline="Montagem do cruzamento"
           title="Selecione as séries a comparar"
-          action={<span className="caption">{items.length} de {CS_MAX} · mín. 1</span>}
+          action={<span className="caption">{refs.length} de {CS_MAX} · mín. 1</span>}
         />
         <div className="xs-picker">
           {/* Only bancos that can actually contribute a comparable series: a banco with
@@ -226,17 +250,19 @@ function ViewCrossSource({ value, onChange }) {
           action={
             <div className="xs-controls">
               <window.UfScopePicker value={uf} onChange={setUf} />
+              {janela && (
               <div className="xs-years">
                 <select className="xs-select" value={effY0} aria-label="Ano inicial"
                   onChange={(e) => set({ y0: Math.min(Number(e.target.value), effY1) })}>
-                  {yearOpts.filter(y => y <= effY1).map(y => <option key={y} value={y}>{y}</option>)}
+                  {yearOpts.filter(y => y <= effY1).map(y => <option key={y} value={y}>{rotuloAno(y)}</option>)}
                 </select>
                 <span className="xs-years-sep">→</span>
                 <select className="xs-select" value={effY1} aria-label="Ano final"
                   onChange={(e) => set({ y1: Math.max(Number(e.target.value), effY0) })}>
-                  {yearOpts.filter(y => y >= effY0).map(y => <option key={y} value={y}>{y}</option>)}
+                  {yearOpts.filter(y => y >= effY0).map(y => <option key={y} value={y}>{rotuloAno(y)}</option>)}
                 </select>
               </div>
+              )}
               <div className="seg xs-seg">
                 {MODES.map(o => {
                   // 'Eixo duplo' can only render with ≤2 distinct unit families; disable it
@@ -256,6 +282,15 @@ function ViewCrossSource({ value, onChange }) {
           }
         />
 
+        {!janela ? (
+          <p className="caption" style={{ padding: '24px 4px', textAlign: 'center' }}>
+            {common.pending
+              ? <>Lendo os anos cobertos por cada fonte…</>
+              : <>Não foi possível ler os anos cobertos pelas fontes selecionadas, e sem eles não há
+                  janela comum para comparar. Recarregue a página para tentar de novo.</>}
+          </p>
+        ) : (
+        <>
         <div className="xs-mode-note">
           {mode === 'base100' && (csBaseYear
             ? <>Cada série reindexada a <strong>100 em {csBaseYear}</strong> — compara trajetórias independentemente da unidade ({units.join(' · ')}).</>
@@ -290,12 +325,23 @@ function ViewCrossSource({ value, onChange }) {
             </span>
           ))}
         </div>
+        {/* The partial last year, named with its months (v1.108.39), as the Visão geral does. */}
+        {mesesParciais.length > 0 && (
+          <p className="caption" style={{ padding: '8px 4px 0' }}>
+            <strong>{effY1} (parcial):</strong> o ano cobre apenas {mesesParciais.join(' e ')}.
+            Os valores de {effY1}, a variação acumulada e o CAGR refletem esse ano parcial, conforme o
+            período selecionado — a comparação com os anos completos não é direta.
+          </p>
+        )}
+        </>
+        )}
       </div>
 
       {/* Comparative metrics */}
+      {janela && (
       <div className="card">
         <window.SectionHeader
-          overline={`Métricas comparativas · ${effY0}–${effY1}`}
+          overline={`Métricas comparativas · ${rotuloAno(effY0)}–${rotuloAno(effY1)}`}
           title="Crescimento de cada série na janela"
         />
         <div className="pc-table-wrap">
@@ -304,8 +350,8 @@ function ViewCrossSource({ value, onChange }) {
               <tr>
                 <th>Série</th>
                 <th>Fonte</th>
-                <th className="num">{effY0}</th>
-                <th className="num">{effY1}</th>
+                <th className="num">{rotuloAno(effY0)}</th>
+                <th className="num">{rotuloAno(effY1)}</th>
                 <th className="num">Variação acumulada</th>
                 <th className="num">CAGR (a.a.)</th>
               </tr>
@@ -333,6 +379,7 @@ function ViewCrossSource({ value, onChange }) {
           </p>
         )}
       </div>
+      )}
 
       {/* Ratio / coefficient panel — same unit, exactly 2 series */}
       {ratioEligible && (

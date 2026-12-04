@@ -85,8 +85,10 @@ def cross_series(
     metric = _metric_meta(banco, metric_id)
     if unit is None or metric is None or banco_id not in _LIVE_SOURCES:
         return None
-    # A cross metric must declare its coverage; no fabricated default window.
-    cov = metric.get("years")
+    # The window is the banco's SERVED coverage (gold_source_metadata), never a year written
+    # in the registry: those froze where they were typed (v1.108.39). No row, no series —
+    # never a fabricated default window.
+    cov = seam_base.banco_coverage(banco_id)
     if not cov:
         return None
     yy0, yy1 = (y0 or cov[0]), (y1 or cov[1])

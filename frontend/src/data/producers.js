@@ -463,35 +463,50 @@ window.crossSeries = function crossSeries(bancoId, metricId, opts = {}) {
     family: (metricMeta && metricMeta.family) || '',
     preview: false, // real data, just loading — not a demo (no PreviewBanner)
     loadError: errorOf(key), // a settled fetch failure → the view shows LoadErrorNote, not "no overlap"
-    coverage: (metricMeta && metricMeta.years) || [0, 0],
+    // The banco's served span until the series lands with its own ([0, 0] = not known yet).
+    coverage: servedCoverage(bancoId) || [0, 0],
     points: [],
   };
 };
 
-// Comparable window = intersection of the selected metrics' native coverage
-// (read client-side from the banco registry — no fetch needed).
+// The served year span of a banco, [first, last]: /api/source-meta, the gold_source_metadata
+// row the BFF also windows /api/cross/series with (seam_base.banco_coverage). null until the
+// read resolves, and for a banco with no Gold row (or whose read failed).
+function servedCoverage(bancoId) {
+  const meta = window.dataStore && window.dataStore.meta ? window.dataStore.meta(bancoId) : null;
+  const c = meta && meta.coverage;
+  return c && Number.isFinite(c.yearStart) && Number.isFinite(c.yearEnd) ? [c.yearStart, c.yearEnd] : null;
+}
+
+// Comparable window = intersection of the SERVED coverage of the selected series' bancos.
+// Until v1.108.39 it intersected a literal `years` pair per metric in bancos.js, and the
+// literals froze where they were typed: the default landing (PEVS × COMEX) closed at 2024
+// with 2025 complete on both sides, and the BFF's own copy disagreed (COMTRADE 1989–2024
+// there, 2000–2025 here). Both sides now read gold_source_metadata, so the window moves
+// with the data. Returns { y0, y1, union, pending }:
+//   pending — a selected banco's coverage has not arrived: y0/y1/union are null and the view
+//             waits. A guessed window would draw the wrong years and fetch every series twice.
+//   y0/y1 null and not pending — no selected banco has a served span (no Gold row, or the
+//             read failed): there is no window to compare over, and the view says so.
+//   A partial latest year (COMEX, month by month) stays in the window: the view marks it.
+//   Disjoint spans (an empty intersection) fall back to the union, as before.
 window.crossCommonWindow = function crossCommonWindow(refs = []) {
-  const covs = refs
-    .map((r) => {
-      const b = window.bancoById && window.bancoById(r.b || r.banco);
-      const m = b && (b.metrics || []).find((x) => x.id === (r.m || r.metric));
-      return m && m.years;
-    })
-    .filter(Boolean);
-  if (!covs.length) {
-    // No metric coverage in the selection — derive the window from the registry's
-    // full metric span (never a stale hardcoded year). Empty registry → current
-    // year, so the arithmetic below stays valid.
-    const all = (window.BANCOS || []).flatMap((b) => (b.metrics || []).map((m) => m.years)).filter(Boolean);
-    if (!all.length) { const y = new Date().getFullYear(); return { y0: y, y1: y, union: [y, y] }; }
-    const lo = Math.min(...all.map((c) => c[0]));
-    const hi = Math.max(...all.map((c) => c[1]));
-    return { y0: lo, y1: hi, union: [lo, hi] };
+  const ds = window.dataStore;
+  const ids = [...new Set(refs.map((r) => r.b || r.banco).filter(Boolean))];
+  // main.jsx loads every visible banco's provenance at startup; this covers a banco outside
+  // that list (a link to one the sidebar hides). loadMeta dedupes, as the snapshot reads do.
+  if (ds && ds.hasMeta && ds.loadMeta) ids.forEach((id) => { if (!ds.hasMeta(id)) ds.loadMeta(id); });
+  if (ds && ds.hasMeta && ids.some((id) => !ds.hasMeta(id))) {
+    return { y0: null, y1: null, union: null, pending: true };
   }
+  const covs = ids.map(servedCoverage).filter(Boolean);
+  if (!covs.length) return { y0: null, y1: null, union: null, pending: false };
   const y0 = Math.max(...covs.map((c) => c[0]));
   const y1 = Math.min(...covs.map((c) => c[1]));
   const union = [Math.min(...covs.map((c) => c[0])), Math.max(...covs.map((c) => c[1]))];
-  return y0 <= y1 ? { y0, y1, union } : { y0: union[0], y1: union[1], union };
+  return y0 <= y1
+    ? { y0, y1, union, pending: false }
+    : { y0: union[0], y1: union[1], union, pending: false };
 };
 
 // ── crosswalk commodity catalog (the multi-source pickers' option universe) ───

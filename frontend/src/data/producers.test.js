@@ -857,3 +857,94 @@ describe('an empty basket asks nothing, and answers measured-empty (v1.108.31)',
     expect(urlOf(f)).not.toContain('codes=');
   });
 });
+
+// ── The Cruzamento's window is the SERVED coverage (v1.108.39) ───────────────────────────────
+// Until v1.108.39 crossCommonWindow intersected a literal `years` pair per metric in bancos.js,
+// and the literals froze where they were typed: COMEX closed at 2024 with 2025 complete in Gold,
+// so the landing pair (PEVS × COMEX) lost a whole year, and the BFF's own copy disagreed
+// (COMTRADE 1989–2024 there, 2000–2025 here). The window now comes from /api/source-meta.
+// FROZEN is the registry main carried, kept on the stub so the tests fail on main's code for
+// the right reason: it reads these literals instead of what the source serves.
+describe('crossCommonWindow reads the served coverage (v1.108.39)', () => {
+  const FROZEN = { ibge_pevs: [1986, 2025], mdic_comex: [1997, 2024], un_comtrade: [1989, 2024] };
+  const SERVED = { ibge_pevs: [1986, 2025], mdic_comex: [1997, 2026], un_comtrade: [2000, 2025] };
+  const METRICS = ['prod_value', 'exp_value', 'imp_value', 'world_exp', 'internal_value'];
+  const ref = (banco, metric) => ({ banco, metric });
+
+  // The dataStore surface crossCommonWindow reads: hasMeta, loadMeta and meta(id).coverage.
+  // A pending banco has no meta yet (coverage null); a resolved one with no Gold row has a
+  // coverage without years, as the real dataStore gives for SEFAZ.
+  const store = (served, { pending = [] } = {}) => ({
+    hasMeta: (id) => !pending.includes(id),
+    loadMeta: vi.fn(() => new Promise(() => {})),
+    meta: (id) => {
+      if (pending.includes(id)) return { coverage: null };
+      const c = served[id];
+      return { coverage: c ? { yearStart: c[0], yearEnd: c[1] } : { yearStart: undefined, yearEnd: undefined } };
+    },
+  });
+  const load = async (served = SERVED, opts) => {
+    const w = await loadAll(vi.fn(() => new Promise(() => {})));
+    // Every metric id the tests ask for, each with its banco's frozen pair — so main's code
+    // reads the literals, and not its empty-registry fallback (the current year).
+    w.bancoById = (id) => ({ id, short: id, metrics: METRICS.map((m) => ({ id: m, years: FROZEN[id] })) });
+    w.dataStore = store(served, opts);
+    return w;
+  };
+  afterEach(() => { delete window.dataStore; delete window.bancoById; });
+
+  it('the landing pair reaches 2025, the last year both sources serve', async () => {
+    const w = await load();
+    expect(w.crossCommonWindow([ref('ibge_pevs', 'prod_value'), ref('mdic_comex', 'exp_value')]))
+      .toEqual({ y0: 1997, y1: 2025, union: [1986, 2026], pending: false });
+  });
+
+  it('COMTRADE starts where its Gold starts, 2000, not at a typed 1989', async () => {
+    const w = await load();
+    expect(w.crossCommonWindow([ref('un_comtrade', 'exp_value'), ref('ibge_pevs', 'prod_value')]))
+      .toEqual({ y0: 2000, y1: 2025, union: [1986, 2025], pending: false });
+  });
+
+  it('one banco twice keeps its whole span, the partial current year included', async () => {
+    // COMEX exp × imp: the window reaches 2026 (10 months in prod on 2026-11-29); the view
+    // marks it partial, the window does not hide it.
+    const w = await load();
+    expect(w.crossCommonWindow([ref('mdic_comex', 'exp_value'), ref('mdic_comex', 'imp_value')]))
+      .toEqual({ y0: 1997, y1: 2026, union: [1997, 2026], pending: false });
+  });
+
+  it('the window moves with the data, with no code change', async () => {
+    const w = await load({ ...SERVED, ibge_pevs: [1986, 2026], mdic_comex: [1997, 2027] });
+    expect(w.crossCommonWindow([ref('ibge_pevs', 'prod_value'), ref('mdic_comex', 'exp_value')]).y1)
+      .toBe(2026);
+  });
+
+  it('a banco whose coverage has not arrived: pending, no window, and its read is kicked', async () => {
+    const w = await load(SERVED, { pending: ['mdic_comex'] });
+    const out = w.crossCommonWindow([ref('ibge_pevs', 'prod_value'), ref('mdic_comex', 'exp_value')]);
+    expect(out).toEqual({ y0: null, y1: null, union: null, pending: true });
+    expect(w.dataStore.loadMeta).toHaveBeenCalledWith('mdic_comex');
+    expect(w.dataStore.loadMeta).not.toHaveBeenCalledWith('ibge_pevs');
+  });
+
+  it('a banco with no served span is left out; none at all is no window, and says so', async () => {
+    const w = await load({ ibge_pevs: [1986, 2025] });
+    expect(w.crossCommonWindow([ref('ibge_pevs', 'prod_value'), ref('sefaz_nf', 'internal_value')]))
+      .toEqual({ y0: 1986, y1: 2025, union: [1986, 2025], pending: false });
+    expect(w.crossCommonWindow([ref('sefaz_nf', 'internal_value')]))
+      .toEqual({ y0: null, y1: null, union: null, pending: false });
+  });
+
+  it('disjoint spans fall back to the union, as before', async () => {
+    const w = await load({ ibge_pevs: [1986, 1990], mdic_comex: [1997, 2026] });
+    expect(w.crossCommonWindow([ref('ibge_pevs', 'prod_value'), ref('mdic_comex', 'exp_value')]))
+      .toEqual({ y0: 1986, y1: 2026, union: [1986, 2026], pending: false });
+  });
+
+  it("the series shell carries the banco's served span until its read lands", async () => {
+    const w = await load();
+    expect(w.crossSeries('mdic_comex', 'exp_value', {}).coverage).toEqual([1997, 2026]);
+    delete w.dataStore;
+    expect(w.crossSeries('un_comtrade', 'world_exp', {}).coverage).toEqual([0, 0]);
+  });
+});
