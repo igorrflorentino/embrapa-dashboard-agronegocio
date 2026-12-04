@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.33] - 2026-11-29
+## [1.108.34] - 2026-12-04
 
 **Os mapas da Geografia desenham o contorno da UF e do município selecionados.** Fecha a
 pendência registrada nas Notas da v1.108.16: o mapa do Brasil e o mapa municipal entregavam ao
