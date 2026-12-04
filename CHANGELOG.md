@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.32] - 2026-12-04
+## [1.108.35] - 2026-12-04
 
 **As linhas dos gráficos deixam de desenhar o que não existe.** Fecha as pendências registradas nas
 Notas da v1.108.17 e da v1.108.18: o ano que falta no vetor e o preenchimento que atravessa as
