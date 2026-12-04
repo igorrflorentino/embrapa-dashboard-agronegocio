@@ -66,12 +66,19 @@
     // Reporter always NAMES a concrete scope — its default is Brasil, not "everyone" —
     // so it is never "unrestricted" the way the others can be, and a reference that
     // leaves it out describes a wider slice than the panel.
+    // `names`: the countries, when the label only counts them (chipFmt.reporterNames). The
+    // per-product CSV writes them in its abrangencia_geografica column (v1.108.38).
     const reporter = hasCountry
-      ? { label: s.reporter || window.chipFmt.reporter(
-            s.reporters ?? null,
-            universe ? universe.reporters.length : 0,
-            isoNameOf(universe && universe.reporters)),
-          narrowed: true }
+      ? (() => {
+          const sel = s.reporters ?? null;
+          const total = universe ? universe.reporters.length : 0;
+          const nameOf = isoNameOf(universe && universe.reporters);
+          return {
+            label: s.reporter || window.chipFmt.reporter(sel, total, nameOf),
+            narrowed: true,
+            names: window.chipFmt.reporterNames(sel, total, nameOf),
+          };
+        })()
       : null;
 
     const parceiro = hasCountry

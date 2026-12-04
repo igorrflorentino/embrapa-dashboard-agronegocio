@@ -246,7 +246,17 @@ import './countUnits.js';
         }
         // Whose series these are, in a column: a downloaded table has no chip beside it, and
         // until v1.108.3 a file exported under a UF filter carried Brazil's numbers unlabelled.
-        const abrangencia = !f.productUfRequested ? 'Brasil'
+        // In UN COMTRADE they are the REPORTER's: Brasil, every reporter ("Mundo") or the
+        // countries chosen. Until v1.108.38 the column read only the UF filter, and a file
+        // exported with every reporter said "Brasil" over the world's numbers. It now takes the
+        // reporter from the resolver behind the filter strip (window.axisScopeChips), so the
+        // file says what the chip says; several countries, which the chip only counts
+        // ("2 países"), go by name, as the UFs do. A banco without the axis gets no reporter.
+        const reporter = window.axisScopeChips
+          ? window.axisScopeChips(summary || {}, window.bancoById ? window.bancoById(database) : null).reporter
+          : null;
+        const abrangencia = reporter ? ((reporter.names || []).join(', ') || reporter.label)
+          : !f.productUfRequested ? 'Brasil'
           : f.productUfUnavailable ? 'Brasil (este banco não tem séries por UF)'
           : [...((summary || {}).states || [])].sort().join(', ');
         // per-product annual series. productTS.q is in mil t for mass but mi m³ for

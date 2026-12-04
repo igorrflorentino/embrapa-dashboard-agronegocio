@@ -488,7 +488,12 @@ município passes the cascade iff it clears every active facet (intersection).
     plainly that the numbers per product are Brazil's;
   - *resolved* is a measurement: `{}` means the UFs record none of the banco's products.
   The CSV of per-product series carries an `abrangencia_geografica` column ("Brasil", or the
-  UF acronyms), since a file has no chip beside it.
+  UF acronyms), since a file has no chip beside it. In UN COMTRADE, whose series are a
+  reporter's, the column names the reporter (v1.108.38) from the resolver behind the chip row
+  (`window.axisScopeChips(...).reporter`): its label ("Brasil", "Mundo (N)" with N the size of
+  the reporter universe, one country's name), or the countries' names when the label only
+  counts them ("2 países", from `chipFmt.reporterNames`). Until v1.108.38 it read only the UF
+  filter and said "Brasil" under every reporter.
 - **What a sub-UF recorte can and cannot narrow (v1.108.2).** `applyFilters.subUfRequested` is
   true whenever a sub-UF recorte is ASKED for — loading, failed or resolved. Three rules hang
   on it:

@@ -22,6 +22,10 @@ import './territoryCompare.js';
 import './MonetaryNotes.jsx';
 import './seriesUtils.js';
 import './MetricConventions.jsx';
+// The REAL resolver behind the filter strip (v1.108.38): the per-product file names UN COMTRADE's
+// reporter with it, so the test reads the same chip the screen shows.
+import './chipFmt.js';
+import './scopeChips.js';
 
 // ── Capture harness for the download() side-effect ───────────────────────────
 let lastCsv;
@@ -1202,6 +1206,103 @@ describe('exportActiveTableCSV — per-product series of a UF subset', () => {
     stubRegistry(filtered({ productPriceBase: { column: null, month: '2026-10', fxDate: null } }));
     window.exportActiveTableCSV({ view: 'product_compare', summary: { states: ['PA'] }, database: 'ibge_ppm' });
     expect(correcao()).toBe('IPCA · Brasil, a preços de outubro de 2026');
+  });
+});
+
+// ── Whose series, in UN COMTRADE: the reporter (v1.108.38) ─────────────────────────────────
+// The per-product series of UN COMTRADE are a REPORTER's: Brasil by default, every reporter
+// ("Mundo") under rp=ALL, or the countries chosen. Until v1.108.38 the abrangencia_geografica
+// column read only the UF filter, which this banco does not have, so every file said "Brasil":
+// with every reporter, over the world's numbers. The column now says what the filter strip says,
+// from the same resolver (the REAL chipFmt and scopeChips, imported above); several countries,
+// which the chip only counts, go by name, as the UFs do.
+describe('exportActiveTableCSV — per-product series of UN COMTRADE name their reporter', () => {
+  const COMTRADE = { id: 'un_comtrade', short: 'UN COMTRADE', status: 'live',
+    provides: ['product', 'flow', 'partner', 'quality'] };
+  const PAM = { id: 'ibge_pam', short: 'IBGE PAM', status: 'live', provides: ['product', 'geo', 'quality'] };
+  // A reporter universe as /api/countries serves it, cut to four.
+  const UNIVERSE = {
+    reporters: [
+      { code: '076', iso: 'BRA', name: 'Brasil' },
+      { code: '156', iso: 'CHN', name: 'China' },
+      { code: '842', iso: 'USA', name: 'Estados Unidos' },
+      { code: '032', iso: 'ARG', name: 'Argentina' },
+    ],
+    partners: [{ code: '156', iso: 'CHN', name: 'China' }],
+  };
+  const CASTANHA = { code: '080121', name: 'Castanha-do-pará com casca', family: 'mass' };
+  const SERIES = {
+    products: [CASTANHA],
+    productTS: { '080121': [{ y: 2004, v: 12.5, q: 30.1 }, { y: 2005, v: 14.0, q: 28.7 }] },
+    productUfRequested: false, productUfLoading: false, productUfLoadError: null,
+    productUfUnavailable: false, productPriceBase: null,
+  };
+  const exportar = (view, summary, banco = COMTRADE, filtered = SERIES) => {
+    stubRegistry(filtered);
+    window.bancoById = () => banco;
+    window.exportActiveTableCSV({ view, summary, database: banco.id });
+  };
+  // The column, row by row. No cell here holds a ';', so splitting on it is safe.
+  const abrangencias = () => {
+    const [cabecalho, ...linhas] = lastCsv.replace('﻿', '').split('\n');
+    const i = cabecalho.split(';').indexOf('abrangencia_geografica');
+    return linhas.map((l) => l.split(';')[i]);
+  };
+  // What the filter strip writes beside the screen (window.activeFilterChips, the strip's own list).
+  const chipDoReporter = (summary) =>
+    window.activeFilterChips(summary, COMTRADE).find((c) => c.k === 'Reporter').v;
+
+  beforeEach(() => { window.comtradeCountries = () => UNIVERSE; });
+  afterEach(() => { delete window.comtradeCountries; });
+
+  it.each(['product_profile', 'product_compare'])(
+    '%s: every reporter — each row says "Mundo", as the chip does, never "Brasil"', (view) => {
+      exportar(view, { reporters: '__all__' });
+      expect(abrangencias()).toEqual(['Mundo (4)', 'Mundo (4)']);
+      expect(chipDoReporter({ reporters: '__all__' })).toBe('Mundo (4)');
+    });
+
+  it('one country: its name, as the chip writes it', () => {
+    exportar('product_profile', { reporters: ['CHN'] });
+    expect(abrangencias()).toEqual(['China', 'China']);
+    expect(chipDoReporter({ reporters: ['CHN'] })).toBe('China');
+  });
+
+  it('several countries, which the chip only counts: by name, sorted, in one cell', () => {
+    exportar('product_compare', { reporters: ['USA', 'ARG'] });
+    expect(chipDoReporter({ reporters: ['USA', 'ARG'] })).toBe('2 países');
+    // The comma makes the CSV quote the cell.
+    expect(abrangencias()).toEqual(['"Argentina, Estados Unidos"', '"Argentina, Estados Unidos"']);
+  });
+
+  it('Brasil by default: the one case the old column got right, and still gets', () => {
+    exportar('product_profile', {});
+    expect(abrangencias()).toEqual(['Brasil', 'Brasil']);
+    expect(chipDoReporter({})).toBe('Brasil');
+  });
+
+  it('the label the filter menu published wins, as it does on the chip', () => {
+    // The apply path hands the strip a ready label (summary.reporter); a restored link carries
+    // only the codes, resolved against the universe. The file follows whichever the chip shows.
+    exportar('product_profile', { reporters: '__all__', reporter: 'Mundo (203)' });
+    expect(abrangencias()[0]).toBe('Mundo (203)');
+    expect(chipDoReporter({ reporters: '__all__', reporter: 'Mundo (203)' })).toBe('Mundo (203)');
+  });
+
+  it('before the country list arrives, the file says what the chip says then', () => {
+    window.comtradeCountries = () => null;
+    exportar('product_profile', { reporters: ['CHN'] });
+    expect([abrangencias()[0], chipDoReporter({ reporters: ['CHN'] })]).toEqual(['CHN', 'CHN']);
+    exportar('product_profile', { reporters: '__all__' });
+    expect([abrangencias()[0], chipDoReporter({ reporters: '__all__' })]).toEqual(['Mundo', 'Mundo']);
+  });
+
+  it('a banco without the reporter axis ignores one left in the selection: IBGE keeps its rule', () => {
+    exportar('product_profile', { reporters: '__all__' }, PAM);
+    expect(abrangencias()).toEqual(['Brasil', 'Brasil']);
+    exportar('product_profile', { reporters: '__all__', states: ['PA', 'AM'] }, PAM,
+      { ...SERIES, productUfRequested: true });
+    expect(abrangencias()).toEqual(['"AM, PA"', '"AM, PA"']);
   });
 });
 

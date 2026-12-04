@@ -52,6 +52,18 @@ window.chipFmt = {
     return `${sel.length} países`;
   },
 
+  // The reporters' names when `reporter` above only COUNTS them ("2 países"), sorted; null in
+  // every other case, where the label already names the scope (Brasil, Mundo, one country).
+  // Same arguments, same branches: the label and the names cannot describe two selections.
+  // The chip has the filter menu beside it to say which countries; a downloaded file has not,
+  // and the per-product CSV writes these names (v1.108.38), as it writes the UFs' acronyms
+  // where the Geografia chip says "2 UFs".
+  reporterNames(sel, total, nameOf) {
+    if (!Array.isArray(sel) || sel.length < 2 || (total && sel.length >= total)) return null;
+    return sel.map((iso) => (nameOf && nameOf(iso)) || iso)
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  },
+
   // COMTRADE país parceiro → chip. sel = null (all) | ISO array; total = partner universe.
   partner(sel, total, nameOf) {
     if (sel == null || !Array.isArray(sel) || sel.length === 0 || (total && sel.length >= total)) {

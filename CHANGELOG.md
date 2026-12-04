@@ -7,6 +7,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.38] - 2026-12-04
+
+**O CSV por produto do UN COMTRADE diz de que país é a série.** Fecha o achado das Notas da
+v1.108.12. No Perfil do produto e no Comparativo entre produtos, a coluna `abrangencia_geografica`
+do arquivo olhava só o filtro de UF, que o UN COMTRADE não tem, e por isso dizia "Brasil" em toda
+linha. Só que a série por produto desse banco é a do país reporter escolhido: o Brasil, todos os
+países ("Mundo") ou os países escolhidos. Com todos os países, o arquivo trazia os números do mundo
+com "Brasil" em cada linha. A tela já dizia certo, no chip "Reporter" da faixa de filtros, na
+janela de confirmação do CSV e na citação.
+
+### Corrigido
+- **A coluna diz o que o chip diz.** No UN COMTRADE, `abrangencia_geografica` vem do mesmo
+  resolvedor que escreve o chip "Reporter" na faixa de filtros, na janela de confirmação e na
+  citação (`window.axisScopeChips`): "Brasil", "Mundo (203)" ou o nome do país. O 203 é o tamanho
+  da lista de países reporter do filtro, como no chip.
+- **Vários países saem pelo nome.** O chip só os conta ("2 países"). O arquivo não tem o menu de
+  filtros ao lado, então escreve os nomes em ordem alfabética, numa célula só ("China, EUA"),
+  como já escreve as siglas das UFs onde o chip de Geografia diz "2 UFs". Os nomes vêm de
+  `chipFmt.reporterNames`, ao lado da regra do rótulo e com os mesmos argumentos: o rótulo e os
+  nomes não descrevem seleções diferentes.
+- **Os outros bancos não mudam.** No IBGE e no COMEX, a coluna segue a regra da v1.108.3:
+  "Brasil", as siglas das UFs, ou "Brasil (este banco não tem séries por UF)". Um país reporter
+  que tenha ficado na seleção também não muda nada ali.
+- `docs/frontend_data_contract.md` diz o que a coluna traz no UN COMTRADE.
+- Conferido contra a produção (só leitura), em 2026-12-04, com o código do `main` e o desta
+  versão. O arquivo foi montado pelo código real do painel (`applyFilters` e `prepareTableCSV`,
+  com os módulos que a tela carrega) sobre as respostas de `/api/snapshot`, `/api/product-ts` e
+  `/api/countries`, lidas pelo cliente de teste do Flask. Valores em US$ e R$ nominais, todos os
+  fluxos somados, como no padrão da tela:
+
+  | recorte | linhas | chip "Reporter" | `abrangencia_geografica` antes | agora |
+  |---|---|---|---|---|
+  | UN COMTRADE, Perfil do produto, soja (120190), todos os países (`rp=ALL`) | 26 | Mundo (203) | Brasil | Mundo (203) |
+  | idem, China (`rp=CHN`) | 24 | China | Brasil | China |
+  | UN COMTRADE, Comparativo entre produtos, soja e castanha-do-pará com casca (080121), China e EUA | 52 | 2 países | Brasil | China, EUA |
+  | UN COMTRADE, Perfil do produto, soja, padrão (sem `rp`) | 26 | Brasil | Brasil | Brasil |
+  | IBGE PAM, Perfil do produto, soja em grão (40124) | 52 | (não tem) | Brasil | Brasil |
+  | idem, PR e SC | 52 | (não tem) | PR, SC | PR, SC |
+
+  Fora dessa coluna, nenhuma célula muda nos seis arquivos. Com todos os países, a linha de 2025
+  do arquivo de antes trazia US$ 146,4 bi de soja, a soma de todos os países reporter, com
+  "Brasil" ao lado. A série do Brasil, no mesmo ano, é de US$ 43,9 bi.
+- PENDENTE, antes do merge: as mesmas cenas na tela, pelo botão "Exportar CSV" de uma prévia
+  local contra a produção. O servidor de prévia pede aprovação no app do computador.
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 11 testes novos:
+  - `csvExport.cov.test.js` (8): com todos os países, cada linha diz "Mundo", no Perfil do
+    produto e no Comparativo entre produtos; um país sai pelo nome, e vários pelos nomes em
+    ordem; o Brasil por padrão; o rótulo publicado pelo menu de filtros prevalece, como no chip;
+    antes de a lista de países chegar, o arquivo diz o que o chip diz nesse momento (o código do
+    país); um banco sem o eixo ignora o país reporter deixado na seleção (IBGE PAM, com e sem
+    UFs). Cada caso compara a célula com o chip da faixa (`window.activeFilterChips`), sobre o
+    `chipFmt` e o `scopeChips` reais.
+  - `chipFmt.test.js` (3): os nomes de vários países, em ordem; nenhum nome quando o rótulo já
+    diz o escopo; os nomes existem exatamente quando o rótulo é uma contagem.
+- Contraprova com o código do `main` (os testes desta versão sobre `csvExport.js`,
+  `scopeChips.js` e `chipFmt.js` de lá): 9 reprovam. Os 6 do arquivo esperam o país e recebem
+  "Brasil"; os 3 do formatador não acham `chipFmt.reporterNames`. Só com o `csvExport.js` do
+  `main`, os mesmos 6 reprovam. Os 2 controles (o Brasil por padrão e o IBGE) passam nos dois.
+- vitest: 2.555 passando em 113 arquivos (11 a mais que na v1.108.33), com a cobertura acima dos
+  mínimos (89,68% das instruções, 81,53% dos ramos, 87,99% das funções, 92,14% das linhas),
+  numa rodada só. pytest: 2.685 passando (15 pulados no Windows, que só rodam no Linux),
+  cobertura de 99,33%, sem mudança no Python. `npm run lint`, `npm run build`, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **Vários países pelo nome é uma escolha.** O chip conta os países e o arquivo os nomeia,
+  seguindo o precedente da própria coluna, que nomeia as UFs. Voltar à contagem é uma linha em
+  `csvExport.js`.
+- **"Mundo (203)" conta a lista, não o ano.** No arquivo, como no chip, o 203 é o número de países
+  da lista de reporters do filtro. Cada linha é um ano, e nem todo país publicou em todos os anos.
+- **Fica para outra versão: a série agregada não diz de onde é.** O arquivo da Visão geral e de
+  Valor e volume (`serie_agregada`) não tem coluna de abrangência nenhuma. No UN COMTRADE com
+  todos os países, ele traz a série do mundo; no IBGE com UFs escolhidas, a das UFs. Nada no
+  arquivo diz isso.
+- **Fica para outra versão: fluxo e parceiro não saem em arquivo nenhum.** Um arquivo do COMEX ou
+  do UN COMTRADE baixado só com a exportação, ou do UN COMTRADE só com a China como parceiro, não
+  diz isso em coluna nenhuma.
+- **Fica para outra versão: o valor nominal antigo sai 0 no arquivo.** Na PAM, em R$ nominais, a
+  soja de 1974 a 1982 vale de R$ 0,003 a R$ 0,15 depois da conversão das moedas antigas para o
+  real (`historical_currency_factors`). A coluna escreve reais inteiros, e o arquivo traz valor 0
+  e preço 0 nesses anos, ao lado de milhões de toneladas: o valor existe, e o zero diz o
+  contrário. Visto ao conferir esta versão. Não muda aqui, e a tela não foi conferida.
+
 ## [1.108.33] - 2026-11-29
 
 **As tabelas pré-agregadas passam a parear valor e quantidade por construção.** Fecha o terceiro
