@@ -61,6 +61,21 @@ dos três modos não casava com nenhum gráfico, e o cartão ficava sem desenho.
   antes da v1.108.13) nunca é lida como baixa, e um ano sem preço não tem o que qualificar. Hoje
   nada aparece: medido na produção em 2026-12-04, os 781 pontos do preço de exportação (Brasil e
   as 27 UFs, de 1997 a 2024) se apoiam em 100% do valor, como na v1.108.13.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-12-04, com o código do
+  `main` e o desta versão:
+
+  | onde (Cruzamento entre fontes) | antes | agora |
+  |---|---|---|
+  | `xs=comex:exp_value\|ibge_pevs:prod_value` | pede `banco=comex&metric=exp_value&y0=1986&y1=2025`; "Não há ano em que todas as séries tenham medida…"; "Fontes IBGE PEVS · IBGE PEVS" e "Séries 2 de 4"; uma linha sem nome, atribuída ao IBGE PEVS, na tabela; a citação nomeia "IBGE PEVS · IBGE PEVS" e "comex:exp_value × Valor da extração vegetal (IBGE PEVS)" | nenhum pedido a `banco=comex`; base 100 em 1986; "Fontes IBGE PEVS" e "Séries 1 de 4"; a nota "Séries do link que ficaram de fora: comex:exp_value (nenhum banco com esse nome). …"; a citação nomeia só "Valor da extração vegetal (IBGE PEVS)"; o link regravado sem o par |
+  | `xs=sefaz_nf:internal_value\|ibge_pevs:prod_value` | pede `banco=sefaz_nf&metric=internal_value&y0=2010&y1=2024`; "Não há ano…"; o SEFAZ com "—" na tabela, mesmo com a maturidade (planejado) já carregada | o mesmo pedido sai uma vez, enquanto a maturidade carrega; quando ela chega, o par sai: a nota "Valor das operações · SEFAZ NFe (banco ainda sem dados)", a base 100 em 1986 e o link sem o par |
+  | `xs=ibge_pevs:prod_value&xm=xyz` | nenhum gráfico no cartão, nenhum modo ligado, `xm=xyz` no link | "Base 100" ligado e desenhado, `xm=base100` no link |
+  | `xs=ibge_pevs:prod_value\|mdic_comex:exp_price` (controle) | base 100 em 1997; extração de 8,28 a 6,5 R$ bi; preço de 0,32 a 0,39 US$/kg; nenhuma nota de cobertura | igual; os 28 pontos do preço no Brasil têm `pricedShare` 1, e nenhuma nota aparece |
+
+  - Enquanto a maturidade carrega, nada é recusado por palpite, e a tela mostra o estado de antes
+    até `/api/source-meta` responder: 13 s nesta leitura, com o cache da produção frio. O teste de
+    ponta a ponta abre com a maturidade já conhecida e por isso não vê esse pedido.
+  - As capturas de antes e depois estão na pasta de notas das sessões, no computador local
+    (`v1.108.34_cena*.jpg`).
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
@@ -74,8 +89,9 @@ dos três modos não casava com nenhum gráfico, e o cartão ficava sem desenho.
       padrão quando nada sobra; espaços em volta do par;
     - o modo (4): os três que a perspectiva oferece, e três que nenhum gráfico desenha;
     - o link regravado (1): só os pares desenhados, com o modo da base 100;
-    - a tela (4): nenhum pedido a `banco=comex` nem a `banco=sefaz_nf`, a base 100 da série
-      verdadeira e a nota de cada caso; a nota de cobertura do preço; o modo desconhecido.
+    - a tela (4): nenhum pedido a `banco=comex` nem a `banco=sefaz_nf` (este com a maturidade
+      já conhecida), a base 100 da série verdadeira e a nota de cada caso; a nota de cobertura do
+      preço; o modo desconhecido.
   - `ViewCrossSource.cov.test.jsx` (12): a nota de cobertura e as marcas da tabela; um ano de preço
     inteiro nas pontas; "0,03%"; só o ano abaixo de 90% (nem 90% exatos, nem a parcela
     desconhecida, nem um ano sem preço; e, sem nota, o estado medido na produção); a nota nos três
