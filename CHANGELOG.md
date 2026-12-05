@@ -143,6 +143,17 @@ linha nenhuma saía com o valor em lacuna e a quantidade em 0.
   territórios (#635) passaram a mostrar no ano sem registro. É a mesma pergunta do mês sem linha
   na Sazonalidade e tendências, onde o mapa de calor escreve 0 e o Perfil sazonal médio deixa o
   ano de fora. Uma regra única para o COMEX está em aberto.
+- **Outro limite: a família é decidida pela grade inteira, não pelo período de cada código.** A
+  camada de dados (`quantityKeysPresent`) e a série nacional (`censusKeys`) olham todos os anos
+  juntos para saber quais famílias a grade mede. No snapshot do COMEX, 43 dos 55 códigos medidos
+  em volume e 27 dos 63 medidos em massa têm período mais curto que os 30 anos da série: o
+  44032000 vai até 2016, e o 44031100 começa em 2017. Numa cesta que mistura famílias, um ano fora
+  do período dos códigos de uma família lê 0, com "Nenhuma operação registrada". Isso é verdade
+  para os códigos da cesta, mas o produto pode ter saído por um código anterior. Nas leituras
+  medidas nenhuma célula muda: sem cesta, há massa e volume em alguma UF em cada um dos 30 anos,
+  e a cesta de soja não tem volume. Antes desta versão, esses lugares já apareciam com 0, sob "a
+  fonte as registra com quantidade zero", então nada piora. O período de cada código fica para a
+  mesma decisão da regra única do COMEX.
 - **A varredura não vê a soma crua.** Ela procura `|| 0`, `*` e `/` sobre um campo anulável, e não
   `s + u.q_mass`, que também transforma o nulo em 0. A soma das regiões tinha essa forma e foi
   corrigida à mão.
