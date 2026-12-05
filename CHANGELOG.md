@@ -113,9 +113,9 @@ agrupamentos só da PAM, a soja entre eles, deixam de mostrar uma metade de extr
     massa: 60 sem nenhuma linha de exportação, e Goiás no açaí e Mato Grosso na castanha-de-caju,
     que só exportaram em 2026, depois do último ano de produção.
   - Agora esse recorte toma os anos cobertos do país: os anos em que o país exportou algum código
-    do agrupamento. É a mesma regra que decide os pontos da série nacional, e por isso o recorte
-    da UF e o Brasil ficam coerentes. A leitura é a do recorte Brasil, com a mesma consulta e a
-    mesma chave de cache.
+    do agrupamento. É a mesma regra que decide os pontos da série nacional, e por isso esse
+    recorte e o Brasil ficam coerentes (o recorte que exportou, não: ver as Notas). A leitura é a
+    do recorte Brasil, com a mesma consulta e a mesma chave de cache.
   - Antes do primeiro desses anos, o país não tem linha de exportação: o ano sem linha é falta de
     código, não zero, e fica fora da série e do acumulado. No açaí, a série começa em 2018.
   - Em cada ano coberto, o coeficiente é 0% sobre a produção publicada acima de zero. O ano em
@@ -393,11 +393,27 @@ agrupamentos só da PAM, a soja entre eles, deixam de mostrar uma metade de extr
 - Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
   nova e leva tag, pela política de release. Nenhum build do dbt.
 - Fora desta versão, para os leitores:
-  - No recorte que exportou só em parte dos anos cobertos, o ano coberto em que a UF não exportou
-    fica fora da série (o gráfico abre uma lacuna) e conta como zero no acumulado, cuja janela
-    cobre todo ano de produção completa. É assim desde antes desta versão. Medido na produção
-    (2026-12-05): 144 dos 262 recortes por UF que exportaram, 964 anos. Se esse ano é zero ou
-    lacuna é uma decisão à parte, fora desta versão.
+  - No recorte de uma UF que exportou só em parte dos anos cobertos, o acumulado não começa antes
+    do primeiro ano em que ela exportou nem termina depois do último: a janela fica dentro da
+    série do próprio recorte. O ano coberto sem exportação fica fora da série. Dentro desse
+    intervalo, conta como zero no acumulado (o gráfico abre uma lacuna); antes ou depois dele,
+    fica fora do acumulado também. O mapa do recorte Brasil dá a essa mesma UF a janela do país,
+    em que todo ano sem exportação conta como zero, e por isso os dois publicam números
+    diferentes para ela. É assim desde antes desta versão. Medido na produção (2026-12-05), nos
+    262 recortes por UF que exportaram:
+    - 144 têm anos sem exportação dentro do próprio intervalo, 964 anos; 196 têm anos cobertos
+      antes ou depois dele, 2.622 anos.
+    - 159 publicam um coeficiente diferente do que o mapa do Brasil dá à mesma UF. Nos 153 com
+      número dos dois lados, o recorte sai sempre maior, de 1,001 a 1.031 vezes o número do mapa
+      (mediana 1,43). O milho na Paraíba, por exemplo, sai com 44,25% no recorte, cuja janela é
+      só 2019, e com 1,04% no mapa. Nos outros 6, um dos dois lados fica sem número.
+    - Antes desta versão, nas 5 UFs da sonda (AC, CE, DF, PA e RJ), 35 dos 51 recortes com série
+      diferiam do mapa; nesta, 34 deles. A castanha-de-caju no RJ deixou de diferir porque ficou
+      sem coeficiente nos dois: recusada no mapa e, no recorte, com produção zero na janela que
+      sobra depois dos anos recusados (2016–2025).
+    - Se esse ano é zero ou lacuna é uma decisão à parte, fora desta versão. Ela decide também a
+      janela: com zero, o recorte que exportou tomaria a do país, como o que não exportou nada já
+      toma, e esse dá à UF a linha que ela tem no mapa.
   - A composição do carvão vegetal mostra a PEVS numa série só, "Extração vegetal (nativa) e
     silvicultura (plantada)": o servidor manda por UF a soma da PEVS, não a de cada tabela.
     Separar as duas, a pergunta natural daquele cartão, pede a produção por tabela no contrato.

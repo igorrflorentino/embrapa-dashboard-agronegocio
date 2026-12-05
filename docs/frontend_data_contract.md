@@ -891,11 +891,21 @@ summed and what is checked for completeness are the same rows.
     are identical before and after; the 62 come out 53 at 0% (12 carvão vegetal with the
     production refused, DF and RO with refused years) and 9 without a coefficient (açaí in GO,
     MG, MS, PI and SE, castanha-de-caju in AC, castanha-do-pará in PB, PI and RN).
-  - A recorte that exported in only part of the covered years is computed as before: a covered
-    year in which it did not export stays out of its series (the chart breaks the line there)
-    and counts as zero in the cumulative figures, whose window spans every complete calendar
-    year (measured 2026-12-05: 144 of the 262 exporting UF recortes, 964 years). Whether that
-    year is a zero or a gap is a separate decision.
+  - A recorte that exported in only part of the covered years is computed as before. Its
+    cumulative window never starts before the first year it exported nor ends after the last
+    (`_complete_window` stays inside the recorte's own series). A covered year with no export
+    stays out of its series; inside that span it counts as zero in the cumulative figures (the
+    chart breaks the line there), and before or after it, it is out of them too. The "Brasil"
+    map gives the same UF the country's window, where every such year counts as zero, so the
+    two publish different coefficients for it. Measured 2026-12-05 over the 262 exporting UF
+    recortes: 144 have no-export years inside their span (964 years) and 196 have covered years
+    before or after it (2,622 years); 159 publish a coefficient other than the map's row for
+    that UF. In the 153 with a number on both sides the recorte is always the larger, 1.001× to
+    1,031× (median 1.43×; milho in PB, 44.25% over 2019 alone against 1.04%), and in the other
+    6 one side has no number. Already so before v1.108.41 (35 of the 51 recortes with a series
+    in the 5 probed UFs, 34 now). Whether that year is a zero or a gap is a separate decision,
+    and it decides the window too: a zero would give these recortes the country's window, as
+    the no-export recorte already has.
 - `sideTables: {pevs: [tabela], pam: [tabela]}` lists the tables in which each survey has a
   production code of the agrupamento, from the same components; an empty list is no half there.
   The view names every half from it: the composition's series, title and legend, the map's
