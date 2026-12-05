@@ -877,20 +877,32 @@ The two value series carry a `priceBase` (IPCA); the four quantity series carry 
 ## 6. Product crosswalk (brief §6) — `gold_produto_agrupamento`
 
 The keystone for every cross-source join (export coefficient, market share, price
-spread, trade mirror, harvest→shipment lag). Resolved table, grain `(source, code)`:
+spread, trade mirror, harvest→shipment lag). Resolved table, grain `(source, code, tabela)`:
+the product identity of every banco since v1.47.0, guarded by the
+`unique_combination_of_columns` in `dbt/models/gold/_gold.yml`. A code is an identity only
+together with its table: a join on `(source, code)` alone could fan a code out over two tables
+of a banco and double a sum.
 
 | column | meaning |
 |---|---|
-| `agrupamento_id` | stable slug: `castanha_do_para`, `madeira_em_tora` |
+| `agrupamento_id` | stable slug: `castanha_do_para`, `carvao_vegetal`, `soja` |
 | `agrupamento_nome` | display name |
-| `source` | `pevs` \| `comex` \| `comtrade` |
-| `code` | exact code in that source (PEVS code / NCM8 / HS6) |
+| `source` | `pevs` \| `pam` \| `ppm` \| `comex` \| `comtrade` (PAM and PPM since v1.24.18) |
+| `code` | exact code in that source (SIDRA product code / NCM8 / HS6) |
+| `tabela` | the table the code is in: `289` (native extraction) or `291` (silviculture) for `pevs`, `5457` for `pam`, `3939` (herds) or `74` (animal products) for `ppm`; `ncm` and `hs`, ids the project chose, for `comex` and `comtrade` |
 
-**Usage** — join each fact's product code to get a comparable agrupamento:
+Measured in prod on 2026-12-05 (the columns by `bq show --schema`, the values by one read-only
+`group by source`): 259 rows, all with a table. `comex` has 121 rows over 19 agrupamentos,
+`comtrade` 100 over 17, `pam` 14 over 14, `ppm` 14 over 14 and `pevs` 10 over 6, with codes in
+both the 289 and the 291. No code repeats across the tables of a banco today; the grain allows
+it.
+
+**Usage** — join each fact's product code, and its table, to get a comparable agrupamento:
 ```sql
 SELECT x.agrupamento_id, SUM(c.val_yearfx_usd) AS comex_exp_usd
 FROM gold.gold_comex_flows c
-JOIN gold.gold_produto_agrupamento x ON x.source='comex' AND x.code = c.ncm_code
+JOIN gold.gold_produto_agrupamento x
+  ON x.source = 'comex' AND x.code = c.ncm_code AND x.tabela = c.tabela
 WHERE c.flow='export'
 GROUP BY x.agrupamento_id
 ```

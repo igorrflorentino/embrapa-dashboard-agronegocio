@@ -138,6 +138,11 @@ agrupamentos só da PAM, a soja entre eles, deixam de mostrar uma metade de extr
 - §6 de `docs/frontend_data_contract.md`: ao lado da nota de 2023 ("COMEX exports ÷ PEVS
   production"), que fica como está, uma frase diz que o coeficiente divide hoje pela produção
   PEVS + PAM (desde a v1.58.0), lida por (código, tabela) desde a v1.108.41.
+- §6 do contrato, a tabela de `gold_produto_agrupamento`, a ponte que o coeficiente lê: dizia a
+  granularidade `(source, code)` e só `pevs | comex | comtrade` em `source`. Passa a dizer o que
+  a tabela tem, medido na produção em 2026-12-05: cinco colunas, `tabela` incluída, a
+  granularidade `(source, code, tabela)` da v1.47.0, os cinco valores de `source` (`pam` e `ppm`
+  entraram na v1.24.18) e 259 linhas. O exemplo de consulta passa a casar também a tabela.
 - A produção do coeficiente vem de `gateway.fetch_production_by_uf_yearly`, o leitor que já
   servia o mapa de calor ano × UF: uma leitura memoizada por componente, sobre a série inteira e
   sem recorte, então todo recorte a reaproveita, e o que se soma e o que se confere são as mesmas
@@ -226,10 +231,10 @@ agrupamentos só da PAM, a soja entre eles, deixam de mostrar uma metade de extr
 - O trabalho desta versão faturou cerca de 3,5 GiB, quase tudo no mínimo de 10 MB por consulta: a
   sonda antes/depois, 72 respostas em cada versão, 2,56; a medição da cobertura por código, 0,54;
   a medição por UF, 0,19; a do rendimento pareado, 0,14; a das linhas sem quantidade, 0,06; as
-  duas contagens de jobs, 0,04. A sonda de custo e a das tabelas de cada lado não faturaram nada
-  (a execução a seco é gratuita e as consultas reais vieram do cache). A conta é por intervalo e
-  forma de consulta: 0,71 GiB dos mesmos intervalos são leituras de tela e do cubo por município
-  de outra sessão e ficam de fora.
+  duas contagens de jobs, 0,04; a leitura da ponte para a §6, 0,01 (uma consulta). A sonda de
+  custo e a das tabelas de cada lado não faturaram nada (a execução a seco é gratuita e as
+  consultas reais vieram do cache). A conta é por intervalo e forma de consulta: 0,71 GiB dos
+  mesmos intervalos são leituras de tela e do cubo por município de outra sessão e ficam de fora.
 
 ### Notas
 - Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
