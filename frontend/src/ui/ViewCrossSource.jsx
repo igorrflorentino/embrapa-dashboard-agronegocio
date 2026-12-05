@@ -256,10 +256,20 @@ function ViewCrossSource({ value, onChange }) {
       }))
       .find((x) => x.conv && window.inflacaoAltaNoPeriodo(x.conv, x.inicio)) || null
     : null;
-  // Declared dollars with no correction (the trade series): what the Multi-fonte views say.
+  // Declared dollars with no correction: what the Multi-fonte views say. No Cruzamento series is
+  // read that way since v1.108.45 (the trade series are corrected by the US CPI); the rule still
+  // reads each response, so a series served in declared money keeps its caveat.
   const temDolarNominal = window.serieNominal
     ? items.some((it) => !it.loading && /^US\$/.test(it.unit || '') && window.serieNominal(it))
     : false;
+  // The series whose declared trade has no corrected value in some year of the window, wholly or
+  // in part (`valueGap`, v1.108.45): a COMEX month can land before the CPI of that month, and the
+  // year's corrected sum would skip it in silence. Each is named by its series and index.
+  const lacunas = items
+    .map((it) => ({
+      it, conv: window.convencaoDaColuna && window.convencaoDaColuna(it.valueColumn || it.priceBase?.column),
+    }))
+    .filter(({ it, conv }) => !it.loading && conv && it.valueGap && (it.valueGap.years || []).length);
 
   // ── Chart series in the shape each chart expects ──────────────────────
   // Ano-base COMUM às séries exibidas (ver seriesUtils.commonBaseYear): indexar cada
@@ -481,7 +491,8 @@ function ViewCrossSource({ value, onChange }) {
                 {/* What the value is, from the series' own response: the index and the month of
                     a corrected series, "valores nominais" for declared money (v1.108.39). "R$ bi
                     · a preços de outubro de 2026" (v1.105.0) did not say by which index, and the
-                    trade series did not say they are not corrected at all. */}
+                    trade series did not say they were not corrected at all. Since v1.108.45 they
+                    are, by the US CPI, and the same phrase names it. */}
                 {[it.bancoShort, it.loading ? '…' : it.unit,
                   window.correcaoDaSerie ? window.correcaoDaSerie(it) : null]
                   .filter(Boolean).join(' · ')}
@@ -490,8 +501,8 @@ function ViewCrossSource({ value, onChange }) {
           ))}
         </div>
         {/* The two caveats of the other screens, for the series that need them (v1.108.39):
-            corrected values of years up to 1994 are indicative, and a nominal dollar series
-            compares years in dollars of different years. */}
+            corrected values of years up to 1994 are indicative (a Brazilian index: the PEVS
+            value), and a nominal dollar series compares years in dollars of different years. */}
         {inflacaoAlta && window.HighInflationNote && (
           <window.HighInflationNote conventions={inflacaoAlta.conv} start={inflacaoAlta.inicio} />
         )}
@@ -504,6 +515,10 @@ function ViewCrossSource({ value, onChange }) {
             período selecionado — a comparação com os anos completos não é direta.
           </p>
         )}
+        {window.SeriesValueGapNote && lacunas.map(({ it, conv }) => (
+          <window.SeriesValueGapNote key={`lacuna-${it.key}`} nome={`${it.label} · ${it.bancoShort}`}
+            gap={it.valueGap} correcao={conv.correction} preco={it.family === 'ratio'} />
+        ))}
         {/* The price stands on the shipments with both measures; a year where they hold too
             little of the value says so, by name, with the wording of the other price screens. */}
         {items.filter((it) => it.precoParcial.length).map((it) => (

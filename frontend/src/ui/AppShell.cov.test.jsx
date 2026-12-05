@@ -1050,7 +1050,8 @@ describe('AppShell — the banco level on a cross-source picker', () => {
 // ── The Cruzamento's detailed reference describes what the screen draws (v1.108.39) ─────────
 // It wrote the ACTIVE banco's period (another screen's summary) and the global convention
 // ("BRL · IPCA (…) · t · m³") over series the BFF serves in conventions of their own: the PEVS
-// value always corrected by the IPCA, the trade in declared dollars and thousands of tonnes.
+// value always corrected by the IPCA, the trade in dollars corrected by the US CPI (declared
+// dollars until v1.108.45) and thousands of tonnes.
 // And it named no UF, so a Cruzamento of Pará was cited as national. It now reads
 // window.crossReading, the same call the view draws with, so the reference names the window on
 // screen, the UF, and what each series is, from each series' own response.
@@ -1062,7 +1063,8 @@ describe('AppShell — the Cruzamento reference reads what the screen draws (v1.
   };
   const COMEX = {
     banco: 'comex', label: 'Valor exportado (FOB)', unit: 'US$ bi', bancoMeta: { short: 'COMEX' },
-    loading: false, valueColumn: 'val_yearfx_usd', priceBase: null,
+    loading: false, valueColumn: 'val_real_cpi_usd',
+    priceBase: { column: 'val_real_cpi_usd', month: '2026-10', fxDate: null },
   };
   const leitura = (over = {}) => ({
     refs: [{ b: 'ibge_pevs', m: 'prod_value' }, { b: 'comex', m: 'exp_value' }],
@@ -1097,9 +1099,19 @@ describe('AppShell — the Cruzamento reference reads what the screen draws (v1.
     const txt = detalhada();
     expect(txt).toContain('Recorte: 1997–2025.');
     expect(txt).toContain('Convenções métricas: Valor da extração vegetal (IBGE PEVS) em R$ bi, corrigido pelo '
-      + 'IPCA, a preços de outubro de 2026; Valor exportado (FOB) (COMEX) em US$ bi, valores nominais.');
+      + 'IPCA, a preços de outubro de 2026; Valor exportado (FOB) (COMEX) em US$ bi, corrigido pelo CPI, '
+      + 'a preços de outubro de 2026.');
     expect(txt).not.toContain('2010–2024');   // the summary of the single-banco screens
     expect(txt).not.toContain('BRL');
+  });
+
+  it('a series served in declared dollars is still cited as nominal: the phrase reads the column', () => {
+    // No Cruzamento series is served this way since v1.108.45; the reference still says what
+    // the response says, never a correction the series does not carry.
+    window.crossReading = vi.fn(() => leitura({
+      series: [PEVS, { ...COMEX, valueColumn: 'val_yearfx_usd', priceBase: null }],
+    }));
+    expect(detalhada()).toContain('Valor exportado (FOB) (COMEX) em US$ bi, valores nominais.');
   });
 
   it('a window reaching a partial year says so', () => {

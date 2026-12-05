@@ -536,10 +536,11 @@ describe('ViewCrossSource — o mês a cujos preços está a série corrigida', 
 
 // ── What each series is, from its own response (v1.108.39) ──────────────────────────────────
 // The Cruzamento does not follow the strip's convention: the server fixes each series' own (the
-// PEVS value in R$ corrected by the IPCA, the trade in declared dollars). The screen said so of
-// neither, and the reference wrote the GLOBAL convention over both — "Nominal" over a corrected
-// series. `valueColumn` is the column the server read; a null `priceBase` alone cannot tell a
-// nominal series from a corrected one whose tables lack the base columns.
+// PEVS value in R$ corrected by the IPCA; the trade in dollars corrected by the US CPI since
+// v1.108.45, declared dollars until then). The screen said so of neither, and the reference
+// wrote the GLOBAL convention over both — "Nominal" over a corrected series. `valueColumn` is the
+// column the server read; a null `priceBase` alone cannot tell a nominal series from a corrected
+// one whose tables lack the base columns.
 describe('ViewCrossSource — what each series is (v1.108.39)', () => {
   beforeEach(async () => { await import('./MonetaryNotes.jsx'); });
 
@@ -556,14 +557,28 @@ describe('ViewCrossSource — what each series is (v1.108.39)', () => {
     };
   };
   const BASE = { column: 'val_real_ipca_brl', month: '2026-10', fxDate: null };
+  const BASE_CPI = { column: 'val_real_cpi_usd', month: '2026-10', fxDate: null };
 
-  it('declared dollars say they are nominal, and the screen adds the nominal-series caveat', () => {
+  it('the trade value is corrected by the US CPI, named with its month, and gets no nominal caveat (v1.108.45)', () => {
+    comColunas(
+      { 'ibge_pevs:prod_value': 'val_real_ipca_brl', 'mdic_comex:exp_value': 'val_real_cpi_usd' },
+      { 'ibge_pevs:prod_value': { priceBase: BASE }, 'mdic_comex:exp_value': { priceBase: BASE_CPI } });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(legenda(container, 'Valor da produção'))
+      .toBe('IBGE · R$ mil · corrigido pelo IPCA, a preços de outubro de 2026');
+    expect(legenda(container, 'Valor exportado'))
+      .toBe('MDIC · US$ mil · corrigido pelo CPI, a preços de outubro de 2026');
+    expect(container.querySelector('.nominal-series-note')).toBeNull();
+    // The chip's tooltip reads the same response, through the same phrase.
+    const chip = [...container.querySelectorAll('.xs-chip')].find((b) => b.textContent.includes('Valor exportado'));
+    expect(chip.getAttribute('title')).toBe('soma, corrigido pelo CPI, a preços de outubro de 2026 · Valor');
+  });
+
+  it('a series served in declared dollars still says it is nominal, with the caveat: the rule reads the response', () => {
     comColunas(
       { 'ibge_pevs:prod_value': 'val_real_ipca_brl', 'mdic_comex:exp_value': 'val_yearfx_usd' },
       { 'ibge_pevs:prod_value': { priceBase: BASE } });
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
-    expect(legenda(container, 'Valor da produção'))
-      .toBe('IBGE · R$ mil · corrigido pelo IPCA, a preços de outubro de 2026');
     expect(legenda(container, 'Valor exportado')).toBe('MDIC · US$ mil · valores nominais');
     expect(container.querySelector('.nominal-series-note')).toBeTruthy();
   });
@@ -575,12 +590,13 @@ describe('ViewCrossSource — what each series is (v1.108.39)', () => {
     expect(container.querySelector('.nominal-series-note')).toBeNull();
   });
 
-  it('the export price, in declared dollars per kilo, is nominal too', () => {
-    comColunas({ 'mdic_comex:exp_price': 'val_yearfx_usd' });
+  it('the export price, in dollars per kilo, is corrected by the US CPI too (v1.108.45)', () => {
+    comColunas({ 'mdic_comex:exp_price': 'val_real_cpi_usd' }, { 'mdic_comex:exp_price': { priceBase: BASE_CPI } });
     const { container } = render(<ViewCrossSource
       value={{ ...defaultState(), series: [{ b: 'mdic_comex', m: 'exp_price' }] }} onChange={vi.fn()} />);
-    expect(legenda(container, 'Preço médio')).toBe('MDIC · US$/kg · valores nominais');
-    expect(container.querySelector('.nominal-series-note')).toBeTruthy();
+    expect(legenda(container, 'Preço médio'))
+      .toBe('MDIC · US$/kg · corrigido pelo CPI, a preços de outubro de 2026');
+    expect(container.querySelector('.nominal-series-note')).toBeNull();
   });
 
   it('a corrected series served without its month names the index, never a guessed month', () => {
@@ -599,8 +615,8 @@ describe('ViewCrossSource — what each series is (v1.108.39)', () => {
   });
 
   it('a series on its way claims nothing: "…" for the unit, no phrase, no caveat', () => {
-    comColunas({ 'mdic_comex:exp_value': 'val_yearfx_usd' },
-      { 'mdic_comex:exp_value': { loading: true, unit: '', points: [] } });
+    comColunas({ 'mdic_comex:exp_value': 'val_real_cpi_usd' },
+      { 'mdic_comex:exp_value': { loading: true, unit: '', points: [], priceBase: BASE_CPI } });
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
     expect(legenda(container, 'Valor exportado')).toBe('MDIC · …');
     expect(container.querySelector('.nominal-series-note')).toBeNull();
@@ -644,6 +660,73 @@ describe('ViewCrossSource — what each series is (v1.108.39)', () => {
       desde(1990, 'val_yearfx_usd');
       const { container } = render(<ViewCrossSource value={umaSerie} onChange={vi.fn()} />);
       expect(container.querySelector('.high-inflation-note')).toBeNull();
+    });
+
+    it('control: a trade series corrected by the US CPI from 1990 gets no note (a Brazilian-index rule)', () => {
+      desde(1990, 'val_real_cpi_usd');
+      const { container } = render(<ViewCrossSource
+        value={{ ...defaultState(), series: [{ b: 'mdic_comex', m: 'exp_value' }] }} onChange={vi.fn()} />);
+      expect(container.querySelector('.high-inflation-note')).toBeNull();
+    });
+  });
+
+  // ── Part of the declared trade with no corrected value (v1.108.45) ───────────────────────
+  // A COMEX month can land before the CPI of that month: Gold leaves its corrected value NULL,
+  // and the year's corrected sum skipped it in silence — the point fell by its value. The server
+  // names it (`valueGap`); the screen says which year, how much of the declared value, why, and
+  // what it does to the point. Shares come from the series' own response, per year.
+  describe('a year whose declared trade has no corrected value', () => {
+    const comLacuna = (k, gap, extra = {}) => {
+      const orig = window.crossSeries;
+      window.crossSeries = (b, m, opts) => {
+        const s = orig(b, m, opts);
+        if (!s || `${b}:${m}` !== k) return s;
+        return { ...s, valueColumn: 'val_real_cpi_usd', priceBase: BASE_CPI, valueGap: gap, ...extra };
+      };
+    };
+    const nota = (c) => c.querySelector('.series-value-gap-note')?.textContent ?? null;
+    const ULTIMO_MES = { years: [2020], partial: [2020], shares: { 2020: 0.12 }, valuedRange: [2018, 2020] };
+
+    it('part of the latest year: names the series, the share of the declared value, the reason, the effect', () => {
+      comLacuna('mdic_comex:exp_value', ULTIMO_MES);
+      const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+      expect(nota(container)).toBe('Valor exportado · MDIC: 12,0% do valor declarado de 2020 não tem correção '
+        + 'pelo CPI. O CPI desse período ainda não entrou na base. O valor de 2020 soma só o restante.');
+    });
+
+    it('the export price does not fall with the month left out: it stands on the rest', () => {
+      comLacuna('mdic_comex:exp_price', ULTIMO_MES);
+      const { container } = render(<ViewCrossSource
+        value={{ ...defaultState(), series: [{ b: 'mdic_comex', m: 'exp_price' }] }} onChange={vi.fn()} />);
+      expect(nota(container)).toContain('Preço médio (US$/kg) · MDIC: 12,0% do valor declarado de 2020');
+      expect(nota(container)).toContain('O preço de 2020 se apoia só no restante.');
+    });
+
+    it('a whole year with no corrected value has no point, and the note says so', () => {
+      comLacuna('mdic_comex:exp_value',
+        { years: [2020], partial: [], shares: { 2020: 1 }, valuedRange: [2018, 2019] });
+      const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+      expect(nota(container)).toBe('Valor exportado · MDIC: não há valor corrigido pelo CPI em 2020. '
+        + 'O CPI desse período ainda não entrou na base. A série não tem ponto em 2020.');
+    });
+
+    it('a tiny share keeps its digits: never "0,0%", which would read as nothing left out', () => {
+      comLacuna('mdic_comex:exp_value', { ...ULTIMO_MES, shares: { 2020: 0.0004 } });
+      const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+      expect(nota(container)).toContain('0,04% do valor declarado de 2020');
+    });
+
+    it('control: no gap, a series on its way, or one with no corrected column, gets no note', () => {
+      comLacuna('mdic_comex:exp_value', null);
+      expect(nota(render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />).container)).toBeNull();
+      cleanup();
+      stubGlobals();
+      comLacuna('mdic_comex:exp_value', ULTIMO_MES, { loading: true, unit: '', points: [] });
+      expect(nota(render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />).container)).toBeNull();
+      cleanup();
+      stubGlobals();
+      comLacuna('mdic_comex:exp_value', ULTIMO_MES, { valueColumn: null, priceBase: null });
+      expect(nota(render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />).container)).toBeNull();
     });
   });
 });

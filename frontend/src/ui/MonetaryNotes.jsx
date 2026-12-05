@@ -101,7 +101,8 @@ window.cambioDe = (pb) => {
 
 // ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.39) ──────────────────────
 // O Cruzamento não segue a convenção da faixa: o servidor fixa a de cada série (o valor do
-// PEVS em R$ corrigidos pelo IPCA; o do comércio nos US$ declarados). Até a v1.108.39 a
+// PEVS em R$ corrigidos pelo IPCA; o do comércio, desde a v1.108.45, em US$ corrigidos pelo
+// CPI dos EUA — até então, nos US$ declarados). Até a v1.108.39 a
 // referência escrevia a convenção global, "Nominal", sobre a série corrigida. Estas frases
 // saem da PRÓPRIA resposta da série: `valueColumn`, a coluna que o servidor leu, e o mês do
 // `priceBase`. Um `priceBase` nulo sozinho NÃO quer dizer nominal: é também o de uma série
@@ -252,6 +253,63 @@ window.valueGapMotivo = (gap, conv) => {
   };
 };
 
+// ── Uma série do Cruzamento com parte do valor sem correção (v1.108.45) ─────────────────────
+// O Cruzamento compara anos, e por isso corrige cada série de dinheiro pelo índice da moeda
+// dela: o comércio em US$ pelo CPI dos EUA. Um mês do COMEX pode chegar antes do CPI daquele
+// mês, e o Gold deixa o valor corrigido do mês vazio até o índice entrar — o IPCA chegou depois
+// do seu mês do COMEX em cinco dos seis meses de maio a outubro de 2026. A soma do ano pulava
+// esse mês calada, e o ponto do ano caía com ele. O servidor diz onde, no formato do `valueGap`
+// do snapshot (ValueGapNote, acima): os anos (`years`), quais deles têm valor corrigido no resto
+// do ano (`partial`), o primeiro e o último ano com valor (`valuedRange`, de onde sai o motivo)
+// e, POR ANO, quanto do valor declarado ficou de fora (`shares`) — aqui cada ano é um ponto da
+// série, não a parcela de uma soma. Uma soma de parte do ano cai junto com o que falta; um preço
+// não cai, mas se apoia só no restante — daí `preco`.
+function SeriesValueGapNote({ nome, gap, correcao, preco = false }) {
+  if (!gap || !Array.isArray(gap.years) || !gap.years.length) return null;
+  const parciais = (gap.partial || []).filter((y) => gap.years.includes(y));
+  const inteiros = gap.years.filter((y) => !parciais.includes(y));
+  const motivo = _motivo({ inteiros, parciais, unit: null, correcao, valuedRange: gap.valuedRange });
+  // fmtPctSig: uma parcela pequena não vira "0,0%", que se leria como nada de fora.
+  const formata = window.fmtPctSig || window.fmtPct;
+  const parcela = (y) => {
+    const s = gap.shares && gap.shares[String(y)];
+    return typeof s === 'number' ? formata(s) : null;
+  };
+  const partes = _lista(parciais.map((y) => (parcela(y) ? `${parcela(y)} em ${y}` : String(y))));
+  let fato;
+  if (!parciais.length) {
+    fato = `não há valor corrigido pelo ${correcao} em ${_anos(inteiros)}.`;
+  } else if (!inteiros.length && parciais.length === 1) {
+    const p = parcela(parciais[0]);
+    fato = `${p ? `${p} do` : 'parte do'} valor declarado de ${parciais[0]} não tem correção pelo ${correcao}.`;
+  } else if (!inteiros.length) {
+    fato = `parte do valor declarado não tem correção pelo ${correcao}: ${partes}.`;
+  } else {
+    fato = `não há valor corrigido pelo ${correcao} em ${_anos(inteiros)}, e parte do valor `
+      + `declarado não tem correção: ${partes}.`;
+  }
+  const umParcial = parciais.length === 1;
+  let sobreParciais = null;
+  if (parciais.length && preco) {
+    sobreParciais = umParcial
+      ? `o preço de ${parciais[0]} se apoia só no restante`
+      : `os preços de ${_anos(parciais)} se apoiam só no restante`;
+  } else if (parciais.length) {
+    sobreParciais = umParcial
+      ? `o valor de ${parciais[0]} soma só o restante`
+      : `os valores de ${_anos(parciais)} somam só o restante`;
+  }
+  const sobreInteiros = inteiros.length ? `a série não tem ponto em ${_anos(inteiros)}` : null;
+  const consequencia = [sobreInteiros, sobreParciais].filter(Boolean).join(', e ');
+  return (
+    <p className="caption series-value-gap-note" style={{ marginTop: 8 }}>
+      <strong>{nome}:</strong> {fato}
+      {motivo && ` ${motivo}`}
+      {` ${consequencia.charAt(0).toUpperCase()}${consequencia.slice(1)}.`}
+    </p>
+  );
+}
+
 // ── Anos de inflação muito alta ─────────────────────────────────────────────────────────────
 // O valor anual de cada produto é corrigido pela MÉDIA do índice do ano (v1.103.0; antes era o
 // índice de dezembro, que subestimava os anos até 1994 em 1,1× a 3,5×). A média é o estimador
@@ -338,6 +396,7 @@ function NominalSeriesNote() {
 window.listaAnosBR = _anos;
 window.faixasAnosBR = _faixas;
 window.ValueGapNote = ValueGapNote;
+window.SeriesValueGapNote = SeriesValueGapNote;
 window.NominalSeriesNote = NominalSeriesNote;
 window.HighInflationNote = HighInflationNote;
 window.PriceBaseSkewNote = PriceBaseSkewNote;
