@@ -187,7 +187,13 @@ function semSegundaUF({ uf, nUfs, umNoRanking, fora, abaixo }) {
 // cumulative figures before it; this note says which years and what each one lacks, because
 // nothing disappears silently. An agrupamento with NO code in a survey (carvão vegetal has no
 // PAM) does not show here: it lacks nothing.
-function AnosForaDoCoeficiente({ anos, janela, nome }) {
+//
+// In a recorte that exported nothing (`semExportacao`) the reason is another, and so is the
+// text: nothing exported over a published production above zero is an exact 0%, so the server
+// refuses only the years in which what IBGE published sums to zero, where the coefficient could
+// be 0 ÷ 0. Those years sit inside the country's window, which the recorte takes, and its 0%
+// stands: neither "larger than it is" nor "out of the cumulative" is true of them.
+function AnosForaDoCoeficiente({ anos, janela, nome, semExportacao }) {
   if (!anos || !anos.length) return null;
   const porTabela = new Map();
   anos.forEach(({ y, missing }) => (missing || []).forEach((t) => {
@@ -196,15 +202,48 @@ function AnosForaDoCoeficiente({ anos, janela, nome }) {
   const partes = [...porTabela].map(([t, ys]) =>
     `${window.faixasAnosBR(ys)}, sem ${quantidadeDa(nome(t))}`);
   const um = anos.length === 1;
+  const ficam = um ? 'Esse ano fica' : 'Esses anos ficam';
   return (
     <p className="caption coef-anos-fora" style={{ padding: '10px 4px 2px' }}>
       <strong>{um ? 'Ano fora do coeficiente' : 'Anos fora do coeficiente'}:</strong>{' '}
-      {partes.join('; ')}. Sem uma das quantidades que medem este agrupamento, a produção do
-      ano fica incompleta, e o coeficiente sairia maior do que o real.{' '}
-      {um ? 'Esse ano fica' : 'Esses anos ficam'} como lacuna no gráfico
-      {janela
-        ? ` e fora do acumulado (${janela.y0}–${janela.y1}).`
-        : ', e sem ano completo não há acumulado.'}
+      {partes.join('; ')}.{' '}
+      {semExportacao ? (
+        <>
+          {um ? 'Nesse ano' : 'Nesses anos'} falta uma das quantidades que medem este
+          agrupamento, e o que o IBGE publicou soma zero: o coeficiente pode ser 0 ÷ 0.{' '}
+          {ficam} como lacuna no gráfico.
+        </>
+      ) : (
+        <>
+          Sem uma das quantidades que medem este agrupamento, a produção do ano fica
+          incompleta, e o coeficiente sairia maior do que o real.{' '}
+          {ficam} como lacuna no gráfico
+          {janela
+            ? ` e fora do acumulado (${janela.y0}–${janela.y1}).`
+            : ', e sem ano completo não há acumulado.'}
+        </>
+      )}
+    </p>
+  );
+}
+
+// A recorte that exported nothing in the years the country did takes the country's years and
+// window (v1.108.41, decided 2026-12-05): the series covers the years in which the country
+// exported some code of the agrupamento. Before the first of them a year has no customs row
+// in the country, a missing code rather than a zero, and stays out of the series and of the
+// cumulative figures. One sentence says so, so that a series that starts in 2018 (açaí) is
+// read for what it is. With no production either, there is no coefficient, and it says that.
+function AnosDoPais({ serie, nacional, plural }) {
+  if (!serie || !serie.length) return null;
+  const quem = plural ? 'as UFs do recorte não exportaram' : 'esta UF não exportou';
+  const nemProduziu = nacional.production === 0 && nacional.coefPct == null;
+  return (
+    <p className="caption coef-anos-pais" style={{ padding: '10px 4px 2px' }}>
+      A série cobre os anos em que o país exportou algum código do agrupamento, de{' '}
+      {serie[0].y} a {serie[serie.length - 1].y}, e nesses anos {quem}{' '}
+      {nemProduziu
+        ? `nem ${plural ? 'produziram' : 'produziu'} nada: não há coeficiente.`
+        : 'nada.'}
     </p>
   );
 }
@@ -235,7 +274,10 @@ const regraZero = (janela) => (
     dado, não zero), e a soma do resto não seria a produção dela. Por isso essas UFs ficam fora
     do ranking e da composição.</>
 );
-function UFsForaDoCoeficiente({ byUf, nome, janela }) {
+// `recorte`: the country's sum, which closes the last list, is no figure of a recorte. Only a
+// recorte that exported nothing shows these lists (any other one ends its window at its first
+// incomplete year), and its production is refused there.
+function UFsForaDoCoeficiente({ byUf, nome, janela, recorte }) {
   const grupos = new Map();
   (byUf || []).forEach((u) => (u.missing || []).forEach(({ tabela, years }) => {
     const tipo = u.coefPct === 0 ? 'zero' : 'fora';
@@ -259,7 +301,7 @@ function UFsForaDoCoeficiente({ byUf, nome, janela }) {
         itens={g.itens}
         substantivo="UFs"
         regra={ultimoDoTipo
-          ? <>{regra}{i === lista.length - 1
+          ? <>{regra}{i === lista.length - 1 && !recorte
             ? <> A produção do país soma o que o IBGE publicou em cada ano.</> : null}</>
           : null} />
     );
@@ -379,14 +421,22 @@ function ViewExportCoef() {
         {/* As DUAS metades do denominador. A composição é separável e é o que o
             pesquisador quer ver; a RAZÃO não é — dividir todas as exportações por só
             uma das metades é exatamente o defeito que esta versão corrige. */}
+        {/* A production the server refuses (null: a recorte that exported nothing, with an
+            incomplete year in the window) is a dash, never "— mil t", and the sub says why. */}
         <window.KpiCardSpark
           label="Produção considerada"
-          value={msNum(nat.production) + ' mil t'}
-          sub={subProducao} />
+          value={msUnit(nat.production, '', ' mil t', 0)}
+          sub={nat.production === null ? 'incompleta · falta uma das quantidades' : subProducao} />
       </div>
 
-      <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} nome={nome} />
-      <UFsForaDoCoeficiente byUf={data.byUf} nome={nome} janela={data.window} />
+      {data.noExports && (
+        <AnosDoPais serie={data.timeseries} nacional={nat}
+          plural={(data.states || []).length > 1} />
+      )}
+      <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} nome={nome}
+        semExportacao={data.noExports} />
+      <UFsForaDoCoeficiente byUf={data.byUf} nome={nome} janela={data.window}
+        recorte={Boolean(uf)} />
 
       <window.MaterialityFloorNote
         dropped={floor.dropped}

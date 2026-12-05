@@ -544,6 +544,28 @@ def test_serialize_export_coef_leva_a_janela_e_os_anos_recusados():
     vazio = s.serialize_export_coef({"unit": "mil t", "by_uf": [], "timeseries": []})
     assert vazio["window"] is None and vazio["incompleteYears"] == []
     assert vazio["sideTables"] is None
+    # Only a recorte with no year of its own says so (v1.108.41).
+    assert ec["noExports"] is False and vazio["noExports"] is False
+
+
+def test_serialize_export_coef_diz_quando_o_recorte_nao_exportou():
+    """A recorte that exported nothing takes the country's years (v1.108.41): the flag travels
+    so the view can say why the series starts where it does."""
+    ec = s.serialize_export_coef(
+        {
+            "unit": "mil t",
+            "by_uf": [],
+            "national": {"production": 4.0, "exportV": 0.0, "coefPct": 0.0},
+            "timeseries": [{"y": 2018, "v": 0.0}],
+            "states": ["AC"],
+            "window": {"y0": 2018, "y1": 2018},
+            "incomplete_years": [],
+            "side_tables": {"pevs": ["289"], "pam": []},
+            "no_exports": True,
+        }
+    )
+    assert ec["noExports"] is True
+    assert ec["timeseries"] == [{"y": 2018, "v": 0.0}]
 
 
 def test_serialize_value_added_pivots_per_level():

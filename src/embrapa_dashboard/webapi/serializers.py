@@ -1091,6 +1091,10 @@ def serialize_export_coef(d: dict) -> dict:
         # {'pevs': [...], 'pam': [...]}, from which the view names the halves (v1.108.41).
         # None when the payload has no production side to name (a refusal).
         "sideTables": d.get("side_tables"),
+        # True when the recorte exported nothing in the years the country did, whose years and
+        # window it then takes (seam_cross._export_coef_sem_exportacao, v1.108.41): the view
+        # says why the series starts where it does.
+        "noExports": bool(d.get("no_exports")),
     }
     if d.get("incompatible"):
         out["incompatible"] = True
