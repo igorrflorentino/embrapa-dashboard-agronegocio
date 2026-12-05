@@ -3,7 +3,7 @@
 // unchanged — but now with zoom/pan/hover (the point of the Plotly migration).
 //   data: [{ uf|name, [valueKey] }]  ·  labeled by d.uf||d.name, value at bar tip.
 
-import { Plot, baseLayout, ptBrLinearAxis, ptBrMagnitude, resolveColor, seriesMax } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, ptBrMagnitude, resolveColor, seriesMax } from './_base';
 
 function BarChart({ data = [], height = 200, color = 'var(--viz-2)', label = '', valueKey = 'value', compact = true, hoverKey = null, hoverLabel = '' }) {
   const c = resolveColor(color);
@@ -28,13 +28,15 @@ function BarChart({ data = [], height = 200, color = 'var(--viz-2)', label = '',
       text: vals.map((v) => (v == null ? '' : compact ? ptBrMagnitude(v) : v.toLocaleString('pt-BR'))),
       textposition: 'outside',
       cliponaxis: false,
-      // Segunda grandeza opcional no hover (a BASE por trás da razão que a barra
-      // desenha — p.ex. a área colhida sob o rendimento). Sem `hoverKey` o template é
-      // o de antes, byte a byte, para os demais chamadores.
-      customdata: hoverKey ? data.map((d) => d[hoverKey]) : undefined,
+      // The hover's figures are written by the chart (ptBrHoverNumber), never "0,00" for a
+      // value above zero. The optional second one is the BASE behind the ratio the bar
+      // draws (e.g. the harvested area under the yield), in whole units as `,.0f` wrote it,
+      // and with the decimals its first significant digit needs below one (0,4 ha, not "0").
+      hovertext: vals.map((v) => ptBrHoverNumber(v)),
+      customdata: hoverKey ? data.map((d) => ptBrHoverNumber(d[hoverKey], 0)) : undefined,
       hovertemplate: hoverKey
-        ? `<b>%{y}</b>  %{x:,.2f}<br>${hoverLabel}: %{customdata:,.0f}<extra></extra>`
-        : '<b>%{y}</b>  %{x:,.2f}<extra></extra>',
+        ? `<b>%{y}</b>  %{hovertext}<br>${hoverLabel}: %{customdata}<extra></extra>`
+        : '<b>%{y}</b>  %{hovertext}<extra></extra>',
       name: label,
     },
   ];

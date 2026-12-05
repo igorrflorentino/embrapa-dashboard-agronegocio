@@ -4,7 +4,9 @@
 // now with zoom/pan/hover. Handles any number of series and any mix of units.
 //   series: [{ label, color, unit, bancoShort, data: [{ y, v }] }]
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, withAlpha, yearAxis } from './_base';
+import {
+  Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, withAlpha, yearAxis,
+} from './_base';
 import { withIsolatedPoints } from './isolatedPoints';
 
 function StackedPanels({ series = [], panelHeight = 150 }) {
@@ -37,7 +39,9 @@ function StackedPanels({ series = [], panelHeight = 150 }) {
       line: { color: c, width: 2, shape: 'linear' },
       fill: 'tozeroy',
       fillcolor: withAlpha(c, 0.1),
-      hovertemplate: `<b>%{x}</b>  %{y:,.2f}${unit}<extra>${s.label || ''}</extra>`,
+      // Each figure written by the chart (ptBrHoverNumber), never "0,00" for a value above zero.
+      hovertext: data.map((d) => ptBrHoverNumber(d.v)),
+      hovertemplate: `<b>%{x}</b>  %{hovertext}${unit}<extra>${s.label || ''}</extra>`,
       name: s.label || '',
     };
   });

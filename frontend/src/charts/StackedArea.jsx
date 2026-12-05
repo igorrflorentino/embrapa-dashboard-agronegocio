@@ -6,7 +6,7 @@
 // caller already renders its own legend for the same series (e.g. ViewQuality's
 // qa-legend row, ViewCuratedAnalyses' Legend/pc-legend) so they don't duplicate.
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
 
 function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, showLegend = true }) {
   const palette = vizPalette();
@@ -22,7 +22,10 @@ function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, sh
       line: { color, width: 1, shape: 'linear' },
       fillcolor: color,
       name: sr.name || sr.code || `Série ${i + 1}`,
-      hovertemplate: '<b>%{fullData.name}</b>  %{y:,.2f}<extra></extra>',
+      // The layer's own figure, written by the chart (ptBrHoverNumber), never "0,00" for a
+      // value above zero.
+      hovertext: (sr.data || []).map((d) => ptBrHoverNumber(d[valueKey])),
+      hovertemplate: '<b>%{fullData.name}</b>  %{hovertext}<extra></extra>',
     };
   });
 
