@@ -195,6 +195,9 @@ import './countUnits.js';
     // the series follow both; and no file said the flow or the partner, so a file of the imports
     // read the same as one of the exports. The quality file takes none of them: the quality
     // reads are the whole banco's, whatever the half, the level, the flow or the partner.
+    // Each column says where the ROW's numbers come from. A row that sums products sums what
+    // the filter chose, so these cells say the filter; the per-product file's rows are one
+    // product each, and there tabela_sidra names that product's own half (eixosDoProduto).
     const eixosDaLinha = [
       ...(origem ? [['tabela_sidra', origem]] : []),
       ...(nivel ? [['nivel_industrializacao', nivel]] : []),
@@ -360,12 +363,31 @@ import './countUnits.js';
         // the internal ids (mass, volume, count). A family the registry has no name for, like
         // 'desconhecida', has none on any screen either: its cell stays empty.
         const familiaDe = (fam) => ((window.UNIT_FAMILIES || {})[fam] || {}).label || '';
+        // tabela_sidra has ONE definition in every file: the half, or the halves, the row's
+        // numbers come from (v1.108.38). A row here is one product, and a product belongs to one
+        // half, so the cell names THAT half, with the filter's labels. Under both halves madeira
+        // em tora, lenha and carvão vegetal come out twice under one name (3435/3457, 3434/3456,
+        // 3433/3455), and "ambas as metades" on every row left the code as the only way to tell
+        // them apart. Under one half every row says that half, which the filter guarantees. A
+        // product whose half the payload does not carry says the chosen half, or nothing under
+        // both: the file does not guess a half. The level stays the filter's: the products list
+        // carries no level, and a level never makes two rows share a name.
+        const opcoesMetade = origem ? window.tabelaOptionsFor(database) : null;
+        const filtroMetade = (summary || {}).tabela;
+        const metadeDe = (prod) => {
+          const propria = (opcoesMetade || []).find((o) => o.value !== 'all' && o.value === prod.tabela);
+          if (propria) return propria.label;
+          return filtroMetade && filtroMetade !== 'all' ? origem : '';
+        };
+        const eixosDoProduto = (prod) => eixosDaLinha.map(([coluna, valor]) =>
+          (coluna === 'tabela_sidra' ? metadeDe(prod) : valor));
         const rows = [];
         Object.entries(f.productTS).forEach(([code, series]) => {
           const prod = PRODS.find(p => p.code === code) || {};
           const escala = FAM_Q[prod.family] || null;
           const qUnit = escala ? escala.unit(prod) : '';
           const familia = familiaDe(prod.family);
+          const eixosDaSerie = eixosDoProduto(prod);
           // With no scale, a quantity that did arrive is not written either: under a guessed
           // multiplier it would be a number in no known unit, and the price and its share with it.
           series.forEach(d => rows.push([
@@ -377,7 +399,7 @@ import './countUnits.js';
             escala ? celulaParcela(d) : '',
             familia,
             abrangencia,
-            ...eixosCells,
+            ...eixosDaSerie,
           ]));
         });
         // The units the file's rows are in, for the confirmation window: this file carries

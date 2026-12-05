@@ -387,19 +387,21 @@ describe('exportActiveTableCSV — per-product series with per-family units', ()
     expect(lines[0]).toBe('ano;codigo;produto;valor_BRL;quantidade;unidade;preco_implicito_BRL;'
       + 'parcela_do_valor_no_preco;familia;abrangencia_geografica;tabela_sidra;correcao_monetaria');
     const body = lines.slice(1);
+    // tabela_sidra is each row's own half (v1.108.38); these products carry none, and under both
+    // halves the file does not guess one, so the cell is empty.
     // mass row: q*1e3 = 2000 t, price 1e6 ÷ 2000 = 500 per t, on all of the value
     // (a cell with a decimal comma is quoted by toCSV's esc — the same as the share column).
     // The family by the panel's name (until v1.108.14 the internal id: mass, volume, count).
-    expect(body).toContain(`2020;P1;Açaí;1000000;2000;t;500;"100,00%";Massa;Brasil;ambas as metades;${CORRECAO_CSV}`);
+    expect(body).toContain(`2020;P1;Açaí;1000000;2000;t;500;"100,00%";Massa;Brasil;;${CORRECAO_CSV}`);
     // volume row: q*1e6 = 2000000 m³, price 0,5 per m³
-    expect(body).toContain(`2020;P2;Madeira;1000000;2000000;m³;"0,5";"100,00%";Volume;Brasil;ambas as metades;${CORRECAO_CSV}`);
+    expect(body).toContain(`2020;P2;Madeira;1000000;2000000;m³;"0,5";"100,00%";Volume;Brasil;;${CORRECAO_CSV}`);
     // count row: q*1e6, named by what it counts (until v1.108.7 every count said "un"); with
     // no priced pair the price and its share are empty cells
-    expect(body).toContain(`2020;P3;Bovino;1000000;2000000;cabeças;;;Contagem;Brasil;ambas as metades;${CORRECAO_CSV}`);
+    expect(body).toContain(`2020;P3;Bovino;1000000;2000000;cabeças;;;Contagem;Brasil;;${CORRECAO_CSV}`);
     // A product with no family keeps its value, and nothing else is known: no quantity (until
     // v1.108.10 `(d.q || 0)` wrote a 0), no unit (until v1.108.14 a fallback to mass wrote `t`)
     // and no family name.
-    expect(body).toContain(`2020;P9;Sem família;1000000;;;;;;Brasil;ambas as metades;${CORRECAO_CSV}`);
+    expect(body).toContain(`2020;P9;Sem família;1000000;;;;;;Brasil;;${CORRECAO_CSV}`);
   });
 
   // ── v1.108.10: the price in the file is the screen's, over the SAME rows ──────────────
@@ -1809,7 +1811,10 @@ describe('exportActiveTableCSV — the series files say the PEVS half and the in
       .toEqual([['tabela_sidra', 'Extração vegetal (nativa)'], ['nivel_industrializacao', 'Commodity Pura']]);
   });
 
-  it('the grid file’s names and cells: every half and level by default, the labels when narrowed', () => {
+  // tabela_sidra has one definition in every file: the half, or the halves, the row's numbers
+  // come from. A row of the aggregate series sums what the filter chose, as a grid row does, so
+  // both say the filter; a row of the per-product file is one product, and says its own half.
+  it('the files that sum products: the grid file’s names and cells, every half and level by default', () => {
     const TODOS = window.nivelOptionsFor('ibge_pevs').map((o) => o.value);
     const CASOS = [
       [{}, ['ambas as metades', 'todos os níveis']],
@@ -1818,12 +1823,58 @@ describe('exportActiveTableCSV — the series files say the PEVS half and the in
         ['Silvicultura (plantada)', 'Commodity Pura + Manufaturado Industrial']],
     ];
     for (const [summary, [metade, nivel]] of CASOS) {
-      for (const view of ['geo', ...SERIES]) {
+      for (const view of ['geo', 'overview', 'value']) {
         exportar(view, summary);
         expect(eixos('tabela_sidra', 'nivel_industrializacao'), `${view} ${JSON.stringify(summary)}`)
           .toEqual([['tabela_sidra', metade], ['nivel_industrializacao', nivel]]);
       }
     }
+  });
+
+  // Madeira em tora, lenha and carvão vegetal exist in BOTH halves under one name (codes 3435/
+  // 3457, 3434/3456, 3433/3455). Under both halves the per-product file has two rows a year with
+  // the same `produto`, and until this column named each row's half only the code told them
+  // apart: "ambas as metades" on every row.
+  const MADEIRAS = {
+    ...GRADE,
+    products: [
+      { code: '3435', name: 'Madeira em tora', family: 'volume', tabela: '289' },
+      { code: '3457', name: 'Madeira em tora', family: 'volume', tabela: '291' },
+    ],
+    productTS: { 3435: [{ y: 2024, v: 1, q: 1 }], 3457: [{ y: 2024, v: 5, q: 3 }] },
+  };
+  // [codigo, produto, tabela_sidra, nivel_industrializacao] of each row of the file just written.
+  const linhasDoProduto = () => {
+    const [cod, prod, metade, nivel] = ['codigo', 'produto', 'tabela_sidra', 'nivel_industrializacao']
+      .map((c) => colunaDoCsv(c));
+    return cod.map((c, i) => [c, prod[i], metade[i], nivel[i]]);
+  };
+
+  it.each(['product_profile', 'product_compare'])(
+    'PEVS %s, both halves: two rows with the same name say different halves', (view) => {
+      stubRegistry(MADEIRAS);
+      window.bancoById = () => IBGE_PEVS;
+      window.exportActiveTableCSV({ view, summary: {}, database: 'ibge_pevs' });
+      expect(linhasDoProduto()).toEqual([
+        ['3435', 'Madeira em tora', 'Extração vegetal (nativa)', 'todos os níveis'],
+        ['3457', 'Madeira em tora', 'Silvicultura (plantada)', 'todos os níveis'],
+      ]);
+    });
+
+  it('PEVS per product, one half chosen: every row says that half', () => {
+    // As the server answers under tb=291: the planted half's series only.
+    stubRegistry({ ...MADEIRAS, productTS: { 3457: MADEIRAS.productTS[3457] } });
+    window.bancoById = () => IBGE_PEVS;
+    window.exportActiveTableCSV({ view: 'product_compare', summary: { tabela: '291' }, database: 'ibge_pevs' });
+    expect(linhasDoProduto()).toEqual([['3457', 'Madeira em tora', 'Silvicultura (plantada)', 'todos os níveis']]);
+  });
+
+  it('a product whose half the payload does not carry: the chosen half, or nothing under both', () => {
+    // GRADE's P1 has no `tabela`. The file does not guess a half for it.
+    exportar('product_compare', { tabela: '289' });
+    expect(eixos('tabela_sidra')).toEqual([['tabela_sidra', 'Extração vegetal (nativa)']]);
+    exportar('product_compare', {});
+    expect(eixos('tabela_sidra')).toEqual([['tabela_sidra', '']]);
   });
 
   it('in the trade bancos, the level before the flow and the partner, in the grid file’s order', () => {

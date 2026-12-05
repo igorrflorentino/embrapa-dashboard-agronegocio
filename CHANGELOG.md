@@ -27,7 +27,8 @@ v1.108.14, e as outras quatro foram vistas ao conferir a primeira:
 - os arquivos de série não diziam a metade do PEVS nem o nível de industrialização, que os
   arquivos de Geografia, de Concentração e do Comparativo entre territórios já diziam. A série
   do PEVS só da extração nativa, a só da silvicultura e a das duas juntas saíam com o mesmo
-  cabeçalho e o mesmo nome de arquivo.
+  cabeçalho e o mesmo nome de arquivo. Com as duas metades, o arquivo por produto traz madeira em
+  tora, lenha e carvão vegetal duas vezes por ano com o mesmo nome, e só o código as separava.
 
 A tela já dizia o país, o fluxo, o parceiro, a metade e o nível, nos chips da faixa de filtros,
 na janela de confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao lado.
@@ -78,7 +79,20 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
   traziam: "Extração vegetal (nativa)", "Silvicultura (plantada)" ou "ambas as metades"; o nível
   escolhido, vários unidos por " + " onde o chip os conta, ou "todos os níveis". O servidor
   filtra as séries pelos dois eixos, como filtra a grade (`routes._with_filter_axes`), e só a
-  grade dizia. As quatro colunas de eixo saem agora de uma lista só (`eixosDaLinha`, em
+  grade dizia. `tabela_sidra` tem uma definição só, em todo arquivo: a metade, ou as metades, de
+  onde vêm os números da linha.
+  - No arquivo por produto, a linha é um produto, e a coluna diz a metade dele, qualquer que
+    seja o filtro. Com as duas metades, madeira em tora, lenha e carvão vegetal aparecem duas
+    vezes por ano com o mesmo nome (3435/3457, 3434/3456, 3433/3455), e é esta coluna que, além
+    do código, separa as duas linhas.
+  - Nos arquivos que somam produtos (série agregada, grade, território), a linha soma o que o
+    filtro escolheu, e a coluna diz o filtro.
+  - Um produto que o servidor mande sem a metade leva a metade escolhida, ou célula vazia com as
+    duas: o arquivo não adivinha.
+
+  O nível diz o filtro em todo arquivo: a lista de produtos não traz o nível de cada um, e um
+  nível nunca faz duas linhas terem o mesmo nome. As quatro colunas de eixo saem agora de uma
+  lista só (`eixosDaLinha`, em
   `csvExport.js`), na mesma ordem em todos os arquivos: metade, nível, fluxo e parceiro, no fim
   da linha, antes de `correcao_monetaria`. A ordem dos arquivos da grade não muda. O arquivo de
   qualidade não recebe nenhuma.
@@ -135,7 +149,7 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
   série dessas cenas ganham também `nivel_industrializacao` ("todos os níveis"), da quinta
   correção, logo depois da abrangência.
 
-  A quinta correção, em 12 arquivos do PEVS (R$ nominais) e do COMEX (exportação, US$), lidos com
+  A quinta correção, em 14 arquivos do PEVS (R$ nominais) e do COMEX (exportação, US$), lidos com
   e sem os dois eixos:
 
   | arquivo | antes | agora |
@@ -146,21 +160,24 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
   | idem, Commodity Pura (`ni=commodity_pura`; R$ 1,16 bi) | idem | "ambas as metades", "Commodity Pura" |
   | PEVS, Perfil do produto, madeira em tora (3435), extração vegetal | sem as duas colunas | "Extração vegetal (nativa)", "todos os níveis" |
   | PEVS, Comparativo entre produtos, os três da silvicultura | sem as duas colunas | "Silvicultura (plantada)", "todos os níveis" |
-  | PEVS, Comparativo entre produtos, os três de Commodity Pura (açaí, castanha-de-caju e castanha-do-pará) | sem as duas colunas | "ambas as metades", "Commodity Pura" |
+  | PEVS, Comparativo entre produtos, os três de Commodity Pura (açaí, castanha-de-caju e castanha-do-pará) | sem as duas colunas | "Extração vegetal (nativa)", a metade dos três, e "Commodity Pura" |
+  | PEVS, Comparativo entre produtos, as duas metades, os seis de nome repetido (3433 a 3435 e 3455 a 3457) | sem as duas colunas: 120 pares (ano, produto) repetidos em 240 linhas, separados só pelo código | a metade de cada linha, 120 "Extração vegetal (nativa)" e 120 "Silvicultura (plantada)": nenhum par (ano, produto, metade) se repete |
+  | PEVS, Perfil do produto, as duas madeiras em tora (3435 e 3457) | idem: 40 pares repetidos em 80 linhas | 40 de cada metade, nenhum par repetido |
   | COMEX, Visão geral, exportação, Commodity Pura | sem abrangência, nível nem fluxo | "Brasil", "Commodity Pura", "Exportação" |
   | PEVS, Geografia, silvicultura e Commodity Pura; COMEX, Geografia, exportação, Commodity Pura | já traziam a metade e o nível | as mesmas células; o COMEX ganha `fluxo` |
   | PEVS, Qualidade, extração vegetal | — | nenhuma célula muda |
 
-  Nas cinco cenas com série e grade, as células das colunas novas da série são as da grade. As
-  duas metades somam o total: em 2024, R$ 5.867.051.000 e R$ 37.136.592.000 dão os
+  Nas cinco cenas com série e grade, as células das colunas novas da série são as da grade, salvo
+  a metade no arquivo por produto, que é a de cada linha. Com uma metade só, ela é a mesma do
+  filtro em toda linha. As duas metades somam o total: em 2024, R$ 5.867.051.000 e R$ 37.136.592.000 dão os
   R$ 43.003.643.000 das duas juntas.
 - PENDENTE, antes do merge: as mesmas cenas na tela, pelo botão "Exportar CSV" de uma prévia
   local contra a produção. O servidor de prévia pede aprovação no app do computador.
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
-- vitest, 49 testes novos (2.593 em 113 arquivos, contra 2.544 na v1.108.33):
-  - `csvExport.cov.test.js` (41):
+- vitest, 53 testes novos (2.681 em 114 arquivos, contra 2.628 no `main` da v1.108.36):
+  - `csvExport.cov.test.js` (45):
     - 8 do país reporter no arquivo por produto. Cada caso compara a célula com o chip da faixa
       (`window.activeFilterChips`), sobre o `chipFmt` e o `scopeChips` reais: com todos os
       países, "Mundo", no Perfil do produto e no Comparativo entre produtos; um país pelo nome, e
@@ -180,11 +197,14 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
       rótulo publicado pelo menu; o fluxo e o parceiro do UN COMTRADE nos dois arquivos de série;
       vários parceiros pelo nome e todos os parceiros como o chip os diz; e dois controles, o
       arquivo de qualidade e um banco sem os eixos, que não recebem as colunas.
-    - 8 da metade e do nível nos arquivos de série: os quatro arquivos de série do PEVS, com a
-      extração e Commodity Pura; os nomes e as células da grade, no padrão, com todos os níveis
-      marcados e com dois níveis; o nível antes do fluxo e do parceiro, no COMEX e no
-      UN COMTRADE, na ordem da grade; a PAM, com o nível e sem a metade; e o controle, o arquivo
-      de qualidade. Nenhum teste cobria `nivel_industrializacao` desde a v1.35.0, que criou a
+    - 12 da metade e do nível nos arquivos de série: os quatro arquivos de série do PEVS, com a
+      extração e Commodity Pura; nos arquivos que somam produtos, os nomes e as células da
+      grade, no padrão, com todos os níveis marcados e com dois níveis; a metade de cada linha
+      no arquivo por produto, com duas linhas de mesmo nome e metades diferentes no Perfil do
+      produto e no Comparativo entre produtos; uma metade só, em que toda linha diz essa
+      metade; um produto que chega sem a metade, que leva a escolhida ou nada; o nível antes do
+      fluxo e do parceiro, no COMEX e no UN COMTRADE, na ordem da grade; a PAM, com o nível e sem
+      a metade; e o controle, o arquivo de qualidade. Nenhum teste cobria `nivel_industrializacao` desde a v1.35.0, que criou a
       coluna: ela só aparece para um banco do registro `window.BANCOS`, que esses testes não
       carregam. O bloco novo o define só para si, com a escala real de níveis
       (`data/enrichment.js`).
@@ -196,16 +216,20 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
     segue a nacional.
 - 6 testes que já existiam mudam de expectativa: o arquivo da série agregada ganha
   `abrangencia_geografica` ("Brasil", no padrão) em cinco deles, e os arquivos de série do PEVS
-  ganham `tabela_sidra` ("ambas as metades") em cinco.
+  ganham `tabela_sidra` em cinco: "ambas as metades" na série agregada, e a célula vazia no
+  arquivo por produto, cujos produtos de teste não trazem a metade.
 - Contraprova com o código do `main` (`csvExport.js`, `chipFmt.js`, `scopeChips.js` e
-  `dataFilters.js` de lá, sob os testes desta versão): 49 dos 205 testes dos três arquivos
-  reprovam, os 43 novos que não são controle e os 6 de expectativa mudada. Os 6 controles passam
-  nos dois. Com o código do commit anterior desta versão (ba16734), sem a quinta correção,
-  reprovam 12: os 7 novos dela que não são controle e os 5 cuja expectativa ela muda. No sentido
+  `dataFilters.js` de lá, sob os testes desta versão): 53 dos 209 testes dos três arquivos
+  reprovam, os 47 novos que não são controle e os 6 de expectativa mudada. Os 6 controles passam
+  nos dois. Com o código de um commit anterior desta versão (ba16734), sem a quinta correção,
+  reprovam 16: os 11 novos dela que não são controle e os 5 cuja expectativa ela muda. Com o de
+  844faa3, em que a metade do arquivo por produto ainda era a do filtro, reprovam 4: os dois
+  casos de mesmo nome, o produto sem metade sob as duas, e o teste das famílias; os dois que
+  não mudam com a definição passam (uma metade só, e os arquivos que somam produtos). No sentido
   inverso, dos 106 testes de `csvExport.cov.test.js` do `main` sobre o código desta versão,
   reprovam só os 6 cuja expectativa esta versão muda.
-- vitest: cobertura acima dos mínimos (89,77% das instruções, 81,72% dos ramos, 88,10% das
-  funções, 92,21% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
+- vitest: cobertura acima dos mínimos (90,28% das instruções, 82,32% dos ramos, 88,74% das
+  funções, 92,64% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
   que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
   `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
 

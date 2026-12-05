@@ -517,10 +517,22 @@ município passes the cascade iff it clears every active facet (intersection).
   under every reporter and the UFs' under a UF subset. The same version closed the files'
   other unnamed axes. One list in `csvExport.js` (`eixosDaLinha`) ends every row of the series,
   grid and territory files, in this order, before `correcao_monetaria`:
-  - `tabela_sidra`, in PEVS: "Extração vegetal (nativa)", "Silvicultura (plantada)" or "ambas
-    as metades";
+  - `tabela_sidra`, in PEVS. It has ONE definition in every file: the half, or the halves, that
+    the row's numbers come from.
+    - A row of the per-product file is one product, so the cell names that product's own
+      half, whatever the filter: "Extração vegetal (nativa)" or "Silvicultura (plantada)", the
+      filter's labels. Under both halves madeira em tora, lenha and carvão vegetal appear twice
+      a year under one name (3435/3457, 3434/3456, 3433/3455). Besides the code, this column is
+      what tells those two rows apart.
+    - A row of the files that sum products (the aggregate series, the grid files, the
+      territory comparison) sums what the filter chose, so the cell names the filter: one half,
+      or "ambas as metades".
+    - A product whose half the payload does not carry gets the chosen half, or an empty cell
+      under both. The file does not guess a half.
   - `nivel_industrializacao`, in every banco with products: one level's label, several joined
-    by " + ", or "todos os níveis";
+    by " + ", or "todos os níveis". It says the filter in every file, the per-product one
+    included: the products list carries no level, and a level never makes two rows share a
+    name;
   - `fluxo`, in COMEX and UN COMTRADE: "Exportação", "Importação" or "Todos os fluxos", from
     the resolver behind the chip row;
   - `parceiro`, in UN COMTRADE: "Todos (N)", one country, or the countries' names where the
