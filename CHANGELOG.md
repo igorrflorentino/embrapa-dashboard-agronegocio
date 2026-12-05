@@ -60,18 +60,20 @@ família, cada um medido antes de mudar.
   como todo outro texto ao passar o mouse.
 
 ### Testes
-- 16 testes novos e 6 alterados de propósito.
+- 16 testes novos e 7 alterados de propósito.
   - `territoryCompare.test.js` e `ViewTerritoryCompare.test.jsx`: o ano sem linha (antes de o
     município existir, no meio da série, no último ano), a quantidade que nenhuma linha traz e a
     linha com 0, que continua zero medido. Os alterados fixavam o zero: o ano sem linha, Belém sem
     2020 e o município sem nenhuma linha.
+  - `csvExport.cov.test.js`, um alterado: a linha do arquivo de Belém em 2020, ano sem linha no
+    cubo, fixava `0;0;0`. Agora fixa o valor vazio e a massa e o volume ainda em 0, até o #626.
   - `_base.figure.test.js`, novo: o `ptBrFigure`, a ponta da barra e as marcas do eixo, com
     varreduras de 10⁻⁹ a 10¹³ nos dois sinais. Nenhum texto que lia um número diferente de zero
     mudou, e toda marca nomeia o próprio valor.
   - `BarChart.test.jsx`, `StackedArea.test.jsx`, `SankeyChart.test.jsx` e
     `MonthYearHeatmap.test.jsx`: a ponta da barra nos dois modos, a camada com todos os anos e o
     número padrão dos dois formatadores. Os alterados fixavam o texto antigo ("0 US$", "2 US$").
-- Contraprova: com o código anterior a esta mudança e os testes novos, 20 dos 22 falham. Os 2 que
+- Contraprova: com o código anterior a esta mudança e os testes novos, 21 dos 23 falham. Os 2 que
   passam são guardas do que não muda: a linha com 0 continua 0, e a ponta que lia um número
   diferente de zero lê igual. Na varredura do eixo, o código anterior tem 316 marcas que não
   nomeiam o próprio valor.
@@ -92,8 +94,8 @@ família, cada um medido antes de mudar.
   sazonal médio, da Sazonalidade e tendências, desenha rótulos (os meses), e as doze médias dele
   nunca chegam nulas: o servidor dá 0 ao mês sem linha em ano nenhum, e a tela troca nulo por 0.
   Sem nulo não há lacuna, e sem lacuna não há ponto isolado.
-- O arquivo CSV do Comparativo entre territórios ainda escreve 0 nas colunas de quantidade do ano
-  que agora é lacuna (`csvExport.js`, arquivo de outro PR aberto); a coluna de valor já sai vazia.
+- O arquivo CSV do Comparativo entre territórios acompanha a tela a partir do #626. Até lá, no ano
+  que agora é lacuna, a coluna de valor sai vazia, mas as de massa e de volume ainda escrevem 0.
 - Visto de passagem, fora dos arquivos desta mudança, não medido: na Sazonalidade e tendências, o
   mapa de calor escreve 0 num mês sem linha, mas a média do mesmo mês no Perfil sazonal médio
   deixa esses anos de fora. Um código exportado em março em um só de dez anos: o mapa mostra um
