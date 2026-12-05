@@ -874,5 +874,41 @@ describe('applyFilters — o recorte sub-UF sai nomeado do seam', () => {
   it('é null quando nada estreita, para o apresentador não exibir nota vazia', async () => {
     const applyFilters = await loadApplyFilters();
     expect(applyFilters({}, 'ibge_pevs').recorte).toBeNull();
+    expect(applyFilters({}, 'ibge_pevs').recorteFormas).toBeNull();
+  });
+
+  // Until v1.108.43 a selection of municípios alone had no name here: the card and the map
+  // popup said nothing over its numbers. And beside a facet the municípios were dropped.
+  const CUBO = [
+    { year: 2021, cityCode: '1', uf: 'PA', value: 7, q_mass: 3, q_vol: 0, q_count_stock: 0, q_count_flow: 0 },
+  ];
+
+  it('nomeia uma seleção só de municípios: contada no popup, por nome no cartão', async () => {
+    const applyFilters = await loadApplyFilters();
+    window.geoMeshState = meshReady(MESH);
+    window.municipioYearly = cubeReady(CUBO);
+    const f = applyFilters({ states: ['PA'], munis: ['1'] }, 'ibge_pevs');
+    expect(f.recorte).toBe('1 UF · 1 município');
+    expect(f.recorteFormas).toEqual({ curta: '1 UF · 1 município', longa: 'C1 (PA)', nomes: ['C1 (PA)'] });
+  });
+
+  it('com mesorregião e municípios, os dois: o popup conta, o cartão nomeia', async () => {
+    const applyFilters = await loadApplyFilters();
+    window.geoMeshState = meshReady(MESH);
+    window.municipioYearly = cubeReady(CUBO);
+    const f = applyFilters({ mesos: ['M1'], munis: ['1'] }, 'ibge_pevs');
+    expect(f.recorte).toBe('Marajó (PA) · 1 município');
+    expect(f.recorteFormas.longa).toBe('Marajó (PA) · C1 (PA)');
+  });
+
+  it('conta os municípios que o cubo soma (scopedCityCodes), não os que o link pede', async () => {
+    // A hand-edited link: município 2 is in the Baixo Amazonas, not the Marajó. The cube sums
+    // nothing, and the name says so instead of naming a município that is not in the numbers.
+    const applyFilters = await loadApplyFilters();
+    window.geoMeshState = meshReady(MESH);
+    window.municipioYearly = cubeReady([]);
+    const f = applyFilters({ mesos: ['M1'], munis: ['2'] }, 'ibge_pevs');
+    expect(f.scopedCityCodes).toEqual([]);
+    expect(f.recorte).toBe('Marajó (PA) · 0 municípios');
   });
 });

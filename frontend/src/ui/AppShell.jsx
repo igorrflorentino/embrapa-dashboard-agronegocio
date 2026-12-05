@@ -323,7 +323,9 @@ function AppShell({
   if (_comparados) {
     if (_comparados.length) scopeBits.push(`Territórios comparados: ${_comparados.join(', ')}`);
   } else if (summary?.geoApplies && summary?.geo) {
-    scopeBits.push(`Território: ${summary.geo}`);
+    // The chip counts past two names. The reference leaves the screen alone, so a recorte
+    // below the UF goes in full: `geoLonga`, published beside the chip (v1.108.43).
+    scopeBits.push(`Território: ${summary.geoLonga || summary.geo}`);
   }
   if (summary?.flags && summary.flags.length && summary.quality) scopeBits.push(`Qualidade: ${summary.quality}`);
   const scopeStr = scopeBits.length ? `${scopeBits.join('. ')}. ` : '';

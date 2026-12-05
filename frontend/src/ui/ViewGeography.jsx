@@ -813,7 +813,7 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   return (
     <>
       <window.UnitFamilyBanner families={families} />
-      <window.RecorteNote recorte={filtered.recorte} />
+      <window.RecorteNote recorte={filtered.recorteFormas} />
       {/* A sub-UF facet whose IBGE mesh failed cannot be resolved, so the map falls back to UF
           or região level over the states alone. At município level the distribution card
           says so itself; here nothing else would. */}

@@ -7,6 +7,404 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.43] - 2026-12-04
+
+**O recorte abaixo da UF sai inteiro: os municípios ao lado das facetas, e cada faceta pelo
+nome.** Fecha as três Notas da v1.108.38 sobre o recorte territorial. Nos três casos, a tela ou
+o arquivo dizia uma parte do recorte sobre números do recorte inteiro:
+- com uma seleção só de municípios, o cartão "Recorte territorial ativo" não aparecia na Visão
+  geral, na Geografia nem na Concentração, e o popup do mapa da Geografia não dizia recorte
+  nenhum;
+- com mesorregião e municípios juntos, o chip de Geografia, o popup, o cartão e a citação diziam
+  só a mesorregião ("Marajó (PA)");
+- com três facetas ou mais, `recorte_geografico`, a abrangência da série agregada, o cartão e a
+  citação diziam "3 recortes (PA)", sem dizer quais.
+
+Um ajudante só, `geoDrill.recorteTerritorial`, escreve agora o recorte para todos, em duas
+formas:
+- a **longa** nomeia tudo, cada faceta pelo nome e cada município com a sua UF, em prosa
+  ("Breves (PA) e Melgaço (PA)"). Vai no arquivo, na citação e no cartão. A citação sai da tela
+  sozinha e deve dizer o recorte exato consultado;
+- a **curta** conta: "Marajó (PA) · 1 município", "1 UF · 2 municípios", "3 recortes (PA)". Vai
+  no chip e no popup do mapa, que tem 180 px de largura.
+
+### Corrigido
+- **Os municípios do recorte são os que os números somam.** As duas formas contam e nomeiam a
+  interseção das facetas com os municípios escolhidos, dentro das UFs escolhidas. É a regra pela
+  qual o cubo por município é lido, agora numa função só (`municipiosDoRecorte`, em
+  `dataFilters.js`), que o cubo e o ajudante usam. Pelo menu, a cascata só deixa escolher
+  municípios das facetas e das UFs escolhidas, e a interseção é a própria lista. Um link editado
+  à mão que junte o Marajó e Belém não soma município nenhum, e as duas formas dizem
+  "Marajó (PA) · 0 municípios". O arquivo dizia "Marajó (PA) · Belém (PA)", nomeando um
+  município que os números não têm.
+- **O cartão "Recorte territorial ativo"** diz a forma longa (`applyFilters.recorteFormas`) e
+  aparece também com uma seleção só de municípios. Passando de 10 nomes, somadas facetas e
+  municípios, a lista recolhe num `<details>`, como na `MaterialityFloorNote`
+  (`CollapsingNameList`): a forma curta fica à vista, e os nomes, a um clique.
+- **O chip de Geografia** diz a forma curta, pelo menu (`FilterMenu`) e pelo link (`main.jsx`).
+  Com mesorregião e municípios, "Marajó (PA) · 1 município", onde dizia "Marajó (PA)". Com
+  municípios só, já dizia "1 UF · 2 municípios", e passa a contar as UFs dos municípios
+  cobertos: com o Pará e o Amazonas marcados e dois municípios do Pará escolhidos, dizia
+  "2 UFs · 2 municípios" sobre números só do Pará. A linha de resumo do menu diz a forma curta
+  quando há faceta; com municípios só, mantém "1 nação(ões), 1 UF, 2 municípios".
+- **A citação** diz a forma longa depois de "Território:". O menu e o link a publicam ao lado do
+  chip (`geoLonga`), e só a linha do território muda.
+- **O popup do mapa da Geografia** diz a forma curta (`applyFilters.recorte`), agora com os
+  municípios contados. A caixa quebra a linha em 180 px e não corta o texto.
+- **`recorte_geografico` e a abrangência da série agregada** dizem a forma longa: cada faceta
+  pelo nome, onde diziam "3 recortes (PA)". Num nível, as facetas formam uma lista ("Marajó e
+  Metropolitana de Belém (PA)"), porque o município está em uma delas. Entre níveis, " · "
+  ("Nordeste Paraense · Belém (PA)"), porque ele precisa estar em todas. Duas facetas do mesmo
+  nível, que o arquivo escrevia com o " · " dos níveis, saem unidas por "e".
+- **Os municípios saem em prosa**, unidos como as facetas de um nível: "Breves (PA) e Melgaço
+  (PA)", e não "Breves (PA), Melgaço (PA)". A citação é prosa, e as duas partes do recorte seguem
+  a mesma regra. Muda também o que a v1.108.38 escrevia em `recorte_geografico` e na abrangência
+  da série agregada: "Ananindeua (PA), Breves (PA)" passa a "Ananindeua (PA) e Breves (PA)".
+- `docs/frontend_data_contract.md` diz as duas formas e de onde vêm os municípios.
+- Conferido sem a tela, pelo código real do painel (`applyFilters`, `RecorteNote` e
+  `prepareTableCSV`), com o da v1.108.38 (fd1b4a4) e o desta versão, sobre a malha de municípios
+  da produção (5.571 municípios, de `/api/geo-mesh`, só leitura). Em nenhuma cena os municípios
+  somados mudam; muda o que se diz deles.
+
+  | cena (PEVS, Pará) | municípios somados | popup do mapa | cartão | `recorte_geografico` |
+  |---|---|---|---|---|
+  | Marajó e Breves | 1 | "Marajó (PA)" → "Marajó (PA) · 1 município" | "Marajó (PA)" → "Marajó (PA) · Breves (PA)" | "Marajó (PA) · Breves (PA)", igual |
+  | Breves e Melgaço | 2 | nenhum recorte → "1 UF · 2 municípios" | não aparecia → "Breves (PA) e Melgaço (PA)" | "Breves (PA), Melgaço (PA)" → "Breves (PA) e Melgaço (PA)" |
+  | Marajó, Metropolitana de Belém e Nordeste Paraense | 76 | "3 recortes (PA)", igual | "3 recortes (PA)" → "Marajó, Metropolitana de Belém e Nordeste Paraense (PA)" | idem |
+  | Marajó e Metropolitana de Belém | 27 | "Marajó · Metropolitana de Belém (PA)", igual | "Marajó · Metropolitana de Belém (PA)" → "Marajó e Metropolitana de Belém (PA)" | idem |
+  | Nordeste Paraense e a região intermediária de Belém | 14 | "Nordeste Paraense · Belém (PA)", igual | igual | igual |
+  | Marajó e 15 dos seus 16 municípios | 15 | "Marajó (PA)" → "Marajó (PA) · 15 municípios" | "Marajó (PA)" → recolhido, com "Marajó (PA) · 15 municípios" à vista e os 16 nomes a um clique | os 16 nomes, com "e" antes do último, onde havia vírgula (267 caracteres) |
+  | link editado à mão: Marajó e Belém | 0 | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | "Marajó (PA) · Belém (PA)" → "Marajó (PA) · 0 municípios" |
+  | 40 dos 49 municípios do Nordeste Paraense | 40 | nenhum recorte → "1 UF · 40 municípios" | não aparecia → recolhido, com "1 UF · 40 municípios" à vista e os 40 nomes a um clique | os 40 nomes, com "e" antes do último, onde havia vírgula (759 caracteres) |
+  | só o Marajó (controle) | 16 | "Marajó (PA)", igual | igual | igual |
+
+  O chip e a citação ficaram fora dessa leitura. Eles dizem a forma curta e a longa do mesmo
+  ajudante: os testes do `FilterMenu` conferem o chip e a forma longa publicada com mesorregião e
+  município, com municípios só e com três mesorregiões, e os do `AppShell`, a citação com três
+  mesorregiões e com mesorregião e municípios.
+- PENDENTE, antes do merge: as mesmas cenas na tela (chip, popup, cartão, citação e arquivo),
+  numa prévia local contra a produção. O servidor de prévia pede aprovação no app do computador.
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 39 testes novos (2.720 em 115 arquivos, contra 2.681 na v1.108.38):
+  - `recorteTerritorial.test.js` (19, arquivo novo), sobre linhas reais da malha:
+    - as três cenas combinadas: mesorregião e município, municípios só, três mesorregiões;
+    - os municípios cobertos: o link editado à mão; só os escolhidos dentro da faceta; um
+      município fora das UFs escolhidas; municípios de duas UFs, em ordem de nome; uma UF
+      marcada sem município escolhido, que não conta;
+    - como a forma longa junta as facetas: um nível, dois níveis, uma lista por nível com os
+      níveis unidos, as UFs das facetas, uma faceta só (as duas formas são o chip de antes), os
+      nomes que o cartão conta e os municípios em prosa ("A e B", "A, B e C");
+    - sem recorte ou sem malha: nulo quando nada estreita; sem a malha, a faceta pelo código e
+      os municípios contados como estão, ou nulo com municípios só; um código que a malha não
+      resolve sai como código, sem UF inventada.
+  - `RecorteNote.test.jsx` (5): até 10 nomes, a forma longa inteira; passando de 10, a curta à
+    vista e a longa a um clique; exatamente 10 nomes ficam à vista, o limite da
+    `MaterialityFloorNote`; um recorte sem município coberto ainda aparece ("0 municípios"); e o
+    controle, um texto simples como antes, e nada sem recorte.
+  - `csvExport.cov.test.js` (4): três mesorregiões, cada uma pelo nome; o link editado à mão,
+    "0 municípios"; a abrangência da série agregada com as três; e mesorregião com municípios,
+    em prosa.
+  - `dataFilters.test.js` (3): municípios só, contados no popup e nomeados no cartão;
+    mesorregião e municípios; os municípios que o cubo soma, não os que o link pede. Um teste
+    que já existia verifica também que `recorteFormas` é nulo quando nada estreita.
+  - `AppShell.cov.test.jsx` (4): na citação, três mesorregiões pelo nome; mesorregião e
+    municípios pelo nome; e dois que passam também na v1.108.38: sem recorte, a citação cita o
+    chip; e uma dimensão que não se aplica não é citada, nem pela forma longa.
+  - `FilterMenu.cov.test.jsx` (4): o chip e a forma longa publicada, com mesorregião e
+    município, com municípios só e com três mesorregiões; e sem recorte, sem forma longa.
+- 2 testes que já existiam (v1.108.38) mudam de expectativa, em `csvExport.cov.test.js`: os
+  municípios de `recorte_geografico` e da abrangência da série agregada saem em prosa
+  ("Ananindeua (PA) e Breves (PA)", sem aspas, porque a célula não tem mais vírgula).
+- Contraprova com o código da v1.108.38 (os onze arquivos de código desta versão, de fd1b4a4,
+  sob os testes desta versão): reprovam 39 dos 564 testes dos sete arquivos, os 36 novos que não
+  são controle, os 2 de expectativa mudada e o que ganhou a verificação de `recorteFormas`. Os 3
+  controles passam nos dois. Com o código de da63ebd, o commit anterior desta versão, em que os
+  municípios ainda saíam com vírgula, reprovam 10, os que fixam a prosa: 6 do ajudante, 1 do
+  menu e 3 do arquivo. Os 47 testes de `geoDrill.test.js` passam sem mudança: `subUfLabel` e
+  `subUfChipText` foram reescritos sobre os ajudantes novos e dizem o mesmo.
+- No sentido inverso, os 525 testes desses seis arquivos em fd1b4a4, sobre o código desta
+  versão: reprovam 3, os 2 de expectativa mudada e um que depende de `dataFilters.js`. O arquivo
+  de testes de lá não o importa, e sem ele o ajudante só conta os municípios
+  ("Marajó (PA) · 1 município"); o painel sempre o carrega (`main.jsx`). Com só essa importação
+  acrescentada, reprovam os 2.
+- vitest: cobertura acima dos mínimos (90,34% das instruções, 82,44% dos ramos, 88,81% das
+  funções, 92,68% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
+  que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
+  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **Duas facetas do mesmo nível, na forma curta, seguem como o chip as escrevia:**
+  "Marajó · Metropolitana de Belém (PA)", na ordem em que foram escolhidas, com o " · " que
+  entre níveis diferentes quer dizer "nas duas". A forma longa diz "Marajó e Metropolitana de
+  Belém (PA)". A forma curta combinada é a do chip como era; mudá-la é uma linha em
+  `subUfLabel`.
+- **A forma longa não tem teto.** Com 40 municípios, `recorte_geografico` e a citação levam 759
+  caracteres de nomes. O arquivo já era assim desde a v1.108.38, e a citação dizia
+  "1 UF · 40 municípios". Um teto ("e mais 30") tiraria da citação o recorte exato consultado.
+- **"0 municípios" só aparece num link editado à mão.** Pelo menu, a cascata não deixa escolher
+  município fora das facetas nem das UFs escolhidas. Os números não somam município nenhum, e
+  o texto diz isso.
+
+## [1.108.38] - 2026-12-04
+
+**Os arquivos CSV dizem de quem é a série e com que filtros ela foi lida, e um número pequeno
+não sai mais 0.** Cinco correções no botão "Exportar CSV". A primeira fecha o achado das Notas da
+v1.108.14, e as outras quatro foram vistas ao conferir a primeira:
+- no UN COMTRADE, o arquivo por produto (Perfil do produto, Comparativo entre produtos) dizia
+  "Brasil" em toda linha, também com todos os países reporter escolhidos, quando a série é a do
+  mundo;
+- o arquivo da série agregada (Visão geral, Valor e volume) não dizia de onde era a série: no UN
+  COMTRADE com todos os países, a do mundo; no IBGE com UFs escolhidas, a das UFs;
+- nenhum arquivo dizia o fluxo nem o parceiro: um arquivo do COMEX só com a importação se lia
+  como um da exportação;
+- um número pequeno saía 0: o arquivo arredondava o valor e a quantidade para unidades inteiras,
+  e o preço para quatro casas. Na PAM, em R$ nominais, a soja de 1974 a 1982 vale de R$ 0,003
+  a R$ 0,15 depois da conversão das moedas antigas para o real (`historical_currency_factors`), e
+  o arquivo trazia valor 0 e preço 0 ao lado de milhões de toneladas. O valor existe, e o zero
+  dizia o contrário;
+- os arquivos de série não diziam a metade do PEVS nem o nível de industrialização, que os
+  arquivos de Geografia, de Concentração e do Comparativo entre territórios já diziam. A série
+  do PEVS só da extração nativa, a só da silvicultura e a das duas juntas saíam com o mesmo
+  cabeçalho e o mesmo nome de arquivo. Com as duas metades, o arquivo por produto traz madeira em
+  tora, lenha e carvão vegetal duas vezes por ano com o mesmo nome, e só o código as separava.
+
+A tela já dizia o país, o fluxo, o parceiro, a metade e o nível, nos chips da faixa de filtros,
+na janela de confirmação do CSV e na citação. Um arquivo baixado não tem nada disso ao lado.
+
+### Corrigido
+- **O país reporter, no arquivo por produto do UN COMTRADE.** `abrangencia_geografica` vem do
+  mesmo resolvedor que escreve o chip "Reporter" (`window.axisScopeChips`): "Brasil",
+  "Mundo (203)" ou o nome do país. O 203 é o tamanho da lista de países reporter do filtro, como
+  no chip. Vários países saem pelo nome, em ordem alfabética e numa célula só ("China, EUA"),
+  onde o chip só os conta ("2 países"). É como a coluna já escreve as siglas das UFs onde o chip
+  de Geografia diz "2 UFs". Os nomes vêm de `chipFmt.countryNames`, ao lado da regra do rótulo e
+  com os mesmos argumentos, para que o rótulo e os nomes não descrevam seleções diferentes. No
+  IBGE e no COMEX, a coluna segue a regra da v1.108.3.
+- **A série agregada diz de quem é.** O arquivo da Visão geral e de Valor e volume ganha a coluna
+  `abrangencia_geografica`. A regra é a do arquivo por produto, num ajudante só para os dois
+  (`abrangenciaDe`, em `csvExport.js`):
+  - no UN COMTRADE, o país reporter;
+  - num recorte abaixo da UF, o recorte, nas palavras de `recorte_geografico`;
+  - com UFs escolhidas, as siglas, quando a série é a delas; num banco sem séries por UF,
+    "Brasil (este banco não tem séries por UF)";
+  - fora disso, "Brasil".
+
+  `applyFilters` passa a dizer se a série agregada foi somada da grade por UF (`tsFromGrid`): é
+  o que separa, nessa regra, a série das UFs da série do Brasil.
+- **`recorte_geografico` nomeia os municípios escolhidos.** Com uma seleção só de municípios, os
+  arquivos de Geografia e de Concentração escreviam "sem recorte sub-UF" sobre números só desses
+  municípios: `geoDrill.subUfChipText` deixa os municípios de fora, porque o chip de Geografia os
+  conta à parte. Agora a coluna os nomeia depois das facetas, cada um com a sua UF, como o
+  Comparativo entre territórios já os nomeia ("Marajó (PA) · Breves (PA)"). Há cinco Bom Jesus.
+- **Fluxo e parceiro.** Os arquivos do COMEX e do UN COMTRADE ganham `fluxo` ("Exportação",
+  "Importação" ou "Todos os fluxos"), e os do UN COMTRADE, `parceiro` ("Todos (246)", o nome do
+  país, ou os nomes onde o chip diz "2 de 246"). Os valores vêm do mesmo resolvedor dos chips e
+  vão no fim da linha, antes de `correcao_monetaria`, nos arquivos da série agregada, por
+  produto, de Geografia (UF, região e município), de Concentração e do Comparativo entre
+  territórios. O arquivo de qualidade não os recebe: o servidor lê a qualidade do banco inteiro,
+  sem filtrar por fluxo, parceiro ou reporter, e a coluna afirmaria um recorte que os números não
+  têm.
+- **Um número pequeno não sai 0.** Todo número do arquivo tem no mínimo quatro algarismos
+  significativos (`numeroCsv`). De 1.000 para cima, ele segue em unidades inteiras e nada muda;
+  abaixo disso, ganha as casas decimais que faltam, com a vírgula decimal que o preço já usava.
+  Vale para o valor, o preço (que mantém o piso de quatro casas), a quantidade, as contagens e as
+  células do Comparativo entre territórios, que tinham um `Math.round` próprio. A participação do
+  arquivo de qualidade passa a `fmtPctPart`, a regra da tela de qualidade desde a v1.108.28: uma
+  marca rara saía "0,00%".
+- **A metade do PEVS e o nível de industrialização, nos arquivos de série.** Os arquivos da série
+  agregada e por produto ganham `tabela_sidra` e `nivel_industrializacao`, com os nomes e os
+  valores que os arquivos de Geografia, de Concentração e do Comparativo entre territórios já
+  traziam: "Extração vegetal (nativa)", "Silvicultura (plantada)" ou "ambas as metades"; o nível
+  escolhido, vários unidos por " + " onde o chip os conta, ou "todos os níveis". O servidor
+  filtra as séries pelos dois eixos, como filtra a grade (`routes._with_filter_axes`), e só a
+  grade dizia. `tabela_sidra` tem uma definição só, em todo arquivo: a metade, ou as metades, de
+  onde vêm os números da linha.
+  - No arquivo por produto, a linha é um produto, e a coluna diz a metade dele, qualquer que
+    seja o filtro. Com as duas metades, madeira em tora, lenha e carvão vegetal aparecem duas
+    vezes por ano com o mesmo nome (3435/3457, 3434/3456, 3433/3455), e é esta coluna que, além
+    do código, separa as duas linhas.
+  - Nos arquivos que somam produtos (série agregada, grade, território), a linha soma o que o
+    filtro escolheu, e a coluna diz o filtro.
+  - Um produto que o servidor mande sem a metade leva a metade escolhida, ou célula vazia com as
+    duas: o arquivo não adivinha.
+
+  O nível diz o filtro em todo arquivo: a lista de produtos não traz o nível de cada um, e um
+  nível nunca faz duas linhas terem o mesmo nome. As quatro colunas de eixo saem agora de uma
+  lista só (`eixosDaLinha`, em
+  `csvExport.js`), na mesma ordem em todos os arquivos: metade, nível, fluxo e parceiro, no fim
+  da linha, antes de `correcao_monetaria`. A ordem dos arquivos da grade não muda. O arquivo de
+  qualidade não recebe nenhuma.
+- `docs/frontend_data_contract.md` diz o que as colunas trazem e como os números são escritos.
+- Conferido contra a produção (só leitura), em 2026-12-04, com o código do `main` e o desta
+  versão, em 37 arquivos, cada um com o mesmo número de linhas antes e depois. Os arquivos foram
+  montados pelo código real do painel (`applyFilters` e `prepareTableCSV`, com os módulos que a
+  tela carrega) sobre as respostas de `/api/snapshot`, `/api/product-ts`, `/api/countries`,
+  `/api/geo-mesh` e `/api/municipio-yearly`, lidas pelo cliente de teste do Flask. Valores em US$
+  e R$ nominais.
+
+  A primeira correção, na coluna `abrangencia_geografica` do arquivo por produto:
+
+  | recorte | linhas | chip "Reporter" | `abrangencia_geografica` antes | agora |
+  |---|---|---|---|---|
+  | UN COMTRADE, Perfil do produto, soja (120190), todos os países (`rp=ALL`) | 26 | Mundo (203) | Brasil | Mundo (203) |
+  | idem, China (`rp=CHN`) | 24 | China | Brasil | China |
+  | UN COMTRADE, Comparativo entre produtos, soja e castanha-do-pará com casca (080121), China e EUA | 52 | 2 países | Brasil | China, EUA |
+  | UN COMTRADE, Perfil do produto, soja, padrão (sem `rp`) | 26 | Brasil | Brasil | Brasil |
+  | IBGE PAM, Perfil do produto, soja em grão (40124) | 52 | (não tem) | Brasil | Brasil |
+  | idem, PR e SC | 52 | (não tem) | PR, SC | PR, SC |
+
+  Com todos os países, a linha de 2025 do arquivo de antes trazia US$ 146,4 bi de soja, a soma de
+  todos os países reporter, com "Brasil" ao lado. A série do Brasil, no mesmo ano, é de
+  US$ 43,9 bi. Só com a primeira correção (31a4884), nenhuma outra célula mudou nesses seis
+  arquivos. Com a versão inteira, os seis ganham `nivel_industrializacao` ("todos os níveis"), os
+  quatro do UN COMTRADE também `fluxo` ("Todos os fluxos") e `parceiro` ("Todos (246)"), e os
+  números abaixo de 1.000 ganham casas: a soja da PAM, e três quantidades da castanha-do-pará
+  (892 t em 2013 sai "892,4").
+
+  As outras três correções:
+
+  | arquivo | antes | agora |
+  |---|---|---|
+  | PAM, Perfil do produto, soja em grão (40124) | valor 0 de 1974 a 1982; preço 0 de 1974 a 1988 | valor de "0,002824" (1974) a "0,149" (1982); preço de "0,0000000003585" (1974) a "0,00001449" (1988) |
+  | PAM, Visão geral | sem a coluna; valor 0 de 1974 a 1980 | "Brasil"; "0,01741" em 1974 |
+  | idem, PR e SC | sem a coluna; valor 0 de 1974 a 1983 | "PR, SC"; "0,004066" em 1974 |
+  | idem, Ananindeua e Breves (PA) | sem a coluna; valor 0 de 1974 a 1988 | "Ananindeua (PA), Breves (PA)"; "0,000001406" em 1974 |
+  | PAM, Geografia, Ananindeua e Breves | `recorte_geografico` "sem recorte sub-UF" | "Ananindeua (PA), Breves (PA)" |
+  | PAM, Qualidade | 4 marcas com "0,00%" | "0,003%", "0,0002%", "0,00006%" e "0,00006%" |
+  | UN COMTRADE, Visão geral, todos os países | sem as três colunas | "Mundo (203)", "Todos os fluxos", "Todos (246)" |
+  | idem, China e EUA como reporters | sem as três colunas | "China, EUA", "Todos os fluxos", "Todos (246)" |
+  | idem, padrão | sem as três colunas | "Brasil", "Todos os fluxos", "Todos (246)" |
+  | UN COMTRADE, Visão geral e Perfil do produto (soja, 120190), exportação para a China | sem fluxo nem parceiro | "Exportação" e "China" |
+  | UN COMTRADE, Visão geral, China e EUA como parceiros | sem parceiro | "China, EUA" (o chip diz "2 de 246") |
+  | COMEX, exportação: Visão geral, Perfil do produto (soja, 12019000), Geografia, Concentração e Comparativo entre territórios (MT e PR) | sem fluxo | "Exportação" (a Visão geral também ganha a abrangência, "Brasil") |
+  | COMEX, Geografia, exportação, PB em 2026 | 15 t | "15,29" t |
+  | COMEX, Qualidade, exportação | 2 marcas com "0,00%" | "0,004%" e "0,002%", sem `fluxo` |
+  | UN COMTRADE, Qualidade | — | nenhuma célula muda |
+
+  Fora das colunas novas, de `recorte_geografico` com municípios e dos números abaixo de 1.000,
+  nenhuma célula muda nesses 25 arquivos. Nas mesmas cenas, os chips de Fluxo, Reporter e
+  Parceiro dizem o que as colunas novas dizem, com os nomes onde o chip conta. Os arquivos de
+  série dessas cenas ganham também `nivel_industrializacao` ("todos os níveis"), da quinta
+  correção, logo depois da abrangência.
+
+  A quinta correção, em 14 arquivos do PEVS (R$ nominais) e do COMEX (exportação, US$), lidos com
+  e sem os dois eixos:
+
+  | arquivo | antes | agora |
+  |---|---|---|
+  | PEVS, Visão geral, as duas metades (R$ 43,00 bi em 2024) | sem as duas colunas | "ambas as metades", "todos os níveis" |
+  | idem, extração vegetal (`tb=289`; R$ 5,87 bi) | o mesmo cabeçalho e o mesmo nome de arquivo (`ibge_pevs_serie_agregada_1986-2025.csv`) | "Extração vegetal (nativa)", "todos os níveis" |
+  | idem, silvicultura (`tb=291`; R$ 37,14 bi) | idem | "Silvicultura (plantada)", "todos os níveis" |
+  | idem, Commodity Pura (`ni=commodity_pura`; R$ 1,16 bi) | idem | "ambas as metades", "Commodity Pura" |
+  | PEVS, Perfil do produto, madeira em tora (3435), extração vegetal | sem as duas colunas | "Extração vegetal (nativa)", "todos os níveis" |
+  | PEVS, Comparativo entre produtos, os três da silvicultura | sem as duas colunas | "Silvicultura (plantada)", "todos os níveis" |
+  | PEVS, Comparativo entre produtos, os três de Commodity Pura (açaí, castanha-de-caju e castanha-do-pará) | sem as duas colunas | "Extração vegetal (nativa)", a metade dos três, e "Commodity Pura" |
+  | PEVS, Comparativo entre produtos, as duas metades, os seis de nome repetido (3433 a 3435 e 3455 a 3457) | sem as duas colunas: 120 pares (ano, produto) repetidos em 240 linhas, separados só pelo código | a metade de cada linha, 120 "Extração vegetal (nativa)" e 120 "Silvicultura (plantada)": nenhum par (ano, produto, metade) se repete |
+  | PEVS, Perfil do produto, as duas madeiras em tora (3435 e 3457) | idem: 40 pares repetidos em 80 linhas | 40 de cada metade, nenhum par repetido |
+  | COMEX, Visão geral, exportação, Commodity Pura | sem abrangência, nível nem fluxo | "Brasil", "Commodity Pura", "Exportação" |
+  | PEVS, Geografia, silvicultura e Commodity Pura; COMEX, Geografia, exportação, Commodity Pura | já traziam a metade e o nível | as mesmas células; o COMEX ganha `fluxo` |
+  | PEVS, Qualidade, extração vegetal | — | nenhuma célula muda |
+
+  Nas cinco cenas com série e grade, as células das colunas novas da série são as da grade, salvo
+  a metade no arquivo por produto, que é a de cada linha. Com uma metade só, ela é a mesma do
+  filtro em toda linha. As duas metades somam o total: em 2024, R$ 5.867.051.000 e R$ 37.136.592.000 dão os
+  R$ 43.003.643.000 das duas juntas.
+- PENDENTE, antes do merge: as mesmas cenas na tela, pelo botão "Exportar CSV" de uma prévia
+  local contra a produção. O servidor de prévia pede aprovação no app do computador.
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 53 testes novos (2.681 em 114 arquivos, contra 2.628 no `main` da v1.108.36):
+  - `csvExport.cov.test.js` (45):
+    - 8 do país reporter no arquivo por produto. Cada caso compara a célula com o chip da faixa
+      (`window.activeFilterChips`), sobre o `chipFmt` e o `scopeChips` reais: com todos os
+      países, "Mundo", no Perfil do produto e no Comparativo entre produtos; um país pelo nome, e
+      vários pelos nomes em ordem; o Brasil por padrão; o rótulo publicado pelo menu de filtros
+      prevalece, como no chip; antes de a lista de países chegar, o código do país, como no chip;
+      um banco sem o eixo ignora o país reporter deixado na seleção (IBGE PAM, com e sem UFs).
+    - 5 dos números pequenos, com os números reais da PAM: o valor e o preço por produto, a série
+      agregada, a Geografia por município, o Comparativo entre territórios e a participação da
+      qualidade.
+    - 6 da série agregada, cada um exigindo a mesma célula na série agregada e na por produto: o
+      país reporter, "Mundo" e nunca "Brasil"; vários reporters pelo nome; as UFs, quando a série
+      é a delas; as UFs que a série não pôde seguir; o Brasil; e o recorte abaixo da UF, que só a
+      série agregada alcança, com os municípios.
+    - 3 do `recorte_geografico`: os municípios sozinhos; os municípios depois de outra faceta; e
+      o controle, em que a malha inteira e a lista vazia não recortam.
+    - 11 do fluxo e do parceiro: os seis arquivos do COMEX com a importação; todos os fluxos e o
+      rótulo publicado pelo menu; o fluxo e o parceiro do UN COMTRADE nos dois arquivos de série;
+      vários parceiros pelo nome e todos os parceiros como o chip os diz; e dois controles, o
+      arquivo de qualidade e um banco sem os eixos, que não recebem as colunas.
+    - 12 da metade e do nível nos arquivos de série: os quatro arquivos de série do PEVS, com a
+      extração e Commodity Pura; nos arquivos que somam produtos, os nomes e as células da
+      grade, no padrão, com todos os níveis marcados e com dois níveis; a metade de cada linha
+      no arquivo por produto, com duas linhas de mesmo nome e metades diferentes no Perfil do
+      produto e no Comparativo entre produtos; uma metade só, em que toda linha diz essa
+      metade; um produto que chega sem a metade, que leva a escolhida ou nada; o nível antes do
+      fluxo e do parceiro, no COMEX e no UN COMTRADE, na ordem da grade; a PAM, com o nível e sem
+      a metade; e o controle, o arquivo de qualidade. Nenhum teste cobria `nivel_industrializacao` desde a v1.35.0, que criou a
+      coluna: ela só aparece para um banco do registro `window.BANCOS`, que esses testes não
+      carregam. O bloco novo o define só para si, com a escala real de níveis
+      (`data/enrichment.js`).
+  - `chipFmt.test.js` (4): os nomes de vários países, em ordem; nenhum nome quando o rótulo já
+    diz o escopo; os nomes existem exatamente quando o rótulo é uma contagem, para o reporter e
+    para o parceiro.
+  - `dataFilters.cov.test.js` (4): `tsFromGrid` é verdadeiro com UFs somadas da grade e com um
+    recorte abaixo da UF, e falso sem filtro e quando a grade não traz as UFs, em que a série
+    segue a nacional.
+- 6 testes que já existiam mudam de expectativa: o arquivo da série agregada ganha
+  `abrangencia_geografica` ("Brasil", no padrão) em cinco deles, e os arquivos de série do PEVS
+  ganham `tabela_sidra` em cinco: "ambas as metades" na série agregada, e a célula vazia no
+  arquivo por produto, cujos produtos de teste não trazem a metade.
+- Contraprova com o código do `main` (`csvExport.js`, `chipFmt.js`, `scopeChips.js` e
+  `dataFilters.js` de lá, sob os testes desta versão): 53 dos 209 testes dos três arquivos
+  reprovam, os 47 novos que não são controle e os 6 de expectativa mudada. Os 6 controles passam
+  nos dois. Com o código de um commit anterior desta versão (ba16734), sem a quinta correção,
+  reprovam 16: os 11 novos dela que não são controle e os 5 cuja expectativa ela muda. Com o de
+  844faa3, em que a metade do arquivo por produto ainda era a do filtro, reprovam 4: os dois
+  casos de mesmo nome, o produto sem metade sob as duas, e o teste das famílias; os dois que
+  não mudam com a definição passam (uma metade só, e os arquivos que somam produtos). No sentido
+  inverso, dos 106 testes de `csvExport.cov.test.js` do `main` sobre o código desta versão,
+  reprovam só os 6 cuja expectativa esta versão muda.
+- vitest: cobertura acima dos mínimos (90,28% das instruções, 82,32% dos ramos, 88,74% das
+  funções, 92,64% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
+  que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
+  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **Nomes onde o chip conta é uma escolha.** Os chips contam os países ("2 países", "2 de 246")
+  e o arquivo os nomeia, seguindo o precedente da própria coluna, que nomeia as UFs. Os
+  municípios e os níveis de industrialização seguem a mesma regra. Voltar à contagem é uma linha
+  em `csvExport.js`.
+- **"Mundo (203)" e "Todos (246)" contam a lista, não o ano.** No arquivo, como no chip, o
+  número é o de países da lista do filtro. Cada linha é um ano, e nem todo país publicou em todos
+  os anos.
+- **A tela tem o mesmo zero, no rótulo do gráfico.** Lido no código, ainda não na tela: o rótulo
+  de passar o mouse do `LineChart` tem duas casas fixas (`%{y:,.2f}`, igual no `main` da
+  v1.108.36). No Perfil do produto, com a soja da PAM em R$ nominais:
+  - o preço (R$/t) mostra "0,00" de 1974 a 1990;
+  - o valor mostra "0,00" em 1974 e 1975 na escala fixa, com que o painel abre, e de 1974 a 1992
+    na escala automática.
+
+  O `LineChart` é comum a muitas telas, e esta versão não muda tela nenhuma. A correção e a
+  leitura na tela ficam com o PR seguinte dos gráficos de linha.
+- **Com municípios escolhidos, a tela não nomeia o recorte.** `applyFilters.recorte` vem de
+  `subUfChipText`, que deixa os municípios de fora. Com uma seleção só de municípios, o cartão
+  "Recorte territorial ativo" (`RecorteNote`) não aparece na Visão geral, na Geografia nem na
+  Concentração, e o popup do mapa da Geografia não diz o recorte. Os números são só desses
+  municípios. O arquivo agora os nomeia, e a tela não. Não muda aqui.
+- **Com mesorregião e municípios juntos, o chip de Geografia diz só a mesorregião.**
+  `filterSummary.geoChipText` devolve o texto das facetas antes de olhar os municípios, e a
+  citação repete o chip. Pelo menu, a cascata só deixa escolher municípios da mesorregião, e os
+  números são só desses municípios: com o Marajó e Breves, o chip e a citação dizem
+  "Marajó (PA)", e o arquivo, "Marajó (PA) · Breves (PA)". O chip não muda aqui; a correção vem
+  num PR à parte.
+- **Três facetas ou mais saem contadas.** Com três códigos de faceta ou mais (mesorregião,
+  microrregião, região intermediária ou imediata), `recorte_geografico` e a abrangência da série
+  agregada dizem "3 recortes (PA)", como o chip. Os municípios saem sempre pelo nome.
+
 ## [1.108.36] - 2026-12-04
 
 **O Cruzamento entre fontes desenha só o que o seletor de séries oferece, e diz quando o preço de

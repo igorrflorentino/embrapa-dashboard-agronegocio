@@ -1198,6 +1198,57 @@ describe('citação — o eixo origem da PEVS', () => {
   });
 });
 
+// ---------------------------------------------------------------------------------
+// O recorte abaixo da UF vai INTEIRO na referência (v1.108.43). A referência citava o chip,
+// e o chip conta a partir de dois nomes: três mesorregiões saíam "3 recortes (PA)" num texto
+// de métodos, onde o leitor não tem mais nada. O chip publica ao lado dele a forma longa
+// (`geoLonga`), e é ela que a referência cita.
+// ---------------------------------------------------------------------------------
+describe('citação — o recorte abaixo da UF por inteiro', () => {
+  const openAndPick = (container, label) => {
+    fireEvent.click([...container.querySelectorAll('.util-action')]
+      .find((b) => b.textContent.includes('Citar painel')));
+    [...container.querySelectorAll('.cite-level')]
+      .find((l) => l.textContent.includes(label)).querySelector('input').click();
+    return [...container.querySelectorAll('.cite-text')]
+      .find((n) => !n.classList.contains('cite-text-inline')).textContent;
+  };
+  const pevsProps = (over = {}) => ({
+    ...baseProps(),
+    database: 'ibge_pevs',
+    summary: { startDate: '2010', endDate: '2024', products: 'Todos (7)', geoApplies: true, ...over },
+  });
+
+  it('três mesorregiões: cada uma pelo nome, não "3 recortes"', () => {
+    const { container } = render(<AppShell {...pevsProps({
+      geo: '3 recortes (PA)',
+      geoLonga: 'Marajó, Metropolitana de Belém e Nordeste Paraense (PA)',
+    })} />);
+    const txt = openAndPick(container, 'Consulta detalhada');
+    expect(txt).toContain('Território: Marajó, Metropolitana de Belém e Nordeste Paraense (PA).');
+    expect(txt).not.toContain('3 recortes');
+  });
+
+  it('mesorregião e municípios: os municípios por nome, não só a mesorregião', () => {
+    const { container } = render(<AppShell {...pevsProps({
+      geo: 'Marajó (PA) · 1 município', geoLonga: 'Marajó (PA) · Breves (PA)',
+    })} />);
+    expect(openAndPick(container, 'Consulta detalhada')).toContain('Território: Marajó (PA) · Breves (PA).');
+  });
+
+  it('sem recorte abaixo da UF, cita o chip como antes', () => {
+    const { container } = render(<AppShell {...pevsProps({ geo: 'Brasil · 27 UFs', geoLonga: null })} />);
+    expect(openAndPick(container, 'Consulta detalhada')).toContain('Território: Brasil · 27 UFs.');
+  });
+
+  it('a forma longa não fala por uma dimensão que não se aplica', () => {
+    const { container } = render(<AppShell {...pevsProps({
+      geo: 'Não se aplica', geoApplies: false, geoLonga: 'Marajó (PA)',
+    })} />);
+    expect(openAndPick(container, 'Consulta detalhada')).not.toContain('Território');
+  });
+});
+
 describe('citação — o eixo comércio faz parte do recorte', () => {
   const openAndPick = (container, label) => {
     fireEvent.click([...container.querySelectorAll('.util-action')]

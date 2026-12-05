@@ -81,6 +81,18 @@ import './productOrigin.js';
       && ok('imediatas', (anc.imediata && anc.imediata.code) || '')
       && (!gf.constrained.munis || gf.sets.munis.has(anc.cityCode));
   }
+  // The municípios a selection resolves to: those clearing EVERY active facet, i.e. their
+  // intersection. Null when no facet narrows or there is no mesh to resolve it. It is the one
+  // rule the cube is read by (narrowedCities, in applyFilters) and the recorte is named by
+  // (geoDrill.recorteTerritorial, v1.108.43), so a name cannot count a município the data does
+  // not cover: a link that pairs the Marajó with Belém sums nothing, and its name says
+  // "0 municípios".
+  function municipiosDoRecorte(summary, mesh, gf = geoFacetSets(summary || {}, mesh)) {
+    return (gf.active && mesh)
+      ? mesh.filter((m) => muniPassesFacets(m, gf)).map((m) => m.cityCode)
+      : null;
+  }
+  window.municipiosDoRecorte = (summary, mesh) => municipiosDoRecorte(summary, mesh);
   // Roll the município cube up to (UF, year), summing ONLY the municípios that clear
   // every active facet (resolved via the mesh cityCode→ancestry). Output rows are
   // shape-identical to the UF cube (window.geoYearly), so they slot straight into the
@@ -328,11 +340,13 @@ import './productOrigin.js';
     const geoFacets = geoFacetSets(summary, mesh);
     // Resolve the active sub-UF/município selection to its município code set (via the
     // mesh) and pass it to the cube, so the Gold scan covers only those cities.
-    const narrowedCities = (geoFacets.active && mesh)
-      ? mesh.filter((m) => muniPassesFacets(m, geoFacets)).map((m) => m.cityCode)
-      : null;
+    const narrowedCities = municipiosDoRecorte(summary, mesh, geoFacets);
     // A sub-UF/município narrowing is active once the mesh is loaded AND a facet narrows.
     const subUfActive = narrowedCities != null;
+    // That narrowing, named (the `recorte` fields below).
+    const recorteFormas = (subUfActive && window.recorteTerritorial)
+      ? window.recorteTerritorial(summary, mesh)
+      : null;
     // The município cube's read (window.municipioYearly): `rows` is null in flight AND after
     // a failure — `loading`/`loadError` say which — [] when it loaded empty (zero cities
     // pass the facets, or those cities produce none of the basket), [...] = rows. We MUST
@@ -989,6 +1003,11 @@ import './productOrigin.js';
       productUfLoading,
       productUfLoadError,
       productUfUnavailable,
+      // Whether `ts` was summed from the (UF × year) grid — the selected UFs', a sub-UF
+      // recorte's or a basket cube's — rather than from the national per-product series
+      // (v1.108.38). Under a UF subset with no grid to sum, `ts` is the national series, and
+      // the aggregate file says so instead of naming the UFs over Brazil's numbers.
+      tsFromGrid: geoDerivedTs,
       // The month the UFs' corrected values are at — read off their own response (v1.105.0);
       // null with no UF subset, while it loads, or under a nominal convention. A request cached
       // on its own, so across a build it can be a month apart from the snapshot
@@ -1066,9 +1085,12 @@ import './productOrigin.js';
       // prints a UF name beside a number has to say so where the number is. The chip and
       // the citation state it for the panel; a map popup and a card need it locally, or
       // the reader takes "Pará · R$ 655 mi" for the Pará. Null when nothing narrows.
-      recorte: (subUfActive && window.subUfChipText)
-        ? window.subUfChipText(summary, mesh || [])
-        : null,
+      // Two forms of one name (geoDrill.recorteTerritorial, v1.108.43): `recorte` is the short
+      // one, for the 180-px map popup; `recorteFormas` carries both, for the card that names
+      // the recorte in full. A selection of municípios alone is a recorte too: until v1.108.43
+      // it had no name here, and the card and the popup said nothing over its numbers.
+      recorte: recorteFormas ? recorteFormas.curta : null,
+      recorteFormas,
       // The município code set the active sub-UF/município facets resolve to (null when
       // no facet narrows). Exported because a view that lets the researcher FOCUS on one
       // território has to offer only territories the filter actually allows — otherwise

@@ -14,6 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The REAL recorte formatter, registered on window exactly as main.jsx loads it —
 // stubbing it would let the test and the product disagree about what the file says.
 import './geoDrill.js';
+// The recorte names the municípios the data covers, by dataFilters' own rule
+// (window.municipiosDoRecorte, v1.108.43). Each test still stubs window.applyFilters.
+import './dataFilters.js';
 import './filtersSchema.js';
 import './territoryCompare.js';
 // The REAL phrase of the `correcao_monetaria` column (v1.105.0): the index and its economy
@@ -22,6 +25,14 @@ import './territoryCompare.js';
 import './MonetaryNotes.jsx';
 import './seriesUtils.js';
 import './MetricConventions.jsx';
+// The REAL resolver behind the filter strip (v1.108.38): the per-product file names UN COMTRADE's
+// reporter with it, so the test reads the same chip the screen shows.
+import './chipFmt.js';
+import './scopeChips.js';
+// The REAL industrialization scale (v1.108.38), the editor's own registry, which filtersSchema.
+// nivelOptionsFor reads: the files name a level with the label the filter offers. The level column
+// appears only for a banco listed in window.BANCOS, which one describe below sets and no other.
+import '../data/enrichment.js';
 
 // ── Capture harness for the download() side-effect ───────────────────────────
 let lastCsv;
@@ -181,7 +192,10 @@ describe('prepareTableCSV — o descritor que a janela de confirmação mostra',
     stubRegistry(FILTRADO);
     const p = window.prepareTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
     expect(p.linhas).toBe(2);                                   // uma por ano em `ts`
-    expect(p.colunas).toEqual(['ano', 'valor_BRL', 'qtd_massa_t', 'qtd_volume_m3', 'correcao_monetaria']);
+    // abrangencia_geografica: de quem é a série (v1.108.38), como no arquivo por produto; e
+    // tabela_sidra, a metade do PEVS que a série lê, como nos arquivos da grade.
+    expect(p.colunas).toEqual(['ano', 'valor_BRL', 'qtd_massa_t', 'qtd_volume_m3',
+      'abrangencia_geografica', 'tabela_sidra', 'correcao_monetaria']);
     expect(p.banco).toBe('IBGE PEVS');
     expect(p.assunto).toMatch(/Série anual agregada/);
     expect(p.arquivo).toBe('ibge_pevs_serie_agregada_2020-2021.csv');
@@ -276,11 +290,14 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
     expect(lastCsv).toBeTruthy();
     expect(lastCsv.startsWith('﻿')).toBe(true); // Excel UTF-8 BOM
     const lines = lastCsv.replace('﻿', '').split('\n');
-    // No count column: this basket counts nothing (one per count group, see the end).
-    expect(lines[0]).toBe('ano;valor_BRL;qtd_massa_t;qtd_volume_m3;correcao_monetaria');
+    // No count column: this basket counts nothing (one per count group, see the end). Whose
+    // series it is closes the row (v1.108.38): with no UF subset, Brazil's; then the PEVS
+    // half the series reads, as the grid files write it.
+    expect(lines[0]).toBe('ano;valor_BRL;qtd_massa_t;qtd_volume_m3;abrangencia_geografica;tabela_sidra;'
+      + 'correcao_monetaria');
     // v*1e9 (applyConv identity) → 1.5e9 ; q_mass*1e3 → 2000 ; q_vol*1e6 → 3e6
-    expect(lines[1]).toBe(`2020;1500000000;2000;3000000;${CORRECAO_CSV}`);
-    expect(lines[2]).toBe(`2021;2500000000;1000;0;${CORRECAO_CSV}`);
+    expect(lines[1]).toBe(`2020;1500000000;2000;3000000;Brasil;ambas as metades;${CORRECAO_CSV}`);
+    expect(lines[2]).toBe(`2021;2500000000;1000;0;Brasil;ambas as metades;${CORRECAO_CSV}`);
   });
 
   it('o ano sem valor na convenção escolhida sai com a célula VAZIA, nunca com 0', () => {
@@ -296,8 +313,8 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
     });
     window.exportActiveTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
     const lines = lastCsv.replace('\ufeff', '').split('\n');
-    expect(lines[1]).toBe(`1974;;329200;0;${CORRECAO_CSV}`);   // valor vazio, quantidade presente
-    expect(lines[2]).toBe(`1980;474500000;377200;0;${CORRECAO_CSV}`);
+    expect(lines[1]).toBe(`1974;;329200;0;Brasil;ambas as metades;${CORRECAO_CSV}`);   // valor vazio
+    expect(lines[2]).toBe(`1980;474500000;377200;0;Brasil;ambas as metades;${CORRECAO_CSV}`);
     expect(lines[1]).not.toContain(';0;329200');      // o zero fabricado de antes
   });
 
@@ -314,8 +331,8 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
     });
     window.exportActiveTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
     const lines = lastCsv.replace('﻿', '').split('\n');
-    expect(lines[1]).toBe(`2020;1500000000;;0;${CORRECAO_CSV}`);
-    expect(lines[2]).toBe(`2021;2500000000;;3000000;${CORRECAO_CSV}`);
+    expect(lines[1]).toBe(`2020;1500000000;;0;Brasil;ambas as metades;${CORRECAO_CSV}`);
+    expect(lines[2]).toBe(`2021;2500000000;;3000000;Brasil;ambas as metades;${CORRECAO_CSV}`);
     expect(lastCsv).not.toContain('NaN');
   });
 
@@ -371,21 +388,23 @@ describe('exportActiveTableCSV — per-product series with per-family units', ()
     expect(lastCsv).toBeTruthy();
     const lines = lastCsv.replace('﻿', '').split('\n');
     expect(lines[0]).toBe('ano;codigo;produto;valor_BRL;quantidade;unidade;preco_implicito_BRL;'
-      + 'parcela_do_valor_no_preco;familia;abrangencia_geografica;correcao_monetaria');
+      + 'parcela_do_valor_no_preco;familia;abrangencia_geografica;tabela_sidra;correcao_monetaria');
     const body = lines.slice(1);
+    // tabela_sidra is each row's own half (v1.108.38); these products carry none, and under both
+    // halves the file does not guess one, so the cell is empty.
     // mass row: q*1e3 = 2000 t, price 1e6 ÷ 2000 = 500 per t, on all of the value
     // (a cell with a decimal comma is quoted by toCSV's esc — the same as the share column).
     // The family by the panel's name (until v1.108.14 the internal id: mass, volume, count).
-    expect(body).toContain(`2020;P1;Açaí;1000000;2000;t;500;"100,00%";Massa;Brasil;${CORRECAO_CSV}`);
+    expect(body).toContain(`2020;P1;Açaí;1000000;2000;t;500;"100,00%";Massa;Brasil;;${CORRECAO_CSV}`);
     // volume row: q*1e6 = 2000000 m³, price 0,5 per m³
-    expect(body).toContain(`2020;P2;Madeira;1000000;2000000;m³;"0,5";"100,00%";Volume;Brasil;${CORRECAO_CSV}`);
+    expect(body).toContain(`2020;P2;Madeira;1000000;2000000;m³;"0,5";"100,00%";Volume;Brasil;;${CORRECAO_CSV}`);
     // count row: q*1e6, named by what it counts (until v1.108.7 every count said "un"); with
     // no priced pair the price and its share are empty cells
-    expect(body).toContain(`2020;P3;Bovino;1000000;2000000;cabeças;;;Contagem;Brasil;${CORRECAO_CSV}`);
+    expect(body).toContain(`2020;P3;Bovino;1000000;2000000;cabeças;;;Contagem;Brasil;;${CORRECAO_CSV}`);
     // A product with no family keeps its value, and nothing else is known: no quantity (until
     // v1.108.10 `(d.q || 0)` wrote a 0), no unit (until v1.108.14 a fallback to mass wrote `t`)
     // and no family name.
-    expect(body).toContain(`2020;P9;Sem família;1000000;;;;;;Brasil;${CORRECAO_CSV}`);
+    expect(body).toContain(`2020;P9;Sem família;1000000;;;;;;Brasil;;${CORRECAO_CSV}`);
   });
 
   // ── v1.108.10: the price in the file is the screen's, over the SAME rows ──────────────
@@ -1205,6 +1224,103 @@ describe('exportActiveTableCSV — per-product series of a UF subset', () => {
   });
 });
 
+// ── Whose series, in UN COMTRADE: the reporter (v1.108.38) ─────────────────────────────────
+// The per-product series of UN COMTRADE are a REPORTER's: Brasil by default, every reporter
+// ("Mundo") under rp=ALL, or the countries chosen. Until v1.108.38 the abrangencia_geografica
+// column read only the UF filter, which this banco does not have, so every file said "Brasil":
+// with every reporter, over the world's numbers. The column now says what the filter strip says,
+// from the same resolver (the REAL chipFmt and scopeChips, imported above); several countries,
+// which the chip only counts, go by name, as the UFs do.
+describe('exportActiveTableCSV — per-product series of UN COMTRADE name their reporter', () => {
+  const COMTRADE = { id: 'un_comtrade', short: 'UN COMTRADE', status: 'live',
+    provides: ['product', 'flow', 'partner', 'quality'] };
+  const PAM = { id: 'ibge_pam', short: 'IBGE PAM', status: 'live', provides: ['product', 'geo', 'quality'] };
+  // A reporter universe as /api/countries serves it, cut to four.
+  const UNIVERSE = {
+    reporters: [
+      { code: '076', iso: 'BRA', name: 'Brasil' },
+      { code: '156', iso: 'CHN', name: 'China' },
+      { code: '842', iso: 'USA', name: 'Estados Unidos' },
+      { code: '032', iso: 'ARG', name: 'Argentina' },
+    ],
+    partners: [{ code: '156', iso: 'CHN', name: 'China' }],
+  };
+  const CASTANHA = { code: '080121', name: 'Castanha-do-pará com casca', family: 'mass' };
+  const SERIES = {
+    products: [CASTANHA],
+    productTS: { '080121': [{ y: 2004, v: 12.5, q: 30.1 }, { y: 2005, v: 14.0, q: 28.7 }] },
+    productUfRequested: false, productUfLoading: false, productUfLoadError: null,
+    productUfUnavailable: false, productPriceBase: null,
+  };
+  const exportar = (view, summary, banco = COMTRADE, filtered = SERIES) => {
+    stubRegistry(filtered);
+    window.bancoById = () => banco;
+    window.exportActiveTableCSV({ view, summary, database: banco.id });
+  };
+  // The column, row by row. No cell here holds a ';', so splitting on it is safe.
+  const abrangencias = () => {
+    const [cabecalho, ...linhas] = lastCsv.replace('﻿', '').split('\n');
+    const i = cabecalho.split(';').indexOf('abrangencia_geografica');
+    return linhas.map((l) => l.split(';')[i]);
+  };
+  // What the filter strip writes beside the screen (window.activeFilterChips, the strip's own list).
+  const chipDoReporter = (summary) =>
+    window.activeFilterChips(summary, COMTRADE).find((c) => c.k === 'Reporter').v;
+
+  beforeEach(() => { window.comtradeCountries = () => UNIVERSE; });
+  afterEach(() => { delete window.comtradeCountries; });
+
+  it.each(['product_profile', 'product_compare'])(
+    '%s: every reporter — each row says "Mundo", as the chip does, never "Brasil"', (view) => {
+      exportar(view, { reporters: '__all__' });
+      expect(abrangencias()).toEqual(['Mundo (4)', 'Mundo (4)']);
+      expect(chipDoReporter({ reporters: '__all__' })).toBe('Mundo (4)');
+    });
+
+  it('one country: its name, as the chip writes it', () => {
+    exportar('product_profile', { reporters: ['CHN'] });
+    expect(abrangencias()).toEqual(['China', 'China']);
+    expect(chipDoReporter({ reporters: ['CHN'] })).toBe('China');
+  });
+
+  it('several countries, which the chip only counts: by name, sorted, in one cell', () => {
+    exportar('product_compare', { reporters: ['USA', 'ARG'] });
+    expect(chipDoReporter({ reporters: ['USA', 'ARG'] })).toBe('2 países');
+    // The comma makes the CSV quote the cell.
+    expect(abrangencias()).toEqual(['"Argentina, Estados Unidos"', '"Argentina, Estados Unidos"']);
+  });
+
+  it('Brasil by default: the one case the old column got right, and still gets', () => {
+    exportar('product_profile', {});
+    expect(abrangencias()).toEqual(['Brasil', 'Brasil']);
+    expect(chipDoReporter({})).toBe('Brasil');
+  });
+
+  it('the label the filter menu published wins, as it does on the chip', () => {
+    // The apply path hands the strip a ready label (summary.reporter); a restored link carries
+    // only the codes, resolved against the universe. The file follows whichever the chip shows.
+    exportar('product_profile', { reporters: '__all__', reporter: 'Mundo (203)' });
+    expect(abrangencias()[0]).toBe('Mundo (203)');
+    expect(chipDoReporter({ reporters: '__all__', reporter: 'Mundo (203)' })).toBe('Mundo (203)');
+  });
+
+  it('before the country list arrives, the file says what the chip says then', () => {
+    window.comtradeCountries = () => null;
+    exportar('product_profile', { reporters: ['CHN'] });
+    expect([abrangencias()[0], chipDoReporter({ reporters: ['CHN'] })]).toEqual(['CHN', 'CHN']);
+    exportar('product_profile', { reporters: '__all__' });
+    expect([abrangencias()[0], chipDoReporter({ reporters: '__all__' })]).toEqual(['Mundo', 'Mundo']);
+  });
+
+  it('a banco without the reporter axis ignores one left in the selection: IBGE keeps its rule', () => {
+    exportar('product_profile', { reporters: '__all__' }, PAM);
+    expect(abrangencias()).toEqual(['Brasil', 'Brasil']);
+    exportar('product_profile', { reporters: '__all__', states: ['PA', 'AM'] }, PAM,
+      { ...SERIES, productUfRequested: true });
+    expect(abrangencias()).toEqual(['"AM, PA"', '"AM, PA"']);
+  });
+});
+
 // ── Counts (v1.108.0): one column per thing counted ──────────────────────────
 // Until v1.108.0 every file had ONE qtd_contagem_un column, and for the PPM it carried the
 // herd's heads plus a year's eggs: Mato Grosso 2025 would read 3.883.600.000 "unidades".
@@ -1234,7 +1350,7 @@ describe('exportActiveTableCSV — a count column per thing counted', () => {
     }));
     window.exportActiveTableCSV({ view: 'overview', summary: {}, database: 'ibge_ppm' });
     expect(header()).toEqual(['ano', 'valor_BRL', 'qtd_massa_t', 'qtd_volume_m3',
-      'efetivo_cabecas', 'qtd_ovos', 'correcao_monetaria']);
+      'efetivo_cabecas', 'qtd_ovos', 'abrangencia_geografica', 'correcao_monetaria']);
     expect(cell('efetivo_cabecas')).toBe('80400000');     // heads
     expect(cell('qtd_ovos')).toBe('3803200000');          // eggs
     expect(lastCsv).not.toContain('3883600000');          // heads + eggs, the old column
@@ -1363,5 +1479,478 @@ describe('prepareTableCSV — a selection with no product refuses, with the reas
     const p = window.prepareTableCSV({ view: 'geo', summary: {}, database: 'ibge_ppm' });
     expect(p.erro).toBeFalsy();
     expect(p.linhas).toBe(1);
+  });
+});
+
+// ── v1.108.38: the CSV says what the chips say, and writes the small numbers ─────────────────
+// One column of the file by its header, every data row. The cells read here hold no ';' (a
+// cell with a comma is quoted, and none of these has a semicolon), so splitting on it is safe.
+const colunaDoCsv = (nome) => {
+  const [cabecalho, ...linhas] = lastCsv.replace('\ufeff', '').split('\n');
+  const i = cabecalho.split(';').indexOf(nome);
+  return i < 0 ? undefined : linhas.map((l) => l.split(';')[i]);
+};
+const cabecalhoDoCsv = () => lastCsv.replace('\ufeff', '').split('\n')[0].split(';');
+
+// ── A small number keeps four significant digits (v1.108.38) ───────────────────────────────
+// In nominal R$, PAM's soja is worth R$ 0,003 to R$ 0,15 a year from 1974 to 1982: the old
+// currencies carried to reais (historical_currency_factors). The file wrote whole reais and a
+// price with four decimals, so it wrote 0 for that value and 0 for the price up to 1988, a
+// measurement the data does not have. The numbers are PAM's as production served them on
+// 2026-12-04 (/api/snapshot?banco=ibge_pam&currency=BRL&correction=Nominal: soja 40124, and the
+// aggregate series).
+describe('exportActiveTableCSV — a small number keeps four significant digits, never 0', () => {
+  const SOJA = { code: '40124', name: 'Soja (em grão)', family: 'mass' };
+  const NOMINAL = { ...CONV, correction: 'Nominal' };
+  const ponto = (y, v, q) => ({ y, v, q, vPriced: v, qPriced: q });   // mi R$, mil t
+  const SOJA_TS = [
+    ponto(1974, 2.8235770909090913e-9, 7876.527),
+    ponto(1982, 1.4895476545454545e-7, 12836.047),
+    ponto(1988, 0.0002611324578181818, 18016.17),
+    ponto(1996, 4824.633, 23166.874),
+  ];
+
+  it('the per-product value and price of the old currencies are written, not rounded to 0', () => {
+    stubRegistry({ products: [SOJA], productTS: { 40124: SOJA_TS } });
+    window.exportActiveTableCSV({ view: 'product_profile', summary: {}, database: 'ibge_pam', conventions: NOMINAL });
+    // R$ 0,0028 in 1974, R$ 0,149 in 1982: the file wrote 0 and 0. 1988 lost its decimal (261).
+    expect(colunaDoCsv('valor_BRL')).toEqual(['"0,002824"', '"0,149"', '"261,1"', '4824633000']);
+    // R$ por tonelada: "0" up to 1988 with four decimals. 1996 keeps its four, as before.
+    expect(colunaDoCsv('preco_implicito_BRL'))
+      .toEqual(['"0,0000000003585"', '"0,0000000116"', '"0,00001449"', '"208,2557"']);
+    // Millions of tonnes already had their digits: written as before.
+    expect(colunaDoCsv('quantidade')).toEqual(['7876527', '12836047', '18016170', '23166874']);
+  });
+
+  it('so is the aggregate series: the whole PAM was worth R$ 0,017 in 1974', () => {
+    stubRegistry({ products: [SOJA], ts: [{ y: 1974, v: 1.740735018181818e-11, q_mass: 163491.97788, q_vol: 0 }] });
+    window.exportActiveTableCSV({ view: 'overview', summary: {}, database: 'ibge_pam', conventions: NOMINAL });
+    expect(colunaDoCsv('valor_BRL')).toEqual(['"0,01741"']);
+    expect(colunaDoCsv('qtd_massa_t')).toEqual(['163491978']);
+    expect(colunaDoCsv('qtd_volume_m3')).toEqual(['0']);       // a measured zero is still 0
+  });
+
+  it('a quantity under one unit is written in the geography file, not 0', () => {
+    // 0,4 t is 0,0004 mil t in the grid: Math.round wrote 0, which reads "nothing produced".
+    stubRegistry({ products: PRODUCTS, ufData: [], ufLatestYear: 2021, ufYearPartial: false, basketGridPending: false });
+    window.geoExportScope = 'municipio';
+    window.geoExportMunis = [{ city: 'Belém', uf: 'PA', value: 0.0000004, q_mass: 0.0004, q_vol: 0.0000002 }];
+    window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
+    expect(['valor_BRL', 'qtd_massa_t', 'qtd_volume_m3'].map((c) => colunaDoCsv(c)[0]))
+      .toEqual(['"0,4"', '"0,4"', '"0,2"']);
+  });
+
+  it('Comparativo entre territórios goes through the same cells: its Math.round of its own is gone', () => {
+    stubRegistry({ products: PRODUCTS, yearStart: 2021, yearEnd: 2021 });
+    window.UF_DATA = [{ uf: 'AP', name: 'Amapá', region: 'N' }];
+    window.dataStore = {
+      get: () => ({ ufYearly: [{ year: 2021, uf: 'AP', value: 0.0000004, q_mass: 0.0004, q_vol: 0 }], products: PRODUCTS }),
+    };
+    try {
+      window.exportActiveTableCSV({
+        view: 'territory_compare', database: 'ibge_pevs', summary: {}, conventions: CONV,
+        territoryCompare: { items: [{ level: 'uf', code: 'AP' }] },
+      });
+      expect(['valor_BRL', 'massa_t', 'volume_m3'].map((c) => colunaDoCsv(c)[0])).toEqual(['"0,4"', '"0,4"', '0']);
+    } finally {
+      for (const k of ['UF_DATA', 'dataStore']) delete window[k];
+    }
+  });
+
+  it('a quality share is written as the quality screens write it: never "0,00%", never "100,00%"', () => {
+    // fmtPctPart, the screens' rule since v1.108.28. toFixed(2) wrote a marca under 0,005% of the
+    // rows as "0,00%" and one above 99,995% as "100,00%" while another marca still had rows.
+    stubRegistry({
+      products: PRODUCTS,
+      qualityFlags: [
+        { id: 'OK', label: 'Sem ressalva', count: 99996, share: 0.99996 },
+        { id: 'AREA_INCONSISTENT', label: 'Área plantada menor que a colhida', count: 3, share: 0.00003 },
+        { id: 'INCOMPLETE', label: 'Sem valor nem quantidade', count: 1, share: 0.00001 },
+      ],
+    });
+    window.exportActiveTableCSV({ view: 'quality', summary: {}, database: 'ibge_pevs' });
+    expect(colunaDoCsv('participacao')).toEqual(['"99,996%"', '"0,003%"', '"0,001%"']);
+  });
+});
+
+// The countries of a /api/countries universe, cut to four reporters and three partners.
+const BRA = { code: '076', iso: 'BRA', name: 'Brasil' };
+const CHN = { code: '156', iso: 'CHN', name: 'China' };
+const USA = { code: '842', iso: 'USA', name: 'Estados Unidos' };
+const ARG = { code: '032', iso: 'ARG', name: 'Argentina' };
+const PAISES = { reporters: [BRA, CHN, USA, ARG], partners: [CHN, USA, ARG] };
+const UN_COMTRADE = { id: 'un_comtrade', short: 'UN COMTRADE', status: 'live',
+  provides: ['product', 'flow', 'partner', 'quality'] };
+const MDIC_COMEX = { id: 'mdic_comex', short: 'MDIC COMEX', status: 'live',
+  provides: ['product', 'geo', 'flow', 'partner', 'monthly', 'quality'] };
+const IBGE_PAM = { id: 'ibge_pam', short: 'IBGE PAM', status: 'live', provides: ['product', 'geo', 'quality'] };
+// Three municípios of the Pará: two in the Metropolitana de Belém, one in the Marajó.
+const MESH_PA = [
+  { cityCode: '1501402', cityName: 'Belém', uf: 'PA', meso: { code: '1503', name: 'Metropolitana de Belém' } },
+  { cityCode: '1500800', cityName: 'Ananindeua', uf: 'PA', meso: { code: '1503', name: 'Metropolitana de Belém' } },
+  { cityCode: '1501808', cityName: 'Breves', uf: 'PA', meso: { code: '1502', name: 'Marajó' } },
+];
+
+// ── The aggregate series says whose it is, by the per-product rule (v1.108.38) ───────────────
+// Visão geral and Valor × Volume write one series a year with no column saying whose: under UN
+// COMTRADE with every reporter it was the world's, under a UF subset the UFs'. The column the
+// per-product file carries since v1.108.3 now closes this one too, from ONE rule (abrangenciaDe):
+// the reporter in UN COMTRADE, the recorte or the UFs in the IBGE bancos, else Brasil — and
+// "Brasil (este banco não tem séries por UF)" when the series could not follow the UFs.
+describe('exportActiveTableCSV — the aggregate series says whose it is, by the per-product rule', () => {
+  const TS = [{ y: 2024, v: 1, q_mass: 1, q_vol: 0 }];
+  const SERIES = { P1: [{ y: 2024, v: 1000, q: 1 }] };
+  const abrangenciaDe = (view, summary, banco, filtered = {}) => {
+    stubRegistry({ products: PRODUCTS, ts: TS, productTS: SERIES, ...filtered });
+    window.bancoById = () => banco;
+    window.exportActiveTableCSV({ view, summary, database: banco.id });
+    return (colunaDoCsv('abrangencia_geografica') || [])[0];    // undefined: no such column
+  };
+  // The same scene through both files, which must agree.
+  const nosDois = (summary, banco, agregada, porProduto) => [
+    abrangenciaDe('overview', summary, banco, agregada),
+    abrangenciaDe('product_profile', summary, banco, porProduto),
+  ];
+  beforeEach(() => { window.comtradeCountries = () => PAISES; });
+  afterEach(() => { delete window.comtradeCountries; delete window.geoMesh; });
+
+  it('UN COMTRADE: the reporter, as the chip says it — every reporter is "Mundo", never "Brasil"', () => {
+    expect(nosDois({ reporters: '__all__' }, UN_COMTRADE)).toEqual(['Mundo (4)', 'Mundo (4)']);
+    expect(nosDois({ reporters: ['CHN'] }, UN_COMTRADE)).toEqual(['China', 'China']);
+    expect(nosDois({}, UN_COMTRADE)).toEqual(['Brasil', 'Brasil']);
+  });
+
+  it('several reporters, which the chip only counts: by name, in one cell', () => {
+    expect(nosDois({ reporters: ['USA', 'ARG'] }, UN_COMTRADE))
+      .toEqual(['"Argentina, Estados Unidos"', '"Argentina, Estados Unidos"']);
+  });
+
+  it('a UF subset: the UFs, when the series were summed from their grid', () => {
+    expect(nosDois({ states: ['PA', 'AM'] }, IBGE_PAM,
+      { productUfRequested: true, tsFromGrid: true }, { productUfRequested: true }))
+      .toEqual(['"AM, PA"', '"AM, PA"']);
+  });
+
+  it('a UF subset the series could not follow: Brazil, said as such, in both files', () => {
+    expect(nosDois({ states: ['PA'] }, IBGE_PAM,
+      { productUfRequested: true, tsFromGrid: false }, { productUfRequested: true, productUfUnavailable: true }))
+      .toEqual(['Brasil (este banco não tem séries por UF)', 'Brasil (este banco não tem séries por UF)']);
+  });
+
+  it('no UF subset: Brasil, in both files', () => {
+    expect(nosDois({}, IBGE_PAM, { tsFromGrid: true })).toEqual(['Brasil', 'Brasil']);
+  });
+
+  it('a sub-UF recorte: the aggregate names it, the municípios included', () => {
+    // The per-product files refuse a recorte (their series go no finer than a UF), so only the
+    // aggregate reaches this branch.
+    window.geoMesh = () => MESH_PA;
+    const recortado = { subUfActive: true, tsFromGrid: true, productUfRequested: false };
+    expect(abrangenciaDe('overview', { mesos: ['1502'] }, IBGE_PAM, recortado)).toBe('Marajó (PA)');
+    // Joined as prose since v1.108.43, as the facets of one level are (no comma, no quotes).
+    expect(abrangenciaDe('value', { munis: ['1501808', '1500800'] }, IBGE_PAM, recortado))
+      .toBe('Ananindeua (PA) e Breves (PA)');
+  });
+});
+
+// ── recorte_geografico names the municípios chosen (v1.108.38) ─────────────────────────────
+// subUfChipText names the meso, micro, intermediária and imediata facets and leaves the município
+// one to the Geografia chip, which counts it ("1 UF · 2 municípios"). The file took the text
+// alone, so a selection of municípios wrote "sem recorte sub-UF" beside those municípios' numbers.
+describe('exportActiveTableCSV — recorte_geografico names the municípios chosen', () => {
+  const GRADE = { products: PRODUCTS, ufData: [{ uf: 'PA', name: 'Pará', region: 'Norte', value: 5, q_mass: 1, q_vol: 0 }],
+    ufLatestYear: 2024, ufYearPartial: false, basketGridPending: false };
+  const recorteDe = (summary) => {
+    stubRegistry(GRADE);
+    window.geoMesh = () => MESH_PA;
+    window.exportActiveTableCSV({ view: 'geo', summary, database: 'ibge_pevs' });
+    return colunaDoCsv('recorte_geografico')[0];
+  };
+  afterEach(() => { delete window.geoMesh; });
+
+  it('a selection of municípios alone: their names, each with its UF, sorted', () => {
+    // Joined as prose since v1.108.43 (geoDrill.recorteTerritorial).
+    expect(recorteDe({ munis: ['1501808', '1500800'] })).toBe('Ananindeua (PA) e Breves (PA)');
+  });
+
+  it('beside another facet, after it, as the chip orders the facets', () => {
+    expect(recorteDe({ mesos: ['1502'], munis: ['1501808'] })).toBe('Marajó (PA) · Breves (PA)');
+    expect(recorteDe({ mesos: ['1502'] })).toBe('Marajó (PA)');     // as before
+  });
+
+  it('every município of the mesh does not narrow, and an empty list neither: "sem recorte sub-UF"', () => {
+    // The rule applyFilters sums by (dataFilters.geoFacetSets): a proper, non-empty part.
+    expect(recorteDe({ munis: ['1501402', '1500800', '1501808'] })).toBe('sem recorte sub-UF');
+    expect(recorteDe({ munis: [] })).toBe('sem recorte sub-UF');
+  });
+});
+
+// ── recorte_geografico never counts, and names only what the data covers (v1.108.43) ──────────
+// The file took the facets from the chip, which counts past two: three mesorregiões wrote
+// "3 recortes (PA)" here. It takes the long form of geoDrill.recorteTerritorial now, which names
+// every one. The municípios it names are the ones the data covers (dataFilters' rule), so a link
+// that pairs the Marajó with Belém by hand no longer names a município whose numbers are not in it.
+describe('exportActiveTableCSV — recorte_geografico names every facet, and only the municípios covered', () => {
+  const GRADE = { products: PRODUCTS, ufData: [{ uf: 'PA', name: 'Pará', region: 'Norte', value: 5, q_mass: 1, q_vol: 0 }],
+    ufLatestYear: 2024, ufYearPartial: false, basketGridPending: false };
+  // MESH_PA plus a third mesorregião of the Pará and one of the Amazonas, so three mesorregiões
+  // are a proper part of the mesh.
+  const MALHA = [
+    ...MESH_PA,
+    { cityCode: '1500107', cityName: 'Abaetetuba', uf: 'PA', meso: { code: '1504', name: 'Nordeste Paraense' } },
+    { cityCode: '1302603', cityName: 'Manaus', uf: 'AM', meso: { code: '1303', name: 'Centro Amazonense' } },
+  ];
+  const recorteDe = (summary) => {
+    stubRegistry(GRADE);
+    window.geoMesh = () => MALHA;
+    window.exportActiveTableCSV({ view: 'geo', summary, database: 'ibge_pevs' });
+    return colunaDoCsv('recorte_geografico')[0];
+  };
+  afterEach(() => { delete window.geoMesh; });
+
+  it('three mesorregiões: each by name, not "3 recortes (PA)"', () => {
+    expect(recorteDe({ mesos: ['1503', '1502', '1504'] }))
+      .toBe('"Marajó, Metropolitana de Belém e Nordeste Paraense (PA)"');
+  });
+
+  it('a mesorregião and municípios in it: all of them', () => {
+    expect(recorteDe({ mesos: ['1503'], munis: ['1501402', '1500800'] }))
+      .toBe('Metropolitana de Belém (PA) · Ananindeua (PA) e Belém (PA)');
+  });
+
+  it('a município outside the chosen mesorregião (a hand-edited link) is not named: "0 municípios"', () => {
+    expect(recorteDe({ mesos: ['1502'], munis: ['1501402'] })).toBe('Marajó (PA) · 0 municípios');
+  });
+
+  it('the aggregate series says the same in abrangencia_geografica: every facet by name', () => {
+    stubRegistry({ products: PRODUCTS, ts: [{ y: 2024, v: 1, q_mass: 1, q_vol: 0 }],
+      productTS: { P1: [{ y: 2024, v: 1000, q: 1 }] },
+      subUfActive: true, tsFromGrid: true, productUfRequested: false });
+    window.geoMesh = () => MALHA;
+    window.bancoById = () => IBGE_PAM;
+    window.exportActiveTableCSV({ view: 'overview', summary: { mesos: ['1503', '1502', '1504'] }, database: 'ibge_pam' });
+    expect(colunaDoCsv('abrangencia_geografica')[0])
+      .toBe('"Marajó, Metropolitana de Belém e Nordeste Paraense (PA)"');
+  });
+});
+
+// ── The trade files say the flow, and UN COMTRADE's the partner (v1.108.38) ────────────────
+// No file said either: a file of COMEX's imports read the same as one of its exports, and a
+// UN COMTRADE file of Brazil → China the same as one of Brazil → every partner. Both columns come
+// from the resolver behind the filter strip (window.axisScopeChips), so each says what its chip
+// says; several partners, which the chip only counts ("2 de 3"), go by name. The quality file
+// takes neither: its reads are the whole banco's, whatever the flow and the partner.
+describe('exportActiveTableCSV — the trade files say the flow, and UN COMTRADE the partner', () => {
+  const GRADE = {
+    products: PRODUCTS,
+    ts: [{ y: 2024, v: 1, q_mass: 1, q_vol: 0 }],
+    productTS: { P1: [{ y: 2024, v: 1000, q: 1 }] },
+    ufData: [{ uf: 'MT', name: 'Mato Grosso', region: 'Centro-Oeste', value: 5, q_mass: 1, q_vol: 0 }],
+    regionData: [{ id: 'CO', label: 'Centro-Oeste', value: 5, q_mass: 1, q_vol: 0 }],
+    ufLatestYear: 2024, ufYearPartial: false, basketGridPending: false,
+    qualityFlags: [{ id: 'OK', label: 'Sem ressalva', count: 1, share: 1 }],
+    yearStart: 2024, yearEnd: 2024,
+  };
+  const exportar = (view, summary, banco, extra = {}) => {
+    stubRegistry(GRADE);
+    window.bancoById = () => banco;
+    window.exportActiveTableCSV({ view, summary, database: banco.id, ...extra });
+  };
+  const chip = (summary, banco, k) => (window.activeFilterChips(summary, banco).find((c) => c.k === k) || {}).v;
+  beforeEach(() => {
+    window.comtradeCountries = () => PAISES;
+    window.UF_DATA = [{ uf: 'MT', name: 'Mato Grosso', region: 'CO' }];
+    window.dataStore = { get: () => ({ ufYearly: [{ year: 2024, uf: 'MT', value: 5, q_mass: 1, q_vol: 0 }], products: PRODUCTS }) };
+  });
+  afterEach(() => { for (const k of ['comtradeCountries', 'UF_DATA', 'dataStore']) delete window[k]; });
+
+  // Every COMEX file drawn from flow-scoped reads: the series, the grid, the territories.
+  const ARQUIVOS_COMEX = [
+    ['overview', {}], ['product_profile', {}], ['geo', {}], ['geo', { scope: 'region' }],
+    ['concentration', {}], ['territory_compare', { territoryCompare: { items: [{ level: 'uf', code: 'MT' }] } }],
+  ];
+
+  it.each(ARQUIVOS_COMEX)('COMEX %s %j: the flow chosen closes every row, as the chip names it', (view, opts) => {
+    const { scope, ...extra } = opts;
+    if (scope) window.geoExportScope = scope;
+    exportar(view, { flow: 'import' }, MDIC_COMEX, extra);
+    expect(cabecalhoDoCsv().slice(-2)).toEqual(['fluxo', 'correcao_monetaria']);
+    expect(new Set(colunaDoCsv('fluxo'))).toEqual(new Set(['Importação']));
+    expect(chip({ flow: 'import' }, MDIC_COMEX, 'Fluxo')).toBe('Importação');
+    // COMEX has no country filter: no partner column.
+    expect(colunaDoCsv('parceiro')).toBeUndefined();
+  });
+
+  it('every flow, and the label the filter menu published, as the chip shows them', () => {
+    exportar('overview', {}, MDIC_COMEX);
+    expect(colunaDoCsv('fluxo')).toEqual(['Todos os fluxos']);
+    expect(chip({}, MDIC_COMEX, 'Fluxo')).toBe('Todos os fluxos');
+    exportar('overview', { flow: 'export', fluxo: 'Exportação' }, MDIC_COMEX);
+    expect(colunaDoCsv('fluxo')).toEqual(['Exportação']);
+  });
+
+  it('UN COMTRADE: the flow and the partner, in both series files', () => {
+    for (const view of ['overview', 'product_compare']) {
+      exportar(view, { flow: 'export', partners: ['CHN'] }, UN_COMTRADE);
+      expect(cabecalhoDoCsv().slice(-3)).toEqual(['fluxo', 'parceiro', 'correcao_monetaria']);
+      expect([colunaDoCsv('fluxo')[0], colunaDoCsv('parceiro')[0]]).toEqual(['Exportação', 'China']);
+    }
+    expect(chip({ partners: ['CHN'] }, UN_COMTRADE, 'Parceiro')).toBe('China');
+  });
+
+  it('several partners, which the chip only counts: by name, sorted; every partner as the chip says it', () => {
+    exportar('overview', { partners: ['USA', 'CHN'] }, UN_COMTRADE);
+    expect(chip({ partners: ['USA', 'CHN'] }, UN_COMTRADE, 'Parceiro')).toBe('2 de 3');
+    expect(colunaDoCsv('parceiro')).toEqual(['"China, Estados Unidos"']);
+    exportar('overview', {}, UN_COMTRADE);
+    expect(colunaDoCsv('parceiro')).toEqual(['Todos (3)']);
+    expect(chip({}, UN_COMTRADE, 'Parceiro')).toBe('Todos (3)');
+  });
+
+  it('the quality file takes neither: its reads are the whole banco’s', () => {
+    for (const banco of [MDIC_COMEX, UN_COMTRADE]) {
+      exportar('quality', { flow: 'export', partners: ['CHN'] }, banco);
+      expect(cabecalhoDoCsv()).toEqual(['marca', 'descricao', 'linhas', 'participacao']);
+    }
+  });
+
+  it('a banco without the axes gets neither column, whatever the selection carries', () => {
+    exportar('overview', { flow: 'export', partners: ['CHN'] }, IBGE_PAM);
+    expect([colunaDoCsv('fluxo'), colunaDoCsv('parceiro')]).toEqual([undefined, undefined]);
+  });
+});
+
+// ── The series files say the PEVS half and the industrialization level (v1.108.38) ─────────
+// The server narrows every series read by both axes: the half through the series filters, the
+// level through the codes it keeps (seam._apply_levels). Until v1.108.38 only the grid files said
+// so, and a PEVS series file of the planted half read the same as one of both halves. The series
+// files now close their rows with the grid files' columns, from the one list of axes the flow and
+// the partner use, in its order: half, level, flow, partner. No test covered the level column
+// before this block: it needs a banco in window.BANCOS, which the tests above never set.
+describe('exportActiveTableCSV — the series files say the PEVS half and the industrialization level', () => {
+  const IBGE_PEVS = { id: 'ibge_pevs', short: 'IBGE PEVS', status: 'live', provides: ['product', 'geo', 'quality'] };
+  const GRADE = {
+    products: PRODUCTS,
+    ts: [{ y: 2024, v: 1, q_mass: 1, q_vol: 0 }],
+    productTS: { P1: [{ y: 2024, v: 1000, q: 1 }] },
+    ufData: [{ uf: 'PA', name: 'Pará', region: 'Norte', value: 5, q_mass: 1, q_vol: 0 }],
+    ufLatestYear: 2024, ufYearPartial: false, basketGridPending: false,
+    qualityFlags: [{ id: 'OK', label: 'Sem ressalva', count: 1, share: 1 }],
+  };
+  const exportar = (view, summary, banco = IBGE_PEVS) => {
+    stubRegistry(GRADE);
+    window.bancoById = () => banco;
+    window.exportActiveTableCSV({ view, summary, database: banco.id });
+  };
+  // The named columns as [column, first cell] of the file just written.
+  const eixos = (...colunas) => colunas.map((c) => [c, (colunaDoCsv(c) || [])[0]]);
+  // What closes the header after a given column.
+  const cauda = (depoisDe) => {
+    const h = cabecalhoDoCsv();
+    return h.slice(h.indexOf(depoisDe) + 1);
+  };
+  beforeEach(() => {
+    window.BANCOS = [IBGE_PEVS, IBGE_PAM, MDIC_COMEX, UN_COMTRADE];
+    window.comtradeCountries = () => PAISES;
+  });
+  afterEach(() => { delete window.BANCOS; delete window.comtradeCountries; });
+
+  const SERIES = ['overview', 'value', 'product_profile', 'product_compare'];
+
+  it.each(SERIES)('PEVS %s: the half and the level, after abrangencia_geografica', (view) => {
+    exportar(view, { tabela: '289', niveis: ['commodity_pura'] });
+    expect(cauda('abrangencia_geografica'))
+      .toEqual(['tabela_sidra', 'nivel_industrializacao', 'correcao_monetaria']);
+    expect(eixos('tabela_sidra', 'nivel_industrializacao'))
+      .toEqual([['tabela_sidra', 'Extração vegetal (nativa)'], ['nivel_industrializacao', 'Commodity Pura']]);
+  });
+
+  // tabela_sidra has one definition in every file: the half, or the halves, the row's numbers
+  // come from. A row of the aggregate series sums what the filter chose, as a grid row does, so
+  // both say the filter; a row of the per-product file is one product, and says its own half.
+  it('the files that sum products: the grid file’s names and cells, every half and level by default', () => {
+    const TODOS = window.nivelOptionsFor('ibge_pevs').map((o) => o.value);
+    const CASOS = [
+      [{}, ['ambas as metades', 'todos os níveis']],
+      [{ tabela: 'all', niveis: TODOS }, ['ambas as metades', 'todos os níveis']],
+      [{ tabela: '291', niveis: ['commodity_pura', 'manufaturado_industrial'] },
+        ['Silvicultura (plantada)', 'Commodity Pura + Manufaturado Industrial']],
+    ];
+    for (const [summary, [metade, nivel]] of CASOS) {
+      for (const view of ['geo', 'overview', 'value']) {
+        exportar(view, summary);
+        expect(eixos('tabela_sidra', 'nivel_industrializacao'), `${view} ${JSON.stringify(summary)}`)
+          .toEqual([['tabela_sidra', metade], ['nivel_industrializacao', nivel]]);
+      }
+    }
+  });
+
+  // Madeira em tora, lenha and carvão vegetal exist in BOTH halves under one name (codes 3435/
+  // 3457, 3434/3456, 3433/3455). Under both halves the per-product file has two rows a year with
+  // the same `produto`, and until this column named each row's half only the code told them
+  // apart: "ambas as metades" on every row.
+  const MADEIRAS = {
+    ...GRADE,
+    products: [
+      { code: '3435', name: 'Madeira em tora', family: 'volume', tabela: '289' },
+      { code: '3457', name: 'Madeira em tora', family: 'volume', tabela: '291' },
+    ],
+    productTS: { 3435: [{ y: 2024, v: 1, q: 1 }], 3457: [{ y: 2024, v: 5, q: 3 }] },
+  };
+  // [codigo, produto, tabela_sidra, nivel_industrializacao] of each row of the file just written.
+  const linhasDoProduto = () => {
+    const [cod, prod, metade, nivel] = ['codigo', 'produto', 'tabela_sidra', 'nivel_industrializacao']
+      .map((c) => colunaDoCsv(c));
+    return cod.map((c, i) => [c, prod[i], metade[i], nivel[i]]);
+  };
+
+  it.each(['product_profile', 'product_compare'])(
+    'PEVS %s, both halves: two rows with the same name say different halves', (view) => {
+      stubRegistry(MADEIRAS);
+      window.bancoById = () => IBGE_PEVS;
+      window.exportActiveTableCSV({ view, summary: {}, database: 'ibge_pevs' });
+      expect(linhasDoProduto()).toEqual([
+        ['3435', 'Madeira em tora', 'Extração vegetal (nativa)', 'todos os níveis'],
+        ['3457', 'Madeira em tora', 'Silvicultura (plantada)', 'todos os níveis'],
+      ]);
+    });
+
+  it('PEVS per product, one half chosen: every row says that half', () => {
+    // As the server answers under tb=291: the planted half's series only.
+    stubRegistry({ ...MADEIRAS, productTS: { 3457: MADEIRAS.productTS[3457] } });
+    window.bancoById = () => IBGE_PEVS;
+    window.exportActiveTableCSV({ view: 'product_compare', summary: { tabela: '291' }, database: 'ibge_pevs' });
+    expect(linhasDoProduto()).toEqual([['3457', 'Madeira em tora', 'Silvicultura (plantada)', 'todos os níveis']]);
+  });
+
+  it('a product whose half the payload does not carry: the chosen half, or nothing under both', () => {
+    // GRADE's P1 has no `tabela`. The file does not guess a half for it.
+    exportar('product_compare', { tabela: '289' });
+    expect(eixos('tabela_sidra')).toEqual([['tabela_sidra', 'Extração vegetal (nativa)']]);
+    exportar('product_compare', {});
+    expect(eixos('tabela_sidra')).toEqual([['tabela_sidra', '']]);
+  });
+
+  it('in the trade bancos, the level before the flow and the partner, in the grid file’s order', () => {
+    exportar('geo', { flow: 'import' }, MDIC_COMEX);
+    const daGrade = cauda('recorte_geografico');
+    expect(daGrade).toEqual(['nivel_industrializacao', 'fluxo', 'correcao_monetaria']);
+    exportar('overview', { flow: 'import' }, MDIC_COMEX);
+    expect(cauda('abrangencia_geografica')).toEqual(daGrade);
+    exportar('product_compare', { flow: 'export', partners: ['CHN'] }, UN_COMTRADE);
+    expect(cauda('abrangencia_geografica'))
+      .toEqual(['nivel_industrializacao', 'fluxo', 'parceiro', 'correcao_monetaria']);
+    expect(eixos('nivel_industrializacao', 'fluxo', 'parceiro'))
+      .toEqual([['nivel_industrializacao', 'todos os níveis'], ['fluxo', 'Exportação'], ['parceiro', 'China']]);
+  });
+
+  it('PAM has one table: the level, and no half', () => {
+    exportar('overview', { tabela: '289' }, IBGE_PAM);
+    expect(cauda('abrangencia_geografica')).toEqual(['nivel_industrializacao', 'correcao_monetaria']);
+  });
+
+  it('the quality file takes neither: its reads are the whole banco’s', () => {
+    exportar('quality', { tabela: '289', niveis: ['commodity_pura'] });
+    expect(cabecalhoDoCsv()).toEqual(['marca', 'descricao', 'linhas', 'participacao']);
   });
 });
