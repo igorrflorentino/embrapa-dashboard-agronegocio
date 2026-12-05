@@ -369,9 +369,14 @@ entre eles, deixam de mostrar uma metade de extração com 0,0.
     `no_operation_years`; e a regra única, `_coeficiente`, em 9 casos. Os outros 6 casos da
     primeira etapa seguem, reescritos para o caminho único (o carvão no AC, DF e RO, GO e MT, sem
     produção, o país sem série, o país sem ano completo); saem os 2 de guarda dela, o peso nulo
-    que esvaziava o recorte e o recorte que exportou sem ler o país.
-  - `test_webapi_serializers.py`: `noOperationYears` no recorte, 1 caso novo, e `[]` no Brasil,
-    uma conferência a mais num caso que já existia.
+    que esvaziava o recorte e o recorte que exportou sem ler o país. Sai também o caso do
+    primeiro commit em que o recorte recusava o ano que faltava à UF e o deixava fora do
+    acumulado (`…_no_recorte_a_uf_recusa_o_ano_e_nao_a_si_mesma`): na janela do país, a UF é
+    recusada como no mapa, o caso novo da UF recusada. Contra d3d7f0f, entram 21 casos e saem 4:
+    17 a mais.
+  - `test_webapi_serializers.py`: `noOperationYears` no recorte, 1 caso novo no lugar do caso do
+    `noExports`, que sai com o campo, e `[]` no Brasil, uma conferência a mais num caso que já
+    existia.
   - vitest, `ViewsMultiSource.cov.test.jsx`, 12 casos no lugar dos 7 da primeira etapa, sobre as
     cenas medidas (o milho na PB, a castanha-de-caju no RJ e no DF, o açaí no AC, no DF e em GO,
     o carvão vegetal no AC): a frase do país; a nota dos anos sem operação com a frase do COMEX;
