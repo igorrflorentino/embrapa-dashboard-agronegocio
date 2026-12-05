@@ -104,26 +104,16 @@ import './countUnits.js';
       : x.toLocaleString('pt-BR', { maximumFractionDigits: decimais, useGrouping: false });
   }
 
-  // The sub-UF recorte as a file states it: the facets as the chip names them (geoDrill.
-  // subUfChipText), then the municípios chosen, by name (v1.108.38). subUfChipText leaves the
-  // município facet out because the Geografia chip counts it on its own ("1 UF · 2 municípios");
-  // a file has no chip beside it, and under a selection of municípios alone recorte_geografico
-  // read "sem recorte sub-UF" over those municípios' numbers. A município goes with its UF, as
-  // Comparativo entre territórios names it (territoryCompare.labelOf): there are five "Bom
-  // Jesus". The facet narrows as a proper, non-empty part of the mesh, the rule applyFilters
-  // sums by (dataFilters.geoFacetSets). Null when nothing narrows.
+  // The sub-UF recorte as a file states it: the long form of geoDrill.recorteTerritorial, which
+  // names every facet and every município the data covers (v1.108.43). A file has no chip
+  // beside it, so it never counts: until v1.108.43, three facets or more read "3 recortes (PA)"
+  // here. Under a selection of municípios alone it names them (v1.108.38), each with its UF, as
+  // Comparativo entre territórios names them: there are five "Bom Jesus". Null when nothing
+  // narrows.
   function textoDoRecorte(summary) {
-    const s = summary || {};
     const mesh = (window.geoMesh && window.geoMesh()) || [];
-    const facetas = window.subUfChipText ? window.subUfChipText(s, mesh) : null;
-    const munis = [...new Set((Array.isArray(s.munis) ? s.munis : []).map(String))];
-    const universo = new Set(mesh.map((m) => String(m.cityCode))).size;
-    const tcm = window.territoryCompare;
-    const cidades = munis.length && munis.length < universo
-      ? munis.map((code) => (tcm ? tcm.labelOf({ level: 'municipio', code }) : code))
-        .sort((a, b) => a.localeCompare(b, 'pt-BR')).join(', ')
-      : '';
-    return [facetas, cidades].filter(Boolean).join(' · ') || null;
+    const formas = window.recorteTerritorial ? window.recorteTerritorial(summary || {}, mesh) : null;
+    return formas ? formas.longa : null;
   }
 
   // Why a selection holds no product (applyFilters' emptySelection, v1.108.31), as the reason a

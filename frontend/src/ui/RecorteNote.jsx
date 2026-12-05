@@ -1,3 +1,5 @@
+import './CollapsingNameList.jsx';
+
 // RecorteNote — states the active sub-UF recorte directly above the territorial cards.
 //
 // A meso/micro/intermediária/imediata narrowing restricts the data to a FRACTION of one
@@ -9,16 +11,33 @@
 //
 // One component, three views, so the three cannot describe one recorte three ways.
 // Renders nothing when nothing narrows.
+//
+// `recorte` is applyFilters' recorteFormas (geoDrill.recorteTerritorial, v1.108.43). The card
+// names the recorte in full, municípios included. Past ten names the list collapses, as the
+// materiality notes do (CollapsingNameList): the counted form stays in view ("Marajó (PA) ·
+// 15 municípios") and the full one is a click away. A bare string is a name with one form.
 
 function RecorteNote({ recorte }) {
   if (!recorte) return null;
+  const formas = typeof recorte === 'string'
+    ? { curta: recorte, longa: recorte, nomes: [recorte] }
+    : recorte;
   return (
-    <div className="card subtle" style={{ marginBottom: 12 }}>
-      <p className="caption" style={{ padding: '10px 12px' }}>
-        Recorte territorial ativo: <strong>{recorte}</strong>. Os valores por UF abaixo
-        somam <strong>apenas</strong> os municípios desse recorte — não a produção
-        completa do estado.
-      </p>
+    <div className="card subtle" style={{ marginBottom: 12, padding: '10px 12px' }}>
+      <window.CollapsingNameList
+        titulo="Recorte territorial ativo"
+        // A recorte with no name left to list ("0 municípios") is still one recorte.
+        itens={formas.nomes && formas.nomes.length ? formas.nomes : [formas.longa]}
+        texto={formas.longa}
+        resumo={formas.curta}
+        marginTop={0}
+        regra={(
+          <>
+            Os valores por UF abaixo somam <strong>apenas</strong> os municípios desse
+            recorte — não a produção completa do estado.
+          </>
+        )}
+      />
     </div>
   );
 }

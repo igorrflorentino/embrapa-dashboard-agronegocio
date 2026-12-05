@@ -14,6 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The REAL recorte formatter, registered on window exactly as main.jsx loads it —
 // stubbing it would let the test and the product disagree about what the file says.
 import './geoDrill.js';
+// The recorte names the municípios the data covers, by dataFilters' own rule
+// (window.municipiosDoRecorte, v1.108.43). Each test still stubs window.applyFilters.
+import './dataFilters.js';
 import './filtersSchema.js';
 import './territoryCompare.js';
 // The REAL phrase of the `correcao_monetaria` column (v1.105.0): the index and its economy
@@ -1677,6 +1680,55 @@ describe('exportActiveTableCSV — recorte_geografico names the municípios chos
     // The rule applyFilters sums by (dataFilters.geoFacetSets): a proper, non-empty part.
     expect(recorteDe({ munis: ['1501402', '1500800', '1501808'] })).toBe('sem recorte sub-UF');
     expect(recorteDe({ munis: [] })).toBe('sem recorte sub-UF');
+  });
+});
+
+// ── recorte_geografico never counts, and names only what the data covers (v1.108.43) ──────────
+// The file took the facets from the chip, which counts past two: three mesorregiões wrote
+// "3 recortes (PA)" here. It takes the long form of geoDrill.recorteTerritorial now, which names
+// every one. The municípios it names are the ones the data covers (dataFilters' rule), so a link
+// that pairs the Marajó with Belém by hand no longer names a município whose numbers are not in it.
+describe('exportActiveTableCSV — recorte_geografico names every facet, and only the municípios covered', () => {
+  const GRADE = { products: PRODUCTS, ufData: [{ uf: 'PA', name: 'Pará', region: 'Norte', value: 5, q_mass: 1, q_vol: 0 }],
+    ufLatestYear: 2024, ufYearPartial: false, basketGridPending: false };
+  // MESH_PA plus a third mesorregião of the Pará and one of the Amazonas, so three mesorregiões
+  // are a proper part of the mesh.
+  const MALHA = [
+    ...MESH_PA,
+    { cityCode: '1500107', cityName: 'Abaetetuba', uf: 'PA', meso: { code: '1504', name: 'Nordeste Paraense' } },
+    { cityCode: '1302603', cityName: 'Manaus', uf: 'AM', meso: { code: '1303', name: 'Centro Amazonense' } },
+  ];
+  const recorteDe = (summary) => {
+    stubRegistry(GRADE);
+    window.geoMesh = () => MALHA;
+    window.exportActiveTableCSV({ view: 'geo', summary, database: 'ibge_pevs' });
+    return colunaDoCsv('recorte_geografico')[0];
+  };
+  afterEach(() => { delete window.geoMesh; });
+
+  it('three mesorregiões: each by name, not "3 recortes (PA)"', () => {
+    expect(recorteDe({ mesos: ['1503', '1502', '1504'] }))
+      .toBe('"Marajó, Metropolitana de Belém e Nordeste Paraense (PA)"');
+  });
+
+  it('a mesorregião and municípios in it: all of them', () => {
+    expect(recorteDe({ mesos: ['1503'], munis: ['1501402', '1500800'] }))
+      .toBe('"Metropolitana de Belém (PA) · Ananindeua (PA), Belém (PA)"');
+  });
+
+  it('a município outside the chosen mesorregião (a hand-edited link) is not named: "0 municípios"', () => {
+    expect(recorteDe({ mesos: ['1502'], munis: ['1501402'] })).toBe('Marajó (PA) · 0 municípios');
+  });
+
+  it('the aggregate series says the same in abrangencia_geografica: every facet by name', () => {
+    stubRegistry({ products: PRODUCTS, ts: [{ y: 2024, v: 1, q_mass: 1, q_vol: 0 }],
+      productTS: { P1: [{ y: 2024, v: 1000, q: 1 }] },
+      subUfActive: true, tsFromGrid: true, productUfRequested: false });
+    window.geoMesh = () => MALHA;
+    window.bancoById = () => IBGE_PAM;
+    window.exportActiveTableCSV({ view: 'overview', summary: { mesos: ['1503', '1502', '1504'] }, database: 'ibge_pam' });
+    expect(colunaDoCsv('abrangencia_geografica')[0])
+      .toBe('"Marajó, Metropolitana de Belém e Nordeste Paraense (PA)"');
   });
 });
 

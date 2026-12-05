@@ -177,6 +177,16 @@ function withChips(summary, database, conventions) {
   const muniLevel =
     hasGeo && (!window.geoLevelFor || window.geoLevelFor(database) === 'municipio');
   const muniSliceable = muniLevel && meshLen > 0;
+  // The whole recorte below the UF, in its two forms (geoDrill.recorteTerritorial, v1.108.43):
+  // the chip states the short one, and the long one travels beside it for the ABNT citation,
+  // which leaves the screen alone and must name the exact recorte consulted. The municípios
+  // count only on a banco that reaches them, as `muniLevel` already decides for the chip.
+  const recorte = window.recorteTerritorial
+    ? window.recorteTerritorial(
+      muniLevel ? s : { ...s, munis: null },
+      (window.geoMesh && window.geoMesh()) || [],
+    )
+    : null;
   const geoChip = window.filterSummary
     ? window.filterSummary.geoChipText({
         hasGeo,
@@ -191,10 +201,9 @@ function withChips(summary, database, conventions) {
         muniUniverseUnknown: muniLevel && meshLen === 0,
         // The four aggregate sub-UF facets narrow the data without touching any count
         // above, so the chip has to be told about them explicitly or it reports the
-        // unfiltered country — and the ABNT citation repeats that.
-        subUf: window.subUfChipText
-          ? window.subUfChipText(s, (window.geoMesh && window.geoMesh()) || [])
-          : null,
+        // unfiltered country — and the ABNT citation repeats that. The municípios beside
+        // them, counted as the data covers them, travel in the same text.
+        subUf: recorte ? recorte.curta : null,
       })
     : window.chipFmt.geoStates(s.states ? s.states.length : null, ufTotal, hasGeo);
   return {
@@ -208,6 +217,9 @@ function withChips(summary, database, conventions) {
     // put "Território: Não se aplica" next to a Brasil→China country pair, and what
     // turns a still-loading snapshot into a claim about the banco.
     geoApplies: hasGeo,
+    // The recorte below the UF in full, for the citation (null when there is none: the
+    // citation then quotes the chip).
+    geoLonga: hasGeo && recorte ? recorte.longa : null,
     // Nível de industrialização: mesma regra do chip do menu — "Todos (N)" quando nada
     // estreita, o rótulo quando é um só, a contagem quando são vários.
     nivel: (() => {

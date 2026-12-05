@@ -160,26 +160,49 @@ export function drillTrail(
  *  `mesh` resolves a facet code to its name; an unresolvable code falls back to the code
  *  itself, which is still honest about how many narrowings are in play. */
 export function subUfLabel(summary, mesh) {
-  const s = summary || {};
-  const KEYS = [
-    ['mesos', 'meso'], ['micros', 'micro'],
-    ['inters', 'intermediaria'], ['imediatas', 'imediata'],
-  ];
-  const picked = [];
-  for (const [key, meshKey] of KEYS) {
-    const sel = Array.isArray(s[key]) ? s[key] : [];
-    for (const code of sel) picked.push({ meshKey, code: String(code) });
-  }
+  const picked = facetasEscolhidas(summary);
   if (!picked.length) return null;
-  const nameOf = ({ meshKey, code }) => {
-    const hit = (mesh || []).find(
-      (m) => m[meshKey] && String(m[meshKey].code) === code,
-    );
-    return (hit && hit[meshKey] && hit[meshKey].name) || code;
-  };
+  const nameOf = (p) => nomeDaFaceta(p, mesh);
   if (picked.length === 1) return nameOf(picked[0]);
   if (picked.length === 2) return `${nameOf(picked[0])} · ${nameOf(picked[1])}`;
   return `${picked.length} recortes`;
+}
+
+// The four aggregate sub-UF facets, as the summary keys them and as the mesh nests them. One
+// list for the three namers below (it was written out twice before v1.108.43).
+const FACETAS = [
+  ['mesos', 'meso'], ['micros', 'micro'],
+  ['inters', 'intermediaria'], ['imediatas', 'imediata'],
+];
+
+/** Every facet code the summary carries, in summary order, with the mesh key it resolves by. */
+function facetasEscolhidas(summary) {
+  const s = summary || {};
+  const picked = [];
+  for (const [key, meshKey] of FACETAS) {
+    const sel = Array.isArray(s[key]) ? s[key] : [];
+    for (const code of sel) picked.push({ meshKey, code: String(code) });
+  }
+  return picked;
+}
+
+/** A facet's name; an unresolvable code falls back to the code itself. */
+function nomeDaFaceta({ meshKey, code }, mesh) {
+  const hit = (mesh || []).find(
+    (m) => m[meshKey] && String(m[meshKey].code) === code,
+  );
+  return (hit && hit[meshKey] && hit[meshKey].name) || code;
+}
+
+/** The UFs the facets resolve to, sorted. None for a code the mesh does not resolve. */
+function ufsDasFacetas(picked, mesh) {
+  const ufs = new Set();
+  for (const { meshKey, code } of picked) {
+    for (const m of mesh || []) {
+      if (m[meshKey] && String(m[meshKey].code) === code && m.uf) ufs.add(m.uf);
+    }
+  }
+  return [...ufs].sort();
 }
 
 /** The sub-UF recorte as the FILTER CHIP must state it — `subUfLabel` plus the UF(s)
@@ -195,19 +218,104 @@ export function subUfLabel(summary, mesh) {
 export function subUfChipText(summary, mesh) {
   const label = subUfLabel(summary, mesh);
   if (!label) return null;
-  const KEYS = [['mesos', 'meso'], ['micros', 'micro'],
-                ['inters', 'intermediaria'], ['imediatas', 'imediata']];
-  const ufs = new Set();
-  for (const [key, meshKey] of KEYS) {
-    const sel = Array.isArray((summary || {})[key]) ? summary[key] : [];
-    for (const code of sel) {
-      for (const m of mesh || []) {
-        if (m[meshKey] && String(m[meshKey].code) === String(code) && m.uf) ufs.add(m.uf);
-      }
-    }
-  }
+  const ufs = ufsDasFacetas(facetasEscolhidas(summary), mesh);
   // An unresolvable code yields no UF — say the recorte without inventing a state.
-  return ufs.size ? `${label} (${[...ufs].sort().join(', ')})` : label;
+  return ufs.length ? `${label} (${ufs.join(', ')})` : label;
+}
+
+const comparaPt = (a, b) => a.localeCompare(b, 'pt-BR');
+/** A list as Portuguese prose writes it: "A", "A e B", "A, B e C". */
+const listaPt = (nomes) => (nomes.length < 2
+  ? nomes.join('')
+  : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`);
+const municipiosContados = (n) => `${n} ${n === 1 ? 'município' : 'municípios'}`;
+
+/** The whole recorte below the UF, every part of it, in its two forms (v1.108.43).
+ *
+ *  Two kinds of narrowing make a recorte: the aggregate facets (mesorregião, microrregião,
+ *  região intermediária, imediata) and the municípios chosen one by one. Until v1.108.43 each
+ *  surface named a different part. The chip named the facet and dropped the municípios beside
+ *  it. The card and the map popup named nothing under municípios alone. Past two facets every
+ *  surface but the file counted them ("3 recortes (PA)"), including the citation, which leaves
+ *  the screen with nothing beside it.
+ *
+ *  - `longa` names everything, for the file, the ABNT citation and the card. Facets of one
+ *    level join as a list ("Marajó e Metropolitana de Belém"): a município is in ONE of them.
+ *    Different levels join with " · ": a município must be in ALL of them (subUfLabel). The
+ *    municípios follow, each with its UF ("Breves (PA)", as territoryCompare.labelOf), sorted.
+ *  - `curta`, for the chip and the 180-px map popup, names the facets as the chip always has
+ *    (subUfChipText: up to two, then a count) and COUNTS the municípios.
+ *  - `nomes`: every name the long form carries, for the card to know when to collapse it.
+ *
+ *  The municípios named and counted are the ones the data covers: those that clear every facet
+ *  (dataFilters' window.municipiosDoRecorte, the rule the cube is read by) and sit in the chosen
+ *  UFs. A link that pairs the Marajó with Belém by hand covers none, and both forms say
+ *  "0 municípios".
+ *
+ *  Without the mesh (on its way, or failed) nothing can be intersected or named. The facets fall
+ *  back to their codes, as subUfChipText does, and the município selection is counted as it
+ *  stands. Municípios alone would then have neither a name nor a covered count, so that case
+ *  returns null and each caller keeps its own unknown-universe wording
+ *  (filterSummary.muniNarrowing). Null when nothing narrows. */
+export function recorteTerritorial(summary, mesh) {
+  const s = summary || {};
+  const malha = Array.isArray(mesh) && mesh.length ? mesh : null;
+  const picked = facetasEscolhidas(s);
+
+  const nomes = [];
+  let facetasLonga = null;
+  if (picked.length) {
+    const niveis = FACETAS
+      .map(([, meshKey]) => picked
+        .filter((p) => p.meshKey === meshKey)
+        .map((p) => nomeDaFaceta(p, malha))
+        .sort(comparaPt))
+      .filter((grupo) => grupo.length);
+    for (const grupo of niveis) nomes.push(...grupo);
+    const ufs = ufsDasFacetas(picked, malha);
+    const texto = niveis.map(listaPt).join(' · ');
+    facetasLonga = ufs.length ? `${texto} (${ufs.join(', ')})` : texto;
+  }
+  const facetasCurta = picked.length ? subUfChipText(s, malha || []) : null;
+
+  // The municípios narrow as a proper, non-empty part of the mesh (dataFilters.geoFacetSets);
+  // without the mesh, any list does (filterSummary.muniNarrowing).
+  const escolhidos = [...new Set((Array.isArray(s.munis) ? s.munis : []).map(String))];
+  const universo = malha ? new Set(malha.map((m) => String(m.cityCode))).size : 0;
+  const municipiosEstreitam = escolhidos.length > 0 && (!malha || escolhidos.length < universo);
+  if (!municipiosEstreitam) {
+    return picked.length ? { curta: facetasCurta, longa: facetasLonga, nomes } : null;
+  }
+
+  const comFacetas = (curta, longa) => ({
+    curta: [facetasCurta, curta].filter(Boolean).join(' · '),
+    longa: [facetasLonga, longa].filter(Boolean).join(' · '),
+    nomes,
+  });
+  const intersecao = malha && window.municipiosDoRecorte
+    ? window.municipiosDoRecorte(s, malha)
+    : null;
+  if (!intersecao) {
+    if (!picked.length) return null;
+    const contados = municipiosContados(escolhidos.length);
+    return comFacetas(contados, contados);
+  }
+  // The UF grid keeps only the chosen UFs (dataFilters' stateSet), so a município outside them
+  // is not covered either.
+  const ufsEscolhidas = Array.isArray(s.states) ? new Set(s.states.map(String)) : null;
+  const linhaDe = new Map(malha.map((m) => [String(m.cityCode), m]));
+  const cobertos = intersecao
+    .map((code) => linhaDe.get(String(code)))
+    .filter((m) => m && (!ufsEscolhidas || ufsEscolhidas.has(m.uf)));
+  const contados = municipiosContados(cobertos.length);
+  if (!cobertos.length) return comFacetas(contados, contados);
+  const nomesMunicipios = cobertos.map((m) => `${m.cityName} (${m.uf})`).sort(comparaPt);
+  nomes.push(...nomesMunicipios);
+  const nUf = new Set(cobertos.map((m) => m.uf)).size;
+  const curta = picked.length
+    ? contados
+    : `${nUf} ${nUf === 1 ? 'UF' : 'UFs'} · ${contados}`;
+  return comFacetas(curta, nomesMunicipios.join(', '));
 }
 
 /** How many sub-UF narrowings are in play — the number the trail must account for.
@@ -280,6 +388,6 @@ export function stepOut(summary, regionUfs) {
 if (typeof window !== 'undefined') {
   Object.assign(window, {
     drillLevel, drillTrail, enterRegion, enterUf, enterCity, stepOut,
-    subUfLabel, subUfChipText, subUfCount, isRegionExpansion,
+    subUfLabel, subUfChipText, subUfCount, isRegionExpansion, recorteTerritorial,
   });
 }

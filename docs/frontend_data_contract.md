@@ -542,11 +542,19 @@ município passes the cascade iff it clears every active facet (intersection).
   did not, though the server narrows the series reads by both, as it narrows the grid reads
   (`routes._with_filter_axes`). The quality file takes none of the four, because the server
   reads quality for the whole banco, whatever the half, level, flow, partner or reporter.
-  `recorte_geografico` names the municípios chosen after the facets ("Marajó (PA) · Breves
-  (PA)"), each with its UF as `territoryCompare.labelOf` writes it. `geoDrill.subUfChipText`
-  leaves them out because the Geografia chip counts them on its own. Until v1.108.38 a
-  selection of municípios alone was written "sem recorte sub-UF" over those municípios'
-  numbers.
+  `recorte_geografico` is the long form of the recorte (`geoDrill.recorteTerritorial`,
+  v1.108.43), which the "Recorte territorial ativo" card and the citation also state. It names
+  every facet: one level as a list ("Marajó e Metropolitana de Belém (PA)", since a município is
+  in ONE of them), levels joined by " · " ("Nordeste Paraense · Belém (PA)", since it must be in
+  each). Then come the municípios the numbers cover, each with its UF as
+  `territoryCompare.labelOf` writes it ("Marajó (PA) · Breves (PA)"). Those are the
+  intersection the município cube is read by (`window.municipiosDoRecorte`, in
+  `dataFilters.js`), inside the chosen UFs: a hand-edited link that pairs the Marajó with Belém
+  covers none and says "Marajó (PA) · 0 municípios". The chip and the map popup state the short
+  form of the same recorte, which counts ("Marajó (PA) · 1 município", "1 UF · 2 municípios",
+  "3 recortes (PA)"). Until v1.108.38 a selection of municípios alone was written "sem recorte
+  sub-UF" over those municípios' numbers. Until v1.108.43 three facets or more were written
+  "3 recortes (PA)", and a município outside the facets was named though no number covered it.
 - **What a sub-UF recorte can and cannot narrow (v1.108.2).** `applyFilters.subUfRequested` is
   true whenever a sub-UF recorte is ASKED for — loading, failed or resolved. Three rules hang
   on it:

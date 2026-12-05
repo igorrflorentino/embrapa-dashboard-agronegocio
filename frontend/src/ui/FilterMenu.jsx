@@ -714,18 +714,28 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
   // The recorte as the summary line and the chip must STATE it. Built from the same
   // isNarrowingFacet rule as the badge above, so the menu cannot claim "todo o
   // território" while its own badge says "recorte ativo" — and formatted by the one
-  // shared formatter (geoDrill.subUfChipText) the applied-filter path also uses, so the
+  // shared formatter (geoDrill.recorteTerritorial) the applied-filter path also uses, so the
   // two can't drift into two different sentences for one selection.
-  const subUfText = useMemo(() => {
+  // Since v1.108.43 it is the WHOLE recorte, the municípios chosen beside a facet included,
+  // in its two forms: the chip states the short one and publishes the long one for the
+  // citation. The header line states the short one over a facet, and keeps its own count
+  // under municípios alone.
+  const recorte = useMemo(() => {
     const sel = {
       mesos:     facetOut(mesos,     eligibleMesos),
       micros:    facetOut(micros,    eligibleMicros),
       inters:    facetOut(inters,    eligibleInters),
       imediatas: facetOut(imediatas, eligibleImediatas),
+      munis:     showMunis ? facetOut(munis, eligibleMuniCodes) : null,
+      states:    [...states],
     };
-    return window.subUfChipText ? window.subUfChipText(sel, mesh || []) : null;
+    return {
+      formas: window.recorteTerritorial ? window.recorteTerritorial(sel, mesh || []) : null,
+      temFaceta: !!(sel.mesos || sel.micros || sel.inters || sel.imediatas),
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mesos, micros, inters, imediatas, eligibleMesos, eligibleMicros, eligibleInters, eligibleImediatas, mesh]);
+  }, [mesos, micros, inters, imediatas, munis, states, showMunis, eligibleMesos, eligibleMicros, eligibleInters, eligibleImediatas, eligibleMuniCodes, mesh]);
+  const subUfText = recorte.formas && recorte.temFaceta ? recorte.formas.curta : null;
 
   // search strings, one per multi-select
   const [qProducts, setQProducts] = useState('');
@@ -968,13 +978,17 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       munisTotal: MUNIS.length,
       muniSliceable,
       muniUniverseUnknown,
-      subUf: subUfText,
+      // The chip states the whole recorte in its short form — under municípios alone too, so
+      // it counts the municípios the data covers (geoDrill.recorteTerritorial, v1.108.43).
+      subUf: recorte.formas ? recorte.formas.curta : null,
     });
     // Published beside the chip on this path too — see main.jsx. (The two paths derive
     // hasGeo differently: capability here, loaded UF universe there. Both are the right
     // answer for their moment, and each ships the one that made ITS chip, so the
     // citation can never quote a chip while disagreeing about whether it applies.)
     const geoApplies = hasGeo;
+    // The recorte in full, for the citation (see main.jsx); null when there is none.
+    const geoLonga = hasGeo && recorte.formas ? recorte.formas.longa : null;
     const qualityChip = window.chipFmt.quality([...flags], QUALITY.length, qualityLabelOf);
     // Guard on flowOptions too (not just hasFlow): a banco could declare provides:['flow']
     // before its FLOW_OPTIONS entry exists — then flowOptions is null and .find would
@@ -1004,7 +1018,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
     const partnerChip = (hasCountries && countriesReady)
       ? window.chipFmt.partner([...partners], partnerUniverse.length, isoNameOf(partnerUniverse))
       : null;
-    return { products: prodChip, period: periodChip, geo: geoChip, geoApplies, quality: qualityChip, nivel: nivelChip, origem: origemChip, fluxo: fluxoChip, regime: regimeChip, mercado: marketChip, reporter: reporterChip, parceiro: partnerChip };
+    return { products: prodChip, period: periodChip, geo: geoChip, geoApplies, geoLonga, quality: qualityChip, nivel: nivelChip, origem: origemChip, fluxo: fluxoChip, regime: regimeChip, mercado: marketChip, reporter: reporterChip, parceiro: partnerChip };
   };
 
   const applyAndClose = () => {

@@ -7,6 +7,132 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.43] - 2026-12-04
+
+**O recorte abaixo da UF sai inteiro: os municípios ao lado das facetas, e cada faceta pelo
+nome.** Fecha as três Notas da v1.108.38 sobre o recorte territorial. Nos três casos, a tela ou
+o arquivo dizia uma parte do recorte sobre números do recorte inteiro:
+- com uma seleção só de municípios, o cartão "Recorte territorial ativo" não aparecia na Visão
+  geral, na Geografia nem na Concentração, e o popup do mapa da Geografia não dizia recorte
+  nenhum;
+- com mesorregião e municípios juntos, o chip de Geografia, o popup, o cartão e a citação diziam
+  só a mesorregião ("Marajó (PA)");
+- com três facetas ou mais, `recorte_geografico`, a abrangência da série agregada, o cartão e a
+  citação diziam "3 recortes (PA)", sem dizer quais.
+
+Um ajudante só, `geoDrill.recorteTerritorial`, escreve agora o recorte para todos, em duas
+formas:
+- a **longa** nomeia tudo, cada faceta pelo nome e cada município com a sua UF. Vai no arquivo,
+  na citação e no cartão. A citação sai da tela sozinha e deve dizer o recorte exato consultado;
+- a **curta** conta: "Marajó (PA) · 1 município", "1 UF · 2 municípios", "3 recortes (PA)". Vai
+  no chip e no popup do mapa, que tem 180 px de largura.
+
+### Corrigido
+- **Os municípios do recorte são os que os números somam.** As duas formas contam e nomeiam a
+  interseção das facetas com os municípios escolhidos, dentro das UFs escolhidas. É a regra pela
+  qual o cubo por município é lido, agora numa função só (`municipiosDoRecorte`, em
+  `dataFilters.js`), que o cubo e o ajudante usam. Pelo menu, a cascata só deixa escolher
+  municípios das facetas e das UFs escolhidas, e a interseção é a própria lista. Um link editado
+  à mão que junte o Marajó e Belém não soma município nenhum, e as duas formas dizem
+  "Marajó (PA) · 0 municípios". O arquivo dizia "Marajó (PA) · Belém (PA)", nomeando um
+  município que os números não têm.
+- **O cartão "Recorte territorial ativo"** diz a forma longa (`applyFilters.recorteFormas`) e
+  aparece também com uma seleção só de municípios. Passando de 10 nomes, somadas facetas e
+  municípios, a lista recolhe num `<details>`, como na `MaterialityFloorNote`
+  (`CollapsingNameList`): a forma curta fica à vista, e os nomes, a um clique.
+- **O chip de Geografia** diz a forma curta, pelo menu (`FilterMenu`) e pelo link (`main.jsx`).
+  Com mesorregião e municípios, "Marajó (PA) · 1 município", onde dizia "Marajó (PA)". Com
+  municípios só, já dizia "1 UF · 2 municípios", e passa a contar as UFs dos municípios
+  cobertos: com o Pará e o Amazonas marcados e dois municípios do Pará escolhidos, dizia
+  "2 UFs · 2 municípios" sobre números só do Pará. A linha de resumo do menu diz a forma curta
+  quando há faceta; com municípios só, mantém "1 nação(ões), 1 UF, 2 municípios".
+- **A citação** diz a forma longa depois de "Território:". O menu e o link a publicam ao lado do
+  chip (`geoLonga`), e só a linha do território muda.
+- **O popup do mapa da Geografia** diz a forma curta (`applyFilters.recorte`), agora com os
+  municípios contados. A caixa quebra a linha em 180 px e não corta o texto.
+- **`recorte_geografico` e a abrangência da série agregada** dizem a forma longa: cada faceta
+  pelo nome, onde diziam "3 recortes (PA)". Num nível, as facetas formam uma lista ("Marajó e
+  Metropolitana de Belém (PA)"), porque o município está em uma delas. Entre níveis, " · "
+  ("Nordeste Paraense · Belém (PA)"), porque ele precisa estar em todas. Duas facetas do mesmo
+  nível, que o arquivo escrevia com o " · " dos níveis, saem unidas por "e".
+- `docs/frontend_data_contract.md` diz as duas formas e de onde vêm os municípios.
+- Conferido sem a tela, pelo código real do painel (`applyFilters`, `RecorteNote` e
+  `prepareTableCSV`), com o da v1.108.38 (fd1b4a4) e o desta versão, sobre a malha de municípios
+  da produção (5.571 municípios, de `/api/geo-mesh`, só leitura). Em nenhuma cena os municípios
+  somados mudam; muda o que se diz deles.
+
+  | cena (PEVS, Pará) | municípios somados | popup do mapa | cartão | `recorte_geografico` |
+  |---|---|---|---|---|
+  | Marajó e Breves | 1 | "Marajó (PA)" → "Marajó (PA) · 1 município" | "Marajó (PA)" → "Marajó (PA) · Breves (PA)" | "Marajó (PA) · Breves (PA)", igual |
+  | Breves e Melgaço | 2 | nenhum recorte → "1 UF · 2 municípios" | não aparecia → "Breves (PA), Melgaço (PA)" | "Breves (PA), Melgaço (PA)", igual |
+  | Marajó, Metropolitana de Belém e Nordeste Paraense | 76 | "3 recortes (PA)", igual | "3 recortes (PA)" → "Marajó, Metropolitana de Belém e Nordeste Paraense (PA)" | idem |
+  | Marajó e Metropolitana de Belém | 27 | "Marajó · Metropolitana de Belém (PA)", igual | "Marajó · Metropolitana de Belém (PA)" → "Marajó e Metropolitana de Belém (PA)" | idem |
+  | Nordeste Paraense e a região intermediária de Belém | 14 | "Nordeste Paraense · Belém (PA)", igual | igual | igual |
+  | Marajó e 15 dos seus 16 municípios | 15 | "Marajó (PA)" → "Marajó (PA) · 15 municípios" | "Marajó (PA)" → recolhido, com "Marajó (PA) · 15 municípios" à vista e os 16 nomes a um clique | os 16 nomes (266 caracteres), igual |
+  | link editado à mão: Marajó e Belém | 0 | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | "Marajó (PA) · Belém (PA)" → "Marajó (PA) · 0 municípios" |
+  | 40 dos 49 municípios do Nordeste Paraense | 40 | nenhum recorte → "1 UF · 40 municípios" | não aparecia → recolhido, com "1 UF · 40 municípios" à vista e os 40 nomes a um clique | os 40 nomes (758 caracteres), igual |
+  | só o Marajó (controle) | 16 | "Marajó (PA)", igual | igual | igual |
+
+  O chip e a citação ficaram fora dessa leitura. Eles dizem a forma curta e a longa do mesmo
+  ajudante: os testes do `FilterMenu` conferem o chip e a forma longa publicada com mesorregião e
+  município, com municípios só e com três mesorregiões, e os do `AppShell`, a citação com três
+  mesorregiões e com mesorregião e municípios.
+- PENDENTE, antes do merge: as mesmas cenas na tela (chip, popup, cartão, citação e arquivo),
+  numa prévia local contra a produção. O servidor de prévia pede aprovação no app do computador.
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 38 testes novos (2.719 em 115 arquivos, contra 2.681 na v1.108.38):
+  - `recorteTerritorial.test.js` (18, arquivo novo), sobre linhas reais da malha:
+    - as três cenas combinadas: mesorregião e município, municípios só, três mesorregiões;
+    - os municípios cobertos: o link editado à mão; só os escolhidos dentro da faceta; um
+      município fora das UFs escolhidas; municípios de duas UFs, em ordem de nome; uma UF
+      marcada sem município escolhido, que não conta;
+    - como a forma longa junta as facetas: um nível, dois níveis, uma lista por nível com os
+      níveis unidos, as UFs das facetas, uma faceta só (as duas formas são o chip de antes) e
+      os nomes que o cartão conta;
+    - sem recorte ou sem malha: nulo quando nada estreita; sem a malha, a faceta pelo código e
+      os municípios contados como estão, ou nulo com municípios só; um código que a malha não
+      resolve sai como código, sem UF inventada.
+  - `RecorteNote.test.jsx` (5): até 10 nomes, a forma longa inteira; passando de 10, a curta à
+    vista e a longa a um clique; exatamente 10 nomes ficam à vista, o limite da
+    `MaterialityFloorNote`; um recorte sem município coberto ainda aparece ("0 municípios"); e o
+    controle, um texto simples como antes, e nada sem recorte.
+  - `csvExport.cov.test.js` (4): três mesorregiões, cada uma pelo nome; o link editado à mão,
+    "0 municípios"; a abrangência da série agregada com as três; e o controle, mesorregião e
+    municípios, que o arquivo já nomeava.
+  - `dataFilters.test.js` (3): municípios só, contados no popup e nomeados no cartão;
+    mesorregião e municípios; os municípios que o cubo soma, não os que o link pede. Um teste
+    que já existia verifica também que `recorteFormas` é nulo quando nada estreita.
+  - `AppShell.cov.test.jsx` (4): na citação, três mesorregiões pelo nome; mesorregião e
+    municípios pelo nome; e dois que passam também na v1.108.38: sem recorte, a citação cita o
+    chip; e uma dimensão que não se aplica não é citada, nem pela forma longa.
+  - `FilterMenu.cov.test.jsx` (4): o chip e a forma longa publicada, com mesorregião e
+    município, com municípios só e com três mesorregiões; e sem recorte, sem forma longa.
+- Contraprova com o código da v1.108.38 (os onze arquivos de código desta versão, de fd1b4a4,
+  sob os testes desta versão): reprovam 35 dos 563 testes dos sete arquivos, os 34 novos que não
+  são controle e o que ganhou a verificação de `recorteFormas`. Os 4 controles passam nos dois.
+  Nenhuma linha de teste que já existia foi apagada ou mudada. Os 47 testes de `geoDrill.test.js`
+  passam sem mudança: `subUfLabel` e `subUfChipText` foram reescritos sobre os ajudantes novos e
+  dizem o mesmo.
+- vitest: cobertura acima dos mínimos (90,34% das instruções, 82,44% dos ramos, 88,81% das
+  funções, 92,68% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
+  que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
+  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **Duas facetas do mesmo nível, na forma curta, seguem como o chip as escrevia:**
+  "Marajó · Metropolitana de Belém (PA)", na ordem em que foram escolhidas, com o " · " que
+  entre níveis diferentes quer dizer "nas duas". A forma longa diz "Marajó e Metropolitana de
+  Belém (PA)". A forma curta combinada é a do chip como era; mudá-la é uma linha em
+  `subUfLabel`.
+- **A forma longa não tem teto.** Com 40 municípios, `recorte_geografico` e a citação levam 758
+  caracteres de nomes. O arquivo já era assim desde a v1.108.38, e a citação dizia
+  "1 UF · 40 municípios". Um teto ("e mais 30") tiraria da citação o recorte exato consultado.
+- **"0 municípios" só aparece num link editado à mão.** Pelo menu, a cascata não deixa escolher
+  município fora das facetas nem das UFs escolhidas. Os números não somam município nenhum, e
+  o texto diz isso.
+
 ## [1.108.38] - 2026-12-04
 
 **Os arquivos CSV dizem de quem é a série e com que filtros ela foi lida, e um número pequeno

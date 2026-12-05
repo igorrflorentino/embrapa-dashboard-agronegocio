@@ -865,3 +865,68 @@ describe('FilterMenu — sob uma origem, o seletor oferece só os produtos dela'
     expect(onApply.mock.calls[0][0].basket).toBeNull();
   });
 });
+
+// ── The chip states the whole recorte, and publishes it in full for the citation (v1.108.43) ──
+// The chip took the facets' text alone: with a mesorregião and a município in it, it said the
+// mesorregião and dropped the município, and the citation quoted that. It takes the short form
+// of geoDrill.recorteTerritorial now, which counts the municípios the data covers, and publishes
+// the long form beside it (`geoLonga`), which the citation quotes. The menu's own line states the
+// short form over a facet; under municípios alone it keeps its own count.
+describe('FilterMenu — o chip diz o recorte inteiro, e publica a forma longa', () => {
+  const linha = (cityCode, cityName, uf, meso) => ({
+    cityCode, cityName, uf, meso: { code: meso[0], name: meso[1] },
+    micro: { code: `${meso[0]}0`, name: `Micro ${meso[1]}` },
+    intermediaria: { code: `${meso[0]}1`, name: `Int ${meso[1]}` },
+    imediata: { code: `${meso[0]}2`, name: `Ime ${meso[1]}` },
+  });
+  // IBGE's own codes and names (production mesh, 2026-12-04); four mesorregiões of the Pará.
+  const MALHA = [
+    linha('1501402', 'Belém', 'PA', ['1503', 'Metropolitana de Belém']),
+    linha('1500800', 'Ananindeua', 'PA', ['1503', 'Metropolitana de Belém']),
+    linha('1501808', 'Breves', 'PA', ['1502', 'Marajó']),
+    linha('1504505', 'Melgaço', 'PA', ['1502', 'Marajó']),
+    linha('1500107', 'Abaetetuba', 'PA', ['1504', 'Nordeste Paraense']),
+    linha('1500602', 'Altamira', 'PA', ['1505', 'Sudoeste Paraense']),
+    linha('3550308', 'São Paulo', 'SP', ['3515', 'Metropolitana de São Paulo']),
+  ];
+  beforeAll(async () => {
+    await import('./geoDrill.js');     // window.recorteTerritorial
+    await import('./dataFilters.js');  // window.municipiosDoRecorte
+  });
+  const aplicar = (value) => {
+    stubRegistry({ mesh: MALHA });
+    const onApply = vi.fn();
+    const { container } = render(
+      <FilterMenu open banco="ibge_pevs" value={value} onClose={() => {}} onApply={onApply} />,
+    );
+    const linhaDoMenu = container.querySelector('.fm-summary').textContent;
+    fireEvent.click(container.querySelector('.btn-primary'));
+    return { aplicado: onApply.mock.calls[0][0], linhaDoMenu };
+  };
+
+  it('mesorregião e município: o chip conta o município, a forma longa o nomeia', () => {
+    const { aplicado, linhaDoMenu } = aplicar({ states: ['PA'], mesos: ['1503'], munis: ['1501402'] });
+    expect(aplicado.geo).toBe('Metropolitana de Belém (PA) · 1 município');
+    expect(aplicado.geoLonga).toBe('Metropolitana de Belém (PA) · Belém (PA)');
+    expect(linhaDoMenu).toContain('Metropolitana de Belém (PA) · 1 município');
+  });
+
+  it('só municípios: "1 UF · 2 municípios" no chip, os nomes na forma longa', () => {
+    const { aplicado, linhaDoMenu } = aplicar({ states: ['PA'], munis: ['1501808', '1504505'] });
+    expect(aplicado.geo).toBe('1 UF · 2 municípios');
+    expect(aplicado.geoLonga).toBe('Breves (PA), Melgaço (PA)');
+    // The menu's line keeps its own wording for municípios alone.
+    expect(linhaDoMenu).toContain('1 nação(ões), 1 UF, 2 municípios');
+  });
+
+  it('três mesorregiões: o chip conta como sempre, a forma longa nomeia cada uma', () => {
+    const { aplicado } = aplicar({ states: ['PA'], mesos: ['1503', '1502', '1504'] });
+    expect(aplicado.geo).toBe('3 recortes (PA)');
+    expect(aplicado.geoLonga).toBe('Marajó, Metropolitana de Belém e Nordeste Paraense (PA)');
+  });
+
+  it('sem recorte abaixo da UF não há forma longa: a citação cita o chip', () => {
+    const { aplicado } = aplicar({ states: ['PA'] });
+    expect(aplicado.geoLonga).toBeNull();
+  });
+});
