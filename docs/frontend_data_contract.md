@@ -457,7 +457,13 @@ município passes the cascade iff it clears every active facet (intersection).
   products the source records at zero without naming every product of another unit beside them.
   `GET /api/productivity` follows the same rule for `areaHa` and `prodT` (§ `ProductivityData` in
   `contracts.js`), and since v1.108.35 its `yieldKgHa` divides the production and the area of
-  the same mart rows, the ones recording both (`sql._priced_pair`), by UF and nationally.
+  the same mart rows, the ones recording both (`sql._priced_pair`), by UF and nationally. Since
+  v1.108.41 the share of the production behind each yield travels with it, `yieldShare` (the
+  paired production over the whole production; `null` with no production), on the national
+  figure, each series point, the latest year and each UF. Below 0,9
+  (`window.PRICED_SHARE_MIN`) the view names the year or the UF whose yield it shows. Exactly 1
+  in every point of the 14 crops on prod (all 15.943 year × UF cells, 2026-12-04): the rule
+  holds by construction, and no note shows today.
   **`available` is whether the banco has a reader at that grain
   at all** — an empty `products` with `available: false` was never measured (COMTRADE; COMEX by
   município); with `available: true` it is a measured "nothing registered". The producers
@@ -804,6 +810,42 @@ the one behind the price, the shipments with a value and a weight). A year that 
 leaves the series and comes back in `priceSpread.belowFloor: [{y, weightKg, share}]`, which the
 view names ("Fora da comparação por peso exportado"). The national scope never has one: Brazil
 is all of its own exports. The measurement behind the two numbers is next to the constant.
+
+**The export coefficient divides by a complete production, or refuses and names what it
+lacks** (v1.108.41). `GET /api/cross/export-coef` divides the weight exported (COMEX) by the
+mass produced, PEVS + PAM. The production is read per COMPONENT, one `(code, table)` of the
+agrupamento (the product identity): one memoized `gateway.fetch_production_by_uf_yearly` read
+per component over its whole history, with no UF scope, so every scope shares it and what is
+summed and what is checked for completeness are the same rows.
+- A survey with NO code in the agrupamento has no component and lacks nothing (carvão vegetal
+  has no PAM half). A code with no row in any table is a component missing in every year.
+- A year is complete when every component has a quantity in it: nationally in some UF (the
+  survey's national figure), in a recorte in every selected UF. An incomplete year is a `null`
+  point of `timeseries`, stays out of the cumulative figures and comes back in
+  `incompleteYears: [{y, missing: [tabela]}]`. `missing` carries table ids (`'289'`, `'291'`,
+  `'5457'`; `'pevs'`/`'pam'` for a code with no row anywhere), and the view writes the names.
+- `window: {y0, y1}` is the span of the cumulative figures (by UF, national, composition,
+  ranking). It ends at the last complete year of the series and walks back while every calendar
+  year is complete, years without exports included; `null` when no year is complete.
+- `byUf`: a UF missing a component in a year of the window is refused: `production`,
+  `productionExtractive`, `productionCrop` and `coefPct` are `null`, `exportV` stays, and
+  `missing: [{tabela, years}]` says what and when. A COMEX origin that is no UF (`ND` and the
+  like) has `production: null` and no `missing`. A missing (UF, year) is an absence, never a
+  zero: SIDRA's `-` is a Gold row with 0.0 and its `...` is no row, and every missing (UF, year)
+  inside the window of the 12 mass agrupamentos is `...` at SIDRA itself (measured 2026-12-04:
+  RJ 2013–2015 and DF 1997–2016 in the 289, 115 carvão vegetal cells of 11 UFs in the 291). On
+  prod that refuses 17 UF × agrupamento pairs, 13 of them in carvão vegetal.
+- `national.production` sums what the survey published in each year of the window, the
+  published components of a refused UF included (1,89% of carvão vegetal's production).
+  `national.ufs` counts the UFs it sums with production above zero, refused ones included.
+- The view names every refused year ("Anos fora do coeficiente") and UF ("Fora do coeficiente
+  por UF", one list per table, years as ranges by `window.faixasAnosBR`), paints a refused UF
+  neutral on the map and leaves it out of the ranking and the composition. The ranking's floor
+  weighs each UF against `national.production` (`materialityFloor`'s `base`), not against the
+  rows that kept a coefficient.
+- Until v1.108.41 a year summed `mass_extractive.get(y, 0.0) + mass_crop.get(y, 0.0)`, and a UF
+  without a row produced "zero" (`_uf_mass`): a survey or a table that had not published shrank
+  the denominator and inflated the coefficient.
 
 **Each PEVS metric is ONE half of the survey** (v1.106.0): `prod_*` is native-forest
 extraction (SIDRA 289) and `silv_*` is planted-forest silviculture (SIDRA 291). The

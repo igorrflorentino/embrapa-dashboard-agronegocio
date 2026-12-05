@@ -55,6 +55,79 @@ const msUnit = (v, pre = '', suf = '', d = 1) =>
   (Number.isFinite(v) ? pre + msNum(v, d) + suf : '—');
 
 // ── (1) Export coefficient ──────────────────────────────────────────────────
+
+// What is missing, by the table id the server sends in `missing` (v1.108.41). The PEVS half
+// of an agrupamento can hold both of the survey's tables (carvão vegetal has 3433 in the 289
+// and 3455 in the 291), so the survey's name alone would not say which. 'pevs'/'pam' arrive
+// when a code of the agrupamento has no row in any table.
+const QUANTIDADE_DA_TABELA = {
+  289: 'a quantidade da extração nativa (PEVS)',
+  291: 'a quantidade da silvicultura (PEVS)',
+  5457: 'a quantidade da lavoura plantada (PAM)',
+  pevs: 'a quantidade da PEVS',
+  pam: 'a quantidade da lavoura plantada (PAM)',
+};
+const quantidadeDa = (t) => QUANTIDADE_DA_TABELA[t] || `a quantidade da tabela ${t}`;
+
+// The years out of the coefficient (v1.108.41). A code of the agrupamento brought no quantity
+// for the year, and summing the rest would shrink the production: the coefficient would come
+// out larger than it is. The server refuses the year (a gap in the series) and ends the
+// cumulative figures before it; this note says which years and what each one lacks, because
+// nothing disappears silently. An agrupamento with NO code in a survey (carvão vegetal has no
+// PAM) does not show here: it lacks nothing.
+function AnosForaDoCoeficiente({ anos, janela }) {
+  if (!anos || !anos.length) return null;
+  const porTabela = new Map();
+  anos.forEach(({ y, missing }) => (missing || []).forEach((t) => {
+    porTabela.set(t, [...(porTabela.get(t) || []), y]);
+  }));
+  const partes = [...porTabela].map(([t, ys]) =>
+    `${window.faixasAnosBR(ys)}, sem ${quantidadeDa(t)}`);
+  const um = anos.length === 1;
+  return (
+    <p className="caption coef-anos-fora" style={{ padding: '10px 4px 2px' }}>
+      <strong>{um ? 'Ano fora do coeficiente' : 'Anos fora do coeficiente'}:</strong>{' '}
+      {partes.join('; ')}. Sem uma das quantidades que medem este agrupamento, a produção do
+      ano fica incompleta, e o coeficiente sairia maior do que o real.{' '}
+      {um ? 'Esse ano fica' : 'Esses anos ficam'} como lacuna no gráfico
+      {janela
+        ? ` e fora do acumulado (${janela.y0}–${janela.y1}).`
+        : ', e sem ano completo não há acumulado.'}
+    </p>
+  );
+}
+
+// The UFs out of the coefficient (v1.108.41): the rule of the years, per UF. In a year of the
+// cumulative window IBGE did not publish the quantity of a code of the agrupamento for the UF
+// (SIDRA marks it '...', no data, not '-', zero), and summing the rest would shrink its
+// production. The server refuses the UF's production and coefficient; the map paints it
+// neutral, the ranking and the composition leave it out, and this note names it, with what is
+// missing and in which years. One list per table: carvão vegetal has 11 UFs without the
+// silvicultura and 2 without the native extraction.
+function UFsForaDoCoeficiente({ byUf }) {
+  const porTabela = new Map();
+  (byUf || []).forEach((u) => (u.missing || []).forEach(({ tabela, years }) => {
+    porTabela.set(tabela, [...(porTabela.get(tabela) || []),
+      `${u.name} (${window.faixasAnosBR(years)})`]);
+  }));
+  const grupos = [...porTabela].sort(([a], [b]) => String(a).localeCompare(String(b)));
+  if (!grupos.length) return null;
+  const regra = (
+    <>Nesses anos o IBGE não publicou essa quantidade para a UF (sem dado, não zero), e somar
+      só o resto encolheria a produção dela: o coeficiente sairia maior do que o real. Essas UFs
+      ficam no mapa em cinza e fora do ranking e da composição. A produção do país soma o que o
+      IBGE publicou em cada ano.</>
+  );
+  return grupos.map(([t, itens], i) => (
+    <window.CollapsingNameList
+      key={t}
+      titulo={`Fora do coeficiente por UF, sem ${quantidadeDa(t)}`}
+      itens={itens}
+      substantivo="UFs"
+      regra={i === grupos.length - 1 ? regra : null} />
+  ));
+}
+
 function ViewExportCoef() {
   const [product, setProduct] = useMSState(null);
   // This view compares PEVS MASS to COMEX weight, so only a pure-mass commodity works.
@@ -75,16 +148,24 @@ function ViewExportCoef() {
   const [uf, setUf] = useMSState('');
   const data = window.exportCoefficient(effProduct, uf ? [uf] : undefined);
   const comProducao = data.byUf.filter(u => u.production > 0);
+  const nat = data.national || {};
   // Piso de materialidade sobre a produção (window.materialityFloor, mesma regra do
   // ranking de produtividade — a calibração é que difere, e o porquê está em
   // PRODUCAO_FLOOR). "UF mais exportadora" pergunta quanto do que o estado produz sai
   // do país, e sobre 5 t de produção essa fração não é uma medida: Minas aparecia no
   // topo da castanha-do-pará com 786,0% e 5 t, à frente do Pará com 52,0% e 208 mil t.
-  const floor = window.materialityFloor(comProducao, 'production', window.PRODUCAO_FLOOR);
+  // The base is the whole scope's production (v1.108.41), not the sum of the rows: a UF out
+  // of the coefficient has no production in its row, and without it the base would shrink
+  // (1,89% in carvão vegetal).
+  const floor = window.materialityFloor(comProducao, 'production',
+    { ...window.PRODUCAO_FLOOR, base: nat.production });
   const ranked = floor.kept.slice().sort((a, b) => b.coefPct - a.coefPct);
   const comparavel = new Set(floor.kept.map(u => u.uf));
   const top = ranked[0], bottom = ranked[ranked.length - 1];
-  const nat = data.national || {};
+  // The UFs the country's production sums, those out of the coefficient included
+  // (v1.108.41). Without the server's count (an app from before it), the UFs with production
+  // in their row, as before.
+  const nUfs = Number.isFinite(nat.ufs) ? nat.ufs : comProducao.length;
   const composicao = [
     { id: 'productionExtractive', label: 'Extração nativa (PEVS)', color: 'var(--viz-2)' },
     { id: 'productionCrop', label: 'Lavoura plantada (PAM)', color: 'var(--viz-6)' },
@@ -93,10 +174,16 @@ function ViewExportCoef() {
   const composicaoRows = comProducao.slice()
     .sort((a, b) => b.production - a.production)
     .slice(0, 12);
-  const temLavoura = (nat.productionCrop || 0) > 0;
-  // Real coverage window from the series itself — never the hardcoded "1997–2024".
+  // `null > 0` is false: with no crop half (absent or zero), the sub says "só extração".
+  const temLavoura = nat.productionCrop > 0;
+  // Two spans, never hardcoded ("1997–2024"). The chart covers the series; the KPI, the map,
+  // the composition and the ranking are CUMULATIVE over `data.window`, which the server
+  // chooses (v1.108.41): it stops before a year in which a production code of the
+  // agrupamento has no quantity, so it is no longer derivable from the series once a year is
+  // refused.
   const coefYears = (data.timeseries || []).map(d => d.y);
-  const coefWindow = coefYears.length ? `${coefYears[0]}–${coefYears[coefYears.length - 1]}` : '—';
+  const serieSpan = coefYears.length ? `${coefYears[0]}–${coefYears[coefYears.length - 1]}` : '—';
+  const coefWindow = data.window ? `${data.window.y0}–${data.window.y1}` : '—';
 
   // O seam recusa com incompatible:true por DOIS motivos distintos, e o pesquisador
   // precisa saber qual: 'familia' (kg ÷ m³ não é fração) e 'sem-ncm' (o agrupamento não
@@ -150,8 +237,11 @@ function ViewExportCoef() {
           value={msNum(nat.production) + ' mil t'}
           sub={temLavoura
             ? `extração ${msNum(nat.productionExtractive, 1)} · lavoura ${msNum(nat.productionCrop, 1)} mil t`
-            : `${comProducao.length} ${comProducao.length === 1 ? 'UF' : 'UFs'} · só extração nativa`} />
+            : `${nUfs} ${nUfs === 1 ? 'UF' : 'UFs'} · só extração nativa`} />
       </div>
+
+      <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} />
+      <UFsForaDoCoeficiente byUf={data.byUf} />
 
       <window.MaterialityFloorNote
         dropped={floor.dropped}
@@ -190,7 +280,7 @@ function ViewExportCoef() {
 
       <div className="card">
         <window.SectionHeader overline={uf ? `Coeficiente de ${uf} no tempo` : 'Coeficiente nacional no tempo'} title="Evolução da orientação exportadora"
-          action={<span className="caption">{coefWindow} · IBGE × MDIC</span>} />
+          action={<span className="caption">{serieSpan} · IBGE × MDIC</span>} />
         <window.LineChart data={data.timeseries} valueKey="v" label="%" color="var(--embrapa-green)" height={260} />
       </div>
 

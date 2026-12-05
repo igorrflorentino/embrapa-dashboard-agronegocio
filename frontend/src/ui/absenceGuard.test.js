@@ -134,8 +134,9 @@ const TOTAL_MASCARADO = /\b(?:const|let|var)\s+\w+\s*=[^;\n]*\|\|\s*1\s*;/;
 // it was `wt.get(y, 0.0)`, a weight of 0 kg for a year whose shipments carried none.
 const CAMPOS_ANULAVEIS = [
   'areaHa', 'coefPct', 'fobPricedShare', 'gatePricedShare', 'markup', 'price', 'pricedShare',
-  'prodT', 'q', 'q_count', 'q_mass', 'q_vol', 'qPriced', 'share', 'shareV', 'v', 'vPriced',
-  'value', 'valueShare', 'w', 'yieldKgHa',
+  'prodT', 'production', 'productionCrop', 'productionExtractive', 'q', 'q_count', 'q_mass',
+  'q_vol', 'qPriced', 'share', 'shareV', 'v', 'vPriced', 'value', 'valueShare', 'w',
+  'yieldKgHa', 'yieldShare',
 ];
 const _campos = CAMPOS_ANULAVEIS.join('|');
 

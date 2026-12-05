@@ -140,6 +140,9 @@ describe('ViewExportCoef', () => {
           productionCrop: 200, exportV: 20, coefPct: 5 },
       ],
       timeseries: [{ y: 2010, v: 8 }, { y: 2020, v: 12 }],
+      // Since v1.108.41 the cumulative window comes from the server, and so do the refused years.
+      window: { y0: 2010, y1: 2020 },
+      incompleteYears: [],
     };
   }
 
@@ -269,6 +272,203 @@ describe('ViewExportCoef', () => {
     const acai = [...container.querySelectorAll('.pp-chip')].find((c) => c.textContent === 'Açaí');
     fireEvent.click(acai);
     expect(container.querySelector('.tilemap')).toBeTruthy();
+  });
+
+  // v1.108.41: a production code with no quantity in a year leaves the denominator
+  // incomplete. The server refuses the year and ends the cumulative window before it; the
+  // screen names both.
+  describe('anos fora do coeficiente', () => {
+    const kpiSub = (container, label) => [...container.querySelectorAll('.kpi')]
+      .find((e) => e.dataset.label === label).querySelector('.kpi-sub').textContent;
+    const nota = (container) => container.querySelector('.coef-anos-fora');
+
+    it('names each refused year with the survey it lacks, and the window the KPI sums', () => {
+      // Açaí entered the PAM in 2015; with exports before that, the years up to 2014 would be
+      // all of the exports over the extraction alone. And 2026, if the PEVS came out first.
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        timeseries: [2012, 2013, 2014].map((y) => ({ y, v: null }))
+          .concat([{ y: 2015, v: 8 }, { y: 2025, v: 12 }, { y: 2026, v: null }]),
+        window: { y0: 2015, y1: 2025 },
+        // What is missing comes as the table ID (v1.108.41): the screen writes the name.
+        incompleteYears: [
+          { y: 2012, missing: ['5457'] }, { y: 2013, missing: ['5457'] },
+          { y: 2014, missing: ['5457'] }, { y: 2026, missing: ['289'] },
+        ],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(nota(container).textContent).toMatch(
+        /^Anos fora do coeficiente: 2012–2014, sem a quantidade da lavoura plantada \(PAM\); 2026, sem a quantidade da extração nativa \(PEVS\)\. /);
+      expect(nota(container).textContent).toContain('Esses anos ficam como lacuna no gráfico e fora do acumulado (2015–2025).');
+      // The cumulative figures are the server's window; the chart, the whole series. Before,
+      // both said 2012–2026, and the KPI summed years the PAM never measured.
+      expect(kpiSub(container, 'Coeficiente nacional')).toContain('acumulado 2015–2025');
+      expect(container.textContent).toContain('2012–2026 · IBGE × MDIC');
+      expect(container.textContent).toContain('mil t · acumulado 2015–2025');
+    });
+
+    it('one refused year, no complete one: says so in the singular and that there is no total', () => {
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        byUf: [], national: {},
+        timeseries: [{ y: 2026, v: null }],
+        window: null,
+        incompleteYears: [{ y: 2026, missing: ['pam'] }],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(nota(container).textContent).toMatch(/^Ano fora do coeficiente: 2026, sem a quantidade da lavoura plantada \(PAM\)\. /);
+      expect(nota(container).textContent).toContain('Esse ano fica como lacuna no gráfico, e sem ano completo não há acumulado.');
+      expect(kpiSub(container, 'Coeficiente nacional')).toContain('acumulado —');
+    });
+
+    it('no refused year, no note: an agrupamento without a side in a survey lacks nothing', () => {
+      window.exportCoefficient = () => goodData();
+      const { container } = render(<ViewExportCoef />);
+      expect(nota(container)).toBeNull();
+      expect(container.textContent).not.toMatch(/fora do coeficiente/i);
+    });
+
+    it('the silviculture half by its own name, and broken runs of years as ranges', () => {
+      // Carvão vegetal has both codes in the PEVS, one in each table: what is missing is the
+      // silvicultura (291), not "the PEVS". Broken runs of years become ranges, not a wall.
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        timeseries: [1997, 1998, 1999, 2003, 2010].map((y) => ({ y, v: null })),
+        window: { y0: 2011, y1: 2020 },
+        incompleteYears: [1997, 1998, 1999, 2003, 2010].map((y) => ({ y, missing: ['291'] })),
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(nota(container).textContent).toMatch(
+        /^Anos fora do coeficiente: 1997–1999, 2003 e 2010, sem a quantidade da silvicultura \(PEVS\)\. /);
+    });
+  });
+
+  // v1.108.41: in a year of the cumulative window, IBGE did not publish the quantity of a
+  // code of the agrupamento for the UF ('...' in SIDRA). The server refuses its production
+  // and coefficient; the map paints it neutral, the ranking and the composition leave it
+  // out, and the note names it: one list per table, the years as ranges, the rule once.
+  describe('UFs fora do coeficiente', () => {
+    const anos = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+    const recusada = (uf, name, missing, exportV = 0) => ({
+      uf, name, production: null, productionExtractive: null, productionCrop: null,
+      exportV, coefPct: null, missing,
+    });
+    const produtora = (uf, name, production, exportV) => ({
+      uf, name, production, productionExtractive: production, productionCrop: 0,
+      exportV, coefPct: (100 * exportV) / production, missing: [],
+    });
+    // Carvão vegetal as measured on prod 2026-12-04, abridged: 13 refused UFs, 11 without the
+    // silvicultura and 2 without the native extraction; ND (undeclared origin) is no UF.
+    function carvao(extra = []) {
+      return {
+        ...goodData(),
+        national: {
+          coefPct: 0.01, production: 165307, productionExtractive: 165307, productionCrop: 0,
+          ufs: 27,
+        },
+        byUf: [
+          produtora('MG', 'Minas Gerais', 100000, 16),
+          produtora('PA', 'Pará', 20000, 1),
+          recusada('AC', 'Acre', [{ tabela: '291', years: anos(1997, 2025) }]),
+          recusada('PE', 'Pernambuco', [{ tabela: '291', years: [2007, 2008, 2009, 2012, 2013, 2014] }]),
+          recusada('RJ', 'Rio de Janeiro', [{ tabela: '289', years: [2013, 2014, 2015] }], 0.00028),
+          { uf: 'ND', name: 'ND', production: null, productionExtractive: null,
+            productionCrop: null, exportV: 2, coefPct: null, missing: [] },
+          ...extra,
+        ],
+      };
+    }
+    const linhasDaNota = (container) => [...container.querySelectorAll('.caption')]
+      .map((e) => e.textContent)
+      .filter((t) => t.startsWith('Fora do coeficiente por UF'));
+
+    it('names each refused UF under the table it lacks, years in ranges, the rule once', () => {
+      window.exportCoefficient = () => carvao();
+      const { container } = render(<ViewExportCoef />);
+      const [extracao, silvicultura, ...resto] = linhasDaNota(container);
+      expect(resto).toEqual([]);
+      expect(extracao).toBe(
+        'Fora do coeficiente por UF, sem a quantidade da extração nativa (PEVS): ' +
+        'Rio de Janeiro (2013–2015). ');
+      expect(silvicultura).toMatch(new RegExp(
+        '^Fora do coeficiente por UF, sem a quantidade da silvicultura [(]PEVS[)]: ' +
+        'Acre [(]1997–2025[)], Pernambuco [(]2007–2009 e 2012–2014[)][.] ' +
+        'Nesses anos o IBGE não publicou essa quantidade para a UF [(]sem dado, não zero[)]'));
+      expect(silvicultura).toContain('Essas UFs ficam no mapa em cinza e fora do ranking e da composição.');
+      expect(silvicultura).toContain('A produção do país soma o que o IBGE publicou em cada ano.');
+      // ND is no UF the survey measures: it lacks nothing, and it is not named.
+      expect(container.textContent).not.toContain('ND (');
+    });
+
+    it('a refused UF leaves the ranking and the composition, and the map paints it neutral', () => {
+      let mapa = null;
+      window.BrazilTileMap = ({ data }) => { mapa = data; return <div className="tilemap" />; };
+      window.exportCoefficient = () => carvao();
+      const { container } = render(<ViewExportCoef />);
+      const linhas = [...container.querySelectorAll('.pc-table tbody tr')].map((tr) => tr.textContent);
+      expect(linhas).toHaveLength(2);
+      expect(linhas.join(' ')).not.toMatch(/Acre|Pernambuco|Rio de Janeiro/);
+      expect(container.querySelector('.stacked').getAttribute('data-ufs')).toBe('MG,PA');
+      const cor = Object.fromEntries(mapa.map((u) => [u.uf, u.coefPct]));
+      expect(cor).toMatchObject({ AC: null, PE: null, RJ: null, ND: null });
+      expect(cor.MG).toBeCloseTo(0.016);
+    });
+
+    it('the KPI counts the UFs the national production sums, the refused ones included', () => {
+      window.exportCoefficient = () => carvao();
+      const { container } = render(<ViewExportCoef />);
+      const sub = [...container.querySelectorAll('.kpi')]
+        .find((e) => e.dataset.label === 'Produção considerada').querySelector('.kpi-sub').textContent;
+      // 27 UFs sum to the country's production; only 2 have a coefficient here. Counting
+      // the rows with production would say "2 UFs" beside a figure that sums 27.
+      expect(sub).toBe('27 UFs · só extração nativa');
+    });
+
+    it('without the count (an app published before it), the rows with production, as before', () => {
+      window.exportCoefficient = () => {
+        const d = carvao();
+        delete d.national.ufs;
+        return d;
+      };
+      const { container } = render(<ViewExportCoef />);
+      const sub = [...container.querySelectorAll('.kpi')]
+        .find((e) => e.dataset.label === 'Produção considerada').querySelector('.kpi-sub').textContent;
+      expect(sub).toBe('2 UFs · só extração nativa');
+    });
+
+    it('past ten UFs, the list folds into a count and a "Ver quais"', () => {
+      const mais = ['AL', 'AM', 'PB', 'PI', 'RN', 'RO', 'RR', 'SE', 'TO', 'SP'].map((uf) =>
+        recusada(uf, `UF ${uf}`, [{ tabela: '291', years: [2004] }]));
+      window.exportCoefficient = () => carvao(mais);
+      const { container } = render(<ViewExportCoef />);
+      const silvicultura = linhasDaNota(container)
+        .find((t) => t.includes('silvicultura'));
+      expect(silvicultura).toMatch(
+        /^Fora do coeficiente por UF, sem a quantidade da silvicultura \(PEVS\): 12 UFs\. /);
+      const detalhes = [...container.querySelectorAll('details')]
+        .find((d) => d.textContent.includes('Pernambuco'));
+      expect(detalhes.querySelector('summary').textContent).toBe('Ver quais');
+      expect(detalhes.textContent).toContain('UF TO (2004)');
+    });
+
+    it('the floor weighs each UF against the whole recorte, not the rows that kept a coefficient', () => {
+      // Without the base, the sum of the rows (10.000 mil t) would put MG at 0,05% and keep it
+      // in the ranking; against the scope's production (100.000), MG has 0,005% and falls
+      // below the 0,01% floor.
+      window.exportCoefficient = () => ({
+        ...carvao(),
+        national: { coefPct: 1, production: 100000, productionExtractive: 100000, productionCrop: 0, ufs: 3 },
+        byUf: [
+          produtora('PA', 'Pará', 9995, 100),
+          produtora('MG', 'Minas Gerais', 5, 1),
+          recusada('RJ', 'Rio de Janeiro', [{ tabela: '289', years: [2013] }]),
+        ],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(container.querySelectorAll('.pc-table tbody tr')).toHaveLength(1);
+      expect(container.textContent).toContain('Fora do ranking por produção');
+      expect(container.textContent).toContain('MG');
+    });
   });
 });
 

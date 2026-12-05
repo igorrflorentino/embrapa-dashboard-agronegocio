@@ -87,23 +87,7 @@ PERMITIDOS: list[tuple[str, str]] = [
         "então a soma das flags dele é positiva por construção. Contagem, não medida: "
         "zero linhas seria zero de verdade, e nem esse caso chega aqui.",
     ),
-    (
-        'return row["production"] if row else 0.0',
-        "seam_cross._uf_mass: uma UF SEM linha produziu zero daquele produto — as DUAS "
-        "pesquisas de produção do IBGE (PEVS extração + PAM lavoura) cobrem as 27 UFs, "
-        "então a ausência de linha é um zero MEDIDO, não um dado que falta. A recusa "
-        "continua onde deve: pct_present devolve None quando a soma dos dois lados não é "
-        "positiva, e é o COEFICIENTE que não existe para quem exporta sem produzir.",
-    ),
     # ── Os `float(x or 0)` que são TOTAIS, não pontos nem razões ────────────────
-    (
-        '"production": float(r.total_value or 0) / 1e3,',
-        "seam_cross._production_by_uf: massa produzida por UF, somada no BigQuery. É o "
-        "mesmo zero MEDIDO de _uf_mass logo abaixo: a pesquisa cobre as 27 UFs e o Gold "
-        "descarta a célula em branco (o '...' do SIDRA) antes de somar, então uma soma NULL "
-        "não chega aqui. O coeficiente continua recusado por pct_present quando a produção "
-        "somada não é positiva.",
-    ),
     (
         "exp_by_uf = {r.state_acronym: float(r.total_weight_kg or 0) / 1e6",
         "seam_cross._export_coef_by_uf: peso exportado por UF, um TOTAL que entra no "
