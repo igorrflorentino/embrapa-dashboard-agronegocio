@@ -221,12 +221,12 @@ describe('RecorteNote — names the recorte in full, collapsing past ten names',
   it('up to ten names: the long form, in full', () => {
     const c = card({
       curta: 'Marajó (PA) · 2 municípios',
-      longa: 'Marajó (PA) · Breves (PA), Melgaço (PA)',
+      longa: 'Marajó (PA) · Breves (PA) e Melgaço (PA)',
       nomes: ['Marajó', 'Breves (PA)', 'Melgaço (PA)'],
     });
     expect(c.textContent.replace(/\s+/g, ' ').trim())
-      .toBe(`Recorte territorial ativo: Marajó (PA) · Breves (PA), Melgaço (PA). ${REGRA}`);
-    expect(c.querySelector('strong').textContent).toBe('Marajó (PA) · Breves (PA), Melgaço (PA)');
+      .toBe(`Recorte territorial ativo: Marajó (PA) · Breves (PA) e Melgaço (PA). ${REGRA}`);
+    expect(c.querySelector('strong').textContent).toBe('Marajó (PA) · Breves (PA) e Melgaço (PA)');
     expect(c.querySelector('details')).toBeNull();
   });
 

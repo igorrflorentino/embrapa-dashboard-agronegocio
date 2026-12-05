@@ -914,7 +914,7 @@ describe('FilterMenu — o chip diz o recorte inteiro, e publica a forma longa',
   it('só municípios: "1 UF · 2 municípios" no chip, os nomes na forma longa', () => {
     const { aplicado, linhaDoMenu } = aplicar({ states: ['PA'], munis: ['1501808', '1504505'] });
     expect(aplicado.geo).toBe('1 UF · 2 municípios');
-    expect(aplicado.geoLonga).toBe('Breves (PA), Melgaço (PA)');
+    expect(aplicado.geoLonga).toBe('Breves (PA) e Melgaço (PA)');
     // The menu's line keeps its own wording for municípios alone.
     expect(linhaDoMenu).toContain('1 nação(ões), 1 UF, 2 municípios');
   });

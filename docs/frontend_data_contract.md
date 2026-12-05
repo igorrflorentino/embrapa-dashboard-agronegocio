@@ -547,14 +547,16 @@ município passes the cascade iff it clears every active facet (intersection).
   every facet: one level as a list ("Marajó e Metropolitana de Belém (PA)", since a município is
   in ONE of them), levels joined by " · " ("Nordeste Paraense · Belém (PA)", since it must be in
   each). Then come the municípios the numbers cover, each with its UF as
-  `territoryCompare.labelOf` writes it ("Marajó (PA) · Breves (PA)"). Those are the
+  `territoryCompare.labelOf` writes it ("Marajó (PA) · Breves (PA)"), joined as one level's
+  facets are ("Breves (PA) e Melgaço (PA)"): the citation is prose. Those are the
   intersection the município cube is read by (`window.municipiosDoRecorte`, in
   `dataFilters.js`), inside the chosen UFs: a hand-edited link that pairs the Marajó with Belém
   covers none and says "Marajó (PA) · 0 municípios". The chip and the map popup state the short
   form of the same recorte, which counts ("Marajó (PA) · 1 município", "1 UF · 2 municípios",
   "3 recortes (PA)"). Until v1.108.38 a selection of municípios alone was written "sem recorte
   sub-UF" over those municípios' numbers. Until v1.108.43 three facets or more were written
-  "3 recortes (PA)", and a município outside the facets was named though no number covered it.
+  "3 recortes (PA)", a município outside the facets was named though no number covered it, and
+  the municípios were joined by commas ("Ananindeua (PA), Breves (PA)").
 - **What a sub-UF recorte can and cannot narrow (v1.108.2).** `applyFilters.subUfRequested` is
   true whenever a sub-UF recorte is ASKED for — loading, failed or resolved. Three rules hang
   on it:

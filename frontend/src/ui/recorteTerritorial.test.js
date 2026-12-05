@@ -53,7 +53,7 @@ describe('recorteTerritorial — the three selections the forms were agreed on',
   it('municípios alone: counted with their UF in the short form, named in the long one', () => {
     expect(recorteTerritorial({ states: ['PA'], munis: [MELGACO, BREVES] }, MALHA)).toEqual({
       curta: '1 UF · 2 municípios',
-      longa: 'Breves (PA), Melgaço (PA)',
+      longa: 'Breves (PA) e Melgaço (PA)',
       nomes: ['Breves (PA)', 'Melgaço (PA)'],
     });
   });
@@ -79,7 +79,7 @@ describe('recorteTerritorial — the municípios are the ones the data covers', 
   it('only the chosen municípios inside the facet are named and counted', () => {
     const r = recorteTerritorial({ mesos: ['1502'], munis: [BREVES, BELEM, MELGACO] }, MALHA);
     expect(r.curta).toBe('Marajó (PA) · 2 municípios');
-    expect(r.longa).toBe('Marajó (PA) · Breves (PA), Melgaço (PA)');
+    expect(r.longa).toBe('Marajó (PA) · Breves (PA) e Melgaço (PA)');
   });
 
   it('a município outside the chosen UFs is not covered: the UF grid keeps only those UFs', () => {
@@ -91,7 +91,7 @@ describe('recorteTerritorial — the municípios are the ones the data covers', 
   it('municípios across two UFs count both UFs, and sort by name as pt-BR does', () => {
     const r = recorteTerritorial({ munis: ['1302603', '1500800', '1500107'] }, MALHA);
     expect(r.curta).toBe('2 UFs · 3 municípios');
-    expect(r.longa).toBe('Abaetetuba (PA), Ananindeua (PA), Manaus (AM)');
+    expect(r.longa).toBe('Abaetetuba (PA), Ananindeua (PA) e Manaus (AM)');
   });
 
   it('a UF ticked with no município chosen in it adds nothing: the UFs counted are those covered', () => {
@@ -99,7 +99,7 @@ describe('recorteTerritorial — the municípios are the ones the data covers', 
     // the chip counted the UFs ticked and said "2 UFs · 2 municípios".
     expect(recorteTerritorial({ states: ['PA', 'AM'], munis: [BREVES, MELGACO] }, MALHA)).toEqual({
       curta: '1 UF · 2 municípios',
-      longa: 'Breves (PA), Melgaço (PA)',
+      longa: 'Breves (PA) e Melgaço (PA)',
       nomes: ['Breves (PA)', 'Melgaço (PA)'],
     });
   });
@@ -138,7 +138,16 @@ describe('recorteTerritorial — how the long form joins the facets', () => {
     const r = recorteTerritorial({ mesos: ['1502', '1503', '1504'], munis: [BREVES, BELEM] }, MALHA);
     expect(r.nomes).toEqual(['Marajó', 'Metropolitana de Belém', 'Nordeste Paraense', 'Belém (PA)', 'Breves (PA)']);
     expect(r.curta).toBe('3 recortes (PA) · 2 municípios');
-    expect(r.longa).toBe('Marajó, Metropolitana de Belém e Nordeste Paraense (PA) · Belém (PA), Breves (PA)');
+    expect(r.longa).toBe('Marajó, Metropolitana de Belém e Nordeste Paraense (PA) · Belém (PA) e Breves (PA)');
+  });
+
+  it('the municípios join as the facets of one level do, because the citation is prose: "A e B", "A, B e C"', () => {
+    expect(recorteTerritorial({ munis: [MELGACO, BREVES] }, MALHA).longa).toBe('Breves (PA) e Melgaço (PA)');
+    expect(recorteTerritorial({ munis: [MELGACO, BREVES, '1500305'] }, MALHA).longa)
+      .toBe('Afuá (PA), Breves (PA) e Melgaço (PA)');
+    // After a facet, the " · " of the levels, then the same prose list.
+    expect(recorteTerritorial({ mesos: ['1502'], munis: [MELGACO, BREVES] }, MALHA).longa)
+      .toBe('Marajó (PA) · Breves (PA) e Melgaço (PA)');
   });
 });
 

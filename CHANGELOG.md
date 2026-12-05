@@ -22,8 +22,9 @@ o arquivo dizia uma parte do recorte sobre números do recorte inteiro:
 
 Um ajudante só, `geoDrill.recorteTerritorial`, escreve agora o recorte para todos, em duas
 formas:
-- a **longa** nomeia tudo, cada faceta pelo nome e cada município com a sua UF. Vai no arquivo,
-  na citação e no cartão. A citação sai da tela sozinha e deve dizer o recorte exato consultado;
+- a **longa** nomeia tudo, cada faceta pelo nome e cada município com a sua UF, em prosa
+  ("Breves (PA) e Melgaço (PA)"). Vai no arquivo, na citação e no cartão. A citação sai da tela
+  sozinha e deve dizer o recorte exato consultado;
 - a **curta** conta: "Marajó (PA) · 1 município", "1 UF · 2 municípios", "3 recortes (PA)". Vai
   no chip e no popup do mapa, que tem 180 px de largura.
 
@@ -55,6 +56,10 @@ formas:
   Metropolitana de Belém (PA)"), porque o município está em uma delas. Entre níveis, " · "
   ("Nordeste Paraense · Belém (PA)"), porque ele precisa estar em todas. Duas facetas do mesmo
   nível, que o arquivo escrevia com o " · " dos níveis, saem unidas por "e".
+- **Os municípios saem em prosa**, unidos como as facetas de um nível: "Breves (PA) e Melgaço
+  (PA)", e não "Breves (PA), Melgaço (PA)". A citação é prosa, e as duas partes do recorte seguem
+  a mesma regra. Muda também o que a v1.108.38 escrevia em `recorte_geografico` e na abrangência
+  da série agregada: "Ananindeua (PA), Breves (PA)" passa a "Ananindeua (PA) e Breves (PA)".
 - `docs/frontend_data_contract.md` diz as duas formas e de onde vêm os municípios.
 - Conferido sem a tela, pelo código real do painel (`applyFilters`, `RecorteNote` e
   `prepareTableCSV`), com o da v1.108.38 (fd1b4a4) e o desta versão, sobre a malha de municípios
@@ -64,13 +69,13 @@ formas:
   | cena (PEVS, Pará) | municípios somados | popup do mapa | cartão | `recorte_geografico` |
   |---|---|---|---|---|
   | Marajó e Breves | 1 | "Marajó (PA)" → "Marajó (PA) · 1 município" | "Marajó (PA)" → "Marajó (PA) · Breves (PA)" | "Marajó (PA) · Breves (PA)", igual |
-  | Breves e Melgaço | 2 | nenhum recorte → "1 UF · 2 municípios" | não aparecia → "Breves (PA), Melgaço (PA)" | "Breves (PA), Melgaço (PA)", igual |
+  | Breves e Melgaço | 2 | nenhum recorte → "1 UF · 2 municípios" | não aparecia → "Breves (PA) e Melgaço (PA)" | "Breves (PA), Melgaço (PA)" → "Breves (PA) e Melgaço (PA)" |
   | Marajó, Metropolitana de Belém e Nordeste Paraense | 76 | "3 recortes (PA)", igual | "3 recortes (PA)" → "Marajó, Metropolitana de Belém e Nordeste Paraense (PA)" | idem |
   | Marajó e Metropolitana de Belém | 27 | "Marajó · Metropolitana de Belém (PA)", igual | "Marajó · Metropolitana de Belém (PA)" → "Marajó e Metropolitana de Belém (PA)" | idem |
   | Nordeste Paraense e a região intermediária de Belém | 14 | "Nordeste Paraense · Belém (PA)", igual | igual | igual |
-  | Marajó e 15 dos seus 16 municípios | 15 | "Marajó (PA)" → "Marajó (PA) · 15 municípios" | "Marajó (PA)" → recolhido, com "Marajó (PA) · 15 municípios" à vista e os 16 nomes a um clique | os 16 nomes (266 caracteres), igual |
+  | Marajó e 15 dos seus 16 municípios | 15 | "Marajó (PA)" → "Marajó (PA) · 15 municípios" | "Marajó (PA)" → recolhido, com "Marajó (PA) · 15 municípios" à vista e os 16 nomes a um clique | os 16 nomes, com "e" antes do último, onde havia vírgula (267 caracteres) |
   | link editado à mão: Marajó e Belém | 0 | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | "Marajó (PA) · Belém (PA)" → "Marajó (PA) · 0 municípios" |
-  | 40 dos 49 municípios do Nordeste Paraense | 40 | nenhum recorte → "1 UF · 40 municípios" | não aparecia → recolhido, com "1 UF · 40 municípios" à vista e os 40 nomes a um clique | os 40 nomes (758 caracteres), igual |
+  | 40 dos 49 municípios do Nordeste Paraense | 40 | nenhum recorte → "1 UF · 40 municípios" | não aparecia → recolhido, com "1 UF · 40 municípios" à vista e os 40 nomes a um clique | os 40 nomes, com "e" antes do último, onde havia vírgula (759 caracteres) |
   | só o Marajó (controle) | 16 | "Marajó (PA)", igual | igual | igual |
 
   O chip e a citação ficaram fora dessa leitura. Eles dizem a forma curta e a longa do mesmo
@@ -82,15 +87,15 @@ formas:
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
-- vitest, 38 testes novos (2.719 em 115 arquivos, contra 2.681 na v1.108.38):
-  - `recorteTerritorial.test.js` (18, arquivo novo), sobre linhas reais da malha:
+- vitest, 39 testes novos (2.720 em 115 arquivos, contra 2.681 na v1.108.38):
+  - `recorteTerritorial.test.js` (19, arquivo novo), sobre linhas reais da malha:
     - as três cenas combinadas: mesorregião e município, municípios só, três mesorregiões;
     - os municípios cobertos: o link editado à mão; só os escolhidos dentro da faceta; um
       município fora das UFs escolhidas; municípios de duas UFs, em ordem de nome; uma UF
       marcada sem município escolhido, que não conta;
     - como a forma longa junta as facetas: um nível, dois níveis, uma lista por nível com os
-      níveis unidos, as UFs das facetas, uma faceta só (as duas formas são o chip de antes) e
-      os nomes que o cartão conta;
+      níveis unidos, as UFs das facetas, uma faceta só (as duas formas são o chip de antes), os
+      nomes que o cartão conta e os municípios em prosa ("A e B", "A, B e C");
     - sem recorte ou sem malha: nulo quando nada estreita; sem a malha, a faceta pelo código e
       os municípios contados como estão, ou nulo com municípios só; um código que a malha não
       resolve sai como código, sem UF inventada.
@@ -99,8 +104,8 @@ formas:
     `MaterialityFloorNote`; um recorte sem município coberto ainda aparece ("0 municípios"); e o
     controle, um texto simples como antes, e nada sem recorte.
   - `csvExport.cov.test.js` (4): três mesorregiões, cada uma pelo nome; o link editado à mão,
-    "0 municípios"; a abrangência da série agregada com as três; e o controle, mesorregião e
-    municípios, que o arquivo já nomeava.
+    "0 municípios"; a abrangência da série agregada com as três; e mesorregião com municípios,
+    em prosa.
   - `dataFilters.test.js` (3): municípios só, contados no popup e nomeados no cartão;
     mesorregião e municípios; os municípios que o cubo soma, não os que o link pede. Um teste
     que já existia verifica também que `recorteFormas` é nulo quando nada estreita.
@@ -109,12 +114,21 @@ formas:
     chip; e uma dimensão que não se aplica não é citada, nem pela forma longa.
   - `FilterMenu.cov.test.jsx` (4): o chip e a forma longa publicada, com mesorregião e
     município, com municípios só e com três mesorregiões; e sem recorte, sem forma longa.
+- 2 testes que já existiam (v1.108.38) mudam de expectativa, em `csvExport.cov.test.js`: os
+  municípios de `recorte_geografico` e da abrangência da série agregada saem em prosa
+  ("Ananindeua (PA) e Breves (PA)", sem aspas, porque a célula não tem mais vírgula).
 - Contraprova com o código da v1.108.38 (os onze arquivos de código desta versão, de fd1b4a4,
-  sob os testes desta versão): reprovam 35 dos 563 testes dos sete arquivos, os 34 novos que não
-  são controle e o que ganhou a verificação de `recorteFormas`. Os 4 controles passam nos dois.
-  Nenhuma linha de teste que já existia foi apagada ou mudada. Os 47 testes de `geoDrill.test.js`
-  passam sem mudança: `subUfLabel` e `subUfChipText` foram reescritos sobre os ajudantes novos e
-  dizem o mesmo.
+  sob os testes desta versão): reprovam 39 dos 564 testes dos sete arquivos, os 36 novos que não
+  são controle, os 2 de expectativa mudada e o que ganhou a verificação de `recorteFormas`. Os 3
+  controles passam nos dois. Com o código de da63ebd, o commit anterior desta versão, em que os
+  municípios ainda saíam com vírgula, reprovam 10, os que fixam a prosa: 6 do ajudante, 1 do
+  menu e 3 do arquivo. Os 47 testes de `geoDrill.test.js` passam sem mudança: `subUfLabel` e
+  `subUfChipText` foram reescritos sobre os ajudantes novos e dizem o mesmo.
+- No sentido inverso, os 525 testes desses seis arquivos em fd1b4a4, sobre o código desta
+  versão: reprovam 3, os 2 de expectativa mudada e um que depende de `dataFilters.js`. O arquivo
+  de testes de lá não o importa, e sem ele o ajudante só conta os municípios
+  ("Marajó (PA) · 1 município"); o painel sempre o carrega (`main.jsx`). Com só essa importação
+  acrescentada, reprovam os 2.
 - vitest: cobertura acima dos mínimos (90,34% das instruções, 82,44% dos ramos, 88,81% das
   funções, 92,68% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
   que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
@@ -126,7 +140,7 @@ formas:
   entre níveis diferentes quer dizer "nas duas". A forma longa diz "Marajó e Metropolitana de
   Belém (PA)". A forma curta combinada é a do chip como era; mudá-la é uma linha em
   `subUfLabel`.
-- **A forma longa não tem teto.** Com 40 municípios, `recorte_geografico` e a citação levam 758
+- **A forma longa não tem teto.** Com 40 municípios, `recorte_geografico` e a citação levam 759
   caracteres de nomes. O arquivo já era assim desde a v1.108.38, e a citação dizia
   "1 UF · 40 municípios". Um teto ("e mais 30") tiraria da citação o recorte exato consultado.
 - **"0 municípios" só aparece num link editado à mão.** Pelo menu, a cascata não deixa escolher

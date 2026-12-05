@@ -1647,8 +1647,9 @@ describe('exportActiveTableCSV — the aggregate series says whose it is, by the
     window.geoMesh = () => MESH_PA;
     const recortado = { subUfActive: true, tsFromGrid: true, productUfRequested: false };
     expect(abrangenciaDe('overview', { mesos: ['1502'] }, IBGE_PAM, recortado)).toBe('Marajó (PA)');
+    // Joined as prose since v1.108.43, as the facets of one level are (no comma, no quotes).
     expect(abrangenciaDe('value', { munis: ['1501808', '1500800'] }, IBGE_PAM, recortado))
-      .toBe('"Ananindeua (PA), Breves (PA)"');
+      .toBe('Ananindeua (PA) e Breves (PA)');
   });
 });
 
@@ -1668,7 +1669,8 @@ describe('exportActiveTableCSV — recorte_geografico names the municípios chos
   afterEach(() => { delete window.geoMesh; });
 
   it('a selection of municípios alone: their names, each with its UF, sorted', () => {
-    expect(recorteDe({ munis: ['1501808', '1500800'] })).toBe('"Ananindeua (PA), Breves (PA)"');
+    // Joined as prose since v1.108.43 (geoDrill.recorteTerritorial).
+    expect(recorteDe({ munis: ['1501808', '1500800'] })).toBe('Ananindeua (PA) e Breves (PA)');
   });
 
   it('beside another facet, after it, as the chip orders the facets', () => {
@@ -1713,7 +1715,7 @@ describe('exportActiveTableCSV — recorte_geografico names every facet, and onl
 
   it('a mesorregião and municípios in it: all of them', () => {
     expect(recorteDe({ mesos: ['1503'], munis: ['1501402', '1500800'] }))
-      .toBe('"Metropolitana de Belém (PA) · Ananindeua (PA), Belém (PA)"');
+      .toBe('Metropolitana de Belém (PA) · Ananindeua (PA) e Belém (PA)');
   });
 
   it('a município outside the chosen mesorregião (a hand-edited link) is not named: "0 municípios"', () => {

@@ -242,7 +242,9 @@ const municipiosContados = (n) => `${n} ${n === 1 ? 'município' : 'municípios'
  *  - `longa` names everything, for the file, the ABNT citation and the card. Facets of one
  *    level join as a list ("Marajó e Metropolitana de Belém"): a município is in ONE of them.
  *    Different levels join with " · ": a município must be in ALL of them (subUfLabel). The
- *    municípios follow, each with its UF ("Breves (PA)", as territoryCompare.labelOf), sorted.
+ *    municípios follow, each with its UF ("Breves (PA)", as territoryCompare.labelOf), sorted
+ *    and joined as one level's facets are ("Breves (PA) e Melgaço (PA)"): the citation is
+ *    prose, and both parts of the recorte follow one rule.
  *  - `curta`, for the chip and the 180-px map popup, names the facets as the chip always has
  *    (subUfChipText: up to two, then a count) and COUNTS the municípios.
  *  - `nomes`: every name the long form carries, for the card to know when to collapse it.
@@ -315,7 +317,7 @@ export function recorteTerritorial(summary, mesh) {
   const curta = picked.length
     ? contados
     : `${nUf} ${nUf === 1 ? 'UF' : 'UFs'} · ${contados}`;
-  return comFacetas(curta, nomesMunicipios.join(', '));
+  return comFacetas(curta, listaPt(nomesMunicipios));
 }
 
 /** How many sub-UF narrowings are in play — the number the trail must account for.
