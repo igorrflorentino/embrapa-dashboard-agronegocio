@@ -3,7 +3,7 @@
 // unchanged — but now with zoom/pan/hover (the point of the Plotly migration).
 //   data: [{ y, [valueKey] }]
 
-import { Plot, baseLayout, resolveColor, cssVar, yearAxis } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, resolveColor, cssVar, yearAxis } from './_base';
 
 // `breaks`: the currency-reform years of the active convention (window.valueEraBreaksFor),
 // empty for a deflated or foreign-currency value.
@@ -38,11 +38,13 @@ function YoYBars({ data = [], valueKey = 'v', height = 200, breaks = [] }) {
       y: bars.map((d) => d.pct),
       type: 'bar',
       marker: { color: bars.map((d) => resolveColor(window.deltaColor(d.pct))), opacity: 0.85 },
-      // NB: no `+` sign flag — Plotly's hovertemplate number parser silently fails
-      // on `%{y:+,.2f}` (it can't handle the d3 sign flag here) and dumps the RAW
-      // unrounded value ("36.42796761118921%"). `,.2f` rounds correctly; the bar
-      // colour (green/red) already conveys the +/- direction (audit HOVER-2).
-      hovertemplate: '<b>%{x}</b>  %{y:,.2f}%<extra></extra>',
+      // The chart writes each change (ptBrHoverNumber): `%{y:,.2f}%` read "0,00%" for a year
+      // that changed by less than 0,005%, i.e. "did not change". No `+` sign, as before: the
+      // bar colour (green/red) conveys the direction (audit HOVER-2; the sign was left out
+      // then because Plotly's template parser dumped `%{y:+,.2f}` unrounded). A change with no
+      // answer (null) draws no bar and so has no hover; its "—" is never read.
+      hovertext: bars.map((d) => (d.pct == null ? '—' : `${ptBrHoverNumber(d.pct)}%`)),
+      hovertemplate: '<b>%{x}</b>  %{hovertext}<extra></extra>',
       name: 'Variação anual',
     },
   ];

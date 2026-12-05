@@ -7,7 +7,7 @@
 // caller already renders its own legend for the same series (e.g. the pc-legend /
 // xs-legend rows in the comparison views) so the two don't duplicate.
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
 import { withIsolatedPoints } from './isolatedPoints';
 
 function MultiLineChart({ series = [], valueKey = 'v', label = '', height = 200, trend = false, showLegend = true }) {
@@ -28,7 +28,9 @@ function MultiLineChart({ series = [], valueKey = 'v', label = '', height = 200,
       mode: 'lines',
       line: { color: resolveColor(s.color, palette[i % palette.length]), width: 2, shape: 'linear' },
       name: s.name,
-      hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra>%{fullData.name}</extra>',
+      // Each figure written by the chart (ptBrHoverNumber), never "0,00" for a value above zero.
+      hovertext: (s.data || []).map((d) => ptBrHoverNumber(d[valueKey])),
+      hovertemplate: '<b>%{x}</b>  %{hovertext}<extra>%{fullData.name}</extra>',
     })),
     { linkLegend: showLegend },
   );

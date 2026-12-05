@@ -68,15 +68,21 @@ export function yearOf(v) {
   return Number.isInteger(n) && n >= 1000 && n <= 9999 ? n : null;
 }
 
+/** The arrays a line trace here may carry beside `x` and `y` that Plotly reads point by point,
+ *  at the same index: `hovertext`, the figure its hover label writes (ptBrHoverNumber, in
+ *  _base.jsx), and `customdata` and `text`. */
+const PER_POINT = ['hovertext', 'customdata', 'text'];
+
 /** The line with a null at every calendar year its array skips between its first and its last
  *  year, so Plotly breaks the line there instead of bridging it (see the header).
  *
  *  Only when every x Plotly reads (as far as the shorter of x and y) is a year, in ascending
  *  order with no repeat; otherwise, or when no year is missing, the very same object comes
- *  back. The ends are never extended. Only `x` and `y` are padded, the one per-point pair a
- *  line trace here carries (its hover reads %{x} and %{y}); an inserted year takes the type of
- *  the x after it, number or string. Plotly ignores what lies past the shorter array, and so
- *  does the padded copy. */
+ *  back. The ends are never extended. `x`, `y` and every PER_POINT array the line carries are
+ *  padded together, with a null at an inserted year, so each year keeps its own hover label:
+ *  padding `y` alone would hand 2023 the label of 2022 from the inserted year on. An inserted
+ *  year takes the type of the x after it, number or string. Plotly ignores what lies past the
+ *  shorter of x and y, and so does the padded copy. */
 export function withMissingYears(line) {
   const x = line?.x || [];
   const y = line?.y || [];
@@ -88,17 +94,21 @@ export function withMissingYears(line) {
     years.push(year);
   }
   if (n < 2 || years[n - 1] - years[0] === n - 1) return line;
+  const carried = PER_POINT.filter((key) => Array.isArray(line[key]));
+  const padded = Object.fromEntries(carried.map((key) => [key, []]));
   const px = [];
   const py = [];
   for (let i = 0; i < n; i++) {
     for (let year = i > 0 ? years[i - 1] + 1 : years[0]; year < years[i]; year++) {
       px.push(typeof x[i] === 'string' ? String(year) : year);
       py.push(null);
+      for (const key of carried) padded[key].push(null);
     }
     px.push(x[i]);
     py.push(y[i]);
+    for (const key of carried) padded[key].push(line[key][i]);
   }
-  return { ...line, x: px, y: py };
+  return { ...line, x: px, y: py, ...padded };
 }
 
 /** The runs Plotly draws: each stretch of consecutive entries with both coordinates present,

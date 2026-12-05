@@ -4,7 +4,7 @@
 //   profile: [{ lag, corr }]  (lag in months, corr in −1…1)
 //   best:    { lag, corr }     (the highlighted bar)
 
-import { Plot, baseLayout, resolveColor } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, resolveColor } from './_base';
 
 function LagBars({ profile = [], best = {}, height = 200 }) {
   // Per-bar color: best lag → embrapa green; otherwise positive vs negative r.
@@ -25,7 +25,10 @@ function LagBars({ profile = [], best = {}, height = 200 }) {
       type: 'bar',
       marker: { color: colors, opacity: opacities },
       customdata: profile.map((d) => (d.lag >= 0 ? `+${d.lag}` : `${d.lag}`)),
-      hovertemplate: 'defasagem %{customdata} m: r = %{y:,.2f}<extra></extra>',
+      // r written by the chart (ptBrHoverNumber): `%{y:,.2f}` read "r = 0,00", no correlation
+      // at all, for an r that is not zero but smaller than 0,005 either way.
+      hovertext: profile.map((d) => ptBrHoverNumber(d.corr)),
+      hovertemplate: 'defasagem %{customdata} m: r = %{hovertext}<extra></extra>',
       name: 'correlação (r)',
     },
   ];
