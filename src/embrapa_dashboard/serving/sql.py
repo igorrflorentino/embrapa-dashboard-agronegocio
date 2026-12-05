@@ -949,10 +949,20 @@ def productivity(
     from a PAM-shaped mart (``serving_pam_annual``; backs ViewProductivity).
 
     Yield (kg/ha) is a RATIO — not summable — so it is deliberately NOT aggregated
-    here; the seam recomputes it as ``production_kg / area_harvested_ha`` at each
-    grain it needs (national per year, per UF for the latest year). ``product_code``
-    is bound as a parameter (one crop at a time, picked by the view's selector).
-    ``year_start``/``year_end`` apply the view's active period filter, and
+    here; the serializer recomputes it at each grain it needs (national per year, per UF
+    for the latest year) from the two halves this query returns over the SAME rows:
+    ``priced_value_yield`` (the production, t) and ``priced_qty_yield`` (the harvested
+    area, ha) of the mart rows that carry both (:func:`_priced_pair` — the names are the
+    price's, numerator and denominator). Until v1.108.35 it divided ``production_t`` by
+    ``area_harvested_ha``, each summed over its own rows, and the serializer paired them
+    only per (year, UF): a mart row with production and no area entered the numerator
+    alone. No PAM row does that today, which is immunity by DATA; since v1.108.33 every
+    Gold row under a mart row agrees on which measures it has (``absent_measures``), so the
+    condition at the mart row pairs the same Gold rows. ``production_t`` and
+    ``area_harvested_ha`` stay: they are the totals the view shows.
+
+    ``product_code`` is bound as a parameter (one crop at a time, picked by the view's
+    selector). ``year_start``/``year_end`` apply the view's active period filter, and
     ``uf_codes`` the state filter.
 
     Because yield is a ratio, the UF filter is NOT cosmetic here: narrowing the rows
@@ -973,7 +983,8 @@ def productivity(
             any_value(region_abbrev)     as region_abbrev,
             sum(qty_native)              as production_t,
             sum(area_planted_ha)         as area_planted_ha,
-            sum(area_harvested_ha)       as area_harvested_ha
+            sum(area_harvested_ha)       as area_harvested_ha,
+            {_priced_pair("qty_native", "area_harvested_ha", suffix="_yield")}
         from `{table}`
         {_where(conditions)}
         group by reference_year, state_acronym
@@ -1956,6 +1967,16 @@ def products(
     every read. Rows in another unit keep their value in the per-product series and
     contribute no quantity: :func:`product_timeseries` sums each family apart.
 
+    The counts that rank them, ``unit_rows`` and ``family_rows``, are rows of the analytical
+    base (Gold): ``sum(source_rows)``, the Gold rows each mart row folds (v1.108.35). Until
+    then they counted the mart's own rows, and since v1.108.33 one Gold group can fold into
+    two mart rows (``absent_measures``), each adding one to its unit's count. No pick changes
+    (measured on prod 2026-12-04, 256 codes): in PEVS, PAM, PPM and COMEX every code has one
+    candidate unit in all its rows, so no count decides anything; in UN Comtrade, the one mart
+    whose codes mix units (38 of 100), each mart row is one Gold row, and the two counts are
+    the same number under any filter. Cost, by dry run: the ``source_rows`` column, +0.08 to
+    +1.02 MB on the first four marts and +20.4 MB (+5.8%) on serving_comtrade_annual.
+
     ``name``, ``measure_kind`` and ``tabela`` stay ``any_value``: each is constant per
     code in all five marts (measured on prod 2026-11-23: 0 codes with more than one of
     any of them), so any row gives the same answer.
@@ -2008,7 +2029,7 @@ def products(
                         family,
                         base_unit,
                         unit_native,
-                        count(*)                 as unit_rows,
+                        sum(source_rows)         as unit_rows,
                         any_value({name_column}) as name{per_unit}
                     from `{table}`
                     group by {code_column}, family, base_unit, unit_native
@@ -2068,7 +2089,9 @@ def product_timeseries(
     do not change.
 
     ``family`` is the year's family by the rule :func:`products` ranks families with
-    (:data:`_FAMILY_RANK`), over the year's rows inside the filters: deterministic, and, in
+    (:data:`_FAMILY_RANK`), over the year's Gold rows inside the filters (``sum(source_rows)``,
+    as :func:`products` counts since v1.108.35; the same family in all 5.784 code-years of
+    the five marts as the count of mart rows, measured on prod 2026-12-04): deterministic, and, in
     every year with a row in a known unit, the family :func:`products` names, for the 100
     COMTRADE codes, for Brazil and for every reporter (measured on prod 2026-11-23). A year
     with no known unit at all is 'desconhecida' (3 of Brazil's 1.404 code-years, 32 of the
@@ -2134,10 +2157,12 @@ def product_timeseries(
     _in_array(conditions, params, "reporter_iso_a3", "reporters", reporters)
     _in_array(conditions, params, "partner_iso_a3", "partners", partners)
     base = _source_rows_select(rows) + _price_base_select(value_column, price_base)
-    # The window counts each family's rows inside the year AFTER the filters, so the family
-    # ranks over exactly the rows the sums below add. It adds no column to the scan: the
-    # family is already read for the CASE sums. The subquery's `*` also carries the mart's
-    # `source_rows` up to the outer sum when `rows` asks for it.
+    # The window counts each family's Gold rows (`source_rows`) inside the year AFTER the
+    # filters, so the family ranks over exactly the rows the sums below add. It reads one
+    # column the sums do not, unless `rows` already asks for it (dry run 2026-12-04, a read of
+    # every year: +0.08 to +1.02 MB on the PEVS, PAM, PPM and COMEX marts, +20.4 MB on
+    # serving_comtrade_annual). The subquery's `*` also carries `source_rows` up to the outer
+    # sum when `rows` asks for it.
     sql = f"""
         select
             {code_column}       as code,
@@ -2152,7 +2177,9 @@ def product_timeseries(
         from (
             select
                 *,
-                count(*) over (partition by {code_column}, reference_year, family) as family_rows
+                sum(source_rows) over (
+                    partition by {code_column}, reference_year, family
+                ) as family_rows
             from `{table}`
             {_where(conditions)}
         )
@@ -2265,16 +2292,18 @@ def cross_price_annual(
     year_end: int | None = None,
     uf_codes: Sequence[str] = (),
 ) -> tuple[str, list]:
-    """Annual price halves for the cross-source prices: ``total_value`` and the pair
-    ``priced_value`` / ``priced_qty`` (:func:`_priced_pair`), per year.
+    """Annual price halves for the cross-source prices: ``total_value``, ``total_qty`` and
+    the pair ``priced_value`` / ``priced_qty`` (:func:`_priced_pair`), per year.
 
-    Backs the COMEX export price (``exp_price`` in Cruzamento entre fontes, US$/kg) and
-    the FOB side of Preço: porteira vs. FOB. Both used to divide two separate series,
-    ``exp_value`` ÷ ``exp_weight``, each summing its own rows: a shipment with a value and
-    no net weight entered the numerator only, and the price rose by its value. The
-    division of this pair is a price by construction, and ``priced_value ÷ total_value``
-    is the share of the year's value that stands behind it — the coverage the screen
-    names when it falls short (``pricedShare``).
+    Backs the COMEX export price (``exp_price`` in Cruzamento entre fontes, US$/kg), the
+    FOB side of Preço: porteira vs. FOB and the price per industrialization level of Valor
+    agregado. All three used to divide two separate series, ``exp_value`` ÷ ``exp_weight``,
+    each summing its own rows: a shipment with a value and no net weight entered the
+    numerator only, and the price rose by its value. The division of this pair is a price
+    by construction, and ``priced_value ÷ total_value`` is the share of the year's value
+    that stands behind it — the coverage the screen names when it falls short
+    (``pricedShare``). ``total_value`` and ``total_qty`` are the year's whole value and
+    quantity, each over its own rows: totals to show, never the halves of a division.
 
     Same filters as :func:`cross_annual` (codes, origin UFs, year window, one flow), so a
     price is scoped exactly like the value and weight series beside it. ``qty_column`` is
@@ -2294,6 +2323,7 @@ def cross_price_annual(
         select
             reference_year,
             sum({value_column}) as total_value,
+            sum({qty_column}) as total_qty,
             {_priced_pair(value_column, qty_column)}
         from `{table}`
         {_where(conditions)}

@@ -939,9 +939,11 @@ def test_productivity_carries_the_unit_family_of_the_active_crop(monkeypatch):
 def _export_price_halves(rows):
     """A stand-in for ``seam_base._export_price_halves``: the frame the SQL returns, one row
     per year — the value of every shipment and the two halves of the price, which exist
-    together or not at all (``sql._priced_pair``)."""
-    cols = ["reference_year", "total_value", "priced_value", "priced_qty"]
-    df = pd.DataFrame(rows, columns=cols)
+    together or not at all (``sql._priced_pair``), and the weight of every shipment
+    (``total_qty``, v1.108.35). A row of four takes the priced weight for that total, as when
+    every weighed shipment also has a value."""
+    cols = ["reference_year", "total_value", "priced_value", "priced_qty", "total_qty"]
+    df = pd.DataFrame([r if len(r) == 5 else (*r, r[3]) for r in rows], columns=cols)
     return lambda codes, uf_codes, year_start, year_end: df
 
 
@@ -1514,7 +1516,7 @@ def test_export_coefficient_aligns_by_uf_window_to_common_years(monkeypatch):
     assert out["by_uf"][0]["coefPct"] == pytest.approx(20.0)  # 2 mil t / 10 mil t
 
 
-# ── value added: set-based (2 queries per level), never 2 per code ─────────────
+# ── value added: set-based (ONE query per level), never one per code ───────────
 
 
 def test_value_added_batches_codes_per_level(monkeypatch):
@@ -1532,19 +1534,18 @@ def test_value_added_batches_codes_per_level(monkeypatch):
     )
     calls = []
 
-    def fake_xyear(metric, codes, uf_codes=()):
-        calls.append((metric, codes))
-        return {2020: 2e9} if metric.endswith("exp_value") else {2020: 1e9}
+    def fake_price(codes, uf_codes=()):
+        calls.append(codes)
+        base = _base()
+        return {2020: base.PricedYear(2.0, 2e9, 2e9, 1e9, 1e9)}
 
-    monkeypatch.setattr(_base(), "_xyear", fake_xyear)
+    monkeypatch.setattr(_base(), "_export_price_by_year", fake_price)
 
     out = seam.value_added()
 
-    assert len(calls) == 4  # 2 per present level — flat in the number of codes
-    assert ("mdic_comex:exp_value", ("A", "B")) in calls
-    assert ("mdic_comex:exp_weight", ("A", "B")) in calls
-    assert ("mdic_comex:exp_value", ("C",)) in calls
-    assert ("mdic_comex:exp_weight", ("C",)) in calls
+    # ONE read per present level — flat in the number of codes — that brings the value, the
+    # weight and the two halves of the price together (v1.108.35; it was two series).
+    assert calls == [("A", "B"), ("C",)]
     assert out["n_codes"] == 3
     assert out["levels"] == ["commodity_pura", "manufaturado_industrial"]  # ordinal order
     row = out["series"][0]
@@ -1554,6 +1555,7 @@ def test_value_added_batches_codes_per_level(monkeypatch):
     # weight (mil t) + absolute unit price (US$/kg) surfaced per level
     assert pura["w"] == 1000.0 and ind["w"] == 1000.0  # 1e9 kg ÷1e6 → mil t
     assert pura["price"] == 2.0 and ind["price"] == 2.0  # (2 US$bi ÷ 1000 mil t)×1e3
+    assert pura["pricedShare"] == 1.0  # every shipment with a value also has a weight
     assert out["premium"] == 1.0  # equal prices → most ÷ least = 1
 
 
@@ -3432,21 +3434,20 @@ def test_cross_series_threads_uf_to_uf_capable_readers(monkeypatch):
 
 
 def test_value_added_threads_uf_to_export_side(monkeypatch):
-    """value_added narrows the per-level export split to the UF via _xyear."""
+    """value_added narrows the per-level export split to the UF via _export_price_by_year."""
     seam = _seam()
     monkeypatch.setattr(
         _curation(), "_current_code_levels", lambda: {("mdic_comex", "A"): "commodity_pura"}
     )
     seen = []
+    ano = _base().PricedYear(2.0, 2e9, 2e9, 1e9, 1e9)
     monkeypatch.setattr(
         _base(),
-        "_xyear",
-        lambda metric, codes, uf_codes=(): (
-            seen.append(uf_codes) or ({2020: 2e9} if metric.endswith("exp_value") else {2020: 1e9})
-        ),
+        "_export_price_by_year",
+        lambda codes, uf_codes=(): seen.append(uf_codes) or {2020: ano},
     )
     seam.value_added(None, ("AC",))
-    assert seen and all(u == ("AC",) for u in seen)
+    assert seen == [("AC",)]
 
 
 def test_monthly_data_threads_uf_to_seasonality_reader(monkeypatch):

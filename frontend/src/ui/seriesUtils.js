@@ -163,6 +163,15 @@ window.PRODUCAO_FLOOR = { minShare: 0.0001 };
 // poder enunciar a regra que o servidor aplicou, e o teste de paridade prende os dois.
 window.PARTNER_PRICE_FLOOR = { minShare: 0.00001, minAbs: 0.1 };
 
+// A calibração do piso do PREÇO FOB de uma UF em "Preço: porteira vs. FOB", em kg (a unidade
+// de `belowFloor[].weightKg`). Espelha `_FOB_PRICE_FLOOR` no seam_cross.py, que é quem APLICA
+// o corte, ano a ano, e a medição que o justifica mora lá; aqui os números existem para a nota
+// enunciar a regra que o servidor aplicou, e o teste de paridade prende os dois. A metade
+// relativa compara a UF com o que o BRASIL exportou do agrupamento no mesmo ano, não com a
+// soma das linhas: por isso o servidor usa `materiality_floor_against_whole`, e não esta
+// `materialityFloor`, feita para rankings.
+window.PRICE_SPREAD_FLOOR = { minShare: 0.001, minAbs: 100000 };
+
 // Below this share of the value, an implied price is NAMED on screen: it divides only the value
 // of the rows that carry both measures, so it describes part of what was traded. Calibrated in
 // Parceiros (v1.70.0: of the 247 partners with material weight, 75.3% sit above 95% and the
