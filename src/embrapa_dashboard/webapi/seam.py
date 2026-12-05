@@ -701,9 +701,11 @@ def _with_overview_quantities(overview_ts: pd.DataFrame, product_ts: pd.DataFram
     by_year = product_ts.groupby("reference_year")
     out = out.set_index("reference_year")
     # groupby.sum() skips the NaNs that the CASE columns carry for the other
-    # family, so each total is purely its own family's base quantity.
+    # family, so each total is purely its own family's base quantity. A year with NO
+    # product of the family stays NaN (min_count=1): plain sum() makes an all-NaN group
+    # 0.0, a measured zero for a family the year does not have (the PAM volume, every year).
     for c in _QCOLS:
-        out[c] = by_year[c].sum() if c in product_ts.columns else 0.0
+        out[c] = by_year[c].sum(min_count=1) if c in product_ts.columns else None
     return out.reset_index()
 
 

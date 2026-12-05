@@ -95,20 +95,21 @@ import './productOrigin.js';
       if (!a || !muniPassesFacets(a, gf)) continue;
       const key = `${r.uf}|${r.year}`;
       let row = byUfYear.get(key);
-      // `value` nasce null (ausente) e só vira número quando algum município do
-      // recorte tiver valor — mesma regra de sumStates/addPresent. As quantidades
-      // nascem em 0 porque ali o zero é um zero de verdade.
+      // Every measure starts null (absent) and becomes a number only when some município of
+      // the narrowing carries it (addPresent, the sumStates rule). The quantities too: a
+      // município's family the survey has no row of arrives null, not as a zero it measured,
+      // and a sum that started at 0 turned the UF's absence back into one.
       if (!row) {
-        row = { uf: r.uf, year: r.year, value: null, q_mass: 0, q_vol: 0,
-                q_count_stock: 0, q_count_flow: 0, rows: 0 };
+        row = { uf: r.uf, year: r.year, value: null, q_mass: null, q_vol: null,
+                q_count_stock: null, q_count_flow: null, rows: 0 };
         byUfYear.set(key, row);
       }
       row.value = window.addPresent(row.value, r.value == null ? NaN : r.value);
-      row.q_mass += r.q_mass || 0;
-      row.q_vol += r.q_vol || 0;
+      row.q_mass = window.addPresent(row.q_mass, r.q_mass);
+      row.q_vol = window.addPresent(row.q_vol, r.q_vol);
       // The herd and the counted production stay two totals (countUnits.js).
-      row.q_count_stock += r.q_count_stock || 0;
-      row.q_count_flow += r.q_count_flow || 0;
+      row.q_count_stock = window.addPresent(row.q_count_stock, r.q_count_stock);
+      row.q_count_flow = window.addPresent(row.q_count_flow, r.q_count_flow);
       row.rows = addCount(row.rows, r.rows);
     }
     return [...byUfYear.values()];
@@ -415,10 +416,12 @@ import './productOrigin.js';
     const sumStates = (rows, y) => {
       // `v` começa em null e sobe por addPresent: um ano em que NENHUMA UF tem valor
       // (o deflator/moeda escolhido não alcança aquele ano) termina AUSENTE, não zero.
-      // As quantidades continuam somando de 0 — elas vêm direto da fonte, sem
-      // dependência de índice, e um zero ali é um zero de verdade.
+      // The quantities follow the same rule. A year with no row in the selected UFs is a gap,
+      // as in the Comparativo entre territórios; a family no row carries is absent (the server
+      // sends it null). Where the banco records every operation, the grid already carries
+      // that family as 0 (decorate.applyOperationCensus), and the 0 adds up as a 0.
       let v = null;
-      let qMass = 0, qVol = 0, qStock = 0, qFlow = 0;
+      let qMass = null, qVol = null, qStock = null, qFlow = null;
       // The Gold rows behind this year's sum, over the very rows summed (addCount).
       let nRows = 0;
       for (const r of rows) {
@@ -426,10 +429,10 @@ import './productOrigin.js';
         if (stateNarrowing && !stateSet.has(r.uf)) continue;
         // ufYearly value is mi → ts.v is bi
         v = window.addPresent(v, r.value == null ? NaN : r.value / 1000);
-        qMass += (r.q_mass || 0);        // already mil t
-        qVol  += (r.q_vol  || 0);        // already mi m³
-        qStock += (r.q_count_stock || 0); // already mi un — heads (the herd)
-        qFlow  += (r.q_count_flow || 0);  // already mi un — eggs, fruits
+        qMass = window.addPresent(qMass, r.q_mass);         // already mil t
+        qVol  = window.addPresent(qVol, r.q_vol);           // already mi m³
+        qStock = window.addPresent(qStock, r.q_count_stock); // already mi un — heads (the herd)
+        qFlow  = window.addPresent(qFlow, r.q_count_flow);   // already mi un — eggs, fruits
         nRows = addCount(nRows, r.rows);
       }
       return { v, q_mass: qMass, q_vol: qVol, q_count_stock: qStock, q_count_flow: qFlow,
@@ -455,6 +458,20 @@ import './productOrigin.js';
     // There is no `q_count`: heads plus eggs is not a quantity (countUnits.js).
     const isStock = {};
     PRODUCTS_T.forEach(p => { isStock[p.code] = p.measure_kind === 'stock'; });
+    // The national path's side of decorate.applyOperationCensus: where the banco records every
+    // operation (COMEX), a year with points but none of a family the basket's series carry in
+    // some year traded none of it, a zero. Elsewhere that year's family stays absent.
+    const familyKey = (code, family) => (family === 'mass' ? 'q_mass'
+      : family === 'volume' ? 'q_vol'
+      : family === 'count' ? (isStock[code] ? 'q_count_stock' : 'q_count_flow')
+      : null);
+    const censusKeys = new Set();
+    if (window.recordsEveryOperation && window.recordsEveryOperation(bancoId)) {
+      selectedProducts.forEach(code => (PRODUCT_TS_T[code] || []).forEach(pt => {
+        const k = familyKey(code, pt.family);
+        if (k && Number.isFinite(pt.q)) censusKeys.add(k);
+      }));
+    }
     const allYears = OVERVIEW_T.map(d => d.y).filter(y => y >= yearStart && y <= yearEnd);
     // Each point also carries `rows`, the Gold rows behind it (null when not counted).
     const ts = allYears.map(y => {
@@ -466,26 +483,29 @@ import './productOrigin.js';
       // National path (no state narrowing): per-product series, basket + year aware.
       // Mesma regra do sumStates: o valor só existe se ALGUM produto da cesta tiver
       // valor naquele ano; senão fica null e vira lacuna no gráfico.
+      // The quantities too, family by family: a family no product of the basket has a point
+      // of that year is absent (PAM has no volume at all), not a measured zero; `0 + null`
+      // made it one.
+      const qty = { q_mass: null, q_vol: null, q_count_stock: null, q_count_flow: null };
       let v = null;
-      let qMass = 0, qVol = 0, qStock = 0, qFlow = 0;
       // A product with no point that year has no Gold row in it: the marts hold only the
       // (product, year) groups that exist. So a missing point adds 0, a counted one its rows.
       let nRows = 0;
+      let anyPoint = false;
       selectedProducts.forEach(code => {
         const series = PRODUCT_TS_T[code];
         if (!series) return;
         const pt = series.find(p => p.y === y);
         if (!pt) return;
+        anyPoint = true;
         v = window.addPresent(v, pt.v == null ? NaN : pt.v / 1000);  // productTS.v is mi → ts.v is bi
-        if (pt.family === 'mass')   qMass += pt.q;
-        if (pt.family === 'volume') qVol  += pt.q;
-        if (pt.family === 'count') {
-          if (isStock[code]) qStock += pt.q; else qFlow += pt.q;
-        }
+        const k = familyKey(code, pt.family);
+        if (k) qty[k] = window.addPresent(qty[k], pt.q);
         nRows = addCount(nRows, pt.rows);
       });
-      return { y, v, q: qMass, q_mass: qMass, q_vol: qVol, q_count_stock: qStock, q_count_flow: qFlow,
-               rows: nRows };
+      // A year with no point at all stays a gap in every family, as its value does.
+      if (anyPoint) censusKeys.forEach(k => { if (qty[k] == null) qty[k] = 0; });
+      return { y, v, q: qty.q_mass, ...qty, rows: nRows };
     });
 
     // ── Per-product series of a UF subset (v1.108.3) ──────────────────
@@ -595,7 +615,10 @@ import './productOrigin.js';
         .filter(u => keep(u.uf))
         .map(r => ({ uf: r.uf, name: r.name, region: r.region,
                      value: r.value, q_mass: r.q_mass, q_vol: r.q_vol,
-                     q_count_stock: r.q_count_stock, q_count_flow: r.q_count_flow })),
+                     q_count_stock: r.q_count_stock, q_count_flow: r.q_count_flow,
+                     // The quantities that are 0 because the banco records every operation
+                     // and the UF had none of that family (decorate.applyOperationCensus).
+                     ...(r.semOperacao ? { semOperacao: r.semOperacao } : {}) })),
     );
     // The snapshot's per-UF rows (`ufData`) are the banco's LATEST year, whatever the period:
     // the snapshot request carries no period. Until v1.108.21 they stood for every map year,
@@ -702,11 +725,13 @@ import './productOrigin.js';
         // no value in this convention summed to R$ 0, and Geografia drew it as a bar of
         // nothing (v1.108.25). A region with one UF valued stays a total of what is present.
         value:  ufs.reduce((s, u) => window.addPresent(s, u.value), null),
-        q_mass: ufs.reduce((s, u) => s + u.q_mass, 0),
-        q_vol:  ufs.reduce((s, u) => s + u.q_vol,  0),
+        // The quantities the same way: a region whose UFs carry none of a family is absent in
+        // it ("Sem dado"), not a region of zero.
+        q_mass: ufs.reduce((s, u) => window.addPresent(s, u.q_mass), null),
+        q_vol:  ufs.reduce((s, u) => window.addPresent(s, u.q_vol), null),
         // The two count totals, each summed over the region's UFs — never into each other.
-        q_count_stock: ufs.reduce((s, u) => s + (u.q_count_stock || 0), 0),
-        q_count_flow:  ufs.reduce((s, u) => s + (u.q_count_flow || 0), 0),
+        q_count_stock: ufs.reduce((s, u) => window.addPresent(s, u.q_count_stock), null),
+        q_count_flow:  ufs.reduce((s, u) => window.addPresent(s, u.q_count_flow), null),
         ufs:    ufs.length,
         // How many UFs this region WOULD carry without the state filter, and whether the
         // sum is therefore a fraction of the region it is named after.

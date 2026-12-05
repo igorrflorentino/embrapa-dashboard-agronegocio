@@ -133,26 +133,35 @@ def _measure(value: Any) -> float | None:
     expect for absence: Plotly leaves a GAP (connectgaps defaults to false) and the
     pt-BR formatters (``fmtSigned``/``numBR``/``pctBR``) already render it as '—'.
 
-    Value columns need this. Quantities are read straight from the source and carry no
-    index dependency — measured on prod 2026-09-06, ``qty_base`` is NULL in 0 of 42.529
-    mart rows across PEVS/PAM/PPM, while ``val_real_ipca_brl`` is NULL in 13.430 — so the
-    quantity paths that sum ACROSS products keep :func:`_num`. The per-PRODUCT quantities
-    are the exception, because there an absence is reachable by construction:
+    Value columns need this, and so does every QUANTITY. A quantity is read straight from
+    the source and carries no index dependency — measured on prod 2026-09-06, ``qty_base``
+    is NULL in 0 of 42.529 mart rows across PEVS/PAM/PPM — but the readers pivot it by
+    family, ``sum(case when family = … then qty_base end)``, and that sum is NULL for a
+    group with no row of the family. ``_num`` turned it into a measured zero:
 
     * the per-product ``q`` (:func:`_product_ts`, v1.108.8) is the quantity in the
       PRODUCT's unit, and a UN COMTRADE year can have none (no row in that unit, or rows
       in it with no quantity);
     * one product's ``q_mass``/``q_vol``/``q_count`` (:func:`serialize_products_by_uf`,
-      v1.108.26) are ``sum(case when family = … then qty_base end)``: NULL in every family
-      but the product's own, so a ``_num`` zero there said nothing about production, and a
-      screen could not name a measured zero without naming these too;
+      v1.108.26): NULL in every family but the product's own;
     * the productivity frame (:func:`serialize_productivity`, v1.108.26), one crop's
-      ``sum(qty_native)`` and ``sum(area_harvested_ha)`` by (year, UF).
+      ``sum(qty_native)`` and ``sum(area_harvested_ha)`` by (year, UF);
+    * the cross-product grids — the UF tiles, the UF × year grid, the município cube and the
+      overview's yearly totals — whose families are summed ACROSS products. They used to
+      keep ``_num``, and a group with rows but none of the family read 0 (measured on
+      prod 2026-12-04: the volume of all 1.403 UF-years of the PAM snapshot and of 251 of
+      COMEX's 868; the mass of 34 UF-years of a PEVS açaí + timber basket, where DF and RJ
+      record timber and no açaí). The screens then said the source records the quantity as
+      zero, which no source said. Whether a group
+      with no row of the family IS a zero is the banco's to say, not the serializer's: COMEX
+      records every export, so there it is one (``recordsEveryOperation`` in the client's
+      banco descriptor); a survey that did not record a family says nothing about it.
 
     In the IBGE and COMEX marts no code-year has a NULL quantity in its own unit, nationally
     or by UF (measured on prod 2026-11-23), and no PAM crop × year × UF lacks its production
-    or its harvested area (0 of 18.158, 2026-11-29), so there the two coercions give the same
-    number; what reads null instead of 0 is a product's column of ANOTHER family.
+    or its harvested area (0 of 18.158, 2026-11-29), so a product's quantity in its OWN
+    family reads the same under both coercions; what reads null instead of 0 is a family
+    the group does not have.
     """
     if value is None:
         return None
@@ -179,16 +188,18 @@ def _str_or_none(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _count_totals(row: Any) -> dict[str, float]:
+def _count_totals(row: Any) -> dict[str, float | None]:
     """The two count totals of a row that sums ACROSS products (``sql._count_split``), un → mi un.
 
     They are never added together. ``q_count_stock`` is the herd (heads at year end) and
     ``q_count_flow`` is counted production (eggs, fruits): one figure for both put 3.80 bi
-    eggs under "cabeças" on the Geografia map (Mato Grosso 2025). Absent → 0, like every
-    quantity here (see :func:`_measure` for why quantities and values differ on that)."""
+    eggs under "cabeças" on the Geografia map (Mato Grosso 2025). Absent → ``None``, like
+    every quantity a group may not have (see :func:`_measure`): the stock is a structural
+    NULL in every banco without ``measure_kind``, and the COMEX readers carry no count
+    column at all."""
     return {
-        "q_count_stock": _num(getattr(row, "q_count_stock", 0)) / 1e6,
-        "q_count_flow": _num(getattr(row, "q_count_flow", 0)) / 1e6,
+        "q_count_stock": _measure_scaled(getattr(row, "q_count_stock", None), 1e6),
+        "q_count_flow": _measure_scaled(getattr(row, "q_count_flow", None), 1e6),
     }
 
 
@@ -615,8 +626,8 @@ def _overview_ts(df: pd.DataFrame | None) -> list[dict]:
         return []
     out = []
     for r in df.itertuples():
-        q_mass = _num(getattr(r, "q_mass", 0)) / 1e3
-        q_vol = _num(getattr(r, "q_vol", 0)) / 1e6
+        q_mass = _measure_scaled(getattr(r, "q_mass", None), 1e3)
+        q_vol = _measure_scaled(getattr(r, "q_vol", None), 1e6)
         # No count here: a yearly total over every product would add the herd's heads to
         # the eggs (see _count_totals). The screens compute counts from productTS, where
         # each product carries its own.
@@ -645,8 +656,8 @@ def _uf_data(df: pd.DataFrame | None) -> list[dict]:
             "name": r.state_name,
             "region": r.region_abbrev,
             "value": _measure_scaled(r.total_value, 1e6),
-            "q_mass": _num(getattr(r, "q_mass", 0)) / 1e3,
-            "q_vol": _num(getattr(r, "q_vol", 0)) / 1e6,
+            "q_mass": _measure_scaled(getattr(r, "q_mass", None), 1e3),
+            "q_vol": _measure_scaled(getattr(r, "q_vol", None), 1e6),
             **_count_totals(r),
             # True for a real Brazilian UF, False for a COMEX special trade pseudo-code
             # (EX/ND/ZN/MN/RE…). These have no state_name from the UF lookup (same
@@ -682,8 +693,8 @@ def _uf_yearly(df: pd.DataFrame | None) -> list[dict]:
             "name": r.state_name,
             "region": r.region_abbrev,
             "value": _measure_scaled(r.total_value, 1e6),
-            "q_mass": _num(getattr(r, "q_mass", 0)) / 1e3,
-            "q_vol": _num(getattr(r, "q_vol", 0)) / 1e6,
+            "q_mass": _measure_scaled(getattr(r, "q_mass", None), 1e3),
+            "q_vol": _measure_scaled(getattr(r, "q_vol", None), 1e6),
             **_count_totals(r),
             **_source_rows(r),
         }
@@ -707,8 +718,8 @@ def _municipio_yearly(df: pd.DataFrame | None) -> list[dict]:
             "cityCode": str(r.city_code),
             "uf": r.state_acronym,
             "value": _measure_scaled(r.total_value, 1e6),
-            "q_mass": _num(getattr(r, "q_mass", 0)) / 1e3,
-            "q_vol": _num(getattr(r, "q_vol", 0)) / 1e6,
+            "q_mass": _measure_scaled(getattr(r, "q_mass", None), 1e3),
+            "q_vol": _measure_scaled(getattr(r, "q_vol", None), 1e6),
             **_count_totals(r),
             **_source_rows(r),
         }
@@ -781,6 +792,24 @@ def serialize_countries(payload: dict | None) -> dict:
     }
 
 
+def _product_count(row: Any) -> float | None:
+    """ONE product's count, in units: the one of its two count totals it has.
+
+    A product is either a herd or a counted production, never both (its measure_kind
+    follows its table — assert_ppm_measure_kind_matches_tabela), so ONE of the two is empty
+    by construction, and adding the present ones rebuilds that product's own count, not a
+    cross-species sum. ``None`` when it has neither: a product of another family."""
+    present = [
+        c
+        for c in (
+            _measure(getattr(row, "q_count_stock", None)),
+            _measure(getattr(row, "q_count_flow", None)),
+        )
+        if c is not None
+    ]
+    return sum(present) if present else None
+
+
 def serialize_product_uf(df: pd.DataFrame | None) -> dict:
     """seam.product_uf_ranking() → { uf: [{uf, name, region, value, q_mass, q_vol, q_count}],
     year }.
@@ -815,16 +844,14 @@ def serialize_product_uf(df: pd.DataFrame | None) -> dict:
             # 2026-09-08 no PEVS com euro em 1986–1998: as 26 UFs voltavam com `value: 0`
             # enquanto `q_mass` trazia quantidade real (0,874 mil t de açaí no Amazonas) —
             # a barra "Onde X é produzido" afirmava zero para toda UF porque o euro ainda
-            # não existia. O `_num` é certo para as CONTAGENS ao lado, não para o valor.
+            # não existia.
             "value": _measure(getattr(r, "total_value", getattr(r, "total_value_usd", None))),
-            "q_mass": _num(getattr(r, "q_mass", 0)) / 1e3,
-            "q_vol": _num(getattr(r, "q_vol", 0)) / 1e6,
-            # ONE product, so ONE of the two count totals is empty by construction: a
-            # product is either a herd or a counted production, never both (its
-            # measure_kind follows its table — assert_ppm_measure_kind_matches_tabela).
-            # Adding them here rebuilds that product's own count, not a cross-species sum.
-            "q_count": (_num(getattr(r, "q_count_stock", 0)) + _num(getattr(r, "q_count_flow", 0)))
-            / 1e6,
+            # One product has ONE family, so the other two columns are NULL by
+            # construction (the reader pivots by family); `_num` sent them as 0, a mass of
+            # zero for a herd.
+            "q_mass": _measure_scaled(getattr(r, "q_mass", None), 1e3),
+            "q_vol": _measure_scaled(getattr(r, "q_vol", None), 1e6),
+            "q_count": _measure_scaled(_product_count(r), 1e6),
         }
         for r in df.itertuples()
     ]

@@ -80,6 +80,50 @@ export function decorateUfRows(rows) {
   });
 }
 
+/** The quantity fields a per-UF grid row can carry, one per family (and the two count
+ *  totals, never added into each other). */
+export const QUANTITY_KEYS = ['q_mass', 'q_vol', 'q_count_stock', 'q_count_flow'];
+
+/** The quantity fields some row of these grids carries: the families the grid measures. A
+ *  field null in every row is a family the grid does not have (rule 1: not offered). */
+export function quantityKeysPresent(...grids) {
+  const present = new Set();
+  grids.forEach((grid) => (grid || []).forEach((r) => {
+    QUANTITY_KEYS.forEach((k) => { if (Number.isFinite(r[k])) present.add(k); });
+  }));
+  return QUANTITY_KEYS.filter((k) => present.has(k));
+}
+
+/** A banco that records every operation (window.recordsEveryOperation — COMEX): in a row,
+ *  a family the grid measures but the row does not carry is a ZERO. The server sends it as
+ *  null, as for every banco, because only the banco can say what a missing family means:
+ *  a survey's row without the family is an absence. Each such field is set to 0 and named in
+ *  `semOperacao`, so a screen can say "Nenhuma operação registrada" instead of claiming the
+ *  source wrote a zero (ViewGeography). Rows with no field to fill come back as they were. */
+export function zeroWhereNoOperation(rows, keys) {
+  if (!Array.isArray(rows) || !rows.length || !keys || !keys.length) return rows;
+  return rows.map((r) => {
+    const sem = keys.filter((k) => !Number.isFinite(r[k]));
+    if (!sem.length) return r;
+    const out = { ...r, semOperacao: sem };
+    sem.forEach((k) => { out[k] = 0; });
+    return out;
+  });
+}
+
+/** The UF grids of one response, with the banco's rule for a missing family applied to all
+ *  of them at once: the fields come from every grid together, so the latest year's tiles and
+ *  the same year in the yearly grid read alike. Bancos without the rule pass through. */
+export function applyOperationCensus(bancoId, grids) {
+  const censo = typeof window !== 'undefined' && window.recordsEveryOperation
+    && window.recordsEveryOperation(bancoId);
+  if (!censo) return grids;
+  const keys = quantityKeysPresent(...grids);
+  return grids.map((g) => zeroWhereNoOperation(g, keys));
+}
+// Exposed for the basket cube (producers.js window.geoYearly), as normalizeRegion is for the UI.
+if (typeof window !== 'undefined') window.applyOperationCensus = applyOperationCensus;
+
 /** quality-flag id → { label, color } from the shared taxonomy. */
 function qualityTaxonomy() {
   const idx = {};
@@ -89,8 +133,14 @@ function qualityTaxonomy() {
   return idx;
 }
 
-export function decorateSnapshot(snap) {
+export function decorateSnapshot(snap, bancoId) {
   if (!snap || typeof snap !== 'object') return snap;
+
+  // The banco's rule for a family a UF-year does not carry (applyOperationCensus), before
+  // anything reads the grids: the map, the series summed from them and the CSV see one answer.
+  const [ufData, ufYearly] = applyOperationCensus(bancoId, [snap.ufData, snap.ufYearly]);
+  if (Array.isArray(snap.ufData)) snap.ufData = ufData;
+  if (Array.isArray(snap.ufYearly)) snap.ufYearly = ufYearly;
 
   if (Array.isArray(snap.ufData) && snap.ufData.length) {
     snap.ufData = decorateUfRows(snap.ufData);

@@ -281,6 +281,11 @@ window.BANCOS = [
     // Values in USD (FOB/CIF); geography at origin-state (UF) level (no
     // municipal breakdown).
     baseCurrency: 'USD',
+    // The customs record is a census of operations: a UF × year that has operations but none
+    // of a family's products traded none of them, so that quantity is a ZERO, not a gap
+    // (window.recordsEveryOperation). A survey (PEVS, PAM, PPM) says nothing about a family
+    // it did not record there, and the server sends that quantity as null for every banco.
+    recordsEveryOperation: true,
     geoLevel: 'uf',
     dimensions: {
       origin:  { label: 'UF de origem',  kind: 'uf' },
@@ -454,6 +459,13 @@ window.geoLevelFor = (id) => {
   if (!b) return null;
   if (b.geoLevel !== undefined) return b.geoLevel;
   return (b.provides || []).includes('geo') ? 'municipio' : null;
+};
+// Whether a group with operations but no row of a quantity family measured that family at
+// ZERO (true only where the banco declares `recordsEveryOperation`). Looked up by exact id:
+// bancoById falls back to the first banco, and an unknown id must not borrow its rule.
+window.recordsEveryOperation = (id) => {
+  const b = (window.BANCOS || []).find((x) => x.id === id);
+  return !!(b && b.recordsEveryOperation);
 };
 
 // Visibility axis (backend-controlled). `visible: false` hides a banco from the

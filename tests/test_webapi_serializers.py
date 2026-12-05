@@ -126,9 +126,9 @@ def test_serialize_snapshot_shapes_and_scales():
 
     uf = out["ufData"][0]
     assert uf["uf"] == "PA" and uf["region"] == "N" and uf["value"] == 1.5
-    # no q_mass/q_vol columns in this fixture → safe 0.0 fallback (real values
-    # are asserted in test_uf_data_emits_per_family_quantities).
-    assert uf["q_mass"] == 0.0 and uf["q_vol"] == 0.0
+    # no q_mass/q_vol columns in this fixture → absent (None), never a measured 0.0
+    # (real values are asserted in test_uf_data_emits_per_family_quantities).
+    assert uf["q_mass"] is None and uf["q_vol"] is None
     # _quality emits a pt-BR label so the donut stays Portuguese even for flags the
     # frontend taxonomy lacks (INCOMPLETE/MISSING_WEIGHT). The healthy row is labeled
     # "Sem ressalva" (not the English "OK" token), the words the Qualidade KPI uses.
@@ -1233,7 +1233,7 @@ def test_uf_yearly_emits_real_per_uf_year_rows():
                     "reference_year": 2020,
                     "total_value": 1_500_000,
                     "q_mass": 2_500_000,
-                    "q_vol": float("nan"),  # no volume that year → 0.0
+                    "q_vol": float("nan"),  # no volume row that year → absent
                 },
             ]
         ),
@@ -1250,10 +1250,11 @@ def test_uf_yearly_emits_real_per_uf_year_rows():
         "value": 1.0,
         "q_mass": 2000.0,
         "q_vol": 3.0,
-        "q_count_stock": 0.0,
-        "q_count_flow": 0.0,
+        # No count column in the frame: absent, not a count of zero.
+        "q_count_stock": None,
+        "q_count_flow": None,
     }
-    assert rows[1]["value"] == 1.5 and rows[1]["q_mass"] == 2500.0 and rows[1]["q_vol"] == 0.0
+    assert rows[1]["value"] == 1.5 and rows[1]["q_mass"] == 2500.0 and rows[1]["q_vol"] is None
 
 
 def test_uf_yearly_empty_is_safe():
@@ -1299,8 +1300,8 @@ def test_serialize_geo_yearly_wraps_uf_yearly_with_same_scaling():
                 "value": 1.0,
                 "q_mass": 2000.0,
                 "q_vol": 3.0,
-                "q_count_stock": 0.0,
-                "q_count_flow": 0.0,
+                "q_count_stock": None,
+                "q_count_flow": None,
             }
         ],
         "priceBase": None,
@@ -1365,8 +1366,11 @@ def test_uf_data_flags_real_vs_pseudo_uf_codes():
     assert by_uf["EX"]["real"] is False
 
 
-def test_uf_data_null_family_quantity_is_zero():
-    # A UF with only mass production: q_vol is NULL/NaN → safe 0.0.
+def test_uf_data_null_family_quantity_is_absent():
+    # A UF with only mass production: q_vol is NULL/NaN → None. The reader pivots by family
+    # (sum(case when family = 'volume' …)), so NULL means the UF has no volume row, which is
+    # not a volume of zero; whether it is one is the banco's to say (the client's
+    # recordsEveryOperation), not the serializer's.
     df = pd.DataFrame(
         [
             {
@@ -1380,7 +1384,7 @@ def test_uf_data_null_family_quantity_is_zero():
         ]
     )
     uf = s._uf_data(df)[0]
-    assert uf["q_mass"] == 3000.0 and uf["q_vol"] == 0.0
+    assert uf["q_mass"] == 3000.0 and uf["q_vol"] is None
 
 
 def test_quality_uses_real_pt_br_labels():
@@ -1714,16 +1718,17 @@ def test_serialize_flow_and_partner_say_which_years_the_sum_adds():
 
 
 def test_serialize_product_uf_valor_deflacionado_ausente_nao_e_zero():
-    """O valor DEFLACIONADO preserva a ausência; as CONTAGENS ao lado seguem zerando.
+    """O valor DEFLACIONADO preserva a ausência, e as quantidades de outra família também.
 
     ÂNCORA EXTERNA, medida em produção 2026-09-08: no PEVS com euro na janela
     1986–1998 — antes de o euro existir — as **26 UFs** voltavam com ``value: 0``
     enquanto ``q_mass`` trazia quantidade real (0,874 mil t de açaí no Amazonas). A barra
     "Onde X é produzido" afirmava zero para toda UF porque a moeda ainda não existia.
 
-    A distinção é a mesma de ``_num`` vs ``_measure``: uma contagem ausente É zero (o
-    cubo do IBGE cobre as 27 UFs, e nenhuma linha significa nenhuma cabeça); um valor
-    que o índice não alcança não é zero, é desconhecido.
+    Um valor que o índice não alcança não é zero, é desconhecido. As quantidades ao lado
+    saíam 0 pelo ``_num``, com a leitura de que uma contagem ausente É zero; mas o nulo aqui
+    é o da coluna de OUTRA família (o leitor separa as famílias com
+    ``sum(case when family = …)``), e o açaí não tem cabeça nenhuma para contar.
     """
     df = pd.DataFrame(
         [
@@ -1742,8 +1747,8 @@ def test_serialize_product_uf_valor_deflacionado_ausente_nao_e_zero():
     (linha,) = s.serialize_product_uf(df)["uf"]
     assert linha["value"] is None, "o valor ausente foi AFIRMADO como zero"
     assert linha["q_mass"] == pytest.approx(0.874)  # a quantidade existe e é real
-    # As contagens seguem zerando: ausência de linha é ausência de cabeça, medida.
-    assert linha["q_count"] == 0.0 and linha["q_vol"] == 0.0
+    # A família que o produto não tem chega ausente, não como um zero medido.
+    assert linha["q_count"] is None and linha["q_vol"] is None
 
 
 def test_serialize_product_uf_ordena_com_valores_ausentes_sem_estourar():
@@ -2159,7 +2164,7 @@ def test_serialize_product_uf_carries_per_family_quantities():
     assert {r["uf"] for r in rows} == {"MT", "PA"}
     mt = next(r for r in rows if r["uf"] == "MT")
     assert mt["q_count"] == 32.0 and mt["value"] == 0.0  # 32M head → 32 mi un, no value
-    assert mt["q_mass"] == 0.0 and mt["q_vol"] == 0.0  # NaN → 0 (a herd has no mass/vol)
+    assert mt["q_mass"] is None and mt["q_vol"] is None  # NaN → absent (a herd has no mass/vol)
     assert "q_count_stock" not in mt and "q_count_flow" not in mt
     # A counted FLOW (hen eggs, in Perfil do produto) arrives in the other total.
     (ovos,) = s.serialize_product_uf(
