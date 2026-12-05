@@ -276,6 +276,37 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
     expect(window.materialityFloor(null, 'areaHa', window.AREA_FLOOR).kept).toEqual([]);
     expect(window.materialityFloor(undefined, 'areaHa', window.AREA_FLOOR).dropped).toEqual([]);
   });
+
+  // A base (v1.108.41): o coeficiente de exportação tira do ranking as UFs recusadas, mas a
+  // nota do piso fala em "% da produção do país" — e o país soma também o que elas produziram.
+  it('com base, a fração é da base e não da soma das linhas — e a decisão muda', () => {
+    const UFS = [
+      { uf: 'PA', production: 900 },
+      { uf: 'BA', production: 91 },
+      { uf: 'MG', production: 12 },
+    ];
+    const piso = { minShare: 0.01 };
+    // Against the sum of the rows (1,003), MG weighs 1.2% and stays.
+    const semBase = window.materialityFloor(UFS, 'production', piso);
+    expect(semBase.total).toBe(1003);
+    expect(semBase.dropped).toEqual([]);
+    // The country produced 1,803, 800 of it in UFs that are not in the rows: MG weighs 0.67%
+    // and is dropped.
+    const comBase = window.materialityFloor(UFS, 'production', { ...piso, base: 1803 });
+    expect(comBase.total).toBe(1803);
+    expect(comBase.shareOf(UFS[2])).toBeCloseTo(12 / 1803, 12);
+    expect(comBase.dropped.map((u) => u.uf)).toEqual(['MG']);
+    expect(comBase.kept.length + comBase.dropped.length).toBe(UFS.length);
+  });
+
+  it('base ausente, zero, negativa ou não finita: a fração volta a ser da soma', () => {
+    const UFS = [{ uf: 'PA', production: 900 }, { uf: 'MG', production: 100 }];
+    for (const base of [null, undefined, 0, -5, Number.NaN, Infinity]) {
+      const r = window.materialityFloor(UFS, 'production', { minShare: 0.01, base });
+      expect(r.total).toBe(1000);
+      expect(r.shareOf(UFS[1])).toBeCloseTo(0.1, 12);
+    }
+  });
 });
 
 // ── deltaUp — a direção da seta do KPI ────────────────────────────────────────

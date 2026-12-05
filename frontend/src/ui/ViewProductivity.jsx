@@ -11,6 +11,10 @@
 
 // window.recorteNaoSeAplica — imported for real, so the view's tests load it on their own.
 import './RecorteNote.jsx';
+// window.CollapsingNameList, for the same reason: the coverage note below is the half of the
+// yield's pairing that says who stands on part of the production, and a stub would keep the
+// test green with the screen silent.
+import './CollapsingNameList.jsx';
 
 const { useState: useProdState } = React;
 
@@ -103,10 +107,28 @@ function ViewProductivity({ summary, conventions, database }) {
   const byUFTop = floor.kept.slice()
     .sort((a, b) => b.yieldKgHa - a.yieldKgHa)
     .slice(0, 12)
-    .map(u => ({ uf: u.uf, name: u.name, yieldKgHa: window.roundPresent(u.yieldKgHa), areaHa: u.areaHa }));
+    .map(u => ({ uf: u.uf, name: u.name, yieldKgHa: window.roundPresent(u.yieldKgHa), areaHa: u.areaHa, yieldShare: u.yieldShare }));
   // O piso relativo convertido em hectares DESTA lavoura, para o leitor comparar com
   // as áreas listadas. Vira null quando a metade absoluta é a que está mordendo.
   const floorHa = Number.isFinite(floor.total) ? floor.total * window.AREA_FLOOR.minShare : null;
+
+  // How much of the production stands behind each yield (`yieldShare`, v1.108.41): the rows
+  // that also record a harvested area, over the whole production. A yield that stands on too
+  // little of it says so by name, as the prices do (window.PRICED_SHARE_MIN). None does today:
+  // the share is exactly 1 in every point of the 14 PAM crops (all 15.943 year × UF cells,
+  // measured on prod 2026-12-04), so no note shows. Only a yield on screen is named: a UF out
+  // of the map's colour (the area floor) shows none.
+  const apoioBaixo = (d) => !!d && d.yieldKgHa != null && window.pricedShareLow(d.yieldShare);
+  const comApoio = (nome) => (d) => `${nome(d)} (${window.fmtPctSig(d.yieldShare)})`;
+  const anosParciais = series.filter(apoioBaixo).map(comApoio((d) => d.y));
+  const ufsParciais = (lista) => lista.filter(apoioBaixo).map(comApoio((u) => u.name));
+  const regraUF = (
+    <>
+      Nessas UFs, parte da produção do ano está em registros sem área colhida. O rendimento só
+      pode ser calculado onde produção e área existem juntas, e a porcentagem é quanto da
+      produção da UF sustenta o rendimento exibido.
+    </>
+  );
 
   return (
     <>
@@ -149,7 +171,10 @@ function ViewProductivity({ summary, conventions, database }) {
           value={semSerie ? vazio : fmtY(last.yieldKgHa)}
           delta={prev ? window.fmtSigned(yDelta) : null}
           deltaPositive={window.deltaUp(yDelta)}
-          sub={semSerie ? subVazio : window.subVsAnterior(prev, last)}
+          sub={semSerie ? subVazio
+            : apoioBaixo(last)
+              ? `${window.subVsAnterior(prev, last)} · apoiado em ${window.fmtPctSig(last.yieldShare)} da produção`
+              : window.subVsAnterior(prev, last)}
           spark={series.slice(-12).map(d => ({ y: d.y, v: d.yieldKgHa }))}
           sparkKey="v"
           sparkColor="var(--viz-6)"
@@ -200,6 +225,18 @@ function ViewProductivity({ summary, conventions, database }) {
               data={series.map(d => ({ y: d.y, v: window.roundPresent(d.yieldKgHa) }))}
               label={yUnit} valueKey="v" color="var(--viz-6)" height={230} />
           )}
+          <window.CollapsingNameList
+            titulo="Rendimento apoiado em parte da produção"
+            itens={anosParciais}
+            substantivo="anos"
+            regra={
+              <>
+                Nesses anos, parte da produção está em registros sem área colhida. O rendimento só
+                pode ser calculado onde produção e área existem juntas, e a porcentagem é quanto da
+                produção do ano sustenta o rendimento exibido. A produção e a área somam o ano
+                inteiro.
+              </>
+            } />
         </div>
         <div className="card">
           <window.SectionHeader
@@ -233,6 +270,9 @@ function ViewProductivity({ summary, conventions, database }) {
             base="da área colhida do recorte"
             porque="base pequena demais para o rendimento médio representar a UF"
             segue="Seguem no mapa em cinza, sem cor de intensidade." />
+          <window.CollapsingNameList
+            titulo="Rendimento apoiado em parte da produção"
+            itens={ufsParciais(mapData)} substantivo="UFs" regra={regraUF} />
         </div>
         <div className="card">
           <window.SectionHeader
@@ -256,6 +296,9 @@ function ViewProductivity({ summary, conventions, database }) {
             base="da área colhida do recorte"
             porque="base pequena demais para o rendimento médio representar a UF"
             segue="Seguem no mapa em cinza, sem cor de intensidade." />
+          <window.CollapsingNameList
+            titulo="Rendimento apoiado em parte da produção"
+            itens={ufsParciais(byUFTop)} substantivo="UFs" regra={regraUF} />
         </div>
       </div>
     </>

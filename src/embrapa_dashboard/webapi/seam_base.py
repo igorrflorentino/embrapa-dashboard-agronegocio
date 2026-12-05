@@ -35,6 +35,34 @@ logger = logging.getLogger(__name__)
 _LIVE_SOURCES = {"ibge_pevs", "ibge_pam", "ibge_ppm", "mdic_comex", "un_comtrade"}
 
 
+def banco_coverage(banco_id: str) -> list[int] | None:
+    """The banco's served year span, ``[first, last]``, as ``gold_source_metadata`` states it.
+
+    The window of every cross-source series starts here, and the SPA reads the SAME row
+    through ``/api/source-meta`` to choose the window the Cruzamento de fontes opens on, so
+    the two sides cannot disagree. Until v1.108.39 each cross metric carried a literal
+    ``years`` pair in both registries instead, and the literals froze at the year someone
+    wrote them: COMEX stopped at 2024 with 2025 complete in Gold, COMTRADE read 1989–2024
+    here and 2000–2025 in the SPA, and the world exports read 2022–2023.
+
+    The last year may be PARTIAL (COMEX publishes month by month): it stays in the span, and
+    the screen marks it from the same ``/api/source-meta`` completeness fields. ``None`` when
+    the banco is not live or has no metadata row (an empty source emits none), so a caller
+    refuses instead of inventing a window. The memoized read is the one ``seam.source_meta``
+    makes, so a screen that already loaded the banco's provenance pays no extra query.
+    """
+    if banco_id not in _LIVE_SOURCES:
+        return None
+    df = gateway.fetch_source_metadata(source=banco_id)
+    if df is None or df.empty:
+        return None
+    row = df.iloc[0]
+    try:
+        return [int(row["year_start"]), int(row["year_end"])]
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 @cache.memoize()
 def _crosswalk_df() -> pd.DataFrame:
     # F7 visibility gate: exclude commodities a researcher marked "indisponível" so the
@@ -114,8 +142,16 @@ def _xyear(metric: str, codes: tuple, uf_codes: tuple = ()) -> dict:
     and a refused ratio. The old ``or 0`` coercion turned it into a 0 before the division,
     and the market share of that year would have read 0%. No year is absent today (the annual
     sums of value and weight are never NULL in COMEX/COMTRADE), which is immunity by DATA;
-    this makes it hold by construction."""
-    df = gateway.fetch_cross_series(metric, codes=codes, uf_codes=uf_codes)
+    this makes it hold by construction.
+
+    The column is the metric's OWN, the declared US$ (or the weight), named here because the
+    reader also serves a corrected one (v1.108.45). Every caller compares within one year:
+    market share and the export coefficient divide two series of the same year, and the trade
+    mirror sets two declarations of the same year side by side, so inflation cancels. Only the
+    Cruzamento entre fontes, which compares years, reads the trade corrected (``seam_cross``)."""
+    df = gateway.fetch_cross_series(
+        metric, codes=codes, uf_codes=uf_codes, value_column=gateway.cross_value_column(metric)
+    )
     out = {int(r.reference_year): measures.present(r.value) for r in df.itertuples()}
     return {y: v for y, v in out.items() if v is not None}
 
@@ -127,19 +163,27 @@ class PricedYear(NamedTuple):
     total_value`` is the share of the year's value that stands behind it: the coverage a
     screen names when it falls short (``pricedShare``). Each is None when absent: a year in
     which no row carries both measures has no price, never a price of 0.
+
+    ``priced_qty`` is the base of the price in the reader's own unit (kg for COMEX): what a
+    materiality floor measures (v1.108.35). ``total_qty`` is the year's whole quantity, over
+    its own rows: a total to show beside the value, never a half of the price. Both are
+    filled by the export reader; the farm-gate side, which needs neither, leaves them None.
     """
 
     price: float | None
     priced_value: float | None
     total_value: float | None
+    priced_qty: float | None = None
+    total_qty: float | None = None
 
 
 @cache.memoize()
 def _export_price_halves(
     codes: tuple, uf_codes: tuple, year_start: int | None, year_end: int | None
 ) -> pd.DataFrame:
-    """Per year, the COMEX export value and the two halves of its price (US$ ÷ kg) over the
-    same shipments: ``total_value``, ``priced_value``, ``priced_qty`` (``sql.cross_price_annual``).
+    """Per year, the COMEX export value and weight and the two halves of their price (US$ ÷ kg)
+    over the same shipments: ``total_value``, ``total_qty``, ``priced_value``, ``priced_qty``
+    (``sql.cross_price_annual``).
 
     The export price used to divide two separate cross series, ``exp_value`` ÷ ``exp_weight``,
     each adding its own rows, so a shipment with a value and no net weight entered the
@@ -149,8 +193,9 @@ def _export_price_halves(
 
     The declared US$ is the convention of both prices built on this read, by design: each is
     compared within its own year, where inflation cancels, and customs only exists in declared
-    US$ — the column the ``exp_value`` series beside it reads. Keyed on normalized tuples, like
-    the gateway's cross reader.
+    US$. The Cruzamento entre fontes, which compares YEARS, reads the same halves corrected by
+    the US CPI-U instead (:func:`_export_price_halves_cpi`, v1.108.45). Keyed on normalized
+    tuples, like the gateway's cross reader.
     """
     settings = get_settings()
     table = sqlbuild.table_ref(settings, "bq_serving_dataset", "serving_comex_annual")
@@ -168,25 +213,76 @@ def _export_price_halves(
     return gateway.run_query(sql, params)
 
 
+@cache.memoize()
+def _export_price_halves_cpi(
+    uf_codes: tuple, year_start: int | None, year_end: int | None, price_base: bool
+) -> pd.DataFrame:
+    """The halves of :func:`_export_price_halves` for the WHOLE banco, with the value corrected
+    by the US CPI-U: the export price of the Cruzamento entre fontes (v1.108.45).
+
+    The Cruzamento compares years, and a dollar of 1997 is not one of 2025: decided on
+    2026-12-05, every money series there is corrected by the index of its own currency (the
+    trade by the CPI-U, the PEVS by the IPCA). The pair rule is the same SQL
+    (``sql._priced_pair``): a shipment enters both halves only with its weight AND its corrected
+    value, so a month whose CPI-U is not out yet leaves both halves, never one. What that leaves
+    out of each year comes back in the declared US$ (``total_usd`` / ``unvalued_usd``), and the
+    price base in the same select once the mart carries it (``price_base``, decided by the
+    caller so the cache key holds it).
+    """
+    settings = get_settings()
+    table = sqlbuild.table_ref(settings, "bq_serving_dataset", "serving_comex_annual")
+    sql, params = sqlbuild.cross_price_annual(
+        table,
+        value_column="val_real_cpi_usd",
+        qty_column="net_weight_kg",
+        flow="export",
+        code_column="ncm_code",
+        year_start=year_start,
+        year_end=year_end,
+        uf_codes=uf_codes,
+        price_base=price_base,
+        coverage=True,
+    )
+    return gateway.run_query(sql, params)
+
+
+def _export_price_cpi_frame(
+    uf_codes: tuple = (), year_start: int | None = None, year_end: int | None = None
+) -> pd.DataFrame:
+    """The frame of :func:`_export_price_halves_cpi`, asking for the price base only once the
+    COMEX mart carries it (``gateway.price_base_enabled`` fails closed: the app and the marts
+    deploy in parallel)."""
+    price_base = gateway.price_base_enabled("bq_serving_dataset", "serving_comex_annual")
+    return _export_price_halves_cpi(tuple(uf_codes), year_start, year_end, price_base)
+
+
+def _priced_years(df: pd.DataFrame) -> dict[int, PricedYear]:
+    """``{year: PricedYear}`` from a frame of price halves (``sql.cross_price_annual``)."""
+    return {
+        int(r.reference_year): PricedYear(
+            measures.ratio_present(r.priced_value, r.priced_qty),
+            measures.present(r.priced_value),
+            measures.present(r.total_value),
+            measures.present(r.priced_qty),
+            measures.present(r.total_qty),
+        )
+        for r in df.itertuples()
+    }
+
+
 def _export_price_by_year(
     codes: tuple = (),
     uf_codes: tuple = (),
     year_start: int | None = None,
     year_end: int | None = None,
 ) -> dict[int, PricedYear]:
-    """``{year: PricedYear}`` for the COMEX export price in US$/kg — the FOB side of Preço:
-    porteira vs. FOB and the ``exp_price`` series of Cruzamento entre fontes.
+    """``{year: PricedYear}`` for the COMEX export price in declared US$/kg — the FOB side of
+    Preço: porteira vs. FOB and the price per industrialization level of Valor agregado, whose
+    value and weight come from the same read. (The Cruzamento's ``exp_price`` reads the
+    corrected halves: :func:`_export_price_cpi_frame`.)
 
-    ``codes`` narrows to an agrupamento's NCMs; empty means the WHOLE banco, which is what
-    ``exp_price`` asks for and what a price-spread caller must never pass by accident (its
-    own guard, ``tests/test_cross_empty_codes_guard.py``).
+    ``codes`` narrows to an agrupamento's NCMs; empty means the WHOLE banco, which a
+    price-spread caller must never pass by accident (its own guard,
+    ``tests/test_cross_empty_codes_guard.py``).
     """
-    df = _export_price_halves(tuple(codes), tuple(uf_codes), year_start, year_end)
-    return {
-        int(r.reference_year): PricedYear(
-            measures.ratio_present(r.priced_value, r.priced_qty),
-            measures.present(r.priced_value),
-            measures.present(r.total_value),
-        )
-        for r in df.itertuples()
-    }
+    return _priced_years(_export_price_halves(tuple(codes), tuple(uf_codes), year_start, year_end))

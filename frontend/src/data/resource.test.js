@@ -55,6 +55,49 @@ describe('resource ensure() retry cap', () => {
   });
 });
 
+// get() is null in flight AND after a response that is null; isPending tells them apart
+// (v1.108.39). The Cruzamento read the in-flight null as "no year has a value".
+describe('isPending() — a read on its way is not an answer, and a null answer is not on its way', () => {
+  beforeEach(() => {
+    ['p', 'pn', 'pe'].forEach((k) => resource.invalidate(k));
+    vi.restoreAllMocks();
+  });
+
+  it('a key nobody asked for is not pending', () => {
+    expect(resource.isPending('never-asked')).toBe(false);
+  });
+
+  it('in flight: pending, with get() null', () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    resource.ensure('p', () => '/api/p');
+    expect(resource.get('p')).toBeNull();
+    expect(resource.isPending('p')).toBe(true);
+  });
+
+  it('a response that IS null: get() is null as in flight, but nothing is pending', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(null) })));
+    resource.ensure('pn', () => '/api/pn');
+    await tick();
+    expect(resource.get('pn')).toBeNull();
+    expect(resource.isPending('pn')).toBe(false);
+    expect(resource.errorOf('pn')).toBeNull();
+  });
+
+  it('a failure with retries left is pending; out of retries it is an error, and not pending', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('down'))));
+    resource.ensure('pe', () => '/api/pe');
+    await tick();
+    expect(resource.errorOf('pe')).toBeNull();
+    expect(resource.isPending('pe')).toBe(true);
+    for (let i = 0; i < 5; i++) {
+      resource.ensure('pe', () => '/api/pe');
+      await tick();
+    }
+    expect(resource.errorOf('pe')).toBe('down');
+    expect(resource.isPending('pe')).toBe(false);
+  });
+});
+
 describe('resource ensure() generation token — no stale overwrite (M8)', () => {
   beforeEach(() => {
     resource.invalidate('g');

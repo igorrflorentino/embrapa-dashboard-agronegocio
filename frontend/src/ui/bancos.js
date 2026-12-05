@@ -128,8 +128,12 @@ window.BANCOS = [
     // metric is a single time series
     // keyed by year. `family` groups metrics that share a physical/value
     // dimension (currency / mass / volume / ratio) so the cross view knows
-    // which series can share an axis or form a ratio. `years` is the native
-    // coverage; the cross view intersects coverages across selected series.
+    // which series can share an axis or form a ratio. No metric carries a year
+    // window: the cross view intersects the SERVED coverage of the selected series'
+    // bancos (/api/source-meta, see window.crossCommonWindow). Until v1.108.39 each
+    // metric carried a literal `years` pair here and in registries.py, and the literals
+    // froze where they were typed (COMEX ended in 2024 with 2025 complete in Gold);
+    // tests/test_cross_metric_registry_parity.py keeps both registries free of them.
     // `unit` is the BASE physical unit (t / m³ / R$). Charts display these quantities
     // PRE-SCALED — "mil t" (×1e3) and "mi m³" (×1e6) — with the scale multipliers living
     // in MetricConventions/serializers, not here. So a chart axis can read "mil t" while
@@ -142,12 +146,12 @@ window.BANCOS = [
     // now, and `silv_*` the silviculture (t291). Kept equal to registries.py
     // `_PEVS_METRICS` by tests/test_cross_pevs_tabela_guard.py.
     metrics: [
-      { id: 'prod_value',  label: 'Valor da extração vegetal',  family: 'currency', unit: 'R$', agg: 'Valor real (IPCA) da extração vegetal de floresta nativa (SIDRA 289)', years: [1986, 2025], tabela: '289' },
-      { id: 'prod_mass',   label: 'Massa da extração vegetal',  family: 'mass',     unit: 't',  agg: 'Soma dos produtos da extração vegetal medidos em toneladas (floresta nativa, SIDRA 289)', years: [1986, 2025], tabela: '289' },
-      { id: 'prod_volume', label: 'Volume da extração vegetal', family: 'volume',   unit: 'm³', agg: 'Soma dos produtos da extração vegetal medidos em metros cúbicos (floresta nativa, SIDRA 289)', years: [1986, 2025], tabela: '289' },
-      { id: 'silv_value',  label: 'Valor da silvicultura',      family: 'currency', unit: 'R$', agg: 'Valor real (IPCA) da silvicultura de floresta plantada (SIDRA 291)', years: [1986, 2025], tabela: '291' },
-      { id: 'silv_mass',   label: 'Massa da silvicultura',      family: 'mass',     unit: 't',  agg: 'Soma dos produtos da silvicultura medidos em toneladas (floresta plantada, SIDRA 291)', years: [1986, 2025], tabela: '291' },
-      { id: 'silv_volume', label: 'Volume da silvicultura',     family: 'volume',   unit: 'm³', agg: 'Soma dos produtos da silvicultura medidos em metros cúbicos (floresta plantada, SIDRA 291)', years: [1986, 2025], tabela: '291' },
+      { id: 'prod_value',  label: 'Valor da extração vegetal',  family: 'currency', unit: 'R$', agg: 'Valor real (IPCA) da extração vegetal de floresta nativa (SIDRA 289)', tabela: '289' },
+      { id: 'prod_mass',   label: 'Massa da extração vegetal',  family: 'mass',     unit: 't',  agg: 'Soma dos produtos da extração vegetal medidos em toneladas (floresta nativa, SIDRA 289)', tabela: '289' },
+      { id: 'prod_volume', label: 'Volume da extração vegetal', family: 'volume',   unit: 'm³', agg: 'Soma dos produtos da extração vegetal medidos em metros cúbicos (floresta nativa, SIDRA 289)', tabela: '289' },
+      { id: 'silv_value',  label: 'Valor da silvicultura',      family: 'currency', unit: 'R$', agg: 'Valor real (IPCA) da silvicultura de floresta plantada (SIDRA 291)', tabela: '291' },
+      { id: 'silv_mass',   label: 'Massa da silvicultura',      family: 'mass',     unit: 't',  agg: 'Soma dos produtos da silvicultura medidos em toneladas (floresta plantada, SIDRA 291)', tabela: '291' },
+      { id: 'silv_volume', label: 'Volume da silvicultura',     family: 'volume',   unit: 'm³', agg: 'Soma dos produtos da silvicultura medidos em metros cúbicos (floresta plantada, SIDRA 291)', tabela: '291' },
     ],
     // Provenance: only the edition LABEL prefix lives here ("PEVS <ano>"); its YEAR
     // is overlaid live from gold_source_metadata (dataStore.meta → real yearEnd), and
@@ -289,10 +293,10 @@ window.BANCOS = [
       product: { codeLabel: 'Código NCM' },
     },
     metrics: [
-      { id: 'exp_value',  label: 'Valor exportado (FOB)', family: 'currency', unit: 'US$', agg: 'Soma do valor FOB das exportações', years: [1997, 2024] },
-      { id: 'imp_value',  label: 'Valor importado (CIF)', family: 'currency', unit: 'US$', agg: 'Soma do valor das importações',     years: [1997, 2024] },
-      { id: 'exp_weight', label: 'Peso exportado',        family: 'mass',     unit: 'kg',  agg: 'Soma do peso líquido exportado',       years: [1997, 2024] },
-      { id: 'exp_price',  label: 'Preço médio (US$/kg)',   family: 'ratio',    unit: 'US$/kg', agg: 'Valor FOB ÷ peso líquido', years: [1997, 2024] },
+      { id: 'exp_value',  label: 'Valor exportado (FOB)', family: 'currency', unit: 'US$', agg: 'Soma do valor FOB das exportações' },
+      { id: 'imp_value',  label: 'Valor importado (CIF)', family: 'currency', unit: 'US$', agg: 'Soma do valor das importações' },
+      { id: 'exp_weight', label: 'Peso exportado',        family: 'mass',     unit: 'kg',  agg: 'Soma do peso líquido exportado' },
+      { id: 'exp_price',  label: 'Preço médio (US$/kg)',   family: 'ratio',    unit: 'US$/kg', agg: 'Valor FOB ÷ peso líquido' },
     ],
     // Provenance (live): the real Gold IS wired (gold_comex_flows). The "· Mnn"
     // suffix is a template — dataStore.meta overlays the real yearEnd and, for this
@@ -324,15 +328,15 @@ window.BANCOS = [
     scope:  'País → país (com ou sem filtro Brasil)',
     source: 'UN Statistics Division',
     table:  'gold_comtrade_flows',
-    // Estável: histórico do Brasil desde 2000 (códigos HS aposentados —
-    // banana 080300, soja 120100 etc. — traduzidos para os atuais no silver). O
-    // total mundial (world_exp) cobre TODO o período: o backfill all-reporters está
-    // concluído — 2000–2025, 89–166 reporters por ano (medido 2026-08-28; ver
-    // docs/comtrade_world_backfill.md). Ficou em [2022,2023] até então, enquanto
-    // aquele backfill estava adiado, e o literal sobreviveu à conclusão dele:
-    // crossCommonWindow INTERSECTA os `years` das métricas selecionadas, então
-    // world_exp encolhia a janela comparável do compositor de cruzamento para dois
-    // anos sobre 26 de dado real.
+    // Stable: Brazil's history since 2000 (retired HS codes — banana 080300, soja
+    // 120100 etc. — are translated to the current ones in Silver). The world total
+    // (world_exp) covers the WHOLE period: the all-reporters backfill is done, 2000–2025
+    // (docs/comtrade_world_backfill.md). Its reporter count is uneven, though — 166
+    // exporting reporters at the most, 91 in 2017, 143 in 2024, 126 in 2025 (measured
+    // 2026-11-29) — and the cross window does not hide those years. The metrics below
+    // carry no year window (v1.108.39): the Python registry kept world_exp at
+    // [2022, 2023] long after the backfill, and Brazil's own series at 1989–2024 while
+    // this file said 2000–2025.
     // Country → country flows. Product (HS6), flow, partner, quality.
     // Geography is country-level only (no Brazilian UF/município).
     provides: ['product', 'flow', 'partner', 'quality'],
@@ -346,9 +350,9 @@ window.BANCOS = [
       product: { codeLabel: 'Código HS6' },
     },
     metrics: [
-      { id: 'exp_value', label: 'Valor exportado (BR)', family: 'currency', unit: 'US$', agg: 'Exportações brasileiras declaradas à ONU', years: [2000, 2025] },
-      { id: 'imp_value', label: 'Valor importado (BR)', family: 'currency', unit: 'US$', agg: 'Importações brasileiras declaradas à ONU', years: [2000, 2025] },
-      { id: 'world_exp', label: 'Exportação mundial',    family: 'currency', unit: 'US$', agg: 'Total mundial do produto (todos reporters)', years: [2000, 2025] },
+      { id: 'exp_value', label: 'Valor exportado (BR)', family: 'currency', unit: 'US$', agg: 'Exportações brasileiras declaradas à ONU' },
+      { id: 'imp_value', label: 'Valor importado (BR)', family: 'currency', unit: 'US$', agg: 'Importações brasileiras declaradas à ONU' },
+      { id: 'world_exp', label: 'Exportação mundial',    family: 'currency', unit: 'US$', agg: 'Total mundial do produto (todos reporters)' },
     ],
     // Provenance (live): the real Gold IS wired (gold_comtrade_flows, Brazil 2000+).
     // The edition YEAR below is overlaid live from gold_source_metadata (real
@@ -398,9 +402,9 @@ window.BANCOS = [
       product: { codeLabel: 'Código NCM' },
     },
     metrics: [
-      { id: 'internal_value',  label: 'Valor das operações', family: 'currency', unit: 'R$', agg: 'Soma do valor das NFe inter/intraestaduais', years: [2010, 2024] },
-      { id: 'internal_weight', label: 'Peso movimentado',    family: 'mass',     unit: 'kg', agg: 'Soma do peso transportado',               years: [2010, 2024] },
-      { id: 'icms_total',      label: 'ICMS recolhido',      family: 'currency', unit: 'R$', agg: 'Soma do ICMS das operações',              years: [2010, 2024] },
+      { id: 'internal_value',  label: 'Valor das operações', family: 'currency', unit: 'R$', agg: 'Soma do valor das NFe inter/intraestaduais' },
+      { id: 'internal_weight', label: 'Peso movimentado',    family: 'mass',     unit: 'kg', agg: 'Soma do peso transportado' },
+      { id: 'icms_total',      label: 'ICMS recolhido',      family: 'currency', unit: 'R$', agg: 'Soma do ICMS das operações' },
     ],
     plannedScope: [
       { col: 'cfop',                         desc: 'Natureza da operação fiscal.' },

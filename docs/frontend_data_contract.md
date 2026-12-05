@@ -221,6 +221,14 @@ One annual series per product, keyed by the same `code` as `products`.
 > 2026-11-23: in the Brazil scope the year's family is the product's in every code-year with
 > a known unit. It is `desconhecida` in 3 of 1.404 code-years (Brazil) and 32 of 1.792
 > (every reporter).
+>
+> **"The most rows" counts Gold rows (v1.108.35).** Both the product's unit (`products`) and
+> the year's family rank by `SUM(source_rows)`, the Gold rows behind the mart rows. Until then
+> they counted the mart's rows, and since v1.108.33 one Gold group can fold into two mart rows
+> (the `absent_measures` column splits the rows that disagree on which measures they carry),
+> so the split added one to its unit. No pick changed in production (measured 2026-12-04, 256
+> codes and 5.784 code-years): in PEVS, PAM, PPM and COMEX every code has one candidate unit,
+> and in UN Comtrade, the one mart whose codes mix units, each mart row is one Gold row.
 
 > **Why the price has its own pair (v1.108.10).** `v` covers every row and `q` only the rows
 > in the product's unit, so `v ÷ q` — what Perfil do produto drew until v1.108.10 — divided
@@ -448,7 +456,15 @@ município passes the cascade iff it clears every active facet (intersection).
   then the serializer zeroed them (`_num`), and a screen ranking by mass could not name the
   products the source records at zero without naming every product of another unit beside them.
   `GET /api/productivity` follows the same rule for `areaHa` and `prodT` (§ `ProductivityData` in
-  `contracts.js`). **`available` is whether the banco has a reader at that grain
+  `contracts.js`), and since v1.108.35 its `yieldKgHa` divides the production and the area of
+  the same mart rows, the ones recording both (`sql._priced_pair`), by UF and nationally. Since
+  v1.108.41 the share of the production behind each yield travels with it, `yieldShare` (the
+  paired production over the whole production; `null` with no production), on the national
+  figure, each series point, the latest year and each UF. Below 0,9
+  (`window.PRICED_SHARE_MIN`) the view names the year or the UF whose yield it shows. Exactly 1
+  in every point of the 14 crops on prod (all 15.943 year × UF cells, 2026-12-04): the rule
+  holds by construction, and no note shows today.
+  **`available` is whether the banco has a reader at that grain
   at all** — an empty `products` with `available: false` was never measured (COMTRADE; COMEX by
   município); with `available: true` it is a measured "nothing registered". The producers
   (`productsByUf`, `productsByMunicipio`) add `loading` and `loadError` on top, so a screen never
@@ -713,7 +729,7 @@ COMEX Gold has `reference_month`. Build `matrix[year][1..12]`, `monthlyAvg[12]`,
 
 ## 5. Cross-source metrics (brief §4)
 
-`crossSeries(banco, metric, {y0,y1})` → annual `points:[{y,v}]` in the **DISPLAY_UNIT
+`crossSeries(banco, metric, {y0,y1,states})` → annual `points:[{y,v}]` in the **DISPLAY_UNIT
 magnitude**.
 
 The SPA asks only for the pairs the series picker offers. A link's `?xs=` is checked
@@ -731,13 +747,27 @@ measured 2026-12-04). `/api/cross/series` answers 200 `null` to a pair it does n
 | `ibge_pevs:silv_value` | serving_pevs_annual | `SUM(val_real_ipca_brl WHERE tabela='291')` ÷1e9 | `R$ bi` |
 | `ibge_pevs:silv_mass` | serving_pevs_annual | `SUM(qty_native WHERE tabela='291' AND family='massa')` ÷1e3 | `mil t` |
 | `ibge_pevs:silv_volume` | serving_pevs_annual | `SUM(qty_native WHERE tabela='291' AND family='volume')` ÷1e6 | `mi m³` |
-| `mdic_comex:exp_value` | gold_comex_flows | `SUM(val_yearfx_usd WHERE flow='export')` ÷1e9 | `US$ bi` |
-| `mdic_comex:imp_value` | gold_comex_flows | import ÷1e9 | `US$ bi` |
+| `mdic_comex:exp_value` | gold_comex_flows | `SUM(val_real_cpi_usd WHERE flow='export')` ÷1e9 | `US$ bi` |
+| `mdic_comex:imp_value` | gold_comex_flows | import, `val_real_cpi_usd` ÷1e9 | `US$ bi` |
 | `mdic_comex:exp_weight` | gold_comex_flows | `SUM(net_weight_kg WHERE flow='export')` ÷1e6 | `mil t` |
-| `mdic_comex:exp_price` | serving_comex_annual | `SUM(val_yearfx_usd)` ÷ `SUM(net_weight_kg)` over the export rows with BOTH (one condition, `sql.cross_price_annual`) | `US$/kg` |
-| `un_comtrade:exp_value` | gold_comtrade_flows | `SUM(val_yearfx_usd WHERE flow='export')` ÷1e9 | `US$ bi` |
-| `un_comtrade:imp_value` | gold_comtrade_flows | import ÷1e9 | `US$ bi` |
-| `un_comtrade:world_exp` | gold_comtrade_flows | **see below** | `US$ bi` |
+| `mdic_comex:exp_price` | serving_comex_annual | `SUM(val_real_cpi_usd)` ÷ `SUM(net_weight_kg)` over the export rows with BOTH (one condition, `sql.cross_price_annual`) | `US$/kg` |
+| `un_comtrade:exp_value` | gold_comtrade_flows | `SUM(val_real_cpi_usd WHERE flow='export')` ÷1e9 | `US$ bi` |
+| `un_comtrade:imp_value` | gold_comtrade_flows | import, `val_real_cpi_usd` ÷1e9 | `US$ bi` |
+| `un_comtrade:world_exp` | gold_comtrade_flows | **see below**, `val_real_cpi_usd` | `US$ bi` |
+
+**Every money series of the Cruzamento is corrected, by its own currency's index**
+(v1.108.45; decided 2026-12-05). The Cruzamento compares YEARS, and a value in the money of
+each year compares two currencies, so the PEVS value is read in R$ corrected by the IPCA
+(since v1.106.0) and the trade values and the export price in US$ corrected by the US CPI-U
+(`val_real_cpi_usd`, at `cpi_base_month`, no PTAX day) — never a Brazilian index printed in
+dollars (`val_real_ipca_usd` measures Brazilian purchasing power at the latest exchange rate).
+Until v1.108.45 the trade was read in declared dollars. The column comes from ONE place,
+`seam_cross._CROSS_CORRECTED_COLUMN`; `gateway.fetch_cross_series(value_column=…)` reads it
+(money by money only: a weight read as money, or money as a weight, is refused). The other
+cross views keep the metric's own declared column (`seam_base._xyear`, the gateway's default):
+market share, the trade mirror and the export coefficient compare within one year, where the
+inflation cancels, and Preço: porteira vs. FOB and Valor agregado keep the declared US$/kg
+(`seam_base._export_price_halves`).
 
 **`world_exp` (world total exports)** — the World partner (`W00`) is dropped in
 Silver, so the world total is **derived by summing over all reporters**:
@@ -747,7 +777,8 @@ FROM gold.gold_comtrade_flows
 WHERE flow = 'export'          -- (filter cmd to the commodity for market share)
 GROUP BY reference_year
 ```
-This is the denominator for `cross_market_share` (Brazil ÷ world).
+This is the denominator for `cross_market_share` (Brazil ÷ world), in declared dollars; the
+Cruzamento's `world_exp` series sums `val_real_cpi_usd` the same way.
 
 **The cross-source prices divide the value and the quantity of the SAME rows** (v1.108.13).
 `exp_price` and the two prices of Preço: porteira vs. FOB (`priceSpread`) are value ÷
@@ -774,6 +805,89 @@ parte do valor" (e.g. `2023 (61,0%)`), and the price in the first or last year o
 metrics table carries "apoiado em X% do valor". A null share (no price that year, or a
 payload from before v1.108.13) is never read as low (`window.pricedShareLow`).
 
+**The price per industrialization level (Valor agregado) reads the same pair** (v1.108.35):
+one `sql.cross_price_annual` read per level, the read behind the FOB price, instead of the
+`exp_value` and `exp_weight` series divided apart. `byLevelPrice[<level>]` points are
+`{y, v, pricedShare}`, with `v` null in a year with no shipment of the level: the pivot read
+that year as US$ 0/kg until then, a fall of the price line to the floor in 4.172 level-years of
+the scopes the screen offers (measured 2026-12-04). The value and the weight of that year stay
+0 in `byLevel` / `byLevelWeight`, a measured zero, because COMEX records every export; the
+weight (`w`, `totalW` and `byLevelWeight`'s `v`) is null only when the level's shipments carry
+no weight at all. `premium` is null with fewer than two priced levels. Below 0,9 the view
+names the level and the year whose price stands on part of the value, as Preço: porteira vs.
+FOB does.
+
+**A UF's FOB price needs a base of exports** (v1.108.35). On a UF scope, Preço: porteira vs.
+FOB keeps a year's FOB price only if the UF exported at least 100 t of the agrupamento that
+year, OR at least 0,1% of the weight Brazil exported of it (`seam_cross._FOB_PRICE_FLOOR` ↔
+`window.PRICE_SPREAD_FLOOR`, parity in `tests/test_price_spread_floor_parity.py`; the weight is
+the one behind the price, the shipments with a value and a weight). A year that fails both
+leaves the series and comes back in `priceSpread.belowFloor: [{y, weightKg, share}]`, which the
+view names ("Fora da comparação por peso exportado"). The national scope never has one: Brazil
+is all of its own exports. The measurement behind the two numbers is next to the constant.
+
+**The export coefficient divides by a complete production, or refuses and names what it
+lacks** (v1.108.41). `GET /api/cross/export-coef` divides the weight exported (COMEX) by the
+mass produced, PEVS + PAM. The production is read per COMPONENT, one `(code, table)` of the
+agrupamento (the product identity): one memoized `gateway.fetch_production_by_uf_yearly` read
+per component over its whole history, with no UF scope, so every scope shares it and what is
+summed and what is checked for completeness are the same rows.
+- A survey with NO code in the agrupamento has no component and lacks nothing (carvão vegetal
+  has no PAM half). A code with no row in any table is a component missing in every year.
+- A year is complete when every component has a quantity in it: nationally in some UF (the
+  survey's national figure), in a recorte in every selected UF. An incomplete year is a `null`
+  point of `timeseries`, stays out of the cumulative figures and comes back in
+  `incompleteYears: [{y, missing: [tabela]}]`. `missing` carries table ids (`'289'`, `'291'`,
+  `'5457'`; `'pevs'`/`'pam'` for a code with no row anywhere), and the view writes the names.
+- `window: {y0, y1}` is the span of the cumulative figures (by UF, national, composition,
+  ranking). It ends at the last complete year of the series and walks back while every calendar
+  year is complete, years without exports included; `null` when no year is complete.
+- `byUf`: a UF missing a component in a year of the window is refused: `production`,
+  `productionExtractive`, `productionCrop` and `coefPct` are `null`, `exportV` stays, and
+  `missing: [{tabela, years}]` says what and when. A COMEX origin that is no UF (`ND` and the
+  like) has `production: null` and no `missing`. A missing (UF, year) is an absence, never a
+  zero: SIDRA's `-` is a Gold row with 0.0 and its `...` is no row, and every missing (UF, year)
+  inside the window of the 12 mass agrupamentos is `...` at SIDRA itself (measured 2026-12-04:
+  RJ 2013–2015 and DF 1997–2016 in the 289, 115 carvão vegetal cells of 11 UFs in the 291). On
+  prod that refuses 17 UF × agrupamento pairs, 13 of them in carvão vegetal.
+- The one exception is `coefPct` (decided 2026-12-05): a refused UF that exported NOTHING in the
+  window has `coefPct: 0`, since zero over any production is zero; its production and halves stay
+  `null`, and `missing` still names what lacks. Two conditions keep that 0 exact
+  (`seam_cross._export_coef_by_uf`): the export weight is a measurement (a NULL weight at the
+  source is an unknown, and the UF stays refused), and the quantity IBGE did publish for the UF
+  over the window, a lower bound of its production (`_uf_known_mass`), is above zero (at zero the
+  ratio may be 0 ÷ 0). Measured on prod 2026-12-05: 12 of the 13 carvão vegetal UFs, the smallest
+  published part RO's 8,069 mil t, and no export row of the window without a weight. A refused UF
+  that exported something (RJ in carvão vegetal, 0,28 t; DF and RJ in the two castanhas) keeps
+  `coefPct: null`.
+- `national.production` sums what the survey published in each year of the window, the
+  published components of a refused UF included (1,89% of carvão vegetal's production).
+  `national.ufs` counts the UFs it sums with production above zero, refused ones included.
+- The view names every refused year ("Anos fora do coeficiente") and UF ("Fora do coeficiente
+  por UF", one list per table, years as ranges by `window.faixasAnosBR`), paints a refused UF
+  neutral on the map and leaves it out of the ranking and the composition. A UF at `coefPct: 0`
+  joins a list of its own ("Coeficiente 0% por UF", with a rule of its own: the "the coefficient
+  would come out larger" of the other list is not true of it), keeps "0" on its tile, and leaves
+  the ranking and the composition all the same, which need its production. Which list a UF joins
+  is the server's `coefPct`, never its `exportV`. The ranking's floor weighs each UF against
+  `national.production` (`materialityFloor`'s `base`), not against the rows that kept a
+  coefficient. Below the floor a UF at `coefPct: 0` keeps "0" on its tile as well (the floor is
+  for a non-zero ratio over a small base), and the floor note says so; "—" is left for what is no
+  measurement, 0 ÷ 0 and a non-zero ratio below the floor.
+- `sideTables: {pevs: [tabela], pam: [tabela]}` lists the tables in which each survey has a
+  production code of the agrupamento, from the same components; an empty list is no half there.
+  The view names every half from it: the composition's series, title and legend, the map's
+  caption, the KPI's "só …" and the tables in `missing`, with the names of
+  `window.TABELA_OPTIONS.ibge_pevs` (the PAM's, "lavoura plantada", lives in the view). On prod
+  (2026-12-05) carvão vegetal is `{pevs: ['289', '291'], pam: []}`, castanha-do-pará
+  `{pevs: ['289'], pam: []}`, açaí and castanha-de-caju `{pevs: ['289'], pam: ['5457']}`, and the
+  8 PAM-only agrupamentos `{pevs: [], pam: ['5457']}`. Until then the view named the PEVS half
+  "extração nativa" for every agrupamento, drew it for the PAM-only ones, and their KPI read
+  "extração 0,0".
+- Until v1.108.41 a year summed `mass_extractive.get(y, 0.0) + mass_crop.get(y, 0.0)`, and a UF
+  without a row produced "zero" (`_uf_mass`): a survey or a table that had not published shrank
+  the denominator and inflated the coefficient.
+
 **Each PEVS metric is ONE half of the survey** (v1.106.0): `prod_*` is native-forest
 extraction (SIDRA 289) and `silv_*` is planted-forest silviculture (SIDRA 291). The
 registry's `tabela` is pinned on EVERY read behind the series, and a PEVS metric that
@@ -783,6 +897,58 @@ both halves under an extraction label, and `prod_value` served R$ 47.7 bi for 20
 7.3× the extraction value. `tests/test_cross_pevs_tabela_guard.py` sweeps every read
 behind every PEVS cross series and checks that the SPA and backend registries agree.
 The two value series carry a `priceBase` (IPCA); the four quantity series carry none.
+
+**What each series' value IS: `valueColumn`** (v1.108.39). The Cruzamento does not follow
+the convention strip: the BFF fixes each series' convention (the table above), and every
+payload names the column it summed — `val_real_ipca_brl` for the two PEVS value series,
+`val_real_cpi_usd` for the trade values and the export price (`val_yearfx_usd` until
+v1.108.45), `null` for a quantity. The legend, the chip's hint and the citation write their
+phrase from it (`window.correcaoDaSerie`: "corrigido pelo IPCA, a preços de outubro de 2026" /
+"corrigido pelo CPI, a preços de outubro de 2026"; "valores nominais" for a series served in
+declared money, which no Cruzamento series is since v1.108.45), and the high-inflation note
+appears beside a series corrected by a Brazilian index whose first value on screen is 1994 or
+before (the PEVS value; the CPI is not a high-inflation index). `priceBase` alone could not
+say it: `null` is both a nominal series and a corrected one served by tables without the base
+columns. Until v1.108.39 the citation wrote the GLOBAL convention over both ("BRL · Nominal"
+over a series corrected by the IPCA).
+`tests/test_webapi_seam.py::test_cross_series_value_column_is_the_column_its_reader_sums`
+drives every pair through its reader down to the SQL builder and checks that the field is
+the column summed, not a second copy of it.
+
+**A year whose declared trade has no corrected value is named: `valueGap`** (v1.108.45). Gold
+leaves a COMEX month's `val_real_cpi_usd` NULL until the US CPI-U of that month is ingested,
+and nothing makes the index arrive first (the IPCA came after its COMEX month in five of the
+six months from May to October 2026, `macros/absent_measures.sql`). The year's corrected sum
+would skip that month in silence. So a corrected trade read also sums the declared coverage
+pair (`total_usd`, `unvalued_usd`: `sum(val_yearfx_usd)` and its part with no corrected
+value, `sql._declared_coverage_select`, exact at the annual marts because `absent_measures` is
+in their grain), and the payload carries `valueGap: {years, partial, shares, valuedRange}`:
+the years with declared US$ and no corrected value, those of them with a corrected value for
+the rest of the year, the share of each year's declared US$ left out (keyed by the year as a
+string — each year is a point of the series), and the first and last year with a corrected
+value. `null` when no year lacks anything (none did, measured 2026-12-05 on both trade marts)
+and for the PEVS and the quantities. `window.SeriesValueGapNote` names it under the chart, per
+series: the share, the reason when the facts settle it ("O CPI desse período ainda não entrou
+na base"), and what it does to the point — a value sums only the rest, a price stands on the
+rest only, a whole year has no point. The export price's month with no CPI is in neither half
+of the price (`sql._priced_pair` conditions both on the corrected value).
+
+**A read on its way is not an answer: `loading`** (v1.108.39). While `/api/cross/series` is
+in flight, or a failure is being retried, `crossSeries` returns a shell with `loading:
+true`, no unit and no points; the view says "Lendo as séries…" and reads nothing off it.
+The BFF answers 200 `null` for a banco with no served span, so a settled `null` is an
+answer, and `resource.isPending(key)` is what tells the two apart.
+
+**The selection, UF included, is one reading** (v1.108.39). `crossState.uf` (`''` = Brasil)
+is part of the selection: each series is asked for with `states=[uf]` (a COMTRADE series
+ignores it, and the screen says so), the link carries it as `?xu=` (only a UF of
+`window.UF_DATA`, the picker's own list), and the citation names it. Until then it was the
+view's own state, and a Cruzamento of one UF was cited and shared as national.
+`window.crossReading(crossState)` computes what the view draws — the pairs it can draw, the
+window in effect, the UF and one `crossSeries` per pair — and the citation calls it with the
+same arguments, so it reads the same cached responses and describes the series on screen:
+"Recorte" is the window (with "(parcial)"), "Território" the UF, and "Convenções métricas"
+each series' unit and phrase.
 
 > `crossSeries.preview` **derives from the source banks' maturity** — true if any
 > source lacks real data (`MATURITY[b.maturity].hasData` is false), not a hardcoded
@@ -794,20 +960,32 @@ The two value series carry a `priceBase` (IPCA); the four quantity series carry 
 ## 6. Product crosswalk (brief §6) — `gold_produto_agrupamento`
 
 The keystone for every cross-source join (export coefficient, market share, price
-spread, trade mirror, harvest→shipment lag). Resolved table, grain `(source, code)`:
+spread, trade mirror, harvest→shipment lag). Resolved table, grain `(source, code, tabela)`:
+the product identity of every banco since v1.47.0, guarded by the
+`unique_combination_of_columns` in `dbt/models/gold/_gold.yml`. A code is an identity only
+together with its table: a join on `(source, code)` alone could fan a code out over two tables
+of a banco and double a sum.
 
 | column | meaning |
 |---|---|
-| `agrupamento_id` | stable slug: `castanha_do_para`, `madeira_em_tora` |
+| `agrupamento_id` | stable slug: `castanha_do_para`, `carvao_vegetal`, `soja` |
 | `agrupamento_nome` | display name |
-| `source` | `pevs` \| `comex` \| `comtrade` |
-| `code` | exact code in that source (PEVS code / NCM8 / HS6) |
+| `source` | `pevs` \| `pam` \| `ppm` \| `comex` \| `comtrade` (PAM and PPM since v1.24.18) |
+| `code` | exact code in that source (SIDRA product code / NCM8 / HS6) |
+| `tabela` | the table the code is in: `289` (native extraction) or `291` (silviculture) for `pevs`, `5457` for `pam`, `3939` (herds) or `74` (animal products) for `ppm`; `ncm` and `hs`, ids the project chose, for `comex` and `comtrade` |
 
-**Usage** — join each fact's product code to get a comparable agrupamento:
+Measured in prod on 2026-12-05 (the columns by `bq show --schema`, the values by one read-only
+`group by source`): 259 rows, all with a table. `comex` has 121 rows over 19 agrupamentos,
+`comtrade` 100 over 17, `pam` 14 over 14, `ppm` 14 over 14 and `pevs` 10 over 6, with codes in
+both the 289 and the 291. No code repeats across the tables of a banco today; the grain allows
+it.
+
+**Usage** — join each fact's product code, and its table, to get a comparable agrupamento:
 ```sql
 SELECT x.agrupamento_id, SUM(c.val_yearfx_usd) AS comex_exp_usd
 FROM gold.gold_comex_flows c
-JOIN gold.gold_produto_agrupamento x ON x.source='comex' AND x.code = c.ncm_code
+JOIN gold.gold_produto_agrupamento x
+  ON x.source = 'comex' AND x.code = c.ncm_code AND x.tabela = c.tabela
 WHERE c.flow='export'
 GROUP BY x.agrupamento_id
 ```
@@ -819,6 +997,8 @@ source code via the **"Cadastro de produtos"** admin view (writes to `research_i
 Verified (2023): the crosswalk links castanha and roundwood across all three
 sources, so e.g. the export coefficient (COMEX exports ÷ PEVS production) and the
 trade mirror (COMEX vs COMTRADE Brazil) compute on a common agrupamento.
+Today the export coefficient divides by the PEVS + PAM production (since v1.58.0), read per
+(code, table) of the agrupamento since v1.108.41 (§5).
 
 ---
 
