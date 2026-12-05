@@ -60,7 +60,7 @@ function stubWidgets() {
   window.UfScopePicker = ({ value, onChange }) => (
     <select className="uf-picker" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Brasil</option>
-      <option value="PA">PA</option>
+      {['AC', 'DF', 'GO', 'PA', 'PB', 'RJ'].map((uf) => <option key={uf} value={uf}>{uf}</option>)}
     </select>
   );
   window.fmtSigned = (x, d, suf = '') => (x >= 0 ? '+' : '') + (x || 0).toFixed(d ?? 0) + suf;
@@ -756,132 +756,346 @@ describe('ViewExportCoef', () => {
     });
   });
 
-  // v1.108.41, decided 2026-12-05: a recorte that exported nothing in the years the country did
-  // took the country's years and window, instead of coming out empty (62 of the 324 UF
-  // recortes of the 12 mass agrupamentos, measured on prod).
-  describe('recorte que não exportou nada', () => {
+  // v1.108.41, decided 2026-12-05: every UF recorte takes the country's years and window, and
+  // each of its UFs the row it has in "Brasil" (measured on prod: 324 of the 324 UF recortes
+  // of the 12 mass agrupamentos). A year in which the recorte has no export row is a measured
+  // zero: 0% over a production above zero, a gap over a production of zero (0 ÷ 0), refused
+  // where the production is incomplete and what IBGE published sums to zero. Each scene below
+  // is a recorte as measured on prod.
+  describe('recorte de UF: os anos e o acumulado do país', () => {
     const anos = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
     const frase = (container) => container.querySelector('.coef-anos-pais');
+    const semOperacao = (container) => container.querySelector('.coef-sem-operacao');
+    const foraDoCoef = (container) => container.querySelector('.coef-anos-fora');
     const kpi = (container, label) => container.querySelector(`[data-label="${label}"]`);
-    // Açaí in AC as measured: the country exports açaí from 2018 on, AC never did.
-    function semExportacao(extra = {}) {
-      return {
-        ...goodData(),
-        noExports: true,
-        states: ['PA'],
-        national: {
-          coefPct: 0, production: 35.894, productionExtractive: 35.894, productionCrop: 0,
-          exportV: 0, ufs: 1,
-        },
-        byUf: [{ uf: 'PA', name: 'Pará', production: 35.894, productionExtractive: 35.894,
-          productionCrop: 0, exportV: 0, coefPct: 0, missing: [] }],
-        timeseries: anos(2018, 2025).map((y) => ({ y, v: 0 })),
-        window: { y0: 2018, y1: 2025 },
-        ...extra,
-      };
-    }
-    const noRecorte = (payload) => {
+    const valor = (container, label) => kpi(container, label).querySelector('.kpi-value').textContent;
+    const captions = (container, inicio) => [...container.querySelectorAll('.caption')]
+      .map((e) => e.textContent).filter((t) => t.startsWith(inicio));
+    const noRecorte = (uf, payload) => {
       window.exportCoefficient = (_, ufs) => (ufs ? payload : goodData());
       const out = render(<ViewExportCoef />);
-      fireEvent.change(out.container.querySelector('.uf-picker'), { target: { value: 'PA' } });
+      fireEvent.change(out.container.querySelector('.uf-picker'), { target: { value: uf } });
       return out.container;
     };
+    const recusada = (uf, name, exportV, missing, coefPct = null) => ({
+      uf, name, production: null, productionExtractive: null, productionCrop: null,
+      exportV, coefPct, missing,
+    });
+    const PAIS = 'os anos em que o país exportou algum código do agrupamento';
+    const MESMO = 'o coeficiente desta UF é o mesmo que ela tem no recorte Brasil';
 
-    it('says, in one sentence, that the series covers the years the country exported, from the first', () => {
-      const container = noRecorte(semExportacao());
+    // Milho in PB: it exported only in 2019 (44,25% of that year's production), and its
+    // cumulative figure was that year's alone; over the country's window it is 1,04%, the
+    // coefficient the map of "Brasil" gives it.
+    function milhoPB() {
+      return {
+        ...goodData(),
+        states: ['PB'],
+        sideTables: { pevs: [], pam: ['5457'] },
+        national: { coefPct: 1.0437, production: 1671.059, productionExtractive: 0,
+          productionCrop: 1671.059, exportV: 17.441, ufs: 1 },
+        byUf: [{ uf: 'PB', name: 'Paraíba', production: 1671.059, productionExtractive: 0,
+          productionCrop: 1671.059, exportV: 17.441, coefPct: 1.0437, missing: [] }],
+        timeseries: anos(1997, 2025).map((y) => ({ y, v: y === 2019 ? 44.252 : 0 })),
+        window: { y0: 1997, y1: 2025 },
+        incompleteYears: [],
+        noOperationYears: anos(1997, 2025).filter((y) => y !== 2019),
+      };
+    }
+
+    it('says the series and the cumulative figure are the country\'s, and the coefficient the map\'s', () => {
+      const container = noRecorte('PB', milhoPB());
       expect(frase(container).textContent).toBe(
-        'A série cobre os anos em que o país exportou algum código do agrupamento, de 2018 a ' +
-        '2025, e nesses anos esta UF não exportou nada.');
-      expect(kpi(container, 'Coeficiente · PA').querySelector('.kpi-value').textContent)
-        .toBe('0.0%');
-      expect(kpi(container, 'Produção considerada').querySelector('.kpi-value').textContent)
-        .toBe('36 mil t');
+        `A série e o acumulado cobrem ${PAIS}, de 1997 a 2025: ${MESMO}.`);
+      expect(valor(container, 'Coeficiente · PB')).toBe('1.0%');
+      expect(kpi(container, 'Coeficiente · PB').querySelector('.kpi-sub').textContent)
+        .toContain('acumulado 1997–2025');
+      // No text may still say that the recorte's window is its own.
+      expect(container.textContent).not.toMatch(/nesses anos esta UF não exportou nada/);
     });
 
-    it('Brasil, and a recorte that exported, carry no such sentence', () => {
-      window.exportCoefficient = () => goodData();
-      const { container } = render(<ViewExportCoef />);
-      expect(frase(container)).toBeNull();
-      fireEvent.change(container.querySelector('.uf-picker'), { target: { value: 'PA' } });
-      expect(frase(container)).toBeNull();
+    it('the years with no operation say why they are 0%, with the phrase of the COMEX views', () => {
+      const container = noRecorte('PB', milhoPB());
+      expect(semOperacao(container).textContent).toBe(
+        'Nenhuma operação registrada em 1997–2018 e 2020–2025: nesses anos esta UF não ' +
+        'exportou nenhum código do agrupamento, e a exportação é zero. Zero dividido por uma ' +
+        'produção acima de zero é zero: o coeficiente desses anos é 0%.');
+      expect(foraDoCoef(container)).toBeNull();
     });
 
-    it('with no production either there is no coefficient, and the sentence says so', () => {
-      // Açaí in GO, as measured: nothing exported, nothing produced (SIDRA '-', a known zero).
-      const container = noRecorte(semExportacao({
+    // Castanha-de-caju in RJ: the series gains 1997, 1998, 2000, 2005, 2012, 2016 and 2017, the
+    // years with no operation before and inside its own span. Over a production above zero they
+    // are 0%; in 2012, 2016 and 2017 RJ produced nothing either (0 ÷ 0); and in 2013–2015 IBGE
+    // did not publish the native extraction for RJ: refused, for two reasons.
+    function cajuRJ() {
+      const v = { 1997: 0, 1998: 0, 1999: 0.1667, 2000: 0, 2001: 1.38, 2002: 2.14, 2003: 3.56,
+        2004: 5.2167, 2005: 0, 2006: 1.7333 };
+      return {
+        ...goodData(),
+        states: ['RJ'],
+        national: { coefPct: null, production: null, productionExtractive: null,
+          productionCrop: null, exportV: 0.0103, ufs: 1 },
+        byUf: [recusada('RJ', 'Rio de Janeiro', 0.0103, [{ tabela: '289', years: [2013, 2014, 2015] }])],
+        timeseries: anos(1997, 2025).map((y) => ({ y, v: y in v ? v[y] : null })),
+        window: { y0: 1997, y1: 2025 },
+        incompleteYears: [2013, 2014, 2015].map((y) => ({ y, missing: ['289'] })),
+        noOperationYears: [1997, 1998, 2000, 2005, 2012, 2013, 2015, 2016, 2017],
+      };
+    }
+
+    it('0%, 0 ÷ 0 and refused: each year with no operation says which it is', () => {
+      const container = noRecorte('RJ', cajuRJ());
+      expect(semOperacao(container).textContent).toBe(
+        'Nenhuma operação registrada em 1997–1998, 2000, 2005, 2012–2013 e 2015–2017: nesses ' +
+        'anos esta UF não exportou nenhum código do agrupamento, e a exportação é zero. Zero ' +
+        'dividido por uma produção acima de zero é zero: o coeficiente em 1997–1998, 2000 e ' +
+        '2005 é 0%. Em 2012 e 2016–2017 a produção também é zero, e 0 ÷ 0 não é coeficiente: ' +
+        'esses anos ficam como lacuna no gráfico.');
+      // 2013 and 2015 had no operation, 2014 had one: the refusal says which reason is whose.
+      expect(foraDoCoef(container).textContent).toBe(
+        'Anos fora do coeficiente: 2013–2015, sem a quantidade da extração vegetal (nativa). ' +
+        'Sem uma das quantidades que medem este agrupamento, a produção do ano fica incompleta: ' +
+        'em 2014, o coeficiente sairia maior do que o real; em 2013 e 2015, sem operação ' +
+        'registrada, o que o IBGE publicou soma zero, e o coeficiente pode ser 0 ÷ 0. Esses ' +
+        'anos ficam como lacuna no gráfico.');
+    });
+
+    it('a refused year inside the country\'s window is not "out of the cumulative": the UF\'s row names it', () => {
+      const container = noRecorte('RJ', cajuRJ());
+      expect(foraDoCoef(container).textContent).not.toContain('acumulado');
+      expect(valor(container, 'Coeficiente · RJ')).toBe('—');
+      const producao = kpi(container, 'Produção considerada');
+      expect(producao.querySelector('.kpi-value').textContent).toBe('—');
+      expect(producao.querySelector('.kpi-sub').textContent).toBe('incompleta · falta uma das quantidades');
+      const [fora] = captions(container, 'Fora do coeficiente por UF');
+      expect(fora).toMatch(/^Fora do coeficiente por UF, sem a quantidade da extração vegetal \(nativa\): Rio de Janeiro \(2013–2015\)\. /);
+      // The country's sum closes the list only in "Brasil".
+      expect(fora).not.toContain('A produção do país');
+    });
+
+    // Castanha-de-caju in DF: its series was 2022–2025, the years it exported, all with nothing
+    // produced; it is now the country's, 1997–2025. Through 2016 IBGE did not publish the
+    // native extraction for DF and what it published sums to zero; in 2017–2021 DF produced
+    // nothing and exported nothing.
+    function cajuDF() {
+      return {
+        ...goodData(),
+        states: ['DF'],
+        national: { coefPct: null, production: null, productionExtractive: null,
+          productionCrop: null, exportV: 0.0016, ufs: 0 },
+        byUf: [recusada('DF', 'Distrito Federal', 0.0016, [{ tabela: '289', years: anos(1997, 2016) }])],
+        timeseries: anos(1997, 2025).map((y) => ({ y, v: null })),
+        window: { y0: 1997, y1: 2025 },
+        incompleteYears: anos(1997, 2016).map((y) => ({ y, missing: ['289'] })),
+        noOperationYears: anos(1997, 2021),
+      };
+    }
+
+    it('a recorte whose series has no value at all says why, year by year', () => {
+      const container = noRecorte('DF', cajuDF());
+      expect(frase(container).textContent).toBe(
+        `A série e o acumulado cobrem ${PAIS}, de 1997 a 2025: ${MESMO}.`);
+      expect(semOperacao(container).textContent).toBe(
+        'Nenhuma operação registrada em 1997–2021: nesses anos esta UF não exportou nenhum ' +
+        'código do agrupamento, e a exportação é zero. Em 2017–2021 a produção também é zero, ' +
+        'e 0 ÷ 0 não é coeficiente: esses anos ficam como lacuna no gráfico.');
+      expect(foraDoCoef(container).textContent).toBe(
+        'Anos fora do coeficiente: 1997–2016, sem a quantidade da extração vegetal (nativa). ' +
+        'Sem uma das quantidades que medem este agrupamento, a produção do ano fica incompleta, ' +
+        'o que o IBGE publicou soma zero, e o coeficiente pode ser 0 ÷ 0. Esses anos ficam como ' +
+        'lacuna no gráfico.');
+      expect(valor(container, 'Coeficiente · DF')).toBe('—');
+    });
+
+    // Açaí in AC, one of the 62 recortes that exported nothing: every year at 0%.
+    it('a recorte that exported nothing has its whole series at 0%', () => {
+      const container = noRecorte('AC', {
+        ...goodData(),
+        states: ['AC'],
+        national: { coefPct: 0, production: 35.894, productionExtractive: 35.273,
+          productionCrop: 0.621, exportV: 0, ufs: 1 },
+        byUf: [{ uf: 'AC', name: 'Acre', production: 35.894, productionExtractive: 35.273,
+          productionCrop: 0.621, exportV: 0, coefPct: 0, missing: [] }],
+        timeseries: anos(2018, 2025).map((y) => ({ y, v: 0 })),
+        window: { y0: 2018, y1: 2025 },
+        noOperationYears: anos(2018, 2025),
+      });
+      expect(frase(container).textContent).toBe(
+        `A série e o acumulado cobrem ${PAIS}, de 2018 a 2025: ${MESMO}.`);
+      expect(semOperacao(container).textContent).toBe(
+        'Nenhuma operação registrada em 2018–2025: nesses anos esta UF não exportou nenhum ' +
+        'código do agrupamento, e a exportação é zero. Zero dividido por uma produção acima de ' +
+        'zero é zero: o coeficiente desses anos é 0%.');
+      expect(valor(container, 'Coeficiente · AC')).toBe('0.0%');
+      expect(valor(container, 'Produção considerada')).toBe('36 mil t');
+    });
+
+    it('with no production over the window there is no coefficient, exported or not', () => {
+      // Açaí in DF exported 1,6 t in 2024 and produced nothing; in GO, neither.
+      const semProducao = (uf, exportV, noOperationYears) => ({
+        ...goodData(),
+        states: [uf],
+        national: { coefPct: null, production: 0, productionExtractive: 0, productionCrop: 0,
+          exportV, ufs: 0 },
+        byUf: [{ uf, name: uf, production: 0, productionExtractive: 0, productionCrop: 0,
+          exportV, coefPct: null, missing: [] }],
+        timeseries: anos(2018, 2025).map((y) => ({ y, v: null })),
+        window: { y0: 2018, y1: 2025 },
+        noOperationYears,
+      });
+      const df = noRecorte('DF', semProducao('DF', 0.0016, [2018, 2019, 2020, 2021, 2022, 2023, 2025]));
+      expect(frase(df).textContent).toBe(
+        `A série e o acumulado cobrem ${PAIS}, de 2018 a 2025: ${MESMO}. Nesse período esta UF ` +
+        'exportou, mas não produziu nada: sobre uma produção zero não há coeficiente.');
+      expect(semOperacao(df).textContent).toBe(
+        'Nenhuma operação registrada em 2018–2023 e 2025: nesses anos esta UF não exportou ' +
+        'nenhum código do agrupamento, e a exportação é zero. Nesses anos a produção também é ' +
+        'zero, e 0 ÷ 0 não é coeficiente: esses anos ficam como lacuna no gráfico.');
+      cleanup();
+      const go = noRecorte('GO', semProducao('GO', 0, anos(2018, 2025)));
+      expect(frase(go).textContent).toBe(
+        `A série e o acumulado cobrem ${PAIS}, de 2018 a 2025: ${MESMO}. Nesse período esta UF ` +
+        'não produziu nem exportou nada: não há coeficiente.');
+      expect(valor(go, 'Coeficiente · GO')).toBe('—');
+    });
+
+    it('one year: the singular, in both notes', () => {
+      const container = noRecorte('RJ', {
+        ...cajuRJ(),
+        timeseries: anos(2017, 2019).map((y) => ({ y, v: y === 2018 ? 0 : 3 })),
+        incompleteYears: [],
+        noOperationYears: [2018],
+        byUf: [{ uf: 'RJ', name: 'Rio de Janeiro', production: 2, productionExtractive: 2,
+          productionCrop: 0, exportV: 0.1, coefPct: 5, missing: [] }],
+        window: { y0: 2017, y1: 2019 },
+      });
+      expect(semOperacao(container).textContent).toBe(
+        'Nenhuma operação registrada em 2018: nesse ano esta UF não exportou nenhum código do ' +
+        'agrupamento, e a exportação é zero. Zero dividido por uma produção acima de zero é ' +
+        'zero: o coeficiente desse ano é 0%.');
+      cleanup();
+      const zeroDiv = noRecorte('RJ', {
+        ...cajuRJ(),
+        timeseries: [{ y: 2019, v: null }],
+        incompleteYears: [{ y: 2019, missing: ['289'] }],
+        noOperationYears: [2019],
+        window: { y0: 2019, y1: 2019 },
+      });
+      expect(foraDoCoef(zeroDiv).textContent).toBe(
+        'Ano fora do coeficiente: 2019, sem a quantidade da extração vegetal (nativa). Sem uma ' +
+        'das quantidades que medem este agrupamento, a produção do ano fica incompleta, o que o ' +
+        'IBGE publicou soma zero, e o coeficiente pode ser 0 ÷ 0. Esse ano fica como lacuna no ' +
+        'gráfico.');
+      cleanup();
+      const exportou = noRecorte('RJ', {
+        ...cajuRJ(),
+        timeseries: [{ y: 2014, v: null }],
+        incompleteYears: [{ y: 2014, missing: ['289'] }],
+        noOperationYears: [],
+        window: { y0: 2014, y1: 2014 },
+      });
+      expect(foraDoCoef(exportou).textContent).toBe(
+        'Ano fora do coeficiente: 2014, sem a quantidade da extração vegetal (nativa). Sem uma ' +
+        'das quantidades que medem este agrupamento, a produção do ano fica incompleta, e o ' +
+        'coeficiente sairia maior do que o real. Esse ano fica como lacuna no gráfico.');
+      expect(semOperacao(exportou)).toBeNull();
+      cleanup();
+      const umLacuna = noRecorte('RJ', {
+        ...cajuRJ(),
+        timeseries: [{ y: 2016, v: null }],
+        incompleteYears: [],
+        noOperationYears: [2016],
+        window: { y0: 2016, y1: 2016 },
+      });
+      expect(semOperacao(umLacuna).textContent).toBe(
+        'Nenhuma operação registrada em 2016: nesse ano esta UF não exportou nenhum código do ' +
+        'agrupamento, e a exportação é zero. Nesse ano a produção também é zero, e 0 ÷ 0 não é ' +
+        'coeficiente: esse ano fica como lacuna no gráfico.');
+    });
+
+    it('a recorte of several UFs speaks of them all', () => {
+      // Milho in the Nordeste: each UF with its row of "Brasil", and the recorte's figure the sum
+      // of their exports over the sum of their productions (the server's; the view writes it).
+      const container = noRecorte('PB', {
+        ...milhoPB(),
+        states: ['PB', 'PE'],
+        noOperationYears: [1997, 1998],
+        timeseries: anos(1997, 2000).map((y) => ({ y, v: y < 1999 ? 0 : 2 })),
+        window: { y0: 1997, y1: 2000 },
+      });
+      expect(frase(container).textContent).toBe(
+        `A série e o acumulado cobrem ${PAIS}, de 1997 a 2000: cada UF do recorte tem aqui o ` +
+        'mesmo coeficiente que no recorte Brasil.');
+      expect(semOperacao(container).textContent).toMatch(
+        /^Nenhuma operação registrada em 1997–1998: nesses anos as UFs do recorte não exportaram nenhum código do agrupamento/);
+      cleanup();
+      const semNada = noRecorte('PB', {
+        ...milhoPB(),
+        states: ['PB', 'PE'],
         national: { coefPct: null, production: 0, productionExtractive: 0, productionCrop: 0,
           exportV: 0, ufs: 0 },
-        byUf: [],
-        timeseries: anos(2018, 2025).map((y) => ({ y, v: null })),
-      }));
-      expect(frase(container).textContent).toBe(
-        'A série cobre os anos em que o país exportou algum código do agrupamento, de 2018 a ' +
-        '2025, e nesses anos esta UF não exportou nem produziu nada: não há coeficiente.');
-      expect(kpi(container, 'Coeficiente · PA').querySelector('.kpi-value').textContent).toBe('—');
-    });
-
-    it('with several UFs the sentence speaks of them all', () => {
-      const container = noRecorte(semExportacao({ states: ['PA', 'AC'] }));
-      expect(frase(container).textContent).toContain('e nesses anos as UFs do recorte não exportaram nada.');
+      });
+      expect(frase(semNada).textContent).toContain(
+        'Nesse período as UFs do recorte não produziram nem exportaram nada: não há coeficiente.');
       cleanup();
-      const outro = noRecorte(semExportacao({
-        states: ['PA', 'AC'],
-        national: { coefPct: null, production: 0, productionExtractive: 0, productionCrop: 0 },
-      }));
-      expect(frase(outro).textContent).toContain('não exportaram nem produziram nada: não há coeficiente.');
+      const soExportou = noRecorte('PB', {
+        ...milhoPB(),
+        states: ['PB', 'PE'],
+        national: { coefPct: null, production: 0, productionExtractive: 0, productionCrop: 0,
+          exportV: 2, ufs: 0 },
+      });
+      expect(frase(soExportou).textContent).toContain(
+        'Nesse período as UFs do recorte exportaram, mas não produziram nada: sobre uma ' +
+        'produção zero não há coeficiente.');
     });
 
-    it('an incomplete production is a dash with its reason, and the 0% list does not close with the country', () => {
-      // Carvão vegetal in AC, as measured: no silvicultura in 1997–2025, nothing exported.
-      const container = noRecorte(semExportacao({
+    it('a window shorter than the series, or none, is said as it is', () => {
+      const curta = noRecorte('PB', { ...milhoPB(), window: { y0: 2003, y1: 2025 } });
+      expect(frase(curta).textContent).toBe(
+        `A série cobre ${PAIS}, de 1997 a 2025, e o acumulado, os anos completos no país ` +
+        `(2003–2025): ${MESMO}.`);
+      cleanup();
+      const nenhuma = noRecorte('PB', { ...milhoPB(), window: null, national: {}, byUf: [] });
+      expect(frase(nenhuma).textContent).toBe(
+        `A série cobre ${PAIS}, de 1997 a 2025, e sem ano completo no país não há acumulado.`);
+    });
+
+    it('"Brasil", and a server from before the rule, carry neither note', () => {
+      window.exportCoefficient = () => ({ ...goodData(), noOperationYears: [] });
+      const { container } = render(<ViewExportCoef />);
+      expect(frase(container)).toBeNull();
+      expect(semOperacao(container)).toBeNull();
+      cleanup();
+      // Without `noOperationYears` the recorte may be the old one, on its own window: the view
+      // makes no claim about it.
+      const antigo = noRecorte('PB', (({ noOperationYears, ...resto }) => resto)(milhoPB()));
+      expect(frase(antigo)).toBeNull();
+      expect(semOperacao(antigo)).toBeNull();
+    });
+
+    it('an incomplete production with nothing exported keeps its 0%, and its list does not close with the country', () => {
+      // Carvão vegetal in AC: no silvicultura in 1997–2025, nothing exported.
+      const container = noRecorte('AC', {
+        ...goodData(),
+        states: ['AC'],
         sideTables: { pevs: ['289', '291'], pam: [] },
         national: { coefPct: 0, production: null, productionExtractive: null,
           productionCrop: null, exportV: 0, ufs: 1 },
-        byUf: [{ uf: 'PA', name: 'Pará', production: null, productionExtractive: null,
-          productionCrop: null, exportV: 0, coefPct: 0,
-          missing: [{ tabela: '291', years: anos(1997, 2025) }] }],
+        byUf: [recusada('AC', 'Acre', 0, [{ tabela: '291', years: anos(1997, 2025) }], 0)],
         timeseries: anos(1997, 2025).map((y) => ({ y, v: 0 })),
         window: { y0: 1997, y1: 2025 },
-      }));
+        incompleteYears: [],
+        noOperationYears: anos(1997, 2025),
+      });
       const producao = kpi(container, 'Produção considerada');
       // "— mil t" would read as a figure with a unit: the absence is a bare dash.
       expect(producao.querySelector('.kpi-value').textContent).toBe('—');
       expect(producao.querySelector('.kpi-sub').textContent).toBe('incompleta · falta uma das quantidades');
-      expect(kpi(container, 'Coeficiente · PA').querySelector('.kpi-value').textContent).toBe('0.0%');
-      const [zero] = [...container.querySelectorAll('.caption')].map((e) => e.textContent)
-        .filter((t) => t.startsWith('Coeficiente 0% por UF'));
-      expect(zero).toMatch(/^Coeficiente 0% por UF, sem a quantidade da silvicultura \(plantada\): Pará \(1997–2025\)\. /);
+      expect(valor(container, 'Coeficiente · AC')).toBe('0.0%');
+      const [zero] = captions(container, 'Coeficiente 0% por UF');
+      expect(zero).toMatch(/^Coeficiente 0% por UF, sem a quantidade da silvicultura \(plantada\): Acre \(1997–2025\)\. /);
       expect(zero).toMatch(/Por isso essas UFs ficam fora do ranking e da composição\.$/);
       expect(zero).not.toContain('A produção do país');
-    });
-
-    it('a refused year inside the window: possibly 0 ÷ 0, a gap, never "larger" nor out of the cumulative', () => {
-      // Carvão vegetal in DF, as measured: no native extraction in 1999–2007, and the
-      // silvicultura published zero.
-      const container = noRecorte(semExportacao({
-        sideTables: { pevs: ['289', '291'], pam: [] },
-        timeseries: anos(1997, 2025).map((y) => ({ y, v: y >= 1999 && y <= 2007 ? null : 0 })),
-        window: { y0: 1997, y1: 2025 },
-        incompleteYears: anos(1999, 2007).map((y) => ({ y, missing: ['289'] })),
-      }));
-      const nota = container.querySelector('.coef-anos-fora').textContent;
-      expect(nota).toBe(
-        'Anos fora do coeficiente: 1999–2007, sem a quantidade da extração vegetal (nativa). ' +
-        'Nesses anos falta uma das quantidades que medem este agrupamento, e o que o IBGE ' +
-        'publicou soma zero: o coeficiente pode ser 0 ÷ 0. Esses anos ficam como lacuna no gráfico.');
-      expect(nota).not.toContain('sairia maior');
-      expect(nota).not.toContain('acumulado');
-    });
-
-    it('one refused year speaks in the singular', () => {
-      const container = noRecorte(semExportacao({
-        sideTables: { pevs: ['289', '291'], pam: [] },
-        incompleteYears: [{ y: 2019, missing: ['291'] }],
-      }));
-      expect(container.querySelector('.coef-anos-fora').textContent).toBe(
-        'Ano fora do coeficiente: 2019, sem a quantidade da silvicultura (plantada). Nesse ano ' +
-        'falta uma das quantidades que medem este agrupamento, e o que o IBGE publicou soma ' +
-        'zero: o coeficiente pode ser 0 ÷ 0. Esse ano fica como lacuna no gráfico.');
     });
   });
 });

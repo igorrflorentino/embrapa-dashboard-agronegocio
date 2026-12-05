@@ -544,28 +544,29 @@ def test_serialize_export_coef_leva_a_janela_e_os_anos_recusados():
     vazio = s.serialize_export_coef({"unit": "mil t", "by_uf": [], "timeseries": []})
     assert vazio["window"] is None and vazio["incompleteYears"] == []
     assert vazio["sideTables"] is None
-    # Only a recorte with no year of its own says so (v1.108.41).
-    assert ec["noExports"] is False and vazio["noExports"] is False
+    # Only a UF recorte has years with no export row (v1.108.41): [] in "Brasil" and empty.
+    assert ec["noOperationYears"] == [] and vazio["noOperationYears"] == []
+    assert "noExports" not in ec
 
 
-def test_serialize_export_coef_diz_quando_o_recorte_nao_exportou():
-    """A recorte that exported nothing takes the country's years (v1.108.41): the flag travels
-    so the view can say why the series starts where it does."""
+def test_serialize_export_coef_leva_os_anos_sem_operacao_do_recorte():
+    """A UF recorte takes the country's years (v1.108.41, decided 2026-12-05): the years in
+    which it has no export row travel, so the view can say why each is 0% (or a gap)."""
     ec = s.serialize_export_coef(
         {
             "unit": "mil t",
             "by_uf": [],
             "national": {"production": 4.0, "exportV": 0.0, "coefPct": 0.0},
-            "timeseries": [{"y": 2018, "v": 0.0}],
+            "timeseries": [{"y": 2018, "v": 0.0}, {"y": 2019, "v": 12.5}],
             "states": ["AC"],
-            "window": {"y0": 2018, "y1": 2018},
+            "window": {"y0": 2018, "y1": 2019},
             "incomplete_years": [],
             "side_tables": {"pevs": ["289"], "pam": []},
-            "no_exports": True,
+            "no_operation_years": [2018],
         }
     )
-    assert ec["noExports"] is True
-    assert ec["timeseries"] == [{"y": 2018, "v": 0.0}]
+    assert ec["noOperationYears"] == [2018]
+    assert ec["timeseries"] == [{"y": 2018, "v": 0.0}, {"y": 2019, "v": 12.5}]
 
 
 def test_serialize_value_added_pivots_per_level():

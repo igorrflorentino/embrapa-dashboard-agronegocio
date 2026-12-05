@@ -89,11 +89,13 @@ PERMITIDOS: list[tuple[str, str]] = [
     ),
     # ── Os `float(x or 0)` que são TOTAIS, não pontos nem razões ────────────────
     (
-        "exp_by_uf = {r.state_acronym: float(r.total_weight_kg or 0) / 1e6",
+        "r.state_acronym: float(measures.present(r.total_weight_kg) or 0) / 1e6 for r in exp",
         "seam_cross._export_coef_by_uf: peso exportado por UF, um TOTAL que entra no "
         "numerador do coeficiente. O COMEX não tem linha com peso NULL (0 em toda a história, "
-        "medido na auditoria de 2026-09-24), e uma UF sem exportação exportou zero de fato. "
-        "A razão continua passando por pct_present.",
+        "medido na auditoria de 2026-09-24). Se tiver, a UF entra em _ufs_sem_peso, e toda "
+        "afirmação de 0% que a lê recusa (_coeficiente, v1.108.41). O measures.present faz o "
+        "NaN, que é como o BigQuery devolve o NULL, virar 0 neste total em vez de NaN no "
+        "exportV. A razão continua passando por pct_present.",
     ),
     (
         "agg[key] = agg.get(key, 0.0) + float(r.value_usd or 0)",

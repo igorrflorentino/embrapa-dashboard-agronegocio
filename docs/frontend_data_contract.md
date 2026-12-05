@@ -821,12 +821,15 @@ summed and what is checked for completeness are the same rows.
   has no PAM half). A code with no row in any table is a component missing in every year.
 - A year is complete when every component has a quantity in it: nationally in some UF (the
   survey's national figure), in a recorte in every selected UF. An incomplete year is a `null`
-  point of `timeseries`, stays out of the cumulative figures and comes back in
-  `incompleteYears: [{y, missing: [tabela]}]`. `missing` carries table ids (`'289'`, `'291'`,
-  `'5457'`; `'pevs'`/`'pam'` for a code with no row anywhere), and the view writes the names.
+  point of `timeseries` and comes back in `incompleteYears: [{y, missing: [tabela]}]`; in
+  "Brasil" it also stays out of the cumulative figures (a recorte takes the country's window,
+  and there the UF's row is refused instead: below). `missing` carries table ids (`'289'`,
+  `'291'`, `'5457'`; `'pevs'`/`'pam'` for a code with no row anywhere), and the view writes the
+  names.
 - `window: {y0, y1}` is the span of the cumulative figures (by UF, national, composition,
-  ranking). It ends at the last complete year of the series and walks back while every calendar
-  year is complete, years without exports included; `null` when no year is complete.
+  ranking). It ends at the last complete year of the country's series and walks back while
+  every calendar year is complete, years without exports included; `null` when no year is
+  complete. Every UF recorte has the same one.
 - `byUf`: a UF missing a component in a year of the window is refused: `production`,
   `productionExtractive`, `productionCrop` and `coefPct` are `null`, `exportV` stays, and
   `missing: [{tabela, years}]` says what and when. A COMEX origin that is no UF (`ND` and the
@@ -859,53 +862,71 @@ summed and what is checked for completeness are the same rows.
   coefficient. Below the floor a UF at `coefPct: 0` keeps "0" on its tile as well (the floor is
   for a non-zero ratio over a small base), and the floor note says so; "—" is left for what is no
   measurement, 0 ÷ 0 and a non-zero ratio below the floor.
-- **A recorte that exported nothing in the years the country did takes the country's years**
-  (decided 2026-12-05, `seam_cross._export_coef_sem_exportacao`). A scope's series has only the
-  years it exported, so such a recorte used to come back empty (`timeseries: []`, `byUf: []`,
-  `national: {}`) while "Brasil" showed its UFs at 0%: 62 of the 324 UF recortes of the 12 mass
-  agrupamentos on prod (2026-12-05), 60 with no export row at all and 2 that exported only in
-  2026, past the last production year (GO in açaí, MT in castanha-de-caju).
-  - The covered years are those in which the country exported some code of the agrupamento, the
-    rule that decides the national series' points, read with the "Brasil" scope: the same SQL
-    and cache key, so at most one query (10 MB billed, the minimum) and only on a cold cache.
-    Before the first of them the country has no customs row: a missing code, not a zero, out of
-    the series and of the cumulative figures (açaí's series starts in 2018).
-  - In a covered year the coefficient is 0 over a published production above zero. A year that
-    lacks a component and whose published part is zero is refused (`incompleteYears`, the ratio
-    may be 0 ÷ 0); a complete production of zero is a `null` point (0 ÷ 0).
-  - `window` is the country's. `byUf` reads no export and gives each UF the row it has in
-    "Brasil". `national.coefPct` stays 0, and `national.production` and its halves are `null`
-    when a year of the window lacks a component in the recorte (12 carvão vegetal recortes).
-  - The 0 needs a measured zero: inside the covered years a row of the recorte would have given
-    it a year of its own unless its weight is NULL, so a row found there (in the recorte's own
-    series, already read and cached) keeps the payload empty. Not seen on prod.
-  - The payload carries `noExports: true`, and the view says it in one sentence ("A série cobre
-    os anos em que o país exportou algum código do agrupamento, de 2018 a 2025, e nesses anos
-    esta UF não exportou nada."; with no production either, "… nem produziu nada: não há
-    coeficiente."). Its refused years get their own reason (the published part sums zero, the
-    coefficient may be 0 ÷ 0), never "larger than it is" nor "out of the cumulative"; a refused
-    production reads "—" on the KPI with "incompleta · falta uma das quantidades"; and the
-    "Coeficiente 0% por UF" list does not close with the country's sum, no figure of a recorte.
-  - Measured over the 336 payloads (Brasil and the 27 UFs × 12 agrupamentos), replayed from one
-    census of the COMEX rows and checked byte for byte against the real readers: the other 274
-    are identical before and after; the 62 come out 53 at 0% (12 carvão vegetal with the
-    production refused, DF and RO with refused years) and 9 without a coefficient (açaí in GO,
-    MG, MS, PI and SE, castanha-de-caju in AC, castanha-do-pará in PB, PI and RN).
-  - A recorte that exported in only part of the covered years is computed as before. Its
-    cumulative window never starts before the first year it exported nor ends after the last
-    (`_complete_window` stays inside the recorte's own series). A covered year with no export
-    stays out of its series; inside that span it counts as zero in the cumulative figures (the
-    chart breaks the line there), and before or after it, it is out of them too. The "Brasil"
-    map gives the same UF the country's window, where every such year counts as zero, so the
-    two publish different coefficients for it. Measured 2026-12-05 over the 262 exporting UF
-    recortes: 144 have no-export years inside their span (964 years) and 196 have covered years
-    before or after it (2,622 years); 159 publish a coefficient other than the map's row for
-    that UF. In the 153 with a number on both sides the recorte is always the larger, 1.001× to
-    1,031× (median 1.43×; milho in PB, 44.25% over 2019 alone against 1.04%), and in the other
-    6 one side has no number. Already so before v1.108.41 (35 of the 51 recortes with a series
-    in the 5 probed UFs, 34 now). Whether that year is a zero or a gap is a separate decision,
-    and it decides the window too: a zero would give these recortes the country's window, as
-    the no-export recorte already has.
+- **Every UF recorte takes the country's years and window** (decided 2026-12-05, in two steps;
+  `seam_cross._export_coef_recorte`, one path for every recorte, of one UF or several). A
+  scope's series used to have only the years it exported, and its window ended inside them. A
+  recorte that exported nothing came back empty (`timeseries: []`, `byUf: []`, `national: {}`)
+  while "Brasil" showed its UFs at 0%: 62 of the 324 UF recortes of the 12 mass agrupamentos on
+  prod (2026-12-05). One that exported in part of the years left the others out of its
+  cumulative figure, which then disagreed with the UF's row on the map: 159 of the other 262
+  (milho in PB, 44.25% over 2019 alone against the map's 1.04%).
+  - The years are the country's (`_serie_do_pais` → `_SeriePais`, which "Brasil" uses too):
+    those in which it exported some code of the agrupamento, the rule that decides the national
+    series' points. Before the first of them the country has no customs row: a missing code, not
+    a zero, out of the series and of the cumulative figures (açaí's series starts in 2018).
+  - Inside them, a year in which the recorte has no export row is a measured zero (the source
+    registers every operation) and a point like any other, inside the recorte's own span or
+    before or after it, listed in `noOperationYears` (`[]` in "Brasil"). Each year follows the
+    one rule of the rows, `_coeficiente`: 0% over a production above zero; a `null` point over a
+    complete production of zero (0 ÷ 0); refused and named in `incompleteYears` where the
+    production is incomplete in the recorte, unless nothing was exported over a published part
+    above zero (then 0%). A year whose rows all lack a weight is an unknown, a `null` point out
+    of `noOperationYears`; none on prod (the census of the COMEX export rows of the 12
+    agrupamentos, 80,694 rows in 9,420 UF × year × NCM groups, has no NULL weight). A national
+    point in which the country exported nothing is refused in the recorte too.
+  - `window` is the country's, and `byUf` gives each UF of the recorte the row it has in
+    "Brasil": the cumulative figures filter "Brasil"'s read of the exports by UF (`_acumulado`,
+    `_exportacao_por_uf`) instead of reading the recorte's own. `national` sums those rows, the
+    exports over the productions of the recorte's UFs, and is refused like a row: `production`
+    and its halves are `null` when one of its UFs lacks a component in the window, and
+    `coefPct` follows `_coeficiente` (0 when they exported nothing over a published part above
+    zero, `null` otherwise).
+  - The view says it for every UF recorte (`AnosDoPais`): "A série e o acumulado cobrem os anos
+    em que o país exportou algum código do agrupamento, de 1997 a 2025: o coeficiente desta UF é
+    o mesmo que ela tem no recorte Brasil." ("cada UF do recorte tem aqui o mesmo coeficiente que
+    no recorte Brasil" with several UFs), and adds, with no production over the window, that
+    there is no coefficient. The years with no operation take the phrase the COMEX views use
+    for a year with no row (`AnosSemOperacao`): "Nenhuma operação registrada em 1997–2018 e
+    2020–2025: nesses anos esta UF não exportou nenhum código do agrupamento, e a exportação é
+    zero. Zero dividido por uma produção acima de zero é zero: o coeficiente desses anos é 0%.",
+    with the 0 ÷ 0 gaps named apart. A refused year of a recorte is never "out of the
+    cumulative" (the window is the country's, and the UF's row names it), and with no operation
+    its reason is the 0 ÷ 0, not "larger than it is". A refused production reads "—" on the KPI
+    with "incompleta · falta uma das quantidades", and the "Coeficiente 0% por UF" list does not
+    close with the country's sum, no figure of a recorte.
+  - Reads: those of "Brasil" (the national series, the exports by UF over the window, the
+    production per component: the same SQL and cache keys) and the recorte's own series, which
+    it always read. The read of the exports by UF scoped to the recorte, which 320 of the 384
+    recortes made, is gone. Measured on milho with the real readers (2026-12-05): after
+    "Brasil" in the same instance a recorte goes from 2 queries (21.0 MB billed uncached) to 1
+    (10.5 MB, its own series), PB and the nine UFs of the Nordeste alike; as the instance's
+    first request, from 3 to 4 (31.5 → 41.9 MB), the fourth being the country's series by
+    "Brasil"'s key, which "Brasil" then finds in the cache.
+  - Measured over 396 payloads (Brasil, the 27 UFs and the 5 regions × 12 agrupamentos),
+    replayed with the code of d3d7f0f and with this one from one census of the COMEX rows and
+    the real production readers: "Brasil" identical byte for byte; each of the 324 UF recortes
+    equal to its UF's row in "Brasil" (window, years, `byUf`, and `national` to float rounding:
+    5.6e-17 in the coefficient, 2.8e-14 in the production); each of the 60 region recortes with
+    "Brasil"'s window and rows, 52 with the cumulative figure the sum of the exports over the
+    sum of the productions and 8 refused (a UF incomplete in the window, with exports). The 62
+    that exported nothing come out as in the first step (53 at 0%, 9 without a coefficient, the
+    9 UFs the map shows with "—"). Of the 262 that exported, 221 change: 964 years inside their
+    own span and 2,622 before or after it join the series, and 159 cumulative coefficients
+    change. 153 fall (new ÷ old from 0.001 to 0.9993, median 0.70: 24 below 0.1, 40 from 0.1
+    to 0.5, 57 from 0.5 to 0.9 and 32 above 0.9); carvão vegetal in RJ is refused, as on the
+    map (0.01% before); and 5 get a coefficient from the production the country's window gives
+    them (castanha-de-caju in ES and RO, castanha-do-pará in MG, soja in RN, tangerina in MA).
+    The 3,267 points that had a value keep it.
 - `sideTables: {pevs: [tabela], pam: [tabela]}` lists the tables in which each survey has a
   production code of the agrupamento, from the same components; an empty list is no half there.
   The view names every half from it: the composition's series, title and legend, the map's
