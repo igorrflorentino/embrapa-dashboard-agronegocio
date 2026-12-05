@@ -568,9 +568,10 @@ describe('applyFilters — basket-scoped (UF × year) cube drives the territoria
     expect(f.basketGridPending).toBe(false);
     expect(f.ufData).toEqual([]); // the PA of the snapshot (all products) never stands in
     // The series is the subset's — nothing — never the national basket series, which has no
-    // UF grain and would answer for every state.
+    // UF grain and would answer for every state (3 and 3,3 mil t here). The quantity is a gap
+    // like the value: a year with no row in the subset measured nothing, not a zero.
     expect(f.ts.map((d) => d.v)).toEqual([null, null]);
-    expect(f.ts.map((d) => d.q_mass)).toEqual([0, 0]);
+    expect(f.ts.map((d) => d.q_mass)).toEqual([null, null]);
   });
 
   it("the cube's price base comes from the same response as its rows", async () => {

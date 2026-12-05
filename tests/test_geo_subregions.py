@@ -158,9 +158,11 @@ def test_serialize_municipio_yearly_keeps_absence_absent_and_zero_zero():
 
     A município producing only a value-less stock has NULL total_value: its monetary
     value is not zero, it is NOT APPLICABLE, so the value serializes to ``None`` (JSON
-    ``null``) via ``_measure``. The per-family quantities keep ``_num``'s 0.0: "no rows
-    of this family" really is zero of that family. Until v1.49.0 both were 0.0, which
-    is what let a year the deflator does not reach be drawn as a zero on the map."""
+    ``null``) via ``_measure``. Until v1.49.0 it was 0.0, which is what let a year the
+    deflator does not reach be drawn as a zero on the map. The quantities of the families
+    the município has no row of are absent too: the reader pivots by family, so their NULL
+    says the group has none of that family, and the survey never said it was zero. A
+    zero the source measured arrives as a 0 and stays one."""
     import numpy as np
 
     from embrapa_dashboard.webapi import serializers
@@ -181,10 +183,15 @@ def test_serialize_municipio_yearly_keeps_absence_absent_and_zero_zero():
     )
     row = serializers.serialize_municipio_yearly(df)["municipioYearly"][0]
     assert row["value"] is None  # ausente, não zero
-    assert row["q_mass"] == 0.0
-    assert row["q_vol"] == 0.0
+    assert row["q_mass"] is None
+    assert row["q_vol"] is None
     assert row["q_count_stock"] == 3.0  # the one present family still scales (÷1e6)
-    assert row["q_count_flow"] == 0.0  # no counted production → zero of it
+    assert row["q_count_flow"] is None  # no counted-production row → absent
+
+    # A zero the source measured is a row with 0, and it stays 0.
+    medido = df.assign(q_mass=0.0, q_count_flow=0.0)
+    row = serializers.serialize_municipio_yearly(medido)["municipioYearly"][0]
+    assert row["q_mass"] == 0.0 and row["q_count_flow"] == 0.0
 
 
 def test_serialize_geo_mesh_empty_frame():

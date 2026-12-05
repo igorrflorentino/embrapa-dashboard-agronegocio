@@ -241,7 +241,7 @@ async function fetchSnapshot(id) {
   const snap = await r.json();
   assertSnapshotShape(snap); // fail loudly on a drifted contract, don't render blank
   snap.table = tableOf(id);
-  return decorateSnapshot(snap);
+  return decorateSnapshot(snap, id);
 }
 
 window.dataStore = {

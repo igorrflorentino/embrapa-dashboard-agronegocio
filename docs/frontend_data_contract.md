@@ -66,9 +66,13 @@ magnitude. Get this wrong and axes/KPIs break.
 > 0.0, so the chart draws a GAP and the KPI formatters render '—'. Consumers must never do
 > plain arithmetic on these fields: in JS `null * 1e9 === 0`, which silently re-fabricates
 > the very zero the BFF just removed. Use the `seriesUtils` primitives
-> (`scalePresent`/`ratioPresent`/`addPresent`/`deltaPct`). QUANTITY fields keep the old
-> `_num` coercion — there a zero is measured (verified on prod: `qty_base` is NULL in 0 of
-> 42.529 mart rows, against 13.430 for `val_real_ipca_brl`).
+> (`scalePresent`/`ratioPresent`/`addPresent`/`deltaPct`). A QUANTITY field may be `null`
+> too, for another reason. No row lacks its quantity (`qty_base` is NULL in 0 of 42.529 mart
+> rows, against 13.430 for `val_real_ipca_brl`), but every reader splits it by family
+> (`sum(case when family = … then qty_base end)`), and a GROUP with no row of a family sums
+> to NULL. That NULL is not a zero the source wrote: PAM has no volume product at all, and a
+> PEVS município can gather açaí and no timber. Only a banco that records every operation
+> can read it as a zero, and the client does that, not the BFF (§3.4).
 | cross `exp_weight` | kg | `points[].v` | **mil t** | ÷ 1e6 |
 
 **Axis/ratio rule (brief §4):** two cross series share a Y-axis (or form a ratio)
@@ -175,12 +179,16 @@ overview** (monthly detail is served by `monthlyData`, §4.3).
 |---|---|---|---|
 | `y` | `reference_year` | `reference_year` | `reference_year` |
 | `v` | `SUM(val_real_ipca_brl)` ÷1e9 | `SUM(val_yearfx_usd)` ÷1e9 | `SUM(val_yearfx_usd)` ÷1e9 |
-| `q_mass` | `SUM(qty_base WHERE family='massa')` ÷1e3 | `SUM(net_weight_kg)` ÷1e6 | `SUM(net_weight_kg)` ÷1e6 |
-| `q_vol` | `SUM(qty_base WHERE family='volume')` ÷1e6 | — (omit) | — (omit) |
+| `q_mass` | `SUM(qty_base WHERE family='massa')` ÷1e3 | idem | idem |
+| `q_vol` | `SUM(qty_base WHERE family='volume')` ÷1e6 | idem | idem |
 | `q` | = `q_mass` (back-compat alias) | idem | idem |
 
-> Do **not** emit `q_vol` for COMEX/COMTRADE — those rows carry no volume family in
-> the current scope. Only emit families that exist (group `qty_base` BY `family`).
+> Both are summed from the per-product series (`seam._with_overview_quantities`), in the
+> family's base unit (t / m³): the trade bancos mix kg- and t-native codes inside 'massa'. A
+> year with no product of the family is `null`, never 0 (`sum(min_count=1)`): PAM has no
+> volume product, so its `q_vol` is null in every year. COMEX does carry `q_vol`, from its
+> codes measured in m³: positive in all 30 years nationally, and in 616 of the 868 UF-years of
+> `ufYearly` (prod, 2026-12-04).
 
 ### 3.3 `productTS` — `{ [code]: [{ y, v, q, vPriced, qPriced, family, rows }] }`
 One annual series per product, keyed by the same `code` as `products`.
@@ -274,8 +282,30 @@ added.
 | `region` | `region` → **abbrev** (see §7): Norte→`N`, Nordeste→`NE`, Centro-Oeste→`CO`, Sudeste→`SE`, Sul→`S` |
 | `col`, `row` | **frontend's** `frontend/src/ui/data.js` `UF_DATA` tile-map — NOT in Gold; the BFF copies the grid |
 | `value` | `SUM(val_yearfx_usd)` (COMEX) / `SUM(val_real_ipca_brl)` (PEVS) |
-| `q_mass` | `SUM(net_weight_kg)` (COMEX) / `SUM(qty_base WHERE family='massa')` (PEVS) |
+| `q_mass` | `SUM(qty_base WHERE family='massa')` (every banco; COMEX's `net_weight_kg` stays in `total_weight_kg`, for the export coefficient) |
 | `q_vol` | `SUM(qty_base WHERE family='volume')` |
+
+**A quantity is `null` where the UF has no row of that family**, in `ufData`, `ufYearly`,
+the basket cube and the município cube (§3.6) alike, the two count totals included
+(`serializers._measure_scaled`; it was `_num`, which made it 0). The BFF cannot tell what that
+NULL means, so it never turns it into a number. The client does, once, in the data layer
+(`decorate.applyOperationCensus`):
+- **a survey (PEVS, PAM, PPM): absent.** A PEVS município that gathers açaí and no timber has
+  no volume, which is not a volume of zero; the Geografia lists it under "Sem dado". A year
+  with no row at all is a gap in every quantity summed from the grid (`sumStates`,
+  `rollupMuniCubeToUf`, the regions), as it is in the value;
+- **a banco that records every operation (`recordsEveryOperation` in `bancos.js`, COMEX
+  only): zero**, for a UF-year that has rows but none of a family some row of the grid
+  carries. The field becomes 0 and is named in the row's `noOperation`, and the Geografia
+  lists that UF under "Nenhuma operação registrada em ANO". Measured on prod 2026-12-04, with
+  no basket in 2026: MA, PI, DF, SE and PB for volume. A UF-year with no row at all is not in
+  the grid and stays a gap, value included. In COMEX that is conservative (when another UF
+  exported the basket that year, the code existed and this UF exported nothing), and it is
+  kept until one rule for COMEX is decided;
+- a family no row carries stays `null` everywhere: the metric is not offered
+  (`geoDimensions`), and the CSV cell is empty.
+
+"A fonte as registra com quantidade zero" is said only of a row the source wrote with 0.
 
 **`ufData` is the banco's LATEST year, whatever the screen's period.** The snapshot request
 carries no period. `applyFilters` uses these rows only when the map year is that latest year;

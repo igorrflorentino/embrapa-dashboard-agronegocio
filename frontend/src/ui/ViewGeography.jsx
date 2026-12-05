@@ -102,17 +102,25 @@ function fmtCompact(v) {
 // absence became 0 on the way in (`u[valueKey] * mul`) and both were bars of nothing.
 // `genero` agrees the pronouns with the place: 'f' for UF and região, 'm' for município.
 // `soma` marks a place that is a SUM of UFs (a região): the source wrote no zero for it.
+// `noOperation` is a third list: places at zero because the banco records every operation
+// and theirs had none of this family (decorate.applyOperationCensus, COMEX). The source wrote
+// no zero there either, so they are never put under "a fonte as registra com quantidade zero".
 // CollapsingNameList draws nothing for an empty list.
-function ForaDoRanking({ zero, semMedida, dim, ano, genero, substantivo, soma = false }) {
+function ForaDoRanking({ zero, semMedida, noOperation = [], dim, ano, genero, substantivo, soma = false }) {
   const um = (lista) => lista.length === 1;
   const entra = (lista) => (um(lista) ? 'entra' : 'entram');
   const pron = (lista) => (genero === 'm' ? (um(lista) ? 'o' : 'os') : (um(lista) ? 'a' : 'as'));
   const ele = (lista) => (genero === 'm' ? (um(lista) ? 'ele' : 'eles') : (um(lista) ? 'ela' : 'elas'));
+  const dele = (lista) => `d${ele(lista)}`;
   const porValor = dim.id === 'value';
   const rebanho = !!(dim.group && dim.group.total === 'stock');
   // What the source wrote for them, and what it did not bring.
   const medidaZero = porValor ? 'valor zero' : rebanho ? 'efetivo zero' : 'quantidade zero';
   const medidaAusente = rebanho ? 'o efetivo' : 'a quantidade';
+  // What a product of this family is measured in, for the list of places with no operation.
+  const medidaDaFamilia = dim.id === 'mass' ? 'massa'
+    : dim.id === 'volume' ? 'volume'
+    : dim.group ? dim.group.plural : 'quantidade';
   const zeroTitulo = dim.group
     ? `Sem ${dim.group.plural} em ${ano}`
     : `${porValor ? 'Valor' : 'Quantidade'} zero em ${ano}`;
@@ -125,6 +133,11 @@ function ForaDoRanking({ zero, semMedida, dim, ano, genero, substantivo, soma = 
         regra={soma
           ? `${um(zero) ? 'A soma das UFs dela no recorte é zero' : 'Em cada uma, a soma das UFs do recorte é zero'}, por isso não ${entra(zero)} no ranking.`
           : `A fonte ${pron(zero)} registra com ${medidaZero}, por isso não ${entra(zero)} no ranking.`} />
+      <window.CollapsingNameList
+        titulo={`Nenhuma operação registrada em ${ano}`}
+        itens={noOperation}
+        substantivo={substantivo}
+        regra={`A fonte registra toda operação, e nenhuma operação ${dele(noOperation)} nesse ano é de produto medido em ${medidaDaFamilia}. A quantidade é zero, por isso não ${entra(noOperation)} no ranking.`} />
       <window.CollapsingNameList
         titulo={porValor ? 'Sem valor nesta convenção' : `Sem dado em ${ano}`}
         itens={semMedida}
@@ -139,8 +152,11 @@ function ForaDoRanking({ zero, semMedida, dim, ano, genero, substantivo, soma = 
 // The rows a ranking leaves out, split by reason and named (sorted, pt-BR).
 function foraDoRanking(rows, valueKey, nome) {
   const nomes = (rs) => rs.map(nome).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const hadNoOperation = (r) => Array.isArray(r.noOperation) && r.noOperation.includes(valueKey);
+  const atZero = (r) => Number.isFinite(r[valueKey]) && !(r[valueKey] > 0);
   return {
-    zero: nomes(rows.filter((r) => Number.isFinite(r[valueKey]) && !(r[valueKey] > 0))),
+    zero: nomes(rows.filter((r) => atZero(r) && !hadNoOperation(r))),
+    noOperation: nomes(rows.filter((r) => atZero(r) && hadNoOperation(r))),
     semMedida: nomes(rows.filter((r) => !Number.isFinite(r[valueKey]))),
   };
 }
