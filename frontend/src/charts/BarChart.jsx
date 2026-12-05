@@ -3,7 +3,7 @@
 // unchanged — but now with zoom/pan/hover (the point of the Plotly migration).
 //   data: [{ uf|name, [valueKey] }]  ·  labeled by d.uf||d.name, value at bar tip.
 
-import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, ptBrMagnitude, resolveColor, seriesMax } from './_base';
+import { Plot, baseLayout, ptBrFigure, ptBrHoverNumber, ptBrLinearAxis, ptBrMagnitude, resolveColor, seriesMax } from './_base';
 
 function BarChart({ data = [], height = 200, color = 'var(--viz-2)', label = '', valueKey = 'value', compact = true, hoverKey = null, hoverLabel = '' }) {
   const c = resolveColor(color);
@@ -25,7 +25,8 @@ function BarChart({ data = [], height = 200, color = 'var(--viz-2)', label = '',
       // integer for UNIT metrics where the exact figure matters and the magnitude
       // word misleads — e.g. kg/ha yield ("3.500", not "3,5 mil"); mirrors
       // BrazilTileMap's compact flag so a view's map + ranking read the same (audit CORR-1).
-      text: vals.map((v) => (v == null ? '' : compact ? ptBrMagnitude(v) : v.toLocaleString('pt-BR'))),
+      // Either way a value that is not zero never reads "0" at its tip (ptBrFigure).
+      text: vals.map((v) => (v == null ? '' : compact ? ptBrMagnitude(v) : ptBrFigure(v))),
       textposition: 'outside',
       cliponaxis: false,
       // The hover's figures are written by the chart (ptBrHoverNumber), never "0,00" for a

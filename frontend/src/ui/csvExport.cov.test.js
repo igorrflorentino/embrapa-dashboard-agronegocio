@@ -959,8 +959,10 @@ describe('exportActiveTableCSV — comparativo entre territórios', () => {
       `2020;Norte;região;N;3000000;4000;500000;ambas as metades;${CORRECAO_CSV}`,
       // The deflator gap leaves the value cell EMPTY, not 0; the tonnes were measured.
       `2021;Norte;região;N;;4000;0;ambas as metades;${CORRECAO_CSV}`,
-      // No row for Belém in 2020: the cube is sparse, so that is a measured 0.
-      `2020;Belém (PA);município;1501402;0;0;0;ambas as metades;${CORRECAO_CSV}`,
+      // No row for Belém in 2020: a year with no row is absence, so the value cell is EMPTY.
+      // The mass and volume cells still read 0 until #626 lands: csvExport writes them as
+      // `q(...) || 0`, and #626 moves them to `celulaQtd`, which leaves an absent quantity empty.
+      `2020;Belém (PA);município;1501402;;0;0;ambas as metades;${CORRECAO_CSV}`,
       `2021;Belém (PA);município;1501402;500000;1000;0;ambas as metades;${CORRECAO_CSV}`,
     ]);
     expect(lastDownloadName).toBe('ibge_pevs_comparativo_territorios_2020-2021.csv');

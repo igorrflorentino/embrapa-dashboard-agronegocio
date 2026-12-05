@@ -200,6 +200,20 @@ describe('ViewTerritoryCompare — the numbers', () => {
     expect(rows[0][2]).toBe('R$ 300000000');   // the cube's millions, scaled back to units
   });
 
+  // A place with no row in the last year has no number there, and so no change and no
+  // share. Read as 0, it said "caiu 100%" about a year IBGE never published for it.
+  it('a place with no row in the latest year has no number, change or share there', () => {
+    const products = [{ code: 'p0', family: 'mass' }];
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.filter((r) => !(r.uf === 'AM' && r.year === 2021)), products }) };
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'PA' }, { level: 'uf', code: 'AM' }] }} />);
+    const rows = [...container.querySelectorAll('.pc-table tbody tr')]
+      .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    expect(rows[1]).toEqual(['Amazonas', 'estado', '—', '—', '—', '—']);
+    expect(rows[0].slice(2)).toEqual(['R$ 300000000', '+200%', '+73,2%', '60%']);   // Pará measures
+    expect(lastChart().series[1].data.map((p) => p.v)).toEqual([20, 30, null]);
+  });
+
   it('offers only the quantity families the basket carries, in the cube units', () => {
     const { container } = render(<Harness />);
     expect(button(container, 'Quantidade (massa)')).toBeTruthy();
@@ -273,11 +287,15 @@ describe('ViewTerritoryCompare — a município read loading, failed or empty', 
     expect(container.querySelector('.load-err')).toBeNull();
   });
 
-  it('a município measured empty is drawn (at zero), neither loading nor failed', () => {
+  // A year with no row is a year with no data (territoryCompare.test.js), so a município with
+  // no row in the whole window has nothing to draw. It used to be a line at 0.
+  it('a município with no row in the period says so, neither loading nor failed', () => {
     stub({ muniRows: [] });
     const { container } = render(<Harness initial={PA_BELEM} />);
     expect(legend(container)).not.toMatch(/carregando|não foi possível/);
-    expect(lastChart().series.map((s) => s.name)).toEqual(['Pará', 'Belém (PA)']);
+    expect(legend(container)).toContain('Belém (PA) · sem dado no período');
+    expect(legend(container)).not.toContain('Pará · sem dado');
+    expect(lastChart().series[1].data.map((p) => p.v)).toEqual([null, null, null]);
   });
 
   it('a failed IBGE mesh disables the search and says why', () => {

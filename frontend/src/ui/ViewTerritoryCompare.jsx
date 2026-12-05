@@ -65,6 +65,10 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
   // Only a measured item is drawn. A failed one (loadError) is named in the legend and the
   // chart card says why — it used to read "carregando…" for good (until v1.108.1).
   const ready = items.filter((it) => !it.loading && !it.loadError && !it.unavailable);
+  // A measured place with no year carrying the metric in the window (a município installed
+  // after it, or one IBGE never published): no line to draw, so the legend says why instead
+  // of naming a place with nothing beside it. It used to be a line at 0.
+  const semDado = (it) => ready.includes(it) && !it.points.some((p) => Number.isFinite(p.v));
 
   // ── Series, index base and metrics (same primitives as the product comparison) ──────
   const firstYear = data.years.length ? data.years[0] : null;
@@ -294,6 +298,7 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
                   {it.loading && <small className="caption"> · carregando…</small>}
                   {it.loadError && <small className="caption"> · não foi possível carregar</small>}
                   {it.unavailable && <small className="caption"> · sem dado por município neste banco</small>}
+                  {semDado(it) && <small className="caption"> · sem dado no período</small>}
                 </span>
               ))}
             </div>
