@@ -100,7 +100,7 @@ def test_value_added_codes_by_level_drops_out_of_scope_code(monkeypatch):
     assert by_level == {"commodity_pura": ["A"]}
 
 
-# ── seam line 196: _value_added_accumulate skips a level whose value is empty ────
+# ── _value_added_accumulate skips a level whose value is empty ───────────────────
 
 
 def test_value_added_accumulate_skips_level_with_empty_value(monkeypatch):
@@ -109,18 +109,19 @@ def test_value_added_accumulate_skips_level_with_empty_value(monkeypatch):
 
     calls = []
 
-    def fake_xyear(metric, codes, uf_codes=()):
-        calls.append(metric)
-        # exp_value returns empty → the level is skipped at line 196 BEFORE the
-        # exp_weight query ever runs (so no exp_weight call is recorded).
-        return {}
+    def fake_price(codes, uf_codes=()):
+        calls.append(codes)
+        # A year the reader returns with no export value at all: the level has nothing to
+        # show, so it is skipped, never drawn as US$ 0.
+        return {2020: seam_base.PricedYear(None, None, None, None, None)}
 
-    monkeypatch.setattr(seam_base, "_xyear", fake_xyear)
+    monkeypatch.setattr(seam_base, "_export_price_by_year", fake_price)
 
     acc, n = seam._value_added_accumulate({"commodity_pura": ["A"]})
     assert acc == {} and n == 0
-    # Only the value query ran; the `continue` short-circuited the weight query.
-    assert calls == ["mdic_comex:exp_value"]
+    # ONE read per present level: value and weight come back together, as the two halves of
+    # the price over the same shipments (v1.108.35), never as two series.
+    assert calls == [("A",)]
 
 
 def test_value_added_returns_empty_when_value_query_empty(monkeypatch):
@@ -132,7 +133,7 @@ def test_value_added_returns_empty_when_value_query_empty(monkeypatch):
     monkeypatch.setattr(
         seam, "_current_code_levels", lambda: {("mdic_comex", "A"): "commodity_pura"}
     )
-    monkeypatch.setattr(seam_base, "_xyear", lambda metric, codes, uf_codes=(): {})
+    monkeypatch.setattr(seam_base, "_export_price_by_year", lambda codes, uf_codes=(): {})
     out = seam.value_added()
     assert out == {
         "series": [],

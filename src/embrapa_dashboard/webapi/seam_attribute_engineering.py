@@ -244,15 +244,15 @@ def value_added(agrupamento_id: str | None = None, uf_codes: tuple = ()) -> dict
     """COMEX exports split by the curated industrialization LEVEL over the years.
 
     For each mdic_comex code currently classified into one of the 8 levels, sum its
-    annual export value (US$ bi) + weight (mil t) into that level. Real data, but
-    empty until codes are classified in Engenharia de Atributos. ``agrupamento_id``
-    optionally scopes to one crosswalk commodity. Composes existing readers — no new
-    BFF SQL.
+    annual export value (US$ bi) + weight (mil t) into that level, and price the level
+    over the shipments that carry both. Real data, but empty until codes are classified in
+    Engenharia de Atributos. ``agrupamento_id`` optionally scopes to one crosswalk
+    commodity. Composes existing readers — no new BFF SQL.
 
-    Set-based: ONE value + ONE weight query per PRESENT level (the reader's ``codes``
-    filter is an ``IN UNNEST`` over the whole level), so the request cost stays flat
-    as attribute editors classify more codes — never 2 BigQuery round-trips per code; levels
-    with no classified code are skipped entirely.
+    Set-based: ONE query per PRESENT level (the reader's ``codes`` filter is an ``IN
+    UNNEST`` over the whole level), so the request cost stays flat as attribute editors
+    classify more codes — never a BigQuery round-trip per code; levels with no classified
+    code are skipped entirely.
 
     ``uf_codes`` optionally narrows the export side to one origin UF(s) (cross-source
     per-UF scoping). Returns the per-year per-level series, the levels present (in
@@ -294,13 +294,21 @@ def _value_added_codes_by_level(agrupamento_id: str | None) -> dict[str, list[st
 def _value_added_accumulate(
     by_level: dict[str, list[str]], uf_codes: tuple = ()
 ) -> tuple[dict, int]:
-    """Sum export value (US$ bi) + weight (mil t) per year per level; (acc, n_codes).
+    """Per year per level: export value (US$ bi), weight (mil t), the unit price (US$/kg)
+    and the share of the value behind it; (acc, n_codes).
 
-    ONE value + ONE weight query per present level (the reader's ``codes`` filter is
-    an ``IN UNNEST`` over the whole level), so the cost stays flat as more codes are
-    classified — never 2 BigQuery round-trips per code. Iterates in CUR_LEVELS order
-    so the accumulator's per-year slots are built deterministically. ``uf_codes``
-    narrows the export side to one origin UF(s) (cross-source per-UF scoping).
+    ONE query per present level (``seam_base._export_price_by_year``, the read behind the
+    FOB price and ``exp_price``), so the cost stays flat as more codes are classified —
+    never a BigQuery round-trip per code. The price divides the value and the weight of the
+    SAME shipments (``sql._priced_pair``). Until v1.108.35 it divided two separate series,
+    ``exp_value`` ÷ ``exp_weight``, each over its own rows, so a shipment with a value and
+    no net weight entered the numerator alone. No COMEX row lacks a weight today, which is
+    immunity by DATA; the pair makes it hold by construction, and ``pricedShare`` says how
+    much of the level's value stands behind the price when it is not all of it.
+
+    Iterates in CUR_LEVELS order so the per-year slots are built deterministically.
+    ``uf_codes`` narrows the export side to one origin UF(s) (cross-source per-UF scoping).
+    A year with no export value for the level stays out of its slot, as before.
     """
     acc: dict = {}
     n = 0
@@ -309,38 +317,37 @@ def _value_added_accumulate(
         if not lvl_codes:
             continue
         codes = tuple(sorted(lvl_codes))
-        val = seam_base._xyear("mdic_comex:exp_value", codes, uf_codes)
-        if not val:
+        years = {
+            y: p
+            for y, p in seam_base._export_price_by_year(codes, uf_codes).items()
+            if p.total_value is not None
+        }
+        if not years:
             continue
-        wt = seam_base._xyear("mdic_comex:exp_weight", codes, uf_codes)
         n += len(lvl_codes)
-        for y, v in val.items():
-            cell = acc.setdefault(y, {}).setdefault(lvl, {"v": 0.0, "w": 0.0})
-            cell["v"] += v / 1e9  # US$ bi
-            cell["w"] += wt.get(y, 0.0) / 1e6  # mil t
+        for y, p in years.items():
+            acc.setdefault(y, {})[lvl] = {
+                "v": p.total_value / 1e9,  # US$ bi
+                "w": measures.scale_present(p.total_qty, 1e6),  # mil t
+                "price": p.price,  # US$/kg, over the shipments with a value AND a weight
+                "pricedShare": measures.ratio_present(p.priced_value, p.total_value),
+            }
     return acc, n
 
 
 def _value_added_series_point(y: int, slot: dict) -> dict:
-    """One year: per-level value (US$ bi), weight (mil t) and absolute unit price
-    (US$/kg), plus the year totals. Only levels present that year appear in ``levels``.
-
-    price = value(US$ bi) ÷ weight(mil t); ×1e3 → US$/kg (the COMEX exp_price unit).
+    """One year: per-level value (US$ bi), weight (mil t), unit price (US$/kg) and the share
+    of the value behind that price, plus the year totals. Only levels present that year
+    appear in ``levels``.
     """
-    levels = {
-        lvl: {
-            "v": d["v"],
-            "w": d["w"],
-            # Preço unitário sem peso não é "preço zero" — é preço desconhecido.
-            "price": measures.ratio_present(d["v"] * 1e3, d["w"]),
-        }
-        for lvl, d in slot.items()
-    }
+    weights = [d["w"] for d in slot.values() if d["w"] is not None]
     return {
         "y": y,
-        "levels": levels,
+        "levels": {lvl: dict(d) for lvl, d in slot.items()},
         "totalV": sum(d["v"] for d in slot.values()),
-        "totalW": sum(d["w"] for d in slot.values()),
+        # A level whose weight is absent adds nothing here, and a year with no weight at all
+        # has no total weight: None, never a measured 0 kg.
+        "totalW": sum(weights) if weights else None,
     }
 
 

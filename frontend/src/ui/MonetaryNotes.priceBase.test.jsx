@@ -134,3 +134,73 @@ describe('PriceBaseSkewNote — duas leituras, dois meses', () => {
       .toContain('outubro de 2026 e novembro de 2026');
   });
 });
+
+// ── O que é o valor de uma série do Cruzamento (v1.108.39) ──────────────────────────────────
+// O Cruzamento não segue a faixa: o servidor fixa a convenção de cada série e diz a coluna que
+// leu (`valueColumn`). As frases saem dela, e de mais nada: um `priceBase` nulo sozinho é tanto o
+// de uma série nominal quanto o de uma corrigida cujas tabelas ainda não têm as colunas de mês.
+describe('convencaoDaColuna — o inverso de valueColumnFor', () => {
+  beforeAll(async () => {
+    await import('./data.js');
+    await import('./bancos.js');
+    await import('./MetricConventions.jsx');   // window.CORRECTIONS
+  });
+
+  it('volta à convenção de toda coluna corrigida que a faixa pode pedir', () => {
+    const pares = [];
+    for (const { id: correction } of window.CORRECTIONS) {
+      for (const currency of ['BRL', 'USD', 'EUR']) {
+        const coluna = window.valueColumnFor({ currency, correction });
+        if (coluna) pares.push([coluna, window.convencaoDaColuna(coluna), { currency, correction }]);
+      }
+    }
+    // 5 índices × 3 moedas, as colunas cruzadas inclusive (o BFF ainda as serve por URL).
+    expect(pares).toHaveLength(15);
+    for (const [coluna, volta, ida] of pares) expect(volta, coluna).toEqual(ida);
+  });
+
+  it('o que não é uma coluna corrigida não vira convenção', () => {
+    for (const c of ['val_yearfx_usd', 'val_yearfx_brl', 'val_real_xyz_brl', 'val_real_ipca_jpy',
+      'val_real_ipca', 'xval_real_ipca_brl', 'val_real_ipca_brl_x', '', null, undefined, 42]) {
+      expect(window.convencaoDaColuna(c), String(c)).toBeNull();
+    }
+  });
+});
+
+describe('serieNominal / correcaoDaSerie — a frase sai da coluna que o servidor leu', () => {
+  it('a série corrigida diz o índice e o mês', () => {
+    expect(window.correcaoDaSerie({ valueColumn: 'val_real_ipca_brl', priceBase: OUTUBRO }))
+      .toBe('corrigido pelo IPCA, a preços de outubro de 2026');
+    expect(window.correcaoDaSerie({ valueColumn: 'val_real_igpdi_brl', priceBase: { ...OUTUBRO, column: 'val_real_igpdi_brl' } }))
+      .toBe('corrigido pelo IGP-DI, a preços de outubro de 2026');
+  });
+
+  it('corrigida, sem o mês (tabelas sem as colunas de base): o índice, nunca um mês adivinhado', () => {
+    expect(window.correcaoDaSerie({ valueColumn: 'val_real_ipca_brl', priceBase: null }))
+      .toBe('corrigido pelo IPCA, a preços do mês mais recente do índice');
+  });
+
+  it('a moeda declarada é nominal — e só quando o servidor diz a coluna', () => {
+    const declarada = { valueColumn: 'val_yearfx_usd', priceBase: null };
+    expect(window.serieNominal(declarada)).toBe(true);
+    expect(window.correcaoDaSerie(declarada)).toBe('valores nominais');
+    // Sem coluna, um priceBase nulo não basta para chamar de nominal: seria o erro da
+    // referência ao contrário, sobre uma série corrigida servida sem as colunas de base.
+    expect(window.serieNominal({ priceBase: null })).toBe(false);
+    expect(window.correcaoDaSerie({ priceBase: null })).toBeNull();
+  });
+
+  it('um servidor anterior à coluna: a base, quando há, ainda diz o índice', () => {
+    expect(window.correcaoDaSerie({ priceBase: OUTUBRO })).toBe('corrigido pelo IPCA, a preços de outubro de 2026');
+    // Uma base de coluna que não se reconhece diz só o mês.
+    expect(window.correcaoDaSerie({ priceBase: { ...OUTUBRO, column: 'val_outra' } })).toBe('a preços de outubro de 2026');
+  });
+
+  it('uma quantidade, uma série a caminho, ou nada: nenhuma frase', () => {
+    expect(window.correcaoDaSerie({ valueColumn: null, priceBase: null })).toBeNull();
+    expect(window.correcaoDaSerie({ loading: true, valueColumn: 'val_yearfx_usd' })).toBeNull();
+    expect(window.correcaoDaSerie({ loading: true, valueColumn: 'val_real_ipca_brl', priceBase: OUTUBRO })).toBeNull();
+    expect(window.correcaoDaSerie(null)).toBeNull();
+    expect(window.serieNominal(null)).toBe(false);
+  });
+});

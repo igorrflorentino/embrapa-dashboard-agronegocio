@@ -26,6 +26,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from embrapa_dashboard.config import Settings
 from embrapa_dashboard.webapi import seam_attribute_engineering, seam_base, seam_cross
 
 # Toda entrada pública que recebe um agrupamento e consulta um banco por códigos.
@@ -73,6 +74,11 @@ def catalogo_sem_codigos(monkeypatch):
     # A base é de massa: sem isto, export_coefficient/price_spread recusariam pela
     # FAMÍLIA e o teste passaria sem nunca exercitar a guarda de códigos.
     monkeypatch.setattr(seam_cross, "_is_mass_basis", lambda cid: True)
+    # Each survey's tables come from the settings (seam_cross._production_tables), and CI has
+    # no .env: the default settings, without reading a file.
+    monkeypatch.setattr(
+        seam_cross, "get_settings", lambda: Settings(_env_file=None, gcp_project_id="p")
+    )
     return vazio
 
 
@@ -130,10 +136,14 @@ def gateway_que_recusa_escopo_vazio(monkeypatch):
 # Encher a barreira com um DataFrame que satisfizesse todos os leitores criaria um
 # esquema-sombra que apodrece; cobrir cada leitor DIRETAMENTE é robusto e completo.
 LEITORES = [
-    ("_mass_by_year", lambda: seam_cross._mass_by_year("ibge_pevs", ())),
+    # The export coefficient's only production reader since v1.108.41: one read per
+    # (code, table), so an empty side must read nothing at all.
+    (
+        "_componentes",
+        lambda: seam_cross._componentes({"pevs": ("ibge_pevs", ()), "pam": ("ibge_pam", ())}),
+    ),
     ("_gate_price_by_year", lambda: seam_cross._gate_price_by_year((), ())),
     ("_fob_price_by_year", lambda: seam_cross._fob_price_by_year(())),
-    ("_production_by_uf", lambda: seam_cross._production_by_uf("ibge_pevs", (), 2000, 2024, ())),
 ]
 
 

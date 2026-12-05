@@ -3,7 +3,7 @@
 Targets currently-uncovered branches:
   sql.py     — _bq_param_type BOOL map, _coerce_filter_value finite-float / bool coercion,
                _raw_filter_predicate is_null / not_null predicates.
-  seam_cross — cross_series None when a metric declares no coverage window;
+  seam_cross — cross_series None when the banco serves no coverage window;
                _market_share_latest None when there is no common year;
                _gate_price_by_year {} when the PEVS timeseries is empty.
 
@@ -85,19 +85,24 @@ def test_raw_table_rows_builds_is_null_and_not_null_predicates():
     assert params == []  # neither valueless op binds a parameter
 
 
-# ── seam_cross.cross_series — None when the metric declares no coverage (line 83) ─
+# ── seam_cross.cross_series — None when the banco serves no coverage ──────────────
 
 
-def test_cross_series_none_when_metric_has_no_coverage(monkeypatch):
+def test_cross_series_none_when_the_banco_serves_no_coverage(monkeypatch):
     seam_cross = _cross()
-    # A metric that IS in CROSS_DISPLAY_UNIT and whose banco is a live source, but whose
-    # metadata declares no 'years' coverage → cross_series refuses (no fabricated window).
+    # A metric that IS in CROSS_DISPLAY_UNIT, on a live banco, but gold_source_metadata has
+    # no row for it (an empty source emits none) → cross_series refuses: no fabricated
+    # window, and no data read made with a guessed one (v1.108.39).
     monkeypatch.setattr(
-        seam_cross,
-        "_metric_meta",
-        lambda banco, metric_id: {"id": "prod_value", "label": "X", "family": "valor"},
+        seam_cross.gateway, "fetch_source_metadata", lambda source=None: pd.DataFrame()
+    )
+    lidos = []
+    vazio = pd.DataFrame(columns=["reference_year", "total_value"])
+    monkeypatch.setattr(
+        seam_cross.gateway, "fetch_production_overview", lambda **k: lidos.append(k) or vazio
     )
     assert seam_cross.cross_series("ibge_pevs", "prod_value", 2020, 2020) is None
+    assert lidos == []
 
 
 # ── seam_cross._market_share_latest — None when no common year (line 242) ───────
