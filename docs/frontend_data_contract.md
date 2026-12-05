@@ -835,14 +835,30 @@ summed and what is checked for completeness are the same rows.
   inside the window of the 12 mass agrupamentos is `...` at SIDRA itself (measured 2026-12-04:
   RJ 2013–2015 and DF 1997–2016 in the 289, 115 carvão vegetal cells of 11 UFs in the 291). On
   prod that refuses 17 UF × agrupamento pairs, 13 of them in carvão vegetal.
+- The one exception is `coefPct` (decided 2026-12-05): a refused UF that exported NOTHING in the
+  window has `coefPct: 0`, since zero over any production is zero; its production and halves stay
+  `null`, and `missing` still names what lacks. Two conditions keep that 0 exact
+  (`seam_cross._export_coef_by_uf`): the export weight is a measurement (a NULL weight at the
+  source is an unknown, and the UF stays refused), and the quantity IBGE did publish for the UF
+  over the window, a lower bound of its production (`_uf_known_mass`), is above zero (at zero the
+  ratio may be 0 ÷ 0). Measured on prod 2026-12-05: 12 of the 13 carvão vegetal UFs, the smallest
+  published part RO's 8,069 mil t, and no export row of the window without a weight. A refused UF
+  that exported something (RJ in carvão vegetal, 0,28 t; DF and RJ in the two castanhas) keeps
+  `coefPct: null`.
 - `national.production` sums what the survey published in each year of the window, the
   published components of a refused UF included (1,89% of carvão vegetal's production).
   `national.ufs` counts the UFs it sums with production above zero, refused ones included.
 - The view names every refused year ("Anos fora do coeficiente") and UF ("Fora do coeficiente
   por UF", one list per table, years as ranges by `window.faixasAnosBR`), paints a refused UF
-  neutral on the map and leaves it out of the ranking and the composition. The ranking's floor
-  weighs each UF against `national.production` (`materialityFloor`'s `base`), not against the
-  rows that kept a coefficient.
+  neutral on the map and leaves it out of the ranking and the composition. A UF at `coefPct: 0`
+  joins a list of its own ("Coeficiente 0% por UF", with a rule of its own: the "the coefficient
+  would come out larger" of the other list is not true of it), keeps "0" on its tile, and leaves
+  the ranking and the composition all the same, which need its production. Which list a UF joins
+  is the server's `coefPct`, never its `exportV`. The ranking's floor weighs each UF against
+  `national.production` (`materialityFloor`'s `base`), not against the rows that kept a
+  coefficient. Below the floor a UF at `coefPct: 0` keeps "0" on its tile as well (the floor is
+  for a non-zero ratio over a small base), and the floor note says so; "—" is left for what is no
+  measurement, 0 ÷ 0 and a non-zero ratio below the floor.
 - `sideTables: {pevs: [tabela], pam: [tabela]}` lists the tables in which each survey has a
   production code of the agrupamento, from the same components; an empty list is no half there.
   The view names every half from it: the composition's series, title and legend, the map's

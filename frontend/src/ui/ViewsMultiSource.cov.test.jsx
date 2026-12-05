@@ -355,18 +355,28 @@ describe('ViewExportCoef', () => {
   // code of the agrupamento for the UF ('...' in SIDRA). The server refuses its production
   // and coefficient; the map paints it neutral, the ranking and the composition leave it
   // out, and the note names it: one list per table, the years as ranges, the rule once.
+  // Decided 2026-12-05: a UF that exported NOTHING keeps an exact 0% (zero over any production
+  // is zero), only its production refused. The map writes 0 on its tile, and the note lists it
+  // apart, with a rule of its own.
   describe('UFs fora do coeficiente', () => {
     const anos = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
     const recusada = (uf, name, missing, exportV = 0) => ({
       uf, name, production: null, productionExtractive: null, productionCrop: null,
       exportV, coefPct: null, missing,
     });
+    // What the server sends since the decision for a UF that exported nothing.
+    const zerada = (uf, name, missing) => ({
+      uf, name, production: null, productionExtractive: null, productionCrop: null,
+      exportV: 0, coefPct: 0, missing,
+    });
     const produtora = (uf, name, production, exportV) => ({
       uf, name, production, productionExtractive: production, productionCrop: 0,
       exportV, coefPct: (100 * exportV) / production, missing: [],
     });
-    // Carvão vegetal as measured on prod 2026-12-04, abridged: 13 refused UFs, 11 without the
-    // silvicultura and 2 without the native extraction; ND (undeclared origin) is no UF.
+    // Carvão vegetal as measured on prod 2026-12-05, abridged: of the 13 UFs with an incomplete
+    // production, 11 lack the silvicultura and 2 the native extraction; 12 exported nothing in
+    // 1997–2025 and are at 0% (AC, PE here), and RJ, which exported 0,28 t, is refused. ND
+    // (undeclared origin) is no UF.
     function carvao(extra = []) {
       return {
         ...goodData(),
@@ -374,12 +384,13 @@ describe('ViewExportCoef', () => {
           coefPct: 0.01, production: 165307, productionExtractive: 165307, productionCrop: 0,
           ufs: 27,
         },
+        window: { y0: 1997, y1: 2025 },
         sideTables: { pevs: ['289', '291'], pam: [] },
         byUf: [
           produtora('MG', 'Minas Gerais', 100000, 16),
           produtora('PA', 'Pará', 20000, 1),
-          recusada('AC', 'Acre', [{ tabela: '291', years: anos(1997, 2025) }]),
-          recusada('PE', 'Pernambuco', [{ tabela: '291', years: [2007, 2008, 2009, 2012, 2013, 2014] }]),
+          zerada('AC', 'Acre', [{ tabela: '291', years: anos(1997, 2025) }]),
+          zerada('PE', 'Pernambuco', [{ tabela: '291', years: [2007, 2008, 2009, 2012, 2013, 2014] }]),
           recusada('RJ', 'Rio de Janeiro', [{ tabela: '289', years: [2013, 2014, 2015] }], 0.00028),
           { uf: 'ND', name: 'ND', production: null, productionExtractive: null,
             productionCrop: null, exportV: 2, coefPct: null, missing: [] },
@@ -390,26 +401,40 @@ describe('ViewExportCoef', () => {
     const linhasDaNota = (container) => [...container.querySelectorAll('.caption')]
       .map((e) => e.textContent)
       .filter((t) => t.startsWith('Fora do coeficiente por UF'));
+    const linhasDoZero = (container) => [...container.querySelectorAll('.caption')]
+      .map((e) => e.textContent)
+      .filter((t) => t.startsWith('Coeficiente 0% por UF'));
 
-    it('names each refused UF under the table it lacks, years in ranges, the rule once', () => {
+    it('names each UF under the table it lacks, the refused apart from those at 0%, each rule once', () => {
       window.exportCoefficient = () => carvao();
       const { container } = render(<ViewExportCoef />);
-      const [extracao, silvicultura, ...resto] = linhasDaNota(container);
-      expect(resto).toEqual([]);
+      const [extracao, ...outras] = linhasDaNota(container);
+      expect(outras).toEqual([]);
+      // RJ exported 0,28 t: its coefficient over an incomplete production would come out larger
+      // than it is, so it is refused, under the rule that says so.
       expect(extracao).toBe(
         'Fora do coeficiente por UF, sem a quantidade da extração vegetal (nativa): ' +
-        'Rio de Janeiro (2013–2015). ');
-      expect(silvicultura).toMatch(new RegExp(
-        '^Fora do coeficiente por UF, sem a quantidade da silvicultura [(]plantada[)]: ' +
-        'Acre [(]1997–2025[)], Pernambuco [(]2007–2009 e 2012–2014[)][.] ' +
-        'Nesses anos o IBGE não publicou essa quantidade para a UF [(]sem dado, não zero[)]'));
-      expect(silvicultura).toContain('Essas UFs ficam no mapa em cinza e fora do ranking e da composição.');
-      expect(silvicultura).toContain('A produção do país soma o que o IBGE publicou em cada ano.');
+        'Rio de Janeiro (2013–2015). Nesses anos o IBGE não publicou essa quantidade para a ' +
+        'UF (sem dado, não zero), e somar só o resto encolheria a produção dela: o coeficiente ' +
+        'sairia maior do que o real. Essas UFs ficam no mapa em cinza e fora do ranking e da ' +
+        'composição.');
+      // AC and PE exported nothing: 0% is exact, and that rule would not be true of them.
+      const [silvicultura, ...mais] = linhasDoZero(container);
+      expect(mais).toEqual([]);
+      expect(silvicultura).toBe(
+        'Coeficiente 0% por UF, sem a quantidade da silvicultura (plantada): ' +
+        'Acre (1997–2025), Pernambuco (2007–2009 e 2012–2014). Essas UFs não exportaram nada ' +
+        'em 1997–2025, e zero dividido por qualquer produção é zero: o coeficiente delas é 0%, ' +
+        'e o mapa mostra 0. O que fica de fora é a produção: nesses anos o IBGE não publicou ' +
+        'essa quantidade para a UF (sem dado, não zero), e a soma do resto não seria a produção ' +
+        'dela. Por isso essas UFs ficam fora do ranking e da composição. A produção do país ' +
+        'soma o que o IBGE publicou em cada ano.');
+      expect(silvicultura).not.toContain('sairia maior');
       // ND is no UF the survey measures: it lacks nothing, and it is not named.
       expect(container.textContent).not.toContain('ND (');
     });
 
-    it('a refused UF leaves the ranking and the composition, and the map paints it neutral', () => {
+    it('UFs with an incomplete production leave the ranking and the composition; the map writes 0 where nothing was exported', () => {
       let mapa = null;
       window.BrazilTileMap = ({ data }) => { mapa = data; return <div className="tilemap" />; };
       window.exportCoefficient = () => carvao();
@@ -419,8 +444,28 @@ describe('ViewExportCoef', () => {
       expect(linhas.join(' ')).not.toMatch(/Acre|Pernambuco|Rio de Janeiro/);
       expect(container.querySelector('.stacked').getAttribute('data-ufs')).toBe('MG,PA');
       const cor = Object.fromEntries(mapa.map((u) => [u.uf, u.coefPct]));
-      expect(cor).toMatchObject({ AC: null, PE: null, RJ: null, ND: null });
+      // 0 is a measurement (the tile writes "0"); null has no figure (the tile writes "—").
+      expect(cor).toMatchObject({ AC: 0, PE: 0, RJ: null, ND: null });
       expect(cor.MG).toBeCloseTo(0.016);
+    });
+
+    it('which list a UF joins is the server\'s coefficient, not its exports', () => {
+      // exportV 0 with coefPct null: the server kept the refusal (an unknown weight, or nothing
+      // published for the UF), and the screen does not overrule it with a 0 of its own.
+      window.exportCoefficient = () => ({
+        ...carvao(),
+        byUf: [
+          produtora('MG', 'Minas Gerais', 100000, 16),
+          recusada('DF', 'Distrito Federal', [{ tabela: '289', years: [2000] }]),
+        ],
+      });
+      let mapa = null;
+      window.BrazilTileMap = ({ data }) => { mapa = data; return <div className="tilemap" />; };
+      const { container } = render(<ViewExportCoef />);
+      expect(linhasDaNota(container)).toHaveLength(1);
+      expect(linhasDaNota(container)[0]).toContain('Distrito Federal (2000)');
+      expect(linhasDoZero(container)).toEqual([]);
+      expect(mapa.find((u) => u.uf === 'DF').coefPct).toBeNull();
     });
 
     it('the KPI counts the UFs the national production sums, the refused ones included', () => {
@@ -448,13 +493,13 @@ describe('ViewExportCoef', () => {
 
     it('past ten UFs, the list folds into a count and a "Ver quais"', () => {
       const mais = ['AL', 'AM', 'PB', 'PI', 'RN', 'RO', 'RR', 'SE', 'TO', 'SP'].map((uf) =>
-        recusada(uf, `UF ${uf}`, [{ tabela: '291', years: [2004] }]));
+        zerada(uf, `UF ${uf}`, [{ tabela: '291', years: [2004] }]));
       window.exportCoefficient = () => carvao(mais);
       const { container } = render(<ViewExportCoef />);
-      const silvicultura = linhasDaNota(container)
+      const silvicultura = linhasDoZero(container)
         .find((t) => t.includes('silvicultura'));
       expect(silvicultura).toMatch(
-        /^Fora do coeficiente por UF, sem a quantidade da silvicultura \(plantada\): 12 UFs\. /);
+        /^Coeficiente 0% por UF, sem a quantidade da silvicultura \(plantada\): 12 UFs\. /);
       const detalhes = [...container.querySelectorAll('details')]
         .find((d) => d.textContent.includes('Pernambuco'));
       expect(detalhes.querySelector('summary').textContent).toBe('Ver quais');
@@ -478,6 +523,42 @@ describe('ViewExportCoef', () => {
       expect(container.querySelectorAll('.pc-table tbody tr')).toHaveLength(1);
       expect(container.textContent).toContain('Fora do ranking por produção');
       expect(container.textContent).toContain('MG');
+      // MG exported (20%): below the floor it has no number on the map, and the note keeps
+      // the sentence it always had.
+      expect(container.textContent).toContain('Seguem no mapa em cinza, sem cor de intensidade.');
+      expect(container.textContent).not.toContain('aparecem com 0');
+    });
+
+    it('below the floor, a UF that exported nothing keeps its 0 on the map, and the floor note says so', () => {
+      // Castanha-do-pará in TO, measured on prod 2026-12-05: 0,002 mil t, 0,00021% of the
+      // country's production, and nothing exported, so 0% whatever the base. MG exports 5 t
+      // over 5 t (100%): a non-zero ratio over a small base, the one the floor exists for.
+      let mapa = null;
+      window.BrazilTileMap = ({ data }) => { mapa = data; return <div className="tilemap" />; };
+      window.exportCoefficient = () => ({
+        ...carvao(),
+        national: { coefPct: 1, production: 100000, productionExtractive: 100000, productionCrop: 0, ufs: 3 },
+        byUf: [
+          produtora('PA', 'Pará', 99995, 1000),
+          produtora('TO', 'Tocantins', 0.002, 0),
+          produtora('MG', 'Minas Gerais', 5, 5),
+        ],
+      });
+      const { container } = render(<ViewExportCoef />);
+      const cor = Object.fromEntries(mapa.map((u) => [u.uf, u.coefPct]));
+      expect(cor.TO).toBe(0);
+      expect(cor.MG).toBeNull();
+      expect(cor.PA).toBeCloseTo(1.0, 2);
+      // Both stay out of the ranking: the floor still keeps 2 t from naming the "UF mais interna".
+      const linhas = [...container.querySelectorAll('.pc-table tbody tr')].map((tr) => tr.textContent);
+      expect(linhas).toHaveLength(1);
+      expect(linhas[0]).toContain('Pará');
+      const nota = [...container.querySelectorAll('.caption')]
+        .map((e) => e.textContent).find((t) => t.startsWith('Fora do ranking por produção'));
+      // The floor note names rows by their UF code (MaterialityFloorNote's labelKey), the
+      // larger production first.
+      expect(nota).toMatch(/^Fora do ranking por produção: MG \([^)]*\), TO \([^)]*\)\. /);
+      expect(nota).toMatch(/Seguem no mapa em cinza, sem cor de intensidade\. As que não exportaram nada aparecem com 0, porque zero dividido por qualquer produção é zero; as outras, sem número\.$/);
     });
   });
 
@@ -638,6 +719,8 @@ describe('ViewExportCoef', () => {
       uf, name: uf, production: null, productionExtractive: null, productionCrop: null,
       exportV: 0, coefPct: null, missing: [{ tabela: '291', years: [2000] }],
     });
+    // Nothing exported over an incomplete production: an exact 0%, and still out of the ranking.
+    const zerada = (uf) => ({ ...recusada(uf), coefPct: 0 });
     const com = (byUf, ufs) => ({
       ...goodData(),
       sideTables: { pevs: ['289', '291'], pam: [] },
@@ -650,11 +733,14 @@ describe('ViewExportCoef', () => {
       ['the floor leaves one', [comCoef('PA', 1000), comCoef('MG', 0.05)], 2,
         '1 UF no ranking · as outras com produção pequena demais'],
       ['a refusal leaves one', [comCoef('PA', 1000), recusada('AC')], 2,
-        '1 UF no ranking · as outras fora do coeficiente'],
+        '1 UF no ranking · as outras com a produção incompleta'],
+      // At 0% the UF has a coefficient: "fora do coeficiente" would not be true of it.
+      ['a 0% over an incomplete production leaves one', [comCoef('PA', 1000), zerada('AC')], 2,
+        '1 UF no ranking · as outras com a produção incompleta'],
       ['both leave one', [comCoef('PA', 1000), comCoef('MG', 0.05), recusada('AC')], 3,
-        '1 UF no ranking · as outras fora do coeficiente ou com produção pequena demais'],
-      ['refusals leave none', [recusada('PA'), recusada('AC')], 2,
-        'nenhuma UF no ranking · todas fora do coeficiente'],
+        '1 UF no ranking · as outras com a produção incompleta ou com produção pequena demais'],
+      ['refusals leave none', [recusada('PA'), zerada('AC')], 2,
+        'nenhuma UF no ranking · todas com a produção incompleta'],
       ['nothing produced', [], 0, '—'],
     ])('%s', (_, byUf, ufs, esperado) => {
       window.exportCoefficient = () => com(byUf, ufs);
