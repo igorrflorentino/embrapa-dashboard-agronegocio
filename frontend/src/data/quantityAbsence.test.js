@@ -30,18 +30,18 @@ describe('decorate — the banco says what a family a UF-year lacks means', () =
     expect(quantityKeysPresent([], null, undefined)).toEqual([]);
   });
 
-  it('COMEX: a family the grid has and the UF-year lacks is 0, named in semOperacao', () => {
+  it('COMEX: a family the grid has and the UF-year lacks is 0, named in noOperation', () => {
     const [grid] = applyOperationCensus('mdic_comex', [COMEX_2026]);
     const ma = grid.find((r) => r.uf === 'MA');
     expect(ma.q_vol).toBe(0);
-    expect(ma.semOperacao).toEqual(['q_vol']);
+    expect(ma.noOperation).toEqual(['q_vol']);
     // The counts no row carries stay absent: the reader has none, and 0 would be a claim.
     expect(ma.q_count_stock).toBeNull();
     expect(ma.q_count_flow).toBeNull();
     // A zero the source wrote is not "no operation".
     const ap = grid.find((r) => r.uf === 'AP');
     expect(ap.q_vol).toBe(0);
-    expect(ap.semOperacao).toBeUndefined();
+    expect(ap.noOperation).toBeUndefined();
     // A row with every family it should have comes back as it was.
     expect(grid.find((r) => r.uf === 'PA')).toBe(COMEX_2026[0]);
   });
@@ -63,9 +63,9 @@ describe('decorate — the banco says what a family a UF-year lacks means', () =
       ],
     }, 'mdic_comex');
     expect(snap.ufData[0].q_vol).toBe(0);
-    expect(snap.ufData[0].semOperacao).toEqual(['q_vol']);
+    expect(snap.ufData[0].noOperation).toEqual(['q_vol']);
     expect(snap.ufYearly.find((r) => r.year === 2026).q_vol).toBe(0);
-    expect(snap.ufYearly.find((r) => r.year === 2025).semOperacao).toBeUndefined();
+    expect(snap.ufYearly.find((r) => r.year === 2025).noOperation).toBeUndefined();
   });
 
   it('a snapshot without the banco id, or of a survey, is left as the server sent it', () => {
@@ -92,7 +92,7 @@ describe('geoYearly — the basket cube gets the same rule, one array per respon
     expect(read().rows).toBeNull(); // cold
     await tick();
     const { rows } = read();
-    expect(rows.find((r) => r.uf === 'MA')).toMatchObject({ q_vol: 0, semOperacao: ['q_vol'] });
+    expect(rows.find((r) => r.uf === 'MA')).toMatchObject({ q_vol: 0, noOperation: ['q_vol'] });
     // A render reads it again and must get the same array (the views memoize on it).
     expect(read().rows).toBe(rows);
   });
@@ -237,7 +237,7 @@ describe('applyFilters — the quantities keep the absence the server sends', ()
     expect(pa.q_vol).toBe(0.004);
   });
 
-  it('the map year’s grid carries semOperacao to the screens', async () => {
+  it('the map year’s grid carries noOperation to the screens', async () => {
     const applyFilters = await loadApplyFilters({
       ...SNAP,
       overviewTS: [{ y: 2025, v: 1 }, { y: 2026, v: 1 }],
@@ -247,11 +247,11 @@ describe('applyFilters — the quantities keep the absence the server sends', ()
     // field by field (_gridAtMapYear), and the marker has to be one of the fields.
     window.geoYearly = () => ({
       rows: [
-        { year: 2026, uf: 'MA', name: 'Maranhão', region: 'NE', value: 1, q_mass: 1, q_vol: 0, semOperacao: ['q_vol'] },
+        { year: 2026, uf: 'MA', name: 'Maranhão', region: 'NE', value: 1, q_mass: 1, q_vol: 0, noOperation: ['q_vol'] },
       ],
       priceBase: null, loading: false, loadError: null,
     });
     const f = applyFilters({ basket: ['A'], states: ['MA'] }, 'mdic_comex');
-    expect(f.ufData.find((u) => u.uf === 'MA').semOperacao).toEqual(['q_vol']);
+    expect(f.ufData.find((u) => u.uf === 'MA').noOperation).toEqual(['q_vol']);
   });
 });

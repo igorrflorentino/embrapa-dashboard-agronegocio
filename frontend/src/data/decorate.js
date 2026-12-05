@@ -98,26 +98,32 @@ export function quantityKeysPresent(...grids) {
  *  a family the grid measures but the row does not carry is a ZERO. The server sends it as
  *  null, as for every banco, because only the banco can say what a missing family means:
  *  a survey's row without the family is an absence. Each such field is set to 0 and named in
- *  `semOperacao`, so a screen can say "Nenhuma operação registrada" instead of claiming the
+ *  `noOperation`, so a screen can say "Nenhuma operação registrada" instead of claiming the
  *  source wrote a zero (ViewGeography). Rows with no field to fill come back as they were. */
 export function zeroWhereNoOperation(rows, keys) {
   if (!Array.isArray(rows) || !rows.length || !keys || !keys.length) return rows;
   return rows.map((r) => {
-    const sem = keys.filter((k) => !Number.isFinite(r[k]));
-    if (!sem.length) return r;
-    const out = { ...r, semOperacao: sem };
-    sem.forEach((k) => { out[k] = 0; });
+    const missing = keys.filter((k) => !Number.isFinite(r[k]));
+    if (!missing.length) return r;
+    const out = { ...r, noOperation: missing };
+    missing.forEach((k) => { out[k] = 0; });
     return out;
   });
 }
 
 /** The UF grids of one response, with the banco's rule for a missing family applied to all
  *  of them at once: the fields come from every grid together, so the latest year's tiles and
- *  the same year in the yearly grid read alike. Bancos without the rule pass through. */
+ *  the same year in the yearly grid read alike. Bancos without the rule pass through.
+ *
+ *  Known limit, kept on purpose: the rule reaches only the UF-years that HAVE a row. A UF-year
+ *  with no row at all is not in the grids and stays absent, value included. In COMEX that
+ *  reading is conservative: when another UF exported the basket that year, the code existed,
+ *  so this UF exported nothing. Treating it as zero would change the value too, and it is the
+ *  same open question as the heat map's month without a row, pending one rule for COMEX. */
 export function applyOperationCensus(bancoId, grids) {
-  const censo = typeof window !== 'undefined' && window.recordsEveryOperation
+  const census = typeof window !== 'undefined' && window.recordsEveryOperation
     && window.recordsEveryOperation(bancoId);
-  if (!censo) return grids;
+  if (!census) return grids;
   const keys = quantityKeysPresent(...grids);
   return grids.map((g) => zeroWhereNoOperation(g, keys));
 }

@@ -47,7 +47,7 @@ linha nenhuma saía com o valor em lacuna e a quantidade em 0.
   - O COMEX registra toda exportação. Nele, uma UF-ano com operações e nenhuma de produto da
     família tem quantidade zero. A camada de dados aplica a regra uma vez (`applyOperationCensus`,
     em `decorate.js`, ligada por `recordsEveryOperation` em `bancos.js`), só nas famílias que
-    alguma linha da mesma grade mede, e marca o lugar em `semOperacao`. A Geografia, no nível das
+    alguma linha da mesma grade mede, e marca o lugar em `noOperation`. A Geografia, no nível das
     UFs, o põe numa lista própria. No Nordeste, volume, 2026: "Nenhuma operação registrada em 2026
     (parcial): MA, PB, PI, SE. A fonte registra toda operação, e nenhuma operação delas nesse ano é
     de produto medido em volume. A quantidade é zero, por isso não entram no ranking." Uma UF-ano
@@ -106,7 +106,7 @@ linha nenhuma saía com o valor em lacuna e a quantidade em 0.
   que ganha a conferência do zero medido.
 - vitest, 19 testes novos:
   - `quantityAbsence.test.js` (16, arquivo novo): a regra do COMEX na camada de dados (as famílias
-    que a grade mede, o zero com `semOperacao`, o zero que a fonte escreveu, as pesquisas
+    que a grade mede, o zero com `noOperation`, o zero que a fonte escreveu, as pesquisas
     intocadas), a mesma regra no cubo da cesta, e as somas do `applyFilters` (a série nacional, a
     família fora da cesta, o recorte de UF, o ano sem linha, a região, o cubo municipal somado à UF
     e a marca levada ao ano do mapa);
@@ -135,6 +135,14 @@ linha nenhuma saía com o valor em lacuna e a quantidade em 0.
 ### Notas
 - **A regra do zero é só do COMEX.** No UN COMTRADE um registro pode trazer o valor sem a
   quantidade (3,87% das transações não têm peso líquido), então a falta continua ausência.
+- **O limite desta leitura, mantido de propósito.** A regra do COMEX só alcança a UF-ano que tem
+  linha. Uma UF-ano sem linha nenhuma não está na grade e continua em lacuna, no valor e na
+  quantidade. No COMEX essa leitura é conservadora: se outra UF exportou a cesta naquele ano, o
+  código existia, e a UF sem linha não exportou nada. Tratar esse caso como zero mudaria também o
+  valor e desfaria, no COMEX, parte da lacuna que os gráficos de linha (#631) e o Comparativo entre
+  territórios (#635) passaram a mostrar no ano sem registro. É a mesma pergunta do mês sem linha
+  na Sazonalidade e tendências, onde o mapa de calor escreve 0 e o Perfil sazonal médio deixa o
+  ano de fora. Uma regra única para o COMEX está em aberto.
 - **A varredura não vê a soma crua.** Ela procura `|| 0`, `*` e `/` sobre um campo anulável, e não
   `s + u.q_mass`, que também transforma o nulo em 0. A soma das regiões tinha essa forma e foi
   corrigida à mão.

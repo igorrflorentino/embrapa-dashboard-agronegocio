@@ -1750,7 +1750,7 @@ describe('ViewGeography — which quantities the source carries comes from the b
 // ── Nenhuma operação registrada: a fonte que registra toda operação ─────────────────────
 // COMEX, 2026: MA, PI, DF, SE and PB exported, and none of their operations was of a product
 // measured in m³. The server sends that volume as absent; the data layer makes it a zero and
-// names it in `semOperacao` (decorate.applyOperationCensus), because COMEX records every
+// names it in `noOperation` (decorate.applyOperationCensus), because COMEX records every
 // operation. The ranking says why it is zero, instead of "a fonte as registra com quantidade
 // zero", which the source never wrote for them.
 describe('ViewGeography — nenhuma operação registrada (a fonte que registra toda operação)', () => {
@@ -1770,7 +1770,7 @@ describe('ViewGeography — nenhuma operação registrada (a fonte que registra 
   it('a UF sem operação da família tem a sua lista, e o zero que a fonte escreveu fica em "Quantidade zero"', () => {
     const txt = abrir({ ufData: [
       linha('PA', 'N', 8),
-      linha('MA', 'NE', 0, { semOperacao: ['q_vol'] }),
+      linha('MA', 'NE', 0, { noOperation: ['q_vol'] }),
       linha('AP', 'N', 0),
     ] });
     expect(txt).toContain('Nenhuma operação registrada em 2020: MA. A fonte registra toda operação, e '
@@ -1787,8 +1787,8 @@ describe('ViewGeography — nenhuma operação registrada (a fonte que registra 
       ufLatestYear: 2026,
       ufData: [
         linha('PA', 'N', 8),
-        linha('MA', 'NE', 0, { semOperacao: ['q_vol'] }),
-        linha('PI', 'NE', 0, { semOperacao: ['q_vol'] }),
+        linha('MA', 'NE', 0, { noOperation: ['q_vol'] }),
+        linha('PI', 'NE', 0, { noOperation: ['q_vol'] }),
       ],
     }, { meta: { latest: { yearComplete: false, completeYear: 2025 } } });
     expect(txt).toContain('Nenhuma operação registrada em 2026 (parcial): MA, PI. A fonte registra '
@@ -1800,7 +1800,7 @@ describe('ViewGeography — nenhuma operação registrada (a fonte que registra 
   it('a marca é da família: na massa, a mesma UF entra no ranking', () => {
     const txt = abrir({ ufData: [
       linha('PA', 'N', 8),
-      linha('MA', 'NE', 0, { semOperacao: ['q_vol'] }),
+      linha('MA', 'NE', 0, { noOperation: ['q_vol'] }),
     ] }, {}, 'massa');
     expect(txt).not.toContain('Nenhuma operação registrada');
     expect(lastRankedUfs().sort()).toEqual(['MA', 'PA']);

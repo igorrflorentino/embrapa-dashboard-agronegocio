@@ -296,9 +296,12 @@ NULL means, so it never turns it into a number. The client does, once, in the da
   `rollupMuniCubeToUf`, the regions), as it is in the value;
 - **a banco that records every operation (`recordsEveryOperation` in `bancos.js`, COMEX
   only): zero**, for a UF-year that has rows but none of a family some row of the grid
-  carries. The field becomes 0 and is named in the row's `semOperacao`, and the Geografia
+  carries. The field becomes 0 and is named in the row's `noOperation`, and the Geografia
   lists that UF under "Nenhuma operação registrada em ANO". Measured on prod 2026-12-04, with
-  no basket in 2026: MA, PI, DF, SE and PB for volume;
+  no basket in 2026: MA, PI, DF, SE and PB for volume. A UF-year with no row at all is not in
+  the grid and stays a gap, value included. In COMEX that is conservative (when another UF
+  exported the basket that year, the code existed and this UF exported nothing), and it is
+  kept until one rule for COMEX is decided;
 - a family no row carries stays `null` everywhere: the metric is not offered
   (`geoDimensions`), and the CSV cell is empty.
 

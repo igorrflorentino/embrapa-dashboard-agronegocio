@@ -618,7 +618,7 @@ import './productOrigin.js';
                      q_count_stock: r.q_count_stock, q_count_flow: r.q_count_flow,
                      // The quantities that are 0 because the banco records every operation
                      // and the UF had none of that family (decorate.applyOperationCensus).
-                     ...(r.semOperacao ? { semOperacao: r.semOperacao } : {}) })),
+                     ...(r.noOperation ? { noOperation: r.noOperation } : {}) })),
     );
     // The snapshot's per-UF rows (`ufData`) are the banco's LATEST year, whatever the period:
     // the snapshot request carries no period. Until v1.108.21 they stood for every map year,
