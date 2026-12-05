@@ -71,9 +71,6 @@ _LITERAL_POR_DESENHO = {
         "Ramo de QUANTIDADE (massa/volume): só `total_qty_native` é lido; o leitor exige "
         "uma coluna de valor e ela é ignorada."
     ),
-    ("seam_cross.py", "_mass_by_year", "fetch_product_timeseries"): (
-        "Só lê a massa (`total_qty_native`), o denominador do coeficiente de exportação."
-    ),
     ("seam_base.py", "_export_price_halves", "cross_price_annual"): (
         "Preço de exportação (Cruzamento entre fontes) e preço FOB (Preço: porteira vs. FOB), "
         "em US$/kg: o mesmo US$ declarado da série `exp_value` ao lado, e o FOB se compara "
