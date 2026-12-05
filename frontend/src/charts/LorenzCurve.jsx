@@ -50,7 +50,12 @@ function LorenzCurve({ values = [], color = 'var(--viz-1)', xLabel = '', yLabel 
       line: { color: c, width: 2.2, shape: 'linear' },
       fill: 'tozeroy',
       fillcolor: withAlpha(c, 0.12),
-      hovertemplate: `${xLabel || '% acum.'}: %{x:.0%}<br>${yLabel || 'valor'} acum.: %{y:.0%}<extra></extra>`,
+      // Both shares written through window.fmtPctPart (seriesUtils.js), the panel's rule for a
+      // part of a whole, as FlagBars does (v1.108.28): `%{y:.0%}` read "0%" for the smallest
+      // units' share above zero, and "100%" one point before the whole. Whole percentages
+      // (`minDigits` 0) as before, between 1% and 99,5%.
+      customdata: xs.map((x, i) => [window.fmtPctPart(x, 0), window.fmtPctPart(ys[i], 0)]),
+      hovertemplate: `${xLabel || '% acum.'}: %{customdata[0]}<br>${yLabel || 'valor'} acum.: %{customdata[1]}<extra></extra>`,
       name: yLabel || 'Curva de Lorenz',
     });
   }

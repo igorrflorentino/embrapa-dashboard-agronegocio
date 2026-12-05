@@ -176,6 +176,78 @@ exportados e passa a nomear os anos que tirou.
   - A tela de Produtividade não diz a cobertura do rendimento pareado. Hoje não faria diferença (a
     cobertura é total), e o arquivo é de outra frente.
 
+## [1.108.37] - 2026-12-05
+
+**O texto ao passar o mouse não lê mais "0,00" num valor que não é zero.** Os gráficos
+formatavam o número no próprio modelo do texto do Plotly (`%{y:,.2f}`), com duas casas fixas em
+todo ponto, e depois das reformas monetárias o real nominal de antes de 1994 é minúsculo. No
+Perfil do produto da soja (PAM), em reais nominais, 1974 tem R$ 0,0028 de valor e R$ 3,6·10⁻¹⁰
+por tonelada, e o texto dizia "1974  0,00" nos dois cartões. Medido hoje nesse produto: "0,00" em
+2 anos do valor e em 17 do preço (1974–1990). Nas séries nacionais do acervo, em reais nominais:
+60 pontos de valor da PAM e 47 do PPM, e 238 de preço por tonelada (PAM 169, PEVS 23, PPM 46;
+contados só nas séries de massa, onde a unidade da tela foi conferida). O MDIC COMEX e o UN
+COMTRADE começam depois do real.
+
+### Corrigido
+- **Uma regra só, em `_base.jsx`: o gráfico escreve o número, e o modelo só o insere.**
+  - `ptBrHoverNumber` segue o `fmtPctSig`: duas casas, como antes, e, entre zero e um, as casas
+    que o primeiro algarismo significativo pede. Em 1974, o valor passa a "0,003" e o preço a
+    "0,0000000004"; em 1990, o preço vai de "0,00" a "0,003".
+  - De 0,01 para cima, o texto é o de antes, caractere por caractere: o número arredonda como o
+    d3 arredondava (`toFixed` sobre o valor binário). Numa sonda de 58.040 valores, positivos e
+    negativos, de 0,01 a 10¹⁶, nenhum mudou. A primeira versão usava `toLocaleString`, que
+    arredonda o decimal (2,675 dá "2,68", e o d3 dava "2,67"), e mudava o último dígito de 2.272
+    deles.
+  - A alternativa, a magnitude de cada ponto (`magnitudeParts`), foi descartada: os gráficos
+    recebem o valor já na unidade do eixo, e o texto discordaria do eixo.
+- **Os 13 gráficos que formatavam o número no modelo**: os quatro de linha; as áreas e as barras
+  empilhadas; as barras de região e de ranking (`BarChart`, inclusive a base que ele mostra ao
+  lado, como a área colhida, que segue sem casas e, abaixo de um, ganha a casa do primeiro
+  algarismo significativo: 0,4 ha lia "0"); o mapa de calor, célula a célula; a variação anual
+  (`YoYBars`: uma variação abaixo de 0,005% dizia "0,00%", "não mudou"); e, na Defasagem safra →
+  embarque, o perfil mensal e a correlação por defasagem (`LagBars`: "r = 0,00"). Essa perspectiva
+  ainda é uma demonstração, com valores ilustrativos: o IBGE não publica produção mensal.
+- **Curva de Lorenz**: as participações passam pelo `fmtPctPart`, como as do gráfico "Por
+  produto" da Qualidade (v1.108.28). O `.0%` escrevia "0%" para uma participação acima de zero e
+  "100%" um ponto antes do todo.
+- **O ano que o `withMissingYears` (v1.108.35) acrescenta leva junto o seu lugar no texto**: o
+  preenchimento estende também `hovertext`, `customdata` e `text`. Sem isso, cada ano depois do
+  buraco mostraria o texto do ano anterior.
+
+### Testes
+- 26 testes novos e 4 alterados de propósito.
+  - `hoverFormatGuard.test.js` é uma varredura: nenhum texto do SPA traz um número formatado num
+    modelo do Plotly (`%{nome:formato}`). Lê pela árvore sintática, então comentários ficam de
+    fora, e um formato de data (`%{x|%Y}`) passa. Sobre o código anterior, nomeia 16 formatos em
+    14 modelos de 13 arquivos.
+  - `hoverText.test.jsx`: o texto que cada um dos 13 gráficos escreve para um valor abaixo de
+    0,01. `_base.test.jsx`: o `ptBrHoverNumber`, contra o texto que o d3 escrevia nos casos de
+    arredondamento. `isolatedPoints.test.js`: o texto que acompanha o ano acrescentado.
+  - Os alterados: três do `LineChart` e um do `YoYBars` fixavam o modelo antigo.
+- Contraprova: com os 15 arquivos de código anteriores e os testes novos, 28 dos 30 falham. Os 2
+  que passam são os autotestes do detector da varredura, que leem código escrito no próprio
+  teste.
+
+### Validação
+- Prévia local contra os dados de produção (só leitura), no Perfil do produto da soja (PAM) em
+  reais nominais, lido no texto que o Plotly desenha, antes e depois. Valor: 1974 de "0,00" a
+  "0,003", 1975 de "0,00" a "0,004", 1976 de "0,01" a "0,006". Preço: 1974 de "0,00" a
+  "0,0000000004", 1990 de "0,00" a "0,003". Iguais antes e depois: 1993 e 2025 ("3,69",
+  "1.907,28", "315.194.933.000,00"). Tudo como previsto antes da leitura.
+- No Plotly de verdade, também os outros formatos de modelo:
+  - o ranking de UFs ("MT  90.342.152.000,00");
+  - o mapa de calor da Geografia, célula a célula ("Norte · 1974" e, na linha de baixo,
+    "0,00000004 R$"; nessa cena, 33 das 257 células positivas escreviam "0,00");
+  - a curva de Lorenz da Concentração ("valor acum.: 0,0002%", onde o `.0%` escrevia "0%").
+
+### Notas
+- A mesma família do "0,00", fora do alcance da varredura, que lê modelos do Plotly e não
+  formatadores em JavaScript. Visto no código, não medido: o rótulo na ponta da barra do
+  `BarChart` (`ptBrMagnitude`, no máximo uma casa abaixo de 10) escreve "0" para um valor abaixo
+  de 0,05; o formatador padrão do `SankeyChart` (`maximumFractionDigits: 2`), que o Balanço da
+  cadeia usa sem passar o seu, escreve "0" abaixo de 0,005. O Balanço da cadeia ainda é uma
+  demonstração, com valores ilustrativos: hoje nenhum número real passa por esse formatador.
+
 ## [1.108.36] - 2026-12-04
 
 **O Cruzamento entre fontes desenha só o que o seletor de séries oferece, e diz quando o preço de
