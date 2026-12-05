@@ -101,7 +101,7 @@ família, cada um medido antes de mudar.
   deixa esses anos de fora. Um código exportado em março em um só de dez anos: o mapa mostra um
   valor e nove zeros em março, e o perfil dá como média de março o valor daquele ano.
 
-## [1.108.40] - 2026-12-04
+## [1.108.37] - 2026-12-05
 
 **O texto ao passar o mouse não lê mais "0,00" num valor que não é zero.** Os gráficos
 formatavam o número no próprio modelo do texto do Plotly (`%{y:,.2f}`), com duas casas fixas em
