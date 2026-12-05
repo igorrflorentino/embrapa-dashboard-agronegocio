@@ -69,6 +69,41 @@ export function ptBrMagnitude(v, digits = null) {
   return suffix ? `${txt} ${suffix}` : txt;
 }
 
+/** `toFixed` takes no more decimals than this. Only a value under 10⁻¹⁰⁰ would need them, far
+ *  below anything this data holds (the smallest measured is 3.6·10⁻¹⁰). */
+const MAX_HOVER_DIGITS = 100;
+
+/** The figure a hover label writes, in pt-BR: `minDigits` decimals (two, as the templates'
+ *  `%{y:,.2f}` wrote them), and between zero and one the decimals its first significant digit
+ *  needs, so a value that is not zero never reads as zero. The rule is window.fmtPctSig's
+ *  (seriesUtils.js), applied to any figure. `minDigits` 0 suits a count or an area ("1.235").
+ *  An absent value is "—".
+ *
+ *  A d3 format in a hovertemplate fixes the decimals for every point, and `%{y:,.2f}` wrote
+ *  "0,00" for values that are not zero. Measured on 2026-12-04 in the Perfil do produto of
+ *  PAM soja in nominal R$: the currency reforms leave 1974 at R$ 0,0028 of value and
+ *  R$ 3,6·10⁻¹⁰ per t, and the hover read "0,00" in 2 years of the value and 17 of the price.
+ *  So a chart writes its figures through this into `hovertext` (or `customdata`), and its
+ *  template only inserts them: hoverFormatGuard.test.js fails on a template that formats a
+ *  number itself.
+ *
+ *  It rounds the way d3 did, with `toFixed` on the binary value (2,675 is 2,67499…, so
+ *  "2,67"), and groups the way d3 did, so at and above 0,01 the text is the one `,.2f` wrote,
+ *  character for character. `toLocaleString` would round the decimal 2,675 up to "2,68":
+ *  one in 26 values above 0,01 would have changed in its last digit (measured on 58.040). */
+export function ptBrHoverNumber(v, minDigits = 2) {
+  const n = v == null || v === '' ? NaN : Number(v);
+  if (!Number.isFinite(n)) return '—';
+  const a = Math.abs(n);
+  const digits = a > 0 && a < 1
+    ? Math.min(MAX_HOVER_DIGITS, Math.max(minDigits, Math.ceil(-Math.log10(a))))
+    : minDigits;
+  const [whole, frac] = Math.abs(n).toFixed(digits).split('.');
+  const text = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (frac ? `,${frac}` : '');
+  // A sign only on a figure that is not zero: d3 wrote "0,00" for −0, not "-0,00".
+  return n < 0 && /[1-9]/.test(text) ? `-${text}` : text;
+}
+
 /** A small set of "nice" axis ticks over [0, max], labelled in pt-BR magnitude
  *  words (ptBrMagnitude). Returns { tickvals, ticktext } for a Plotly y-axis so
  *  the value axis reads "15 bi / 10 bi / 5 bi" instead of the SI "15G / 10G / 5G"

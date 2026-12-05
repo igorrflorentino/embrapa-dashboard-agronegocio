@@ -115,6 +115,31 @@ describe('withMissingYears — a year the array skips becomes a null', () => {
     expect(out.x).toEqual([2000, 2001, 2002]);
     expect(out.y).toEqual([1, null, 2]);
   });
+
+  it('pads the hover text and the other per-point arrays with the years, so each label stays at its year', () => {
+    // Plotly reads hovertext[i] for the point at x[i]: padding x and y alone would have
+    // handed 2023 the label written for 2021.
+    const a = line([2021, 2023], [1, 0.0028], {
+      hovertext: ['1,00', '0,003'],
+      customdata: [[1, 'a'], [2, 'b']],
+      text: ['um', 'dois'],
+    });
+    const out = withMissingYears(a);
+    expect(out.x).toEqual([2021, 2022, 2023]);
+    expect(out.hovertext).toEqual(['1,00', null, '0,003']);
+    expect(out.customdata).toEqual([[1, 'a'], null, [2, 'b']]);
+    expect(out.text).toEqual(['um', null, 'dois']);
+    expect(a.hovertext).toEqual(['1,00', '0,003']);
+  });
+
+  it('pads only the per-point arrays the line carries, as far as x and y go', () => {
+    // A single text for every point is not per point: it stays as it is. An array longer
+    // than x and y is read only as far as they go, as Plotly does.
+    const out = withMissingYears(line([2000, 2002], [1, 2], { text: 'Soja', hovertext: ['a', 'b', 'c'] }));
+    expect(out.text).toBe('Soja');
+    expect(out.hovertext).toEqual(['a', null, 'b']);
+    expect(out).not.toHaveProperty('customdata');
+  });
 });
 
 describe('drawnRuns — the stretches Plotly draws as one path', () => {

@@ -6,7 +6,7 @@
 //   months  : string[12]
 //   markers : [{ month, color }]
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, vizPalette } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette } from './_base';
 
 function MonthlyOverlay({ series = [], months = [], markers = [], label = '' }) {
   const palette = vizPalette();
@@ -22,7 +22,9 @@ function MonthlyOverlay({ series = [], months = [], markers = [], label = '' }) 
       mode: 'lines+markers',
       line: { color: c, width: 2.4, shape: 'linear' },
       marker: { color: c, size: 5 },
-      hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra>' + (s.name || '') + '</extra>',
+      // Each figure written by the chart (ptBrHoverNumber), never "0,00" for a value above zero.
+      hovertext: (s.data || []).map((v) => ptBrHoverNumber(v)),
+      hovertemplate: '<b>%{x}</b>  %{hovertext}<extra>' + (s.name || '') + '</extra>',
       name: s.name || '',
     };
   });

@@ -8,7 +8,7 @@
 // axis, the SECOND to the RIGHT. Series sharing a unit share an axis. The view
 // caps dual-axis mode at 2 distinct units, so we only ever wire two axes.
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
 import { withIsolatedPoints } from './isolatedPoints';
 
 // `showLegend` defaults true (the Plotly-native legend). Set it false when the
@@ -45,7 +45,9 @@ function DualAxisLineChart({ series = [], height = 200, showLegend = true }) {
         // Series sharing a unit share an axis; the second unit overlays on yaxis2.
         yaxis: onRight ? 'y2' : 'y',
         name,
-        hovertemplate: `<b>%{x}</b>  %{y:,.2f}${s.unit ? ` ${s.unit}` : ''}<extra>${name}</extra>`,
+        // Each figure written by the chart (ptBrHoverNumber), never "0,00" for a value above zero.
+        hovertext: (s.data || []).map((d) => ptBrHoverNumber(d.v)),
+        hovertemplate: `<b>%{x}</b>  %{hovertext}${s.unit ? ` ${s.unit}` : ''}<extra>${name}</extra>`,
       };
     }),
     { linkLegend: showLegend },
