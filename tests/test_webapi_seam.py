@@ -2852,6 +2852,119 @@ def test_cross_series_comex_exp_value_scales_to_bi(monkeypatch):
     assert out["unit"] == "US$ bi" and out["points"] == [{"y": 2022, "v": 3.0}]
 
 
+# ── valueColumn: what a cross series' value IS (v1.108.39) ─────────────────────────────────
+# The Cruzamento does not follow the strip's convention: each series is read in a convention the
+# BFF fixes (the PEVS value corrected by the IPCA, the trade in declared dollars). `priceBase`
+# alone cannot tell the screen which: it is null for a nominal series AND for a corrected one
+# whose tables lack the base columns. `valueColumn` names the column read, and the screen's
+# "corrigido pelo IPCA" / "valores nominais" come from it, so it must BE the column read — not a
+# second copy of it that can drift. This drives every series the picker offers through its real
+# reader path down to the SQL builder, and compares.
+
+
+def test_cross_series_value_column_is_the_column_its_reader_sums(monkeypatch):
+    seam, base, cross = _seam(), _base(), _cross()
+    _served_coverage(monkeypatch, seam)
+    lido: dict = {}
+
+    # PEVS value: the overview reader is told the column to sum, and dates it (the base columns
+    # a mart built since v1.105.0 carries), so the payload's `priceBase` names a column too.
+    def overview(**k):
+        lido["coluna"] = k["value_column"]
+        return pd.DataFrame(
+            [
+                {
+                    "reference_year": 2020,
+                    "total_value": 1e9,
+                    "price_base_month": "2026-10-01",
+                    "price_base_fx_date": None,
+                }
+            ]
+        )
+
+    # PEVS quantity: what is drawn is `total_qty_native`, whatever value column rides along.
+    def timeseries(*a, **k):
+        lido["coluna"] = None
+        return pd.DataFrame(
+            [
+                {"reference_year": 2020, "total_qty_native": 1e3, "family": f}
+                for f in ("massa", "volume")
+            ]
+        )
+
+    # Trade: the gateway's own SQL builder, through the uncached reader, says what it sums.
+    def cross_annual(table, *, measure_column, **k):
+        lido["coluna"] = measure_column if measure_column.startswith("val_") else None
+        return "select 1", {}
+
+    # The export price: the value half of the price, through its uncached reader.
+    def cross_price_annual(table, *, value_column, **k):
+        lido["coluna"] = value_column
+        return "select 1", {}
+
+    vazio = pd.DataFrame(
+        columns=["reference_year", "value", "total_value", "priced_value", "priced_qty"]
+    )
+    settings = Settings(gcp_project_id="p")
+    monkeypatch.setattr(seam.gateway, "fetch_production_overview", overview)
+    monkeypatch.setattr(seam.gateway, "fetch_product_timeseries", timeseries)
+    monkeypatch.setattr(
+        seam.gateway, "_fetch_cross_series_cached", seam.gateway._fetch_cross_series_cached.uncached
+    )
+    monkeypatch.setattr(seam.gateway.sqlbuild, "cross_annual", cross_annual)
+    monkeypatch.setattr(seam.gateway.sqlbuild, "cross_price_annual", cross_price_annual)
+    monkeypatch.setattr(seam.gateway, "run_query", lambda sql, params: vazio)
+    monkeypatch.setattr(seam.gateway, "get_settings", lambda: settings)
+    monkeypatch.setattr(base, "_export_price_halves", base._export_price_halves.uncached)
+    monkeypatch.setattr(base, "get_settings", lambda: settings)
+
+    vistos, datadas = {}, []
+    for key in cross.CROSS_DISPLAY_UNIT:
+        banco, metric = key.split(":")
+        lido.clear()
+        out = seam.cross_series(banco, metric, 2020, 2020)
+        assert "coluna" in lido, f"{key}: no reader was reached"
+        assert out["valueColumn"] == lido["coluna"], key
+        vistos[key] = out["valueColumn"]
+        # A base dates the column the value was read from: the PEVS reader writes the column
+        # by hand twice (the read and the payload) and `_cross_value_column` once more, three
+        # copies of one fact that this keeps in step.
+        if out["priceBase"] is not None:
+            assert out["priceBase"]["column"] == out["valueColumn"], key
+            datadas.append(key)
+
+    # The invariant is not vacuous: the two corrected series carried a base.
+    assert datadas == ["ibge_pevs:prod_value", "ibge_pevs:silv_value"]
+
+    # And what that is, today: the PEVS value corrected by the IPCA, every trade value and the
+    # export price in declared dollars, the quantities none.
+    assert vistos == {
+        "ibge_pevs:prod_value": "val_real_ipca_brl",
+        "ibge_pevs:prod_mass": None,
+        "ibge_pevs:prod_volume": None,
+        "ibge_pevs:silv_value": "val_real_ipca_brl",
+        "ibge_pevs:silv_mass": None,
+        "ibge_pevs:silv_volume": None,
+        "mdic_comex:exp_value": "val_yearfx_usd",
+        "mdic_comex:imp_value": "val_yearfx_usd",
+        "mdic_comex:exp_weight": None,
+        "mdic_comex:exp_price": "val_yearfx_usd",
+        "un_comtrade:exp_value": "val_yearfx_usd",
+        "un_comtrade:imp_value": "val_yearfx_usd",
+        "un_comtrade:world_exp": "val_yearfx_usd",
+    }
+
+
+def test_gateway_cross_value_column_names_the_summed_money_column():
+    gateway = _seam().gateway
+    for metric, spec in gateway._CROSS_METRICS.items():
+        esperado = spec[1] if spec[1].startswith("val_") else None
+        assert gateway.cross_value_column(metric) == esperado, metric
+    assert gateway.cross_value_column("mdic_comex:exp_weight") is None  # a weight is no money
+    assert gateway.cross_value_column("mdic_comex:exp_price") is None  # not served here
+    assert gateway.cross_value_column("not:a_metric") is None
+
+
 # ── _mass_by_year / _is_mass_basis ────────────────────────────────────────
 
 

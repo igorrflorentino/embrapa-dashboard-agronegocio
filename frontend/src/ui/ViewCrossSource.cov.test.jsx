@@ -385,11 +385,17 @@ describe('ViewCrossSource — dual-axis incompatibility (>2 unit families)', () 
   });
 
   it('shows the COMTRADE "UF não se aplica" note when a UF scope is set with a Comtrade series', () => {
-    const { container } = render(<ViewCrossSource value={{ ...threeUnitState(), mode: 'base100' }} onChange={vi.fn()} />);
-    const ufPicker = container.querySelector('.uf-picker');
-    fireEvent.change(ufPicker, { target: { value: 'PA' } });
+    // The UF is part of the selection since v1.108.39 (it was the view's own state).
+    const { container } = render(
+      <ViewCrossSource value={{ ...threeUnitState(), mode: 'base100', uf: 'PA' }} onChange={vi.fn()} />);
     expect(container.textContent).toContain('UN Comtrade');
     expect(container.textContent).toContain('permanecem nacionais');
+  });
+
+  it('control: no UF, no note', () => {
+    const { container } = render(
+      <ViewCrossSource value={{ ...threeUnitState(), mode: 'base100' }} onChange={vi.fn()} />);
+    expect(container.textContent).not.toContain('permanecem nacionais');
   });
 });
 
@@ -414,13 +420,43 @@ describe('ViewCrossSource — ratio panel (same-unit pair)', () => {
   });
 });
 
+// The UF is part of the selection since v1.108.39, like the series, the mode and the window.
+// It was the view's own useState: the citation and the link never saw it, and a Cruzamento cut
+// to Pará was cited, and shared, as national.
 describe('ViewCrossSource — per-UF scope', () => {
-  it('selecting a UF re-scopes the series (UfScopePicker onChange)', () => {
-    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
-    const ufPicker = container.querySelector('.uf-picker');
-    fireEvent.change(ufPicker, { target: { value: 'PA' } });
-    // Still renders without crashing; the picker reflects the new scope.
+  const pedidas = () => {
+    const pedidos = [];
+    const orig = window.crossSeries;
+    window.crossSeries = (b, m, opts = {}) => { pedidos.push({ ref: `${b}:${m}`, ...opts }); return orig(b, m, opts); };
+    return pedidos;
+  };
+
+  it('picking a UF asks for it in the selection, the rest of the selection kept', () => {
+    const onChange = vi.fn();
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={onChange} />);
+    fireEvent.change(container.querySelector('.uf-picker'), { target: { value: 'PA' } });
+    expect(onChange).toHaveBeenCalledWith({ ...defaultState(), uf: 'PA' });
+  });
+
+  it('a selection cut to a UF reads every series in it, and the picker shows it', () => {
+    const pedidos = pedidas();
+    const { container } = render(<ViewCrossSource value={{ ...defaultState(), uf: 'PA' }} onChange={vi.fn()} />);
     expect(container.querySelector('.uf-picker').value).toBe('PA');
+    const janela = pedidos.filter((p) => p.y0 != null);   // the chips read without a window
+    expect(janela.map((p) => p.ref)).toEqual(['ibge_pevs:prod_value', 'mdic_comex:exp_value']);
+    for (const p of janela) expect(p.states).toEqual(['PA']);
+  });
+
+  it('back to Brasil: the UF leaves the selection, and the series are national again', () => {
+    const onChange = vi.fn();
+    const { container } = render(<ViewCrossSource value={{ ...defaultState(), uf: 'PA' }} onChange={onChange} />);
+    fireEvent.change(container.querySelector('.uf-picker'), { target: { value: '' } });
+    expect(onChange).toHaveBeenCalledWith({ ...defaultState(), uf: '' });
+    const pedidos = pedidas();
+    render(<ViewCrossSource value={{ ...defaultState(), uf: '' }} onChange={vi.fn()} />);
+    const janela = pedidos.filter((x) => x.y0 != null);
+    expect(janela).toHaveLength(2);
+    for (const p of janela) expect(p.states).toBeUndefined();
   });
 });
 
@@ -456,9 +492,10 @@ describe('ViewCrossSource — extremo ausente', () => {
   });
 });
 
-// O mês-base de uma série corrigida (v1.105.0). "R$ bi" sozinho não diz de que reais: a
-// legenda e a dica do botão completam com o mês que a série traz do servidor. Uma série sem
-// base (quantidade, ou o US$ declarado) não ganha frase nenhuma — nem o texto genérico.
+// O mês-base de uma série corrigida (v1.105.0), e desde a v1.108.39 o índice. "R$ bi" sozinho
+// não diz de que reais: a legenda e a dica do botão completam com o índice e o mês que a série
+// traz do servidor. Uma série que não diz a coluna nem a base (quantidade, ou servidor anterior
+// à v1.108.39) não ganha frase nenhuma — nem o texto genérico.
 describe('ViewCrossSource — o mês a cujos preços está a série corrigida', () => {
   beforeEach(async () => { await import('./MonetaryNotes.jsx'); });
 
@@ -474,25 +511,180 @@ describe('ViewCrossSource — o mês a cujos preços está a série corrigida', 
   const legenda = (c, rotulo) => [...c.querySelectorAll('.xs-legend-item')]
     .find((el) => el.textContent.includes(rotulo)).querySelector('.xs-legend-src').textContent;
 
-  it('a legenda da série corrigida nomeia o mês; a outra não ganha frase', () => {
+  it('a legenda da série corrigida nomeia o índice e o mês; a outra não ganha frase', () => {
     comBase();
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
-    expect(legenda(container, 'Valor da produção')).toBe('IBGE · R$ mil · a preços de outubro de 2026');
+    expect(legenda(container, 'Valor da produção'))
+      .toBe('IBGE · R$ mil · corrigido pelo IPCA, a preços de outubro de 2026');
     expect(legenda(container, 'Valor exportado')).toBe('MDIC · US$ mil');
   });
 
-  it('a dica do botão completa a descrição da métrica com o mês', () => {
+  it('a dica do botão completa a descrição da métrica com a mesma frase', () => {
     comBase();
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
     const titulos = [...container.querySelectorAll('.xs-chip')].map((b) => b.getAttribute('title'));
-    expect(titulos).toContain('soma, a preços de outubro de 2026 · Valor');
-    expect(titulos).toContain('soma · Valor');   // o exportado: sem base, sem frase
+    expect(titulos).toContain('soma, corrigido pelo IPCA, a preços de outubro de 2026 · Valor');
+    expect(titulos).toContain('soma · Valor');   // o exportado: sem coluna, sem frase
   });
 
   it('sem base conhecida (tabelas ainda sem as colunas), nada é afirmado', () => {
     stubGlobals();
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
     expect(legenda(container, 'Valor da produção')).toBe('IBGE · R$ mil');
+  });
+});
+
+// ── What each series is, from its own response (v1.108.39) ──────────────────────────────────
+// The Cruzamento does not follow the strip's convention: the server fixes each series' own (the
+// PEVS value in R$ corrected by the IPCA, the trade in declared dollars). The screen said so of
+// neither, and the reference wrote the GLOBAL convention over both — "Nominal" over a corrected
+// series. `valueColumn` is the column the server read; a null `priceBase` alone cannot tell a
+// nominal series from a corrected one whose tables lack the base columns.
+describe('ViewCrossSource — what each series is (v1.108.39)', () => {
+  beforeEach(async () => { await import('./MonetaryNotes.jsx'); });
+
+  const legenda = (c, rotulo) => [...c.querySelectorAll('.xs-legend-item')]
+    .find((el) => el.textContent.includes(rotulo)).querySelector('.xs-legend-src').textContent;
+  // Each served series gets the column the BFF names for it (seam_cross._cross_value_column).
+  const comColunas = (colunas, extra = {}) => {
+    const orig = window.crossSeries;
+    window.crossSeries = (b, m, opts) => {
+      const s = orig(b, m, opts);
+      const k = `${b}:${m}`;
+      if (!s) return s;
+      return { ...s, ...(k in colunas ? { valueColumn: colunas[k] } : {}), ...(extra[k] || {}) };
+    };
+  };
+  const BASE = { column: 'val_real_ipca_brl', month: '2026-10', fxDate: null };
+
+  it('declared dollars say they are nominal, and the screen adds the nominal-series caveat', () => {
+    comColunas(
+      { 'ibge_pevs:prod_value': 'val_real_ipca_brl', 'mdic_comex:exp_value': 'val_yearfx_usd' },
+      { 'ibge_pevs:prod_value': { priceBase: BASE } });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(legenda(container, 'Valor da produção'))
+      .toBe('IBGE · R$ mil · corrigido pelo IPCA, a preços de outubro de 2026');
+    expect(legenda(container, 'Valor exportado')).toBe('MDIC · US$ mil · valores nominais');
+    expect(container.querySelector('.nominal-series-note')).toBeTruthy();
+  });
+
+  it('control: a corrected series alone gets no nominal caveat', () => {
+    comColunas({ 'ibge_pevs:prod_value': 'val_real_ipca_brl' }, { 'ibge_pevs:prod_value': { priceBase: BASE } });
+    const { container } = render(<ViewCrossSource
+      value={{ ...defaultState(), series: [{ b: 'ibge_pevs', m: 'prod_value' }] }} onChange={vi.fn()} />);
+    expect(container.querySelector('.nominal-series-note')).toBeNull();
+  });
+
+  it('the export price, in declared dollars per kilo, is nominal too', () => {
+    comColunas({ 'mdic_comex:exp_price': 'val_yearfx_usd' });
+    const { container } = render(<ViewCrossSource
+      value={{ ...defaultState(), series: [{ b: 'mdic_comex', m: 'exp_price' }] }} onChange={vi.fn()} />);
+    expect(legenda(container, 'Preço médio')).toBe('MDIC · US$/kg · valores nominais');
+    expect(container.querySelector('.nominal-series-note')).toBeTruthy();
+  });
+
+  it('a corrected series served without its month names the index, never a guessed month', () => {
+    comColunas({ 'ibge_pevs:prod_value': 'val_real_ipca_brl' });   // priceBase null
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(legenda(container, 'Valor da produção'))
+      .toBe('IBGE · R$ mil · corrigido pelo IPCA, a preços do mês mais recente do índice');
+  });
+
+  it('a quantity gets no phrase', () => {
+    comColunas({ 'un_comtrade:world_qty': null });
+    const { container } = render(<ViewCrossSource
+      value={{ ...defaultState(), series: [{ b: 'un_comtrade', m: 'world_qty' }] }} onChange={vi.fn()} />);
+    expect(legenda(container, 'Quantidade mundial')).toBe('Comtrade · kg');
+    expect(container.querySelector('.nominal-series-note')).toBeNull();
+  });
+
+  it('a series on its way claims nothing: "…" for the unit, no phrase, no caveat', () => {
+    comColunas({ 'mdic_comex:exp_value': 'val_yearfx_usd' },
+      { 'mdic_comex:exp_value': { loading: true, unit: '', points: [] } });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(legenda(container, 'Valor exportado')).toBe('MDIC · …');
+    expect(container.querySelector('.nominal-series-note')).toBeNull();
+    // The chip's tooltip reads the same response, through the same phrase.
+    const chip = [...container.querySelectorAll('.xs-chip')].find((b) => b.textContent.includes('Valor exportado'));
+    expect(chip.getAttribute('title')).toBe('soma · Valor');
+  });
+
+  describe('corrected values of years up to 1994 are indicative', () => {
+    // A series whose first value ON SCREEN is `inicio`, in the column given.
+    const desde = (inicio, coluna, pontos) => {
+      window.crossCommonWindow = () => ({ y0: 1990, y1: 2020, union: [1990, 2020] });
+      window.crossSeries = (b, m) => {
+        const s = SERIES[`${b}:${m}`];
+        if (!s) return null;
+        return { ...s, valueColumn: coluna, points: pontos || [{ y: inicio, v: 10 }, { y: 2020, v: 200 }] };
+      };
+    };
+    const umaSerie = { ...defaultState(), series: [{ b: 'ibge_pevs', m: 'prod_value' }] };
+
+    it('a series corrected by a Brazilian index from 1990 on gets the main screens\' note', () => {
+      desde(1990, 'val_real_ipca_brl');
+      const { container } = render(<ViewCrossSource value={umaSerie} onChange={vi.fn()} />);
+      expect(container.querySelector('.high-inflation-note')?.textContent)
+        .toContain('Valores corrigidos de anos até 1994 são indicativos.');
+    });
+
+    it('control: from 1995 on, no note', () => {
+      desde(1995, 'val_real_ipca_brl');
+      const { container } = render(<ViewCrossSource value={umaSerie} onChange={vi.fn()} />);
+      expect(container.querySelector('.high-inflation-note')).toBeNull();
+    });
+
+    it('control: the first value on screen counts, not the first year asked for', () => {
+      desde(1990, 'val_real_ipca_brl', [{ y: 1990, v: null }, { y: 1997, v: 10 }, { y: 2020, v: 200 }]);
+      const { container } = render(<ViewCrossSource value={umaSerie} onChange={vi.fn()} />);
+      expect(container.querySelector('.high-inflation-note')).toBeNull();
+    });
+
+    it('control: a nominal series from 1990 gets no note (its rule is the currency reforms)', () => {
+      desde(1990, 'val_yearfx_usd');
+      const { container } = render(<ViewCrossSource value={umaSerie} onChange={vi.fn()} />);
+      expect(container.querySelector('.high-inflation-note')).toBeNull();
+    });
+  });
+});
+
+// ── One reading for the view and the citation (v1.108.39) ───────────────────────────────────
+// The reference describes what the screen draws because both call window.crossReading: the same
+// crossSeries arguments, so the same cache keys — no second fetch, and the same price month.
+describe('ViewCrossSource — window.crossReading is what the view reads', () => {
+  const gravar = () => {
+    const pedidos = [];
+    const orig = window.crossSeries;
+    window.crossSeries = (b, m, opts = {}) => { pedidos.push([b, m, opts]); return orig(b, m, opts); };
+    return pedidos;
+  };
+
+  it.each([
+    ['the default window', defaultState()],
+    ['the researcher\'s years, clamped into the window', { ...defaultState(), y0: 2019, y1: 2031 }],
+    ['a UF', { ...defaultState(), uf: 'PA' }],
+  ])('%s: the same calls, with the same arguments', (_, st) => {
+    const daTela = gravar();
+    render(<ViewCrossSource value={st} onChange={vi.fn()} />);
+    const comJanela = daTela.filter(([, , o]) => o.y0 != null);   // the chips read without one
+    stubGlobals();
+    const daCitacao = gravar();
+    const leitura = window.crossReading(st);
+    expect(daCitacao).toEqual(comJanela);
+    expect(leitura.series.map((s) => s.key)).toEqual(['ibge_pevs:prod_value', 'mdic_comex:exp_value']);
+  });
+
+  it('clamps the years and keeps the UF it reads in', () => {
+    const l = window.crossReading({ ...defaultState(), y0: 2010, y1: 2031, uf: 'PA' });
+    expect([l.janela, l.y0, l.y1, l.uf]).toEqual([true, 2018, 2020, 'PA']);
+  });
+
+  it('no window known: nothing is read, and it says so', () => {
+    window.crossCommonWindow = () => ({ y0: null, y1: null, union: null, pending: true });
+    const pedidos = gravar();
+    const l = window.crossReading(defaultState());
+    expect([l.janela, l.y0, l.y1, l.series]).toEqual([false, null, null, []]);
+    expect(pedidos).toEqual([]);
   });
 });
 

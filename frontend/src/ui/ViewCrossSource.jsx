@@ -55,30 +55,61 @@ window.crossRefProblem = (b, m) => {
 const CS_COLORS = ['var(--viz-1)', 'var(--viz-3)', 'var(--viz-9)', 'var(--viz-10)'];
 const CS_MAX = window.CROSS_SERIES_MAX;
 
-function ViewCrossSource({ value, onChange }) {
-  const cs = value || window.DEFAULT_CROSS_STATE;
-  const set = (patch) => onChange && onChange({ ...cs, ...patch });
-
-  // Per-UF scoping (ephemeral, local — the cross views have no global filter bar).
-  // '' = Brasil (national). Only the UF-capable series (IBGE PEVS, MDIC COMEX)
-  // honour it; a COMTRADE series stays national (noted near the chart).
-  const [uf, setUf] = React.useState('');
-  const ufStates = uf ? [uf] : undefined;
-
-  // Only the pairs the view can draw (crossRefProblem). The decoder already drops a pair it can
-  // judge from the link alone; this is the second guard, and the only one for a banco whose lack
-  // of data is known after its maturity loads. A pair that falls here is named in the note of
-  // the picker and leaves the selection (the effect below), so the hero, the citation and the
-  // link stop naming a series nobody sees. With nothing left to draw, the default comparison
-  // opens, and the note says so.
-  const refKey = (r) => r.b + ':' + r.m;
+// What the Cruzamento reads for a selection, computed in ONE place for the two readers that must
+// agree (v1.108.39): the view draws it, and the citation (AppShell) describes it. Both ask
+// window.crossSeries with the same arguments, so they read the same cached responses, one key per
+// series, and the reference names the window, the UF and the convention of the series on screen.
+// Until then the reference wrote the active banco's period and the global convention.
+//   validas/fora  the pairs the view can draw, and the ones it cannot (crossRefProblem). The
+//                 decoder already drops a pair it can judge from the link alone; this is the second
+//                 guard, and the only one for a banco whose lack of data is known after its
+//                 maturity loads
+//   refs          what is drawn: the valid pairs, or the default comparison when none is left
+//   common        crossCommonWindow over the refs; `janela` says whether it is known
+//   y0/y1         the window in effect: the researcher's years clamped into `common`
+//   uf            the UF the series are cut to; '' is Brasil
+//   series        one crossSeries result per ref, in the refs' order; no window, no read
+window.crossReading = function crossReading(cs) {
   const avaliadas = (cs.series || []).map((r) => ({ r, motivo: window.crossRefProblem(r.b, r.m) }));
   const validas = avaliadas.filter((x) => !x.motivo).map((x) => x.r);
   const fora = avaliadas.filter((x) => x.motivo)
-    .map(({ r, motivo }) => ({ ref: refKey(r), b: r.b, m: r.m, motivo }));
+    .map(({ r, motivo }) => ({ ref: `${r.b}:${r.m}`, b: r.b, m: r.m, motivo }));
   const refs = validas.length || !fora.length
     ? validas
     : window.DEFAULT_CROSS_STATE.series.filter((r) => !window.crossRefProblem(r.b, r.m));
+  // Common comparable window: the intersection of the bancos' SERVED coverage
+  // (/api/source-meta), plus their union. Until v1.108.39 it came from a literal year pair per
+  // metric, which froze where it was typed (the landing pair closed at 2024 with 2025 complete).
+  // Unknown while that read is on its way (`pending`): the screen waits, never guesses.
+  const common = window.crossCommonWindow(refs.map((r) => ({ banco: r.b, metric: r.m })));
+  const janela = common.y0 != null && common.y1 != null;
+  const clamp = (y) => Math.min(common.y1, Math.max(common.y0, y));
+  const y0 = janela ? clamp(cs.y0 || common.y0) : null;
+  const y1 = janela ? clamp(cs.y1 || common.y1) : null;
+  const uf = cs.uf || '';
+  const states = uf ? [uf] : undefined;
+  const series = (janela ? refs : []).map((r) => window.crossSeries(r.b, r.m, { y0, y1, states }));
+  return { validas, fora, refs, common, janela, y0, y1, uf, series };
+};
+
+function ViewCrossSource({ value, onChange }) {
+  const cs = value || window.DEFAULT_CROSS_STATE;
+  const set = (patch) => onChange && onChange({ ...cs, ...patch });
+  const leitura = window.crossReading(cs);
+
+  // Per-UF scoping (the cross views have no global filter bar). '' = Brasil (national). Only the
+  // UF-capable series (IBGE PEVS, MDIC COMEX) honour it; a COMTRADE series stays national (noted
+  // near the chart). Part of the selection since v1.108.39, like the series, the mode and the
+  // window: each series is asked for in it, and the citation and the link carry it. Until then
+  // it was the view's own state, and a Cruzamento cut to one UF was cited as national.
+  const uf = leitura.uf;
+  const setUf = (v) => set({ uf: v || '' });
+
+  // A pair that cannot be drawn is named in the note of the picker and leaves the selection (the
+  // effect below), so the hero, the citation and the link stop naming a series nobody sees. With
+  // nothing left to draw, the default comparison opens, and the note says so.
+  const refKey = (r) => r.b + ':' + r.m;
+  const { validas, fora, refs } = leitura;
   const abriuPadrao = !!cs.fallback || (!validas.length && fora.length > 0);
   const ignoradas = [...(cs.ignored || []), ...fora];
   // No deps on purpose: it runs after every render and acts only while something is left to
@@ -89,16 +120,10 @@ function ViewCrossSource({ value, onChange }) {
   });
   const selectedKeys = refs.map(refKey);
 
-  // Common comparable window: the intersection of the bancos' SERVED coverage
-  // (/api/source-meta), plus their union. Until v1.108.39 it came from a literal year pair per
-  // metric, which froze where it was typed (the landing pair closed at 2024 with 2025 complete).
-  // Unknown while that read is on its way (`pending`): the screen waits, never guesses.
-  const common = window.crossCommonWindow(refs.map(r => ({ banco: r.b, metric: r.m })));
-  const janela = common.y0 != null && common.y1 != null;
+  const { common, janela } = leitura;
   const semJanela = common.pending ? '…' : '—';
-  const clamp = (y) => Math.min(common.y1, Math.max(common.y0, y));
-  const effY0 = janela ? clamp(cs.y0 || common.y0) : null;
-  const effY1 = janela ? clamp(cs.y1 || common.y1) : null;
+  const effY0 = leitura.y0;
+  const effY1 = leitura.y1;
   const yearOpts = [];
   if (janela) for (let y = common.y0; y <= common.y1; y++) yearOpts.push(y);
 
@@ -112,13 +137,10 @@ function ViewCrossSource({ value, onChange }) {
   const rotuloAno = (y) => (y == null ? semJanela : parciais(y).length ? `${y} (parcial)` : `${y}`);
   const parciaisFim = parciais(effY1);
 
-  // Resolve each selected ref to an aligned series within the window. No window, no read.
-  const seriesResults = (janela ? refs : [])
-    .map((r, i) => {
-      const s = window.crossSeries(r.b, r.m, { y0: effY0, y1: effY1, states: ufStates });
-      if (!s) return null;
-      return { ...s, color: CS_COLORS[i % CS_COLORS.length], bancoShort: s.bancoMeta.short };
-    })
+  // Each selected ref's series within the window (crossReading). The colour follows the ref's
+  // place in the selection.
+  const seriesResults = leitura.series
+    .map((s, i) => (s ? { ...s, color: CS_COLORS[i % CS_COLORS.length], bancoShort: s.bancoMeta.short } : null))
     .filter(Boolean);
 
   // "10 meses no MDIC COMEX": the partial year's months, per banco, for the note.
@@ -221,6 +243,23 @@ function ViewCrossSource({ value, onChange }) {
   // null quando nenhum ponto da razão existe, e `ratioMean.toFixed(1)` derrubava a
   // perspectiva inteira. Ambos passam por pctBR/numBR, que já renderizam '—'.
   const ratioMean = ratioSeries ? window.meanPresent(ratioSeries.map(d => d.v)) : null;
+
+  // ── The caveats each series' own convention calls for (v1.108.39) ──────
+  // A series corrected by a Brazilian index (the column its response names) whose first value on
+  // screen is 1994 or before gets the main screens' HighInflationNote; the Cruzamento returned
+  // before it.
+  const inflacaoAlta = window.convencaoDaColuna && window.inflacaoAltaNoPeriodo
+    ? items
+      .map((it) => ({
+        conv: window.convencaoDaColuna(it.valueColumn || it.priceBase?.column),
+        inicio: it.points.find((p) => p.v != null)?.y ?? null,
+      }))
+      .find((x) => x.conv && window.inflacaoAltaNoPeriodo(x.conv, x.inicio)) || null
+    : null;
+  // Declared dollars with no correction (the trade series): what the Multi-fonte views say.
+  const temDolarNominal = window.serieNominal
+    ? items.some((it) => !it.loading && /^US\$/.test(it.unit || '') && window.serieNominal(it))
+    : false;
 
   // ── Chart series in the shape each chart expects ──────────────────────
   // Ano-base COMUM às séries exibidas (ver seriesUtils.commonBaseYear): indexar cada
@@ -331,11 +370,12 @@ function ViewCrossSource({ value, onChange }) {
                   const atCap = !on && refs.length >= CS_MAX;
                   const blocked = !bancoHasData;        // no data yet → not pickable
                   const dis = atCap || blocked;
-                  // The month a corrected series is at, from the response the unit below
-                  // already reads (v1.105.0). Only a corrected series carries one.
+                  // What the value is, from the response the unit below already reads: the
+                  // legend's phrase (v1.108.39; the month alone since v1.105.0). A quantity, or
+                  // a series still on its way, gets none.
                   const serie = blocked ? null : window.crossSeries(b.id, m.id, {});
-                  const pb = serie && serie.priceBase;
-                  const descricao = pb && window.precosDe ? `${m.agg}, ${window.precosDe(pb)}` : m.agg;
+                  const corr = serie && window.correcaoDaSerie ? window.correcaoDaSerie(serie) : null;
+                  const descricao = corr ? `${m.agg}, ${corr}` : m.agg;
                   return (
                     <button key={k}
                       className={'xs-chip' + (on ? ' on' : '') + (dis ? ' disabled' : '')}
@@ -438,14 +478,24 @@ function ViewCrossSource({ value, onChange }) {
               <span className="xs-legend-dot" style={{ background: it.color }}></span>
               <strong>{it.label}</strong>
               <span className="xs-legend-src">
-                {it.bancoShort} · {it.loading ? '…' : it.unit}
-                {/* The month a corrected series is at (v1.105.0): "R$ bi" alone does not say
-                    whose reais. Only PEVS's production value is corrected here. */}
-                {it.priceBase && window.precosDe ? ` · ${window.precosDe(it.priceBase)}` : ''}
+                {/* What the value is, from the series' own response: the index and the month of
+                    a corrected series, "valores nominais" for declared money (v1.108.39). "R$ bi
+                    · a preços de outubro de 2026" (v1.105.0) did not say by which index, and the
+                    trade series did not say they are not corrected at all. */}
+                {[it.bancoShort, it.loading ? '…' : it.unit,
+                  window.correcaoDaSerie ? window.correcaoDaSerie(it) : null]
+                  .filter(Boolean).join(' · ')}
               </span>
             </span>
           ))}
         </div>
+        {/* The two caveats of the other screens, for the series that need them (v1.108.39):
+            corrected values of years up to 1994 are indicative, and a nominal dollar series
+            compares years in dollars of different years. */}
+        {inflacaoAlta && window.HighInflationNote && (
+          <window.HighInflationNote conventions={inflacaoAlta.conv} start={inflacaoAlta.inicio} />
+        )}
+        {temDolarNominal && window.NominalSeriesNote && <window.NominalSeriesNote />}
         {/* The partial last year, named with its months (v1.108.39), as the Visão geral does. */}
         {mesesParciais.length > 0 && (
           <p className="caption" style={{ padding: '8px 4px 0' }}>

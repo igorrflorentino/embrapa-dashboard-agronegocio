@@ -151,6 +151,47 @@ describe('?xm=, ?xy0= and ?xy1= without ?xs= still open what they ask', () => {
   });
 });
 
+// The UF the series are cut to travels as `?xu=` since v1.108.39. It was the view's own state:
+// the reference left it out, and its "Disponível em" reopened a Cruzamento of Pará as national.
+// Now the reference names it ("Território: Pará (PA)"), and the link must reopen it.
+describe('?xu= — the UF the series are cut to', () => {
+  it('alone, it opens the default comparison in that UF', () => {
+    expect(decode('?v=cross_source&xu=PA').crossState).toEqual({
+      series: window.DEFAULT_CROSS_STATE.series, mode: 'base100', y0: null, y1: null, uf: 'PA',
+    });
+  });
+
+  it('every UF the picker offers opens itself', () => {
+    // The picker lists window.UF_DATA (Atoms.UfScopePicker); the decoder accepts the same list.
+    expect(window.UF_DATA).toHaveLength(27);
+    for (const { uf } of window.UF_DATA) {
+      expect(decode(`?v=cross_source&xs=ibge_pevs:prod_value&xu=${uf}`).crossState.uf, uf).toBe(uf);
+    }
+  });
+
+  it.each(['XX', 'pa', 'BR', '', 'PA,RS'])('?xu=%s, a UF the picker does not offer, opens Brasil', (xu) => {
+    const st = decode(`?v=cross_source&xs=ibge_pevs:prod_value&xu=${encodeURIComponent(xu)}`).crossState;
+    expect(st.series).toEqual([{ b: 'ibge_pevs', m: 'prod_value' }]);
+    expect(st).not.toHaveProperty('uf');
+  });
+
+  it('round trip: buildUrlState writes it on the Cruzamento, and it decodes back', () => {
+    const crossState = { series: [{ b: 'ibge_pevs', m: 'prod_value' }], mode: 'dual', y0: 2010, y1: 2020, uf: 'PA' };
+    const out = window.buildUrlState({ view: 'cross_source', isCross: true, crossState, summary: {} });
+    expect(out.xu).toBe('PA');
+    const q = new URLSearchParams(Object.entries(out).filter(([, v]) => v != null && v !== ''));
+    expect(decode(`?${q}`).crossState).toEqual(crossState);
+  });
+
+  it('`xu` is one of the link\'s keys, left empty for Brasil and on another view', () => {
+    const cs = { ...window.DEFAULT_CROSS_STATE, uf: '' };
+    expect(window.buildUrlState({ view: 'cross_source', isCross: true, crossState: cs, summary: {} }).xu).toBe('');
+    expect(window.buildUrlState({ view: 'overview', isCross: false, crossState: { ...cs, uf: 'PA' }, summary: {} }).xu)
+      .toBe('');
+    expect(window.URL_STATE_KEYS).toContain('xu');
+  });
+});
+
 describe('the link the decoder rewrites carries only what is drawn', () => {
   it('buildUrlState writes the kept pairs, never the ignored ones', () => {
     const st = decode('?v=cross_source&xs=comex:exp_value|ibge_pevs:prod_value&xm=xyz');
@@ -281,5 +322,13 @@ describe('the Cruzamento opened from the reported link', () => {
     const { container } = abre('?v=cross_source&xs=ibge_pevs:prod_value&xm=xyz');
     await carregou(container);
     expect(multiLineProps, 'no chart was drawn').toBeTruthy();
+  });
+
+  it('a link cut to a UF asks every series in it (v1.108.39)', async () => {
+    const { container } = abre('?v=cross_source&xs=ibge_pevs:prod_value|mdic_comex:exp_price&xu=PA');
+    await carregou(container);
+    const series = requests.filter((r) => r.startsWith('/api/cross/series?') && r.includes('y0='));
+    expect(series).toHaveLength(2);
+    for (const r of series) expect(new URLSearchParams(r.split('?')[1]).get('states'), r).toBe('PA');
   });
 });

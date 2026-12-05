@@ -67,6 +67,23 @@ def cross_metric_refs() -> list[dict]:
     return refs
 
 
+def _cross_value_column(banco_id: str, metric_id: str) -> str | None:
+    """The column a cross series' VALUE is read from, or None for a quantity.
+
+    ``priceBase`` alone cannot say it: it is null both for a nominal series and for a
+    corrected one whose tables lack the base columns, so the screen would have to guess
+    between "valores nominais" and "corrigido" (v1.108.39). The PEVS value series are read
+    corrected by the IPCA (:func:`_pevs_cross_points`); the trade series in the declared
+    dollars, and the export price divides those dollars by the weight of the same shipments.
+    """
+    if banco_id == "ibge_pevs":
+        metric = _metric_meta(banco_by_id("ibge_pevs"), metric_id) or {}
+        return "val_real_ipca_brl" if metric.get("family") == "currency" else None
+    if metric_id == "exp_price":
+        return gateway.cross_value_column(f"{banco_id}:exp_value")
+    return gateway.cross_value_column(f"{banco_id}:{metric_id}")
+
+
 def cross_series(
     banco_id: str,
     metric_id: str,
@@ -108,6 +125,9 @@ def cross_series(
         # declared US$). The metric's own text says "Valor real (IPCA)", and the screen
         # completes it with this month (v1.105.0).
         "priceBase": base,
+        # What the value IS, known even when no base dates it (v1.108.39): the legend and the
+        # citation of the Cruzamento name the index, or say the dollars are nominal.
+        "valueColumn": _cross_value_column(banco_id, metric_id),
     }
 
 
