@@ -1629,7 +1629,6 @@ from .seam_cross import (  # noqa: E402, F401  (re-exported at module end, inten
     _is_mass_basis,
     _market_share_latest,
     _market_share_series,
-    _mass_by_year,
     _metric_meta,
     _pevs_cross_points,
     _production_family_by_agrupamento,

@@ -9,6 +9,12 @@
 //                        analysis reflects a matrix edit after the next dbt build.
 // Both read real Gold/COMTRADE data and degrade to an honest empty state when absent.
 
+// The rules this file calls, imported where they are used, as MaterialityFloorNote does:
+// main.jsx loads both earlier, so in the app this is a no-op, and a test that mounts the view
+// alone runs the real coverage rule (window.pricedShareLow) instead of an undefined global.
+import './seriesUtils.js';
+import './CollapsingNameList.jsx';
+
 const { useState: useCaState, useEffect: useCaEffect } = React;
 
 // Hoisted to module scope: it closes over nothing (series arrives via props). Defined
@@ -47,7 +53,21 @@ function ViewValueAdded() {
   const mkSeries = (byLevel) => levels.map(id => ({ name: levelMeta(id).label, color: levelMeta(id).color, data: (byLevel || {})[id] || [] }));
   const areaSeries = mkSeries(data.byLevel);       // value · US$ bi
   const areaSeriesW = mkSeries(data.byLevelWeight); // volume · mil t
-  const priceSeries = mkSeries(data.byLevelPrice);  // unit price · US$/kg
+  // unit price · US$/kg. A level with no shipment in a year has NO price there (null, a gap
+  // in its line), never US$ 0/kg: the 0 drew a fall to the floor that never happened.
+  const priceSeries = mkSeries(data.byLevelPrice);
+
+  // Each level's price divides the value and the weight of the SAME shipments (v1.108.35), so
+  // a level-year whose shipments with both measures hold too little of its value says so, as
+  // Preço: porteira vs. FOB does (window.PRICED_SHARE_MIN). None does today: no COMEX
+  // shipment has a value without a weight.
+  const parcialPorAno = {};
+  levels.forEach(id => ((data.byLevelPrice || {})[id] || []).forEach(p => {
+    if (p.v == null || !window.pricedShareLow(p.pricedShare)) return;
+    (parcialPorAno[p.y] = parcialPorAno[p.y] || []).push(`${levelMeta(id).label} ${window.fmtPctSig(p.pricedShare)}`);
+  }));
+  const precoParcial = Object.keys(parcialPorAno).map(Number).sort((a, b) => a - b)
+    .map(y => `${y} (${parcialPorAno[y].join(' · ')})`);
 
   const predom = data.predominant;
   const predomLabel = predom ? levelMeta(predom.level).label : '—';
@@ -114,6 +134,17 @@ function ViewValueAdded() {
           <window.SectionHeader overline="Preço médio por nível · US$/kg nominais" title="Quanto vale o quilo em cada nível"
             action={<span className="caption">{data.premium ? 'prêmio ×' + caNum(data.premium, 1) : '—'}</span>} />
           <window.MultiLineChart series={priceSeries} valueKey="v" label="US$/kg nominais" height={260} trend />
+          <window.CollapsingNameList
+            titulo="Preço apoiado em parte do valor"
+            itens={precoParcial}
+            substantivo="anos"
+            regra={
+              <>
+                Nesses anos, parte do valor exportado no nível está em embarques sem peso líquido. Um
+                preço só pode ser calculado onde valor e peso existem juntos, e a porcentagem é quanto
+                do valor do nível no ano sustenta o preço exibido.
+              </>
+            } />
           <p className="caption" style={{ padding: '8px 4px 0' }}>
             O prêmio de processamento é o quociente entre o preço do nível <strong>mais processado</strong> e o do
             <strong> menos processado</strong> presentes — agregar valor é vender o quilo mais caro.
