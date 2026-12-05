@@ -42,7 +42,8 @@ function wirePlotlyEvents(el) {
 }
 
 import {
-  Plot, SHORT_YEAR_SPAN, baseLayout, ptBrLinearAxis, ptBrMagnitude, ptBrValueTicks, seriesMax, yearAxis,
+  Plot, SHORT_YEAR_SPAN, baseLayout, ptBrHoverNumber, ptBrLinearAxis, ptBrMagnitude, ptBrValueTicks, seriesMax,
+  yearAxis,
 } from './_base.jsx';
 
 beforeAll(() => {
@@ -146,6 +147,69 @@ describe('ptBrMagnitude / ptBrValueTicks (FINDING #9)', () => {
     expect(ptBrValueTicks(0)).toBe(null);
     expect(ptBrValueTicks(-5)).toBe(null);
     expect(ptBrValueTicks(NaN)).toBe(null);
+  });
+});
+
+describe('ptBrHoverNumber — the figure a hover label writes', () => {
+  // `%{y:,.2f}` in a hovertemplate wrote "0,00" for a value that is not zero. Measured on
+  // 2026-12-04, Perfil do produto, PAM soja, nominal R$: 1974 is R$ 0,0028 of value and
+  // R$ 3,6·10⁻¹⁰ per t, after the currency reforms.
+  it('never writes a value that is not zero as zero: it keeps the first significant digit', () => {
+    expect(ptBrHoverNumber(0.0028235770909090913)).toBe('0,003');
+    expect(ptBrHoverNumber(0.004187727636363636)).toBe('0,004');
+    // d3 rounded this one up to "0,01", 67% above the value.
+    expect(ptBrHoverNumber(0.005997801454545453)).toBe('0,006');
+    expect(ptBrHoverNumber(3.584799608900079e-10)).toBe('0,0000000004');
+    expect(ptBrHoverNumber(1e-12)).toBe('0,000000000001');
+    expect(ptBrHoverNumber(0.0099999)).toBe('0,010');
+    // A negative keeps its sign once it is not written as zero.
+    expect(ptBrHoverNumber(-0.0028)).toBe('-0,003');
+  });
+
+  it('writes, from 0,01 up, the very text d3 wrote for `,.2f` (Plotly\'s hover)', () => {
+    // The right-hand side is d3-format 1.4.5's output with Plotly's pt-BR locale, taken on
+    // 2026-12-04. The rounding cases are the point: d3 rounds the BINARY value with toFixed
+    // (2,675 is 2,67499…), and toLocaleString, which rounds the decimal, would write the
+    // number in brackets. A probe over 58.040 values, either sign, from 0,01 to 10¹⁶, found no
+    // difference.
+    const d3 = [
+      [0.01, '0,01'],
+      [0.015, '0,01'], // [0,02]
+      [0.025, '0,03'],
+      [0.995, '0,99'], // [1,00]
+      [1.005, '1,00'], // [1,01]
+      [2.675, '2,67'], // [2,68]
+      [9.995, '9,99'], // [10,00]
+      [99.995, '100,00'],
+      [999.995, '1.000,00'],
+      [1234.5, '1.234,50'],
+      [3.69, '3,69'],
+      [1907.2783103982456, '1.907,28'],
+      [64071.2, '64.071,20'],
+      [315194933000, '315.194.933.000,00'],
+      [673692536354.065, '673.692.536.354,06'], // [...354,07]
+      [-2.675, '-2,67'], // [-2,68]
+      [-1234.567, '-1.234,57'],
+    ];
+    for (const [v, text] of d3) expect(ptBrHoverNumber(v), String(v)).toBe(text);
+  });
+
+  it('writes zero as zero, without a sign, and an absence as "—"', () => {
+    expect(ptBrHoverNumber(0)).toBe('0,00');
+    expect(ptBrHoverNumber(-0)).toBe('0,00');
+    for (const v of [null, undefined, NaN, Infinity, '', 'x']) expect(ptBrHoverNumber(v)).toBe('—');
+    expect(ptBrHoverNumber('12.5')).toBe('12,50');
+  });
+
+  it('takes `minDigits` as the floor: 0 for a count or an area, as `,.0f` wrote it', () => {
+    // d3's `,.0f` on the same values: "1.235", "1.000.000", "4".
+    expect(ptBrHoverNumber(1234.5, 0)).toBe('1.235');
+    expect(ptBrHoverNumber(1000000.4, 0)).toBe('1.000.000');
+    expect(ptBrHoverNumber(3.5, 0)).toBe('4');
+    expect(ptBrHoverNumber(0, 0)).toBe('0');
+    // Below one it still keeps the first significant digit: `,.0f` wrote "0" for 0,4 ha.
+    expect(ptBrHoverNumber(0.4, 0)).toBe('0,4');
+    expect(ptBrHoverNumber(0.004, 0)).toBe('0,004');
   });
 });
 

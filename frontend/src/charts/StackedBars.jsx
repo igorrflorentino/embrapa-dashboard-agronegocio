@@ -10,7 +10,7 @@
 // O total de cada barra é a soma das faixas, então o eixo x é o mesmo do valor que
 // a tela mostra ao lado — nunca uma fração.
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor } from './_base';
 
 function StackedBars({
   rows = [],
@@ -34,18 +34,23 @@ function StackedBars({
     ...rows.map((r) => series.reduce((s, f) => s + (Number(r[f.id]) || 0), 0)),
   );
 
-  const traces = series.map((f) => ({
-    type: 'bar',
-    orientation: 'h',
-    name: f.label,
-    y: cats,
-    // `|| 0` aqui é a ausência de uma FAIXA numa barra cuja outra faixa existe: um
-    // estado que só extrai tem lavoura zero MEDIDA, não desconhecida. A recusa vive
-    // uma camada acima — quem não tem produção nenhuma não vira linha.
-    x: rows.map((r) => Number(r[f.id]) || 0),
-    marker: { color: resolveColor(f.color) },
-    hovertemplate: `<b>%{y}</b> · ${f.label}: %{x:,.2f}<extra></extra>`,
-  }));
+  const traces = series.map((f) => {
+    const band = {
+      type: 'bar',
+      orientation: 'h',
+      name: f.label,
+      y: cats,
+      // `|| 0` aqui é a ausência de uma FAIXA numa barra cuja outra faixa existe: um
+      // estado que só extrai tem lavoura zero MEDIDA, não desconhecida. A recusa vive
+      // uma camada acima — quem não tem produção nenhuma não vira linha.
+      x: rows.map((r) => Number(r[f.id]) || 0),
+      marker: { color: resolveColor(f.color) },
+      hovertemplate: `<b>%{y}</b> · ${f.label}: %{hovertext}<extra></extra>`,
+    };
+    // The figure the band draws, written by the chart (ptBrHoverNumber), never "0,00" for a
+    // value above zero. Read off `x`, so the text is always the bar's own figure.
+    return { ...band, hovertext: band.x.map((v) => ptBrHoverNumber(v)) };
+  });
 
   const layout = baseLayout({
     barmode: 'stack',
