@@ -21,6 +21,9 @@ import './seriesUtils.js';
 // The REAL notes (window.NominalSeriesNote) the price-spread and mirror charts render.
 import './MonetaryNotes.jsx';
 import './MaterialityFloorNote.jsx';
+// The REAL names of the PEVS tables (window.TABELA_OPTIONS): the export coefficient names its
+// halves with them, and a stub would let a renamed half pass green.
+import './filtersSchema.js';
 
 // pt-BR-ish stubs for the import-time-captured formatters.
 const numBR = (v, d = 0) => (v == null ? '—' : Number(v).toFixed(d));
@@ -51,6 +54,7 @@ function stubWidgets() {
   window.StackedBars = (props) => (
     <div className="stacked"
          data-series={(props.series || []).map((f) => f.id).join(',')}
+         data-labels={(props.series || []).map((f) => f.label).join('|')}
          data-ufs={(props.rows || []).map((r) => r.uf).join(',')} />
   );
   window.UfScopePicker = ({ value, onChange }) => (
@@ -140,9 +144,11 @@ describe('ViewExportCoef', () => {
           productionCrop: 200, exportV: 20, coefPct: 5 },
       ],
       timeseries: [{ y: 2010, v: 8 }, { y: 2020, v: 12 }],
-      // Since v1.108.41 the cumulative window comes from the server, and so do the refused years.
+      // Since v1.108.41 the cumulative window comes from the server, and so do the refused years
+      // and the tables of each half (açaí's: the native extraction and the crop).
       window: { y0: 2010, y1: 2020 },
       incompleteYears: [],
+      sideTables: { pevs: ['289'], pam: ['5457'] },
     };
   }
 
@@ -187,18 +193,19 @@ describe('ViewExportCoef', () => {
   });
 
   it('só extração: o sub do KPI não inventa uma metade de lavoura que não existe', () => {
-    // Carvão vegetal e castanha-do-pará têm `pam: []` no catálogo — a produção é
-    // inteiramente extrativa e o card deve dizer isso, não "lavoura 0,0".
+    // A castanha-do-pará tem `pam: []` no catálogo — a produção é inteiramente extrativa e o
+    // card deve dizer isso, não "lavoura 0,0". Since v1.108.41 the server says so in
+    // `sideTables`, instead of the screen guessing it from a zero.
     window.exportCoefficient = () => ({
       ...goodData(),
       national: { coefPct: 5, production: 1000, productionExtractive: 1000, productionCrop: 0 },
+      sideTables: { pevs: ['289'], pam: [] },
     });
     const { container } = render(<ViewExportCoef />);
     const sub = [...container.querySelectorAll('.kpi')]
       .find((e) => e.dataset.label === 'Produção considerada')
       .querySelector('.kpi-sub').textContent;
-    expect(sub).toContain('só extração nativa');
-    expect(sub).not.toContain('lavoura');
+    expect(sub).toBe('2 UFs · só extração');
   });
 
   it('o piso tira do topo a UF que produz quase nada, e a tela diz quem saiu', () => {
@@ -298,7 +305,7 @@ describe('ViewExportCoef', () => {
       });
       const { container } = render(<ViewExportCoef />);
       expect(nota(container).textContent).toMatch(
-        /^Anos fora do coeficiente: 2012–2014, sem a quantidade da lavoura plantada \(PAM\); 2026, sem a quantidade da extração nativa \(PEVS\)\. /);
+        /^Anos fora do coeficiente: 2012–2014, sem a quantidade da lavoura plantada; 2026, sem a quantidade da extração vegetal \(nativa\)\. /);
       expect(nota(container).textContent).toContain('Esses anos ficam como lacuna no gráfico e fora do acumulado (2015–2025).');
       // The cumulative figures are the server's window; the chart, the whole series. Before,
       // both said 2012–2026, and the KPI summed years the PAM never measured.
@@ -316,7 +323,7 @@ describe('ViewExportCoef', () => {
         incompleteYears: [{ y: 2026, missing: ['pam'] }],
       });
       const { container } = render(<ViewExportCoef />);
-      expect(nota(container).textContent).toMatch(/^Ano fora do coeficiente: 2026, sem a quantidade da lavoura plantada \(PAM\)\. /);
+      expect(nota(container).textContent).toMatch(/^Ano fora do coeficiente: 2026, sem a quantidade da lavoura plantada\. /);
       expect(nota(container).textContent).toContain('Esse ano fica como lacuna no gráfico, e sem ano completo não há acumulado.');
       expect(kpiSub(container, 'Coeficiente nacional')).toContain('acumulado —');
     });
@@ -336,10 +343,11 @@ describe('ViewExportCoef', () => {
         timeseries: [1997, 1998, 1999, 2003, 2010].map((y) => ({ y, v: null })),
         window: { y0: 2011, y1: 2020 },
         incompleteYears: [1997, 1998, 1999, 2003, 2010].map((y) => ({ y, missing: ['291'] })),
+        sideTables: { pevs: ['289', '291'], pam: [] },
       });
       const { container } = render(<ViewExportCoef />);
       expect(nota(container).textContent).toMatch(
-        /^Anos fora do coeficiente: 1997–1999, 2003 e 2010, sem a quantidade da silvicultura \(PEVS\)\. /);
+        /^Anos fora do coeficiente: 1997–1999, 2003 e 2010, sem a quantidade da silvicultura \(plantada\)\. /);
     });
   });
 
@@ -366,6 +374,7 @@ describe('ViewExportCoef', () => {
           coefPct: 0.01, production: 165307, productionExtractive: 165307, productionCrop: 0,
           ufs: 27,
         },
+        sideTables: { pevs: ['289', '291'], pam: [] },
         byUf: [
           produtora('MG', 'Minas Gerais', 100000, 16),
           produtora('PA', 'Pará', 20000, 1),
@@ -388,10 +397,10 @@ describe('ViewExportCoef', () => {
       const [extracao, silvicultura, ...resto] = linhasDaNota(container);
       expect(resto).toEqual([]);
       expect(extracao).toBe(
-        'Fora do coeficiente por UF, sem a quantidade da extração nativa (PEVS): ' +
+        'Fora do coeficiente por UF, sem a quantidade da extração vegetal (nativa): ' +
         'Rio de Janeiro (2013–2015). ');
       expect(silvicultura).toMatch(new RegExp(
-        '^Fora do coeficiente por UF, sem a quantidade da silvicultura [(]PEVS[)]: ' +
+        '^Fora do coeficiente por UF, sem a quantidade da silvicultura [(]plantada[)]: ' +
         'Acre [(]1997–2025[)], Pernambuco [(]2007–2009 e 2012–2014[)][.] ' +
         'Nesses anos o IBGE não publicou essa quantidade para a UF [(]sem dado, não zero[)]'));
       expect(silvicultura).toContain('Essas UFs ficam no mapa em cinza e fora do ranking e da composição.');
@@ -420,8 +429,9 @@ describe('ViewExportCoef', () => {
       const sub = [...container.querySelectorAll('.kpi')]
         .find((e) => e.dataset.label === 'Produção considerada').querySelector('.kpi-sub').textContent;
       // 27 UFs sum to the country's production; only 2 have a coefficient here. Counting
-      // the rows with production would say "2 UFs" beside a figure that sums 27.
-      expect(sub).toBe('27 UFs · só extração nativa');
+      // the rows with production would say "2 UFs" beside a figure that sums 27. And the half
+      // is both PEVS tables: "só extração nativa" left the planted half out.
+      expect(sub).toBe('27 UFs · só extração e silvicultura');
     });
 
     it('without the count (an app published before it), the rows with production, as before', () => {
@@ -433,7 +443,7 @@ describe('ViewExportCoef', () => {
       const { container } = render(<ViewExportCoef />);
       const sub = [...container.querySelectorAll('.kpi')]
         .find((e) => e.dataset.label === 'Produção considerada').querySelector('.kpi-sub').textContent;
-      expect(sub).toBe('2 UFs · só extração nativa');
+      expect(sub).toBe('2 UFs · só extração e silvicultura');
     });
 
     it('past ten UFs, the list folds into a count and a "Ver quais"', () => {
@@ -444,7 +454,7 @@ describe('ViewExportCoef', () => {
       const silvicultura = linhasDaNota(container)
         .find((t) => t.includes('silvicultura'));
       expect(silvicultura).toMatch(
-        /^Fora do coeficiente por UF, sem a quantidade da silvicultura \(PEVS\): 12 UFs\. /);
+        /^Fora do coeficiente por UF, sem a quantidade da silvicultura \(plantada\): 12 UFs\. /);
       const detalhes = [...container.querySelectorAll('details')]
         .find((d) => d.textContent.includes('Pernambuco'));
       expect(detalhes.querySelector('summary').textContent).toBe('Ver quais');
@@ -468,6 +478,195 @@ describe('ViewExportCoef', () => {
       expect(container.querySelectorAll('.pc-table tbody tr')).toHaveLength(1);
       expect(container.textContent).toContain('Fora do ranking por produção');
       expect(container.textContent).toContain('MG');
+    });
+  });
+
+  // v1.108.41: every text that names a half of the production derives from the tables the
+  // server says each survey of the agrupamento has a code in (`sideTables`), with the names of
+  // the "origem" filter. Until then the screen named the PEVS half "extração nativa" for every
+  // agrupamento, drew a PEVS half for soja and printed "extração 0,0" in its KPI, and said the
+  // coefficient summed "the two surveys" where there is one.
+  describe('as metades da produção, pelas tabelas de cada lado', () => {
+    const composicao = (container) => [...container.querySelectorAll('.sh')]
+      .find((e) => e.querySelector('.sh-ov').textContent === 'Composição da produção · por UF');
+    const kpiSub = (container) => container
+      .querySelector('[data-label="Produção considerada"] .kpi-sub').textContent;
+    const legenda = (container) => container.querySelector('.coef-composicao-legenda').textContent;
+    const mapa = (container) => [...container.querySelectorAll('.caption')]
+      .map((e) => e.textContent).find((t) => t.startsWith('O coeficiente compara'));
+    const DUAS_PESQUISAS = 'O IBGE mede cada metade numa pesquisa: a extração vegetal (nativa) na ' +
+      'PEVS e a lavoura plantada na PAM. As pesquisas são disjuntas, então somam sem duplicar.';
+
+    // The four shapes the 12 mass agrupamentos take, measured on prod 2026-12-05 (the national
+    // figures, in mil t, are the cumulative 1997–2025, açaí's 2018–2025).
+    it.each([
+      {
+        caso: 'açaí and castanha-de-caju: the native extraction and the crop',
+        sideTables: { pevs: ['289'], pam: ['5457'] },
+        national: { production: 14695.6, productionExtractive: 1876.4, productionCrop: 12819.2, ufs: 16 },
+        series: 'productionExtractive,productionCrop',
+        rotulos: 'Extração vegetal (nativa)|Lavoura plantada',
+        titulo: 'Quanto vem da extração e quanto vem da lavoura',
+        sub: 'extração 1876.4 · lavoura 12819.2 mil t',
+        legenda: DUAS_PESQUISAS,
+        mapa: 'dos mesmos produtos — somando as duas pesquisas de produção, a extração vegetal ' +
+          '(nativa) na PEVS e a lavoura plantada na PAM, porque a alfândega não distingue as ' +
+          'duas na saída. Pode passar',
+      },
+      {
+        caso: 'carvão vegetal: both PEVS tables, no PAM',
+        sideTables: { pevs: ['289', '291'], pam: [] },
+        national: { production: 165307.4, productionExtractive: 165307.4, productionCrop: 0, ufs: 27 },
+        series: 'productionExtractive',
+        rotulos: 'Extração vegetal (nativa) e silvicultura (plantada)',
+        titulo: 'Toda a produção vem da extração e da silvicultura',
+        sub: '27 UFs · só extração e silvicultura',
+        legenda: 'Toda a produção que o coeficiente considera vem da extração vegetal (nativa) e ' +
+          'da silvicultura (plantada), na PEVS; o agrupamento não tem código na PAM. As duas ' +
+          'são disjuntas, então somam sem duplicar, e a alfândega não distingue uma da outra: ' +
+          'por isso o coeficiente acima é um só, sobre a soma.',
+        mapa: 'dos mesmos produtos — somando a extração vegetal (nativa) e a silvicultura ' +
+          '(plantada), as duas na PEVS, porque a alfândega não distingue uma da outra na saída. ' +
+          'Pode passar',
+      },
+      {
+        caso: 'castanha-do-pará: the native extraction only',
+        sideTables: { pevs: ['289'], pam: [] },
+        national: { production: 936.1, productionExtractive: 936.1, productionCrop: 0, ufs: 9 },
+        series: 'productionExtractive',
+        rotulos: 'Extração vegetal (nativa)',
+        titulo: 'Toda a produção vem da extração',
+        sub: '9 UFs · só extração',
+        legenda: 'Toda a produção que o coeficiente considera vem da extração vegetal (nativa), ' +
+          'na PEVS; o agrupamento não tem código na PAM.',
+        mapa: 'dos mesmos produtos. Pode passar',
+      },
+      {
+        caso: 'soja and the other seven PAM-only agrupamentos: no PEVS half at all',
+        sideTables: { pevs: [], pam: ['5457'] },
+        national: { production: 2340164.6, productionExtractive: 0, productionCrop: 2340164.6, ufs: 26 },
+        series: 'productionCrop',
+        rotulos: 'Lavoura plantada',
+        titulo: 'Toda a produção vem da lavoura',
+        sub: '26 UFs · só lavoura',
+        legenda: 'Toda a produção que o coeficiente considera vem da lavoura plantada, na PAM; o ' +
+          'agrupamento não tem código na PEVS.',
+        mapa: 'dos mesmos produtos. Pode passar',
+      },
+    ])('$caso', (c) => {
+      window.exportCoefficient = () => ({
+        ...goodData(), sideTables: c.sideTables, national: { coefPct: 10, ...c.national },
+      });
+      const { container } = render(<ViewExportCoef />);
+      const barras = container.querySelector('.stacked');
+      expect(barras.getAttribute('data-series')).toBe(c.series);
+      expect(barras.getAttribute('data-labels')).toBe(c.rotulos);
+      expect(composicao(container).querySelector('.sh-title').textContent).toBe(c.titulo);
+      expect(kpiSub(container)).toBe(c.sub);
+      expect(legenda(container).startsWith(c.legenda)).toBe(true);
+      expect(mapa(container)).toContain(c.mapa);
+    });
+
+    it('two halves keep the customs explanation; one table alone has nothing to sum', () => {
+      window.exportCoefficient = () => goodData();
+      const duas = render(<ViewExportCoef />).container;
+      expect(legenda(duas)).toContain('A alfândega não distingue as duas: o NCM da castanha de caju');
+      cleanup();
+      window.exportCoefficient = () => ({ ...goodData(), sideTables: { pevs: [], pam: ['5457'] } });
+      const uma = render(<ViewExportCoef />).container;
+      expect(legenda(uma)).not.toMatch(/alfândega|soma/);
+    });
+
+    it('without the server tables (an app from before them), the halves it always assumed', () => {
+      window.exportCoefficient = () => {
+        const d = goodData();
+        delete d.sideTables;
+        return d;
+      };
+      const { container } = render(<ViewExportCoef />);
+      expect(container.querySelector('.stacked').getAttribute('data-labels'))
+        .toBe('Extração vegetal (nativa)|Lavoura plantada');
+      expect(legenda(container).startsWith(DUAS_PESQUISAS)).toBe(true);
+    });
+
+    it('a PEVS code with rows in no table is named by its survey, never "a PEVS na PEVS"', () => {
+      // Every year then lacks it (the server refuses them all), and the only name it has is
+      // the survey's: the PEVS has two tables, and nothing says which one it would be in.
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        byUf: [], national: {}, window: null,
+        timeseries: [{ y: 2020, v: null }],
+        incompleteYears: [{ y: 2020, missing: ['pevs'] }],
+        sideTables: { pevs: ['pevs'], pam: ['5457'] },
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(container.querySelector('.coef-anos-fora').textContent)
+        .toMatch(/^Ano fora do coeficiente: 2020, sem a quantidade da PEVS\. /);
+      expect(legenda(container)).toMatch(
+        /^O IBGE mede cada metade numa pesquisa: a PEVS e a lavoura plantada na PAM\. /);
+      expect(container.querySelector('.stacked').getAttribute('data-labels'))
+        .toBe('PEVS|Lavoura plantada');
+    });
+
+    it('a table the "origem" filter does not know is named by its id, never dropped', () => {
+      // A third PEVS table, say, before the filter learns its name: the composition and the KPI
+      // still say there is one more table in the sum, instead of reading as the ones they know.
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        sideTables: { pevs: ['289', '9999'], pam: [] },
+        national: { coefPct: 10, production: 10, productionExtractive: 10, productionCrop: 0, ufs: 2 },
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(container.querySelector('.stacked').getAttribute('data-labels'))
+        .toBe('Extração vegetal (nativa) e tabela 9999');
+      expect(kpiSub(container)).toBe('2 UFs · só extração e tabela 9999');
+      expect(legenda(container)).toMatch(
+        /^Toda a produção que o coeficiente considera vem da extração vegetal \(nativa\) e da tabela 9999, na PEVS; /);
+    });
+  });
+
+  // v1.108.41: "UF mais interna" needs a second UF in the ranking. Without one, the sub says
+  // why, and "produção concentrada em 1 UF" only when the production is in one UF.
+  describe('sem segunda UF no ranking', () => {
+    const interna = (container) => container
+      .querySelector('[data-label="UF mais interna"] .kpi-sub').textContent;
+    const comCoef = (uf, production) => ({
+      uf, name: uf, production, productionExtractive: production, productionCrop: 0,
+      exportV: 1, coefPct: 100 / production, missing: [],
+    });
+    const recusada = (uf) => ({
+      uf, name: uf, production: null, productionExtractive: null, productionCrop: null,
+      exportV: 0, coefPct: null, missing: [{ tabela: '291', years: [2000] }],
+    });
+    const com = (byUf, ufs) => ({
+      ...goodData(),
+      sideTables: { pevs: ['289', '291'], pam: [] },
+      national: { coefPct: 1, production: 1000, productionExtractive: 1000, productionCrop: 0, ufs },
+      byUf,
+    });
+
+    it.each([
+      ['the production is in one UF', [comCoef('PA', 1000)], 1, 'produção concentrada em 1 UF'],
+      ['the floor leaves one', [comCoef('PA', 1000), comCoef('MG', 0.05)], 2,
+        '1 UF no ranking · as outras com produção pequena demais'],
+      ['a refusal leaves one', [comCoef('PA', 1000), recusada('AC')], 2,
+        '1 UF no ranking · as outras fora do coeficiente'],
+      ['both leave one', [comCoef('PA', 1000), comCoef('MG', 0.05), recusada('AC')], 3,
+        '1 UF no ranking · as outras fora do coeficiente ou com produção pequena demais'],
+      ['refusals leave none', [recusada('PA'), recusada('AC')], 2,
+        'nenhuma UF no ranking · todas fora do coeficiente'],
+      ['nothing produced', [], 0, '—'],
+    ])('%s', (_, byUf, ufs, esperado) => {
+      window.exportCoefficient = () => com(byUf, ufs);
+      const { container } = render(<ViewExportCoef />);
+      expect(interna(container)).toBe(esperado);
+    });
+
+    it('a recorte of one UF says so, not that the production is concentrated', () => {
+      window.exportCoefficient = (_, ufs) => com(ufs ? [comCoef('PA', 1000)] : [], 1);
+      const { container } = render(<ViewExportCoef />);
+      fireEvent.change(container.querySelector('.uf-picker'), { target: { value: 'PA' } });
+      expect(interna(container)).toBe('recorte de 1 UF');
     });
   });
 });

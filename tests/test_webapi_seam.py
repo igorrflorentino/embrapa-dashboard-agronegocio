@@ -1843,6 +1843,74 @@ def test_componentes_um_por_codigo_e_tabela_com_linha(monkeypatch):
     assert len(chamadas) == 7
 
 
+def test_side_tables_lista_as_tabelas_de_cada_lado_sem_repetir():
+    """As tabelas em que cada pesquisa tem código, das quais a tela tira o nome das metades.
+    Dois códigos na mesma tabela contam uma vez; o código sem linha entra com o nome da
+    pesquisa, como em ``missing``; a pesquisa sem código fica com a lista vazia."""
+    cross = _cross()
+    c = cross._Componente
+    componentes = [
+        c("pevs", "291", {}, {}),
+        c("pevs", "289", {}, {}),
+        c("pevs", "289", {}, {}),  # a second code in the same table
+        c("pevs", "pevs", {}, {}),
+        c("pam", "5457", {}, {}),
+    ]
+    assert cross._side_tables(componentes) == {"pevs": ["289", "291", "pevs"], "pam": ["5457"]}
+    assert cross._side_tables([]) == {"pevs": [], "pam": []}
+
+
+@pytest.mark.parametrize(
+    ("pevs", "pam", "linhas", "esperado"),
+    [
+        # Carvão vegetal, measured on prod 2026-12-05: the PEVS side is both of its tables.
+        (
+            ["3433", "3455"],
+            [],
+            {("3433", "289"): {"PA": {2000: 4.0}}, ("3455", "291"): {"PA": {2000: 6.0}}},
+            {"pevs": ["289", "291"], "pam": []},
+        ),
+        # Soja and the other seven PAM-only agrupamentos: no PEVS side at all.
+        (
+            [],
+            ["40124"],
+            {("40124", "5457"): {"SP": {2000: 20.0}}},
+            {"pevs": [], "pam": ["5457"]},
+        ),
+        # Açaí and castanha-de-caju: the native extraction and the crop.
+        (
+            ["3404"],
+            ["40143"],
+            {("3404", "289"): {"CE": {2000: 0.2}}, ("40143", "5457"): {"CE": {2000: 5.3}}},
+            {"pevs": ["289"], "pam": ["5457"]},
+        ),
+    ],
+)
+def test_export_coefficient_diz_as_tabelas_de_cada_lado(monkeypatch, pevs, pam, linhas, esperado):
+    """A tela nomeava a metade PEVS de "extração nativa" em todo agrupamento e desenhava uma
+    metade PEVS onde não há nenhuma: no carvão vegetal ela é a extração E a silvicultura, e
+    nos oito agrupamentos só da PAM o indicador dizia "extração 0,0". O servidor manda as
+    tabelas de cada lado, tiradas dos mesmos componentes que as somas leem (v1.108.41)."""
+    _catalogo_coef(monkeypatch, pevs=pevs, pam=pam)
+    _gold_producao(monkeypatch, linhas)
+    _gold_exportacao(monkeypatch, {2000: 1e6}, {"PA": 1e6})
+    assert _seam().export_coefficient("x")["side_tables"] == esperado
+
+
+def test_export_coefficient_sem_ano_nenhum_ainda_diz_as_tabelas(monkeypatch):
+    """A carga sem ano nenhum (nada exportado com produção) também nomeia as metades: a
+    tela as escreve no indicador e na legenda mesmo sem número."""
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44021000"])
+    _gold_producao(
+        monkeypatch,
+        {("3433", "289"): {"PA": {2000: 4.0}}, ("3455", "291"): {"PA": {2000: 6.0}}},
+    )
+    _gold_exportacao(monkeypatch, {}, {})
+    out = _seam().export_coefficient("x")
+    assert out["timeseries"] == [] and out["by_uf"] == []
+    assert out["side_tables"] == {"pevs": ["289", "291"], "pam": []}
+
+
 # ── value added: set-based (ONE query per level), never one per code ───────────
 
 
@@ -3236,6 +3304,8 @@ def test_export_coefficient_empty_timeseries_when_no_year_overlap(monkeypatch):
         "national": {},
         "timeseries": [],
         "states": [],
+        # The halves are named even with no year (v1.108.41).
+        "side_tables": {"pevs": ["289"], "pam": []},
     }
 
 

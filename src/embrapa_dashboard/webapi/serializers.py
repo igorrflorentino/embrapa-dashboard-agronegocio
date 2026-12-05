@@ -1087,6 +1087,10 @@ def serialize_export_coef(d: dict) -> dict:
         # there is nothing to name.
         "window": d.get("window"),
         "incompleteYears": d.get("incomplete_years", []),
+        # The SIDRA tables each production survey of the agrupamento has a code in,
+        # {'pevs': [...], 'pam': [...]}, from which the view names the halves (v1.108.41).
+        # None when the payload has no production side to name (a refusal).
+        "sideTables": d.get("side_tables"),
     }
     if d.get("incompatible"):
         out["incompatible"] = True

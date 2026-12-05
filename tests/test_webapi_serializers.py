@@ -533,13 +533,17 @@ def test_serialize_export_coef_leva_a_janela_e_os_anos_recusados():
             "states": [],
             "window": {"y0": 1997, "y1": 2025},
             "incomplete_years": [{"y": 2026, "missing": ["5457"]}],
+            "side_tables": {"pevs": ["289", "291"], "pam": []},
         }
     )
     assert ec["window"] == {"y0": 1997, "y1": 2025}
     assert ec["incompleteYears"] == [{"y": 2026, "missing": ["5457"]}]
+    # The tables of each side, from which the view names the halves (v1.108.41).
+    assert ec["sideTables"] == {"pevs": ["289", "291"], "pam": []}
     # An empty payload and a refusal by unit family have nothing to name.
     vazio = s.serialize_export_coef({"unit": "mil t", "by_uf": [], "timeseries": []})
     assert vazio["window"] is None and vazio["incompleteYears"] == []
+    assert vazio["sideTables"] is None
 
 
 def test_serialize_value_added_pivots_per_level():

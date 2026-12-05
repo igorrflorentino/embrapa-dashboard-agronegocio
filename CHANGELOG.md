@@ -15,7 +15,9 @@ produção se apoia o rendimento.** Fecha os dois achados que as Notas da v1.108
 `.get(y, 0.0)` das duas pesquisas no coeficiente e a cobertura do rendimento pareado. No painel, no
 carvão vegetal, 13 UFs saem do mapa, do ranking e da composição e são nomeadas com a tabela e os
 anos que faltam, e o Rio de Janeiro deixa de publicar 18,07% de coeficiente na castanha-de-caju.
-Nenhum número nacional muda.
+Nenhum número nacional muda. A tela também passa a nomear as metades da produção pelas tabelas que
+cada agrupamento tem: o lado PEVS do carvão vegetal é a extração e a silvicultura, e os oito
+agrupamentos só da PAM, a soja entre eles, deixam de mostrar uma metade de extração com 0,0.
 
 ### Corrigido
 - **Coeficiente de exportação: o ano em que falta a quantidade de um código do agrupamento é
@@ -27,7 +29,8 @@ Nenhum número nacional muda.
     do produto. Um ano só conta se todo componente tem a quantidade dele: no país, em alguma UF;
     num recorte, em toda UF escolhida. O ano recusado vira lacuna no gráfico e sai do acumulado,
     e a tela o nomeia com o que falta ("Anos fora do coeficiente: 1997–1999, 2003 e 2010, sem a
-    quantidade da silvicultura (PEVS)"). O acumulado é a sequência mais recente de anos completos.
+    quantidade da silvicultura (plantada)"). O acumulado é a sequência mais recente de anos
+    completos.
   - São duas ausências, e só uma recusa. O agrupamento sem código numa pesquisa não tem aquele
     lado (o carvão vegetal não tem PAM): soma a outra e não recusa nada.
   - **O critério é por código, não por pesquisa.** Medido na produção (2026-12-04) sobre os 12
@@ -49,7 +52,7 @@ Nenhum número nacional muda.
     razão, no tempo.
   - Agora a UF sem um componente em algum ano do acumulado sai com a produção e o coeficiente
     nulos e com o que falta (`missing`: a tabela e os anos). A tela a nomeia ("Fora do
-    coeficiente por UF, sem a quantidade da silvicultura (PEVS): Acre (1997–2025), …"), uma
+    coeficiente por UF, sem a quantidade da silvicultura (plantada): Acre (1997–2025), …"), uma
     lista por tabela, os anos em faixas e a regra uma vez só. O mapa a pinta neutra, e o ranking e
     a composição a deixam de fora. A produção do país soma o que o IBGE publicou em cada ano.
   - **Medido na produção** (2026-12-04), o código da v1.108.35 contra esta versão, 12
@@ -73,6 +76,43 @@ Nenhum número nacional muda.
   nenhuma decisão do piso muda em nenhum dos 12 agrupamentos (medido em 2026-12-04).
 - O indicador diz quantas UFs a produção do país soma ("27 UFs" no carvão vegetal, das quais 14
   ficam com coeficiente), e não quantas linhas ficaram com produção.
+- **Coeficiente de exportação: as metades da produção são nomeadas pelas tabelas que o agrupamento
+  tem, não por uma suposição.**
+  - A tela escrevia o mesmo texto nos 12 agrupamentos de massa: as séries "Extração nativa (PEVS)"
+    e "Lavoura plantada (PAM)", o título "Quanto vem de mata nativa e quanto vem de lavoura", a
+    legenda "PEVS conta o que se colhe de floresta nativa" e, na nota do mapa, "somando as duas
+    pesquisas de produção, extração nativa (PEVS) e lavoura plantada (PAM)". Era verdade em 2 dos
+    12. O lado PEVS do carvão vegetal inclui a silvicultura (3455, tabela 291), e oito
+    agrupamentos não têm lado PEVS nenhum: a barra empilhada desenhava para eles uma metade de
+    extração vazia, e o indicador dizia "extração 0,0".
+  - Agora o servidor manda as tabelas de cada lado (`sideTables`), e a tela deriva delas os nomes,
+    com os do filtro de origem. Medido na produção (2026-12-05), os 12 agrupamentos ficam em quatro
+    formas (os números são o acumulado nacional):
+
+    | agrupamentos | tabelas | indicador, antes → depois | título da composição, depois |
+    |---|---|---|---|
+    | açaí, castanha-de-caju | 289 e 5457 | "extração 1.876,4 · lavoura 12.819,2 mil t" (açaí), igual | "Quanto vem da extração e quanto vem da lavoura" |
+    | carvão vegetal | 289 e 291 | "27 UFs · só extração nativa" → "27 UFs · só extração e silvicultura" | "Toda a produção vem da extração e da silvicultura" |
+    | castanha-do-pará | 289 | "9 UFs · só extração nativa" → "9 UFs · só extração" | "Toda a produção vem da extração" |
+    | arroz, banana, laranja, limão, mandioca, milho em grão, soja, tangerina | 5457 | "extração 0,0 · lavoura 2.340.164,6 mil t" (soja) → "26 UFs · só lavoura" | "Toda a produção vem da lavoura" |
+
+  - A composição desenha só as metades que o agrupamento tem: "Extração vegetal (nativa)" e
+    "Lavoura plantada" no açaí, "Extração vegetal (nativa) e silvicultura (plantada)" no carvão,
+    "Lavoura plantada" na soja. A legenda diz de onde vem cada metade ("a extração vegetal (nativa)
+    na PEVS e a lavoura plantada na PAM") ou que só há uma ("vem da lavoura plantada, na PAM; o
+    agrupamento não tem código na PEVS"). A nota do mapa só fala de soma onde há soma: nas duas
+    pesquisas, ou nas duas tabelas da PEVS do carvão.
+  - O que falta num ano ou numa UF toma os mesmos nomes: "sem a quantidade da silvicultura
+    (plantada)", "da extração vegetal (nativa)", "da lavoura plantada".
+- **"UF mais interna": "produção concentrada em 1 UF" só quando a produção está numa UF.** Com o
+  ranking reduzido a uma UF, a frase dizia isso em todo caso, e com uma UF escolhida no recorte o
+  ranking tem sempre uma só. Agora diz "recorte de 1 UF" com uma UF escolhida; "1 UF no ranking ·
+  as outras fora do coeficiente" ou "· as outras com produção pequena demais" quando as outras
+  saíram pela recusa ou pelo piso (as duas razões juntas, quando são as duas); "nenhuma UF no
+  ranking · todas …" quando não sobra nenhuma; e "—" sem produção. Medido nas 72 respostas da
+  sonda de produção (12 agrupamentos × 6 recortes, 2026-12-04): no recorte Brasil, os 12 têm mais
+  de uma UF no ranking; nos 60 recortes de uma UF, a frase antiga aparecia em todos e passa a
+  "recorte de 1 UF".
 - **Produtividade: a tela diz em quanto da produção se apoia o rendimento.** Desde a v1.108.35 o
   rendimento divide a produção e a área das mesmas linhas, as que registram as duas. Agora a
   parte da produção por trás dele viaja com o ponto (`yieldShare`: no número nacional, em cada
@@ -83,10 +123,21 @@ Nenhum número nacional muda.
 
 ### Alterado
 - O contrato do coeficiente ganha `window` (o período do acumulado), `incompleteYears`
-  (`[{y, missing}]`, com os ids das tabelas), `byUf[].missing` (`[{tabela, years}]`) e
-  `national.ufs`; o da produtividade ganha `yieldShare`. Estão em
-  `docs/frontend_data_contract.md`. `contracts.js` não muda nesta versão: o arquivo é de outra
-  frente.
+  (`[{y, missing}]`, com os ids das tabelas), `byUf[].missing` (`[{tabela, years}]`),
+  `national.ufs` e `sideTables` (`{pevs: [...], pam: [...]}`, as tabelas em que cada pesquisa
+  tem código do agrupamento); o da produtividade ganha `yieldShare`. Estão em
+  `docs/frontend_data_contract.md` (§3.6 e §5) e nos typedefs de `contracts.js`:
+  `ExportCoefficient`, que também passa a declarar as metades `productionExtractive` e
+  `productionCrop` (da v1.58.0) e os campos anuláveis, e `ProductivityData`.
+- Os nomes das metades saem de `window.TABELA_OPTIONS.ibge_pevs`, os mesmos do filtro de origem:
+  "Extração vegetal (nativa)" ("extração") e "Silvicultura (plantada)" ("silvicultura"). A PAM, que
+  tem uma tabela só e nenhum filtro, fica com "Lavoura plantada" ("lavoura"), definido na tela.
+  `QUANTIDADE_DA_TABELA` sai. Sem `sideTables` (uma carga de antes deste campo), a tela supõe as
+  metades de sempre, a 289 e a PAM. Um código da PEVS sem linha em tabela nenhuma é nomeado pela
+  pesquisa ("a quantidade da PEVS"), e a legenda o diz "a PEVS", nunca "a PEVS na PEVS".
+- §6 de `docs/frontend_data_contract.md`: ao lado da nota de 2023 ("COMEX exports ÷ PEVS
+  production"), que fica como está, uma frase diz que o coeficiente divide hoje pela produção
+  PEVS + PAM (desde a v1.58.0), lida por (código, tabela) desde a v1.108.41.
 - A produção do coeficiente vem de `gateway.fetch_production_by_uf_yearly`, o leitor que já
   servia o mapa de calor ano × UF: uma leitura memoizada por componente, sobre a série inteira e
   sem recorte, então todo recorte a reaproveita, e o que se soma e o que se confere são as mesmas
@@ -102,8 +153,9 @@ Nenhum número nacional muda.
   ausência que sai de uma chamada como `measures.present`, não a de um `= None`; por isso a recusa
   por UF é escrita com `measures.present`. Reconhecer `= None` em geral traria 42 chaves que não
   são medidas (`family`, `label`, `products`…), o ruído que a derivação existe para evitar.
-- `(nat.productionCrop || 0) > 0` vira `nat.productionCrop > 0`: o mesmo resultado, sem o `|| 0`
-  que a varredura passa a ver.
+- `(nat.productionCrop || 0) > 0` sai. Quem diz quais metades o agrupamento tem é `sideTables`,
+  não um número: o teste olhava só a lavoura e supunha a extração, e por isso o indicador da soja
+  lia "extração 0,0". E o `|| 0` é o que a varredura de ausência passa a ver.
 
 ### Testes
 - pytest, `test_webapi_seam.py`: o bloco do coeficiente reescrito sobre uma base falsa no formato
@@ -111,35 +163,53 @@ Nenhum número nacional muda.
   linha, como o `...` do SIDRA. Casos novos: o componente que entra depois, a UF sem um
   componente (com o que falta), o recorte que recusa o ano e não a UF, a origem que não é UF, a
   contagem de UFs, a leitura por código e tabela, e um componente por código e tabela com linha.
-  `test_webapi_serializers.py`: `window` e `incompleteYears`, e `yieldShare` em cada ponto.
-- vitest, 20 casos novos: `ViewsMultiSource.cov.test.jsx`, 10 (os anos fora, por tabela e em
-  faixas; as UFs fora, agrupadas por tabela, a regra uma vez, fora do ranking e da composição,
-  neutras no mapa, a lista que se recolhe acima de 10, a contagem do indicador e o piso contra a
-  produção do recorte); `ViewProductivity.cov.test.jsx`, 3; `MonetaryNotes.test.jsx`, 5
-  (`faixasAnosBR`); `seriesUtils.test.js`, 2 (a `base` do piso).
+  E `side_tables`: a função isolada, as três formas medidas (carvão, só PAM, açaí) e a carga sem
+  ano nenhum, 5 casos. `test_webapi_serializers.py`: `window`, `incompleteYears` e `sideTables`, e
+  `yieldShare` em cada ponto.
+- vitest, 35 casos novos: `ViewsMultiSource.cov.test.jsx`, 25. Dez são dos anos fora, por tabela
+  e em faixas, e das UFs fora: agrupadas por tabela, a regra uma vez, fora do ranking e da
+  composição, neutras no mapa, a lista que se recolhe acima de 10, a contagem do indicador e o piso
+  contra a produção do recorte. Quinze são das metades e da "UF mais interna": as quatro formas
+  medidas, a explicação da alfândega só com duas metades, a carga sem `sideTables`, o código da
+  PEVS sem linha, a tabela que o filtro de origem não conhece, e a frase da "UF mais interna" em
+  sete casos. `ViewProductivity.cov.test.jsx`, 3; `MonetaryNotes.test.jsx`, 5 (`faixasAnosBR`);
+  `seriesUtils.test.js`, 2 (a `base` do piso).
+  A tela usa o `filtersSchema.js` real, não um substituto: um nome de metade trocado no filtro de
+  origem tem de quebrar o teste.
 - **Contraprova com o código da v1.108.35** (f65aee1, por `git archive`, com os testes desta versão
   por cima):
-  - No painel, 15 testes falham, cada um pelo motivo esperado: 14 dos 20 novos (as notas, a
-    contagem e a `base` não existem lá) e a varredura de ausência, que acha
-    `(nat.productionCrop || 0) > 0` em `ViewsMultiSource.jsx:96`. Os outros 6 novos são de
-    guarda (nada a nomear, a contagem sem o número do servidor) e passam nos dois.
+  - No painel, 31 testes falham, cada um pelo motivo esperado: 29 dos 35 novos (as notas, a
+    contagem, a `base` e os nomes das metades não existem lá, e a "UF mais interna" diz
+    "produção concentrada em 1 UF" em todo caso); o do "só extração", que lá lia "só extração
+    nativa"; e a varredura de ausência, que acha `(nat.productionCrop || 0) > 0` em
+    `ViewsMultiSource.jsx:96`. Dois dos 29 leem a legenda da composição por uma classe que esta
+    versão lhe dá. Com a classe posta à mão no código antigo, um falha pelo texto (a legenda
+    antiga explica a soma e a alfândega também quando há uma metade só) e o outro pela nota dos
+    anos fora, que lá não existe. Os outros 6 novos passam nos dois: 4 de guarda (nada a nomear,
+    a base que falta); a UF recusada, que chega sem número e o código antigo já deixava fora do
+    ranking; e o caso em que a frase antiga estava certa, a produção numa UF só.
   - No servidor, os testes do serializador falham pelos campos que faltam (`window`,
-    `yieldShare`). Os do coeficiente simulam o leitor novo, então no código antigo falham na
-    montagem, e isso não prova comportamento. A contraprova de comportamento é por cenário: a
-    mesma base falsa, lida por todo leitor que as duas versões usam. Um componente que entra na
-    pesquisa em 2014: a v1.108.35 publica 18,18% de 2010 a 2013 e 15,22% no acumulado, sobre
-    920 mil t; esta versão recusa os quatro anos (falta a tabela 5457) e dá 12,5% sobre 480 mil t
-    de 2014–2016. Uma UF sem a tabela 291 em 2012–2014: a v1.108.35 publica 2,98% sobre 470 mil t;
-    esta versão a recusa e nomeia `291 · 2012–2014`, e o número nacional não muda. No recorte
-    dessa UF, de 2,98% para 2,5% sobre os anos completos de 2015–2016.
-- Na árvore desta versão, sobre a da v1.108.35 (f65aee1): vitest, 2.655 passando em 115 arquivos
-  (os 2.635 da v1.108.35 e os 20 novos), com a cobertura acima dos mínimos (90,22% das
-  instruções, 82,15% dos ramos, 88,70% das funções, 92,61% das linhas), numa rodada só. pytest,
-  2.743 passando (15 pulados no Windows, que só rodam no Linux), cobertura de 99,33%. O
-  `diff-cover` contra a v1.108.35 dá 100% das 104 linhas mensuráveis que esta versão muda no
-  servidor e das 41 que muda no painel (lido do `clover.xml` do vitest). A única linha sem
-  cobertura nos módulos alterados do servidor, `seam_cross.py` 574 (o agrupamento sem código de
-  produção, de 2026-08-27), fica fora do que esta versão muda. `npm run lint`, `npm run build`,
+    `yieldShare`, `sideTables`). Os do coeficiente simulam o leitor novo, então no código antigo
+    falham na montagem, e isso não prova comportamento; os de `side_tables` também. Sobre o leitor
+    novo sem o campo, os 7 que o leem falham pela função e pelo campo que faltam. A contraprova de
+    comportamento é por cenário: a mesma base falsa, lida por todo leitor que as duas versões
+    usam. Um componente que entra na pesquisa em 2014: a v1.108.35 publica 18,18% de 2010 a 2013
+    e 15,22% no acumulado, sobre 920 mil t; esta versão recusa os quatro anos (falta a tabela
+    5457) e dá 12,5% sobre 480 mil t de 2014–2016. Uma UF sem a tabela 291 em 2012–2014: a
+    v1.108.35 publica 2,98% sobre 470 mil t; esta versão a recusa e nomeia `291 · 2012–2014`, e o
+    número nacional não muda. No recorte dessa UF, de 2,98% para 2,5% sobre os anos completos de
+    2015–2016.
+- Na árvore desta versão, sobre a da v1.108.35 (f65aee1): vitest, 2.670 passando em 115 arquivos
+  (os 2.635 da v1.108.35 e os 35 novos), com a cobertura acima dos mínimos (90,29% das
+  instruções, 82,24% dos ramos, 88,83% das funções, 92,65% das linhas), numa rodada só. pytest,
+  2.748 passando (15 pulados no Windows, que só rodam no Linux), cobertura de 99,34%. O
+  `diff-cover` contra a v1.108.35 dá 100% das 112 linhas mensuráveis que esta versão muda no
+  servidor e das 84 que muda no painel (lido do `clover.xml` do vitest, que conta também as
+  linhas de condição e de função). Mede-se com `--diff-file` sobre o `git diff` contra a
+  v1.108.35: com um commit e mudanças ainda não commitadas, o `diff-cover` junta a numeração de
+  linhas das duas e acusa uma linha que não mudou. A única linha sem cobertura nos módulos
+  alterados do servidor, `seam_cross.py` 594 (o agrupamento sem código de produção, de
+  2026-08-27), fica fora do que esta versão muda. `npm run lint`, `npm run build`,
   `uv lock --check`, `ruff check` e `ruff format --check` passam.
 
 ### Custo (BigQuery)
@@ -155,26 +225,22 @@ Nenhum número nacional muda.
 - **Build: nenhum.** Esta versão não muda `dbt/**` nem `config.py`.
 - O trabalho desta versão faturou cerca de 3,5 GiB, quase tudo no mínimo de 10 MB por consulta: a
   sonda antes/depois, 72 respostas em cada versão, 2,56; a medição da cobertura por código, 0,54;
-  a medição por UF, 0,19; a do rendimento pareado, 0,14; a das linhas sem quantidade, 0,06; a
-  contagem de jobs, 0,02. A sonda de custo não faturou nada (a execução a seco é gratuita e as
-  consultas reais vieram do cache). A conta é por intervalo e forma de consulta: 0,71 GiB dos
-  mesmos intervalos são leituras de tela e do cubo por município de outra sessão e ficam de fora.
+  a medição por UF, 0,19; a do rendimento pareado, 0,14; a das linhas sem quantidade, 0,06; as
+  duas contagens de jobs, 0,04. A sonda de custo e a das tabelas de cada lado não faturaram nada
+  (a execução a seco é gratuita e as consultas reais vieram do cache). A conta é por intervalo e
+  forma de consulta: 0,71 GiB dos mesmos intervalos são leituras de tela e do cubo por município
+  de outra sessão e ficam de fora.
 
 ### Notas
 - Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
   nova e leva tag, pela política de release. Nenhum build do dbt.
 - Fora desta versão, para os leitores:
-  - `contracts.js` ainda não descreve `window`, `incompleteYears`, `byUf[].missing`,
-    `national.ufs` e `yieldShare`. O arquivo está com a frente do Cruzamento entre fontes.
-  - No carvão vegetal, a composição chama a metade PEVS de "Extração nativa (PEVS)", o
-    indicador diz "só extração nativa" e a legenda diz que a PEVS conta o que se colhe de floresta
-    nativa. O lado PEVS do carvão inclui a silvicultura (3455, tabela 291), e a nota nova, que
-    nomeia a silvicultura na mesma tela, deixa a contradição à vista.
   - Uma alternativa mais branda, para decidir: com exportação zero, o coeficiente é 0 qualquer
     que seja a metade que falta (12 das 13 UFs do carvão). Mas a produção mostrada seguiria
     incompleta, e esta versão recusa as duas.
-  - "Produção concentrada em 1 UF" poderia sair falso se todas as UFs menos uma fossem
-    recusadas. Não acontece hoje.
+  - A composição do carvão vegetal mostra a PEVS numa série só, "Extração vegetal (nativa) e
+    silvicultura (plantada)": o servidor manda por UF a soma da PEVS, não a de cada tabela.
+    Separar as duas, a pergunta natural daquele cartão, pede a produção por tabela no contrato.
 
 ## [1.108.35] - 2026-12-04
 

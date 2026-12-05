@@ -56,18 +56,128 @@ const msUnit = (v, pre = '', suf = '', d = 1) =>
 
 // ── (1) Export coefficient ──────────────────────────────────────────────────
 
-// What is missing, by the table id the server sends in `missing` (v1.108.41). The PEVS half
-// of an agrupamento can hold both of the survey's tables (carvão vegetal has 3433 in the 289
-// and 3455 in the 291), so the survey's name alone would not say which. 'pevs'/'pam' arrive
-// when a code of the agrupamento has no row in any table.
-const QUANTIDADE_DA_TABELA = {
-  289: 'a quantidade da extração nativa (PEVS)',
-  291: 'a quantidade da silvicultura (PEVS)',
-  5457: 'a quantidade da lavoura plantada (PAM)',
-  pevs: 'a quantidade da PEVS',
-  pam: 'a quantidade da lavoura plantada (PAM)',
-};
-const quantidadeDa = (t) => QUANTIDADE_DA_TABELA[t] || `a quantidade da tabela ${t}`;
+// The halves of the production and their names (v1.108.41). The server sends, per survey, the
+// SIDRA tables in which the agrupamento has a production code (`sideTables`), and every text
+// that names a half derives from them: the composition's series, title and legend, the map's
+// caption, the KPI's "só …" and what a refused year or UF lacks. None is assumed any more: the
+// PEVS half of carvão vegetal is the extração AND the silvicultura (3433 in the 289, 3455 in
+// the 291), and soja and the other PAM-only agrupamentos have no PEVS half at all — the screen
+// called the PEVS half "extração nativa" everywhere and printed "extração 0,0" for soja. The
+// PEVS tables take the names of the "origem" filter (window.TABELA_OPTIONS.ibge_pevs), one term
+// per concept; the PAM has one table and no such filter, so its name lives here.
+const NOME_DA_PAM = { label: 'Lavoura plantada', short: 'lavoura', real: true };
+// Without the server's tables (an app from before them), the halves the screen always assumed.
+const LADOS_PADRAO = { pevs: ['289'], pam: ['5457'] };
+const METADES = [
+  { lado: 'pevs', id: 'productionExtractive', pesquisa: 'PEVS', color: 'var(--viz-2)' },
+  { lado: 'pam', id: 'productionCrop', pesquisa: 'PAM', color: 'var(--viz-6)' },
+];
+
+// One table's name. A survey's token ('pevs'/'pam') arrives when a code of the agrupamento has
+// rows in no table: the PAM has one table, so it is that table; the PEVS has two, and only the
+// survey can be named (`real: false` keeps it out of "… na PEVS").
+function nomeDaTabela(t, lado) {
+  const origem = ((window.TABELA_OPTIONS || {}).ibge_pevs || [])
+    .find((o) => o.short && o.value === String(t));
+  if (origem) return { label: origem.label, short: origem.short, real: true };
+  if (t === 'pam' || lado === 'pam') return NOME_DA_PAM;
+  if (t === 'pevs') return { label: 'PEVS', short: 'PEVS', real: false };
+  return { label: `Tabela ${t}`, short: `tabela ${t}`, real: true };
+}
+
+// The halves the coefficient sums, each with the names of its tables — always at least one: a
+// payload naming none falls back like one without the field — and the name of any table the
+// server sends in `missing` (found through the side whose list holds it).
+function metadesDaProducao(sideTables) {
+  const lados = sideTables && METADES.some((m) => (sideTables[m.lado] || []).length)
+    ? sideTables : LADOS_PADRAO;
+  const ladoDe = (t) => METADES.map((m) => m.lado)
+    .find((l) => (lados[l] || []).includes(String(t)));
+  return {
+    metades: METADES.filter((m) => (lados[m.lado] || []).length)
+      .map((m) => ({ ...m, nomes: lados[m.lado].map((t) => nomeDaTabela(t, m.lado)) })),
+    nome: (t) => nomeDaTabela(t, ladoDe(t)),
+  };
+}
+
+const listaE = (itens) => (itens.length <= 1 ? itens.join('')
+  : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`);
+// "Extração vegetal (nativa)" → "extração vegetal (nativa)"; an acronym ("PEVS") stays.
+const minuscula = (s) => (s.length > 1 && s[1] !== s[1].toUpperCase()
+  ? s[0].toLowerCase() + s.slice(1) : s);
+const quantidadeDa = (n) => `a quantidade da ${minuscula(n.label)}`;
+// The series label ("Extração vegetal (nativa) e silvicultura (plantada)"), the short name for
+// the KPI and the title ("extração e silvicultura"), and the table names with their article,
+// for prose ("a extração vegetal (nativa)", "da silvicultura (plantada)").
+const rotuloDa = (m) => listaE(m.nomes.map((n, i) => (i ? minuscula(n.label) : n.label)));
+const curtoDa = (m, artigo = '') => listaE(m.nomes.map((n, i) => (i ? artigo : '') + n.short));
+const reaisDa = (m, artigo) => listaE(m.nomes.filter((n) => n.real)
+  .map((n) => `${artigo} ${minuscula(n.label)}`));
+const temReais = (m) => m.nomes.some((n) => n.real);
+// "a extração vegetal (nativa) na PEVS", or just "a PEVS" when no table can be named.
+const naPesquisa = (m) => (temReais(m)
+  ? <>{reaisDa(m, 'a')} na <strong>{m.pesquisa}</strong></>
+  : <>a <strong>{m.pesquisa}</strong></>);
+
+// The composition card's legend: how the halves add up, or that there is one.
+function LegendaDaComposicao({ metades }) {
+  if (metades.length > 1) {
+    return (
+      <>
+        O IBGE mede cada metade numa pesquisa: {naPesquisa(metades[0])} e{' '}
+        {naPesquisa(metades[1])}. As pesquisas são disjuntas, então somam sem duplicar. A
+        alfândega <strong>não</strong> distingue as duas: o NCM da castanha de caju é
+        &ldquo;com casca&rdquo;/&ldquo;sem casca&rdquo;, uma distinção de beneficiamento. Por
+        isso o coeficiente acima é <strong>um só</strong>, sobre a soma — dividir as
+        exportações inteiras por uma das metades responderia outra pergunta com o rótulo desta.
+      </>
+    );
+  }
+  const [m] = metades;
+  const outra = METADES.find((o) => o.lado !== m.lado).pesquisa;
+  const reais = m.nomes.filter((n) => n.real).length;
+  return (
+    <>
+      Toda a produção que o coeficiente considera vem{' '}
+      {temReais(m) ? <>{reaisDa(m, 'da')}, na <strong>{m.pesquisa}</strong></>
+        : <>da <strong>{m.pesquisa}</strong></>}
+      ; o agrupamento não tem código na <strong>{outra}</strong>.
+      {reais > 1 && (
+        <> As duas são disjuntas, então somam sem duplicar, e a alfândega não distingue uma da
+          outra: por isso o coeficiente acima é <strong>um só</strong>, sobre a soma.</>
+      )}
+    </>
+  );
+}
+
+// The map caption says what the coefficient sums only where there is a sum.
+function SomaNoMapa({ metades }) {
+  if (metades.length > 1) {
+    return (
+      <> — somando as <strong>duas</strong> pesquisas de produção, {naPesquisa(metades[0])} e{' '}
+        {naPesquisa(metades[1])}, porque a alfândega não distingue as duas na saída</>
+    );
+  }
+  const [m] = metades;
+  if (m.nomes.filter((n) => n.real).length < 2) return null;
+  return (
+    <> — somando {reaisDa(m, 'a')}, as duas na <strong>{m.pesquisa}</strong>, porque a
+      alfândega não distingue uma da outra na saída</>
+  );
+}
+
+// "UF mais interna" needs a second UF in the ranking; without one, the sub says why
+// (v1.108.41). "Concentrated in 1 UF" only when it is so: a recorte of one UF, or other UFs
+// that produce but left the ranking — out of the coefficient, or below the floor — say that.
+function semSegundaUF({ uf, nUfs, umNoRanking, fora, abaixo }) {
+  if (uf) return 'recorte de 1 UF';
+  if (!fora && !abaixo) return nUfs === 1 ? 'produção concentrada em 1 UF' : '—';
+  const motivo = [fora && 'fora do coeficiente', abaixo && 'com produção pequena demais']
+    .filter(Boolean).join(' ou ');
+  return umNoRanking
+    ? `1 UF no ranking · as outras ${motivo}`
+    : `nenhuma UF no ranking · todas ${motivo}`;
+}
 
 // The years out of the coefficient (v1.108.41). A code of the agrupamento brought no quantity
 // for the year, and summing the rest would shrink the production: the coefficient would come
@@ -75,14 +185,14 @@ const quantidadeDa = (t) => QUANTIDADE_DA_TABELA[t] || `a quantidade da tabela $
 // cumulative figures before it; this note says which years and what each one lacks, because
 // nothing disappears silently. An agrupamento with NO code in a survey (carvão vegetal has no
 // PAM) does not show here: it lacks nothing.
-function AnosForaDoCoeficiente({ anos, janela }) {
+function AnosForaDoCoeficiente({ anos, janela, nome }) {
   if (!anos || !anos.length) return null;
   const porTabela = new Map();
   anos.forEach(({ y, missing }) => (missing || []).forEach((t) => {
     porTabela.set(t, [...(porTabela.get(t) || []), y]);
   }));
   const partes = [...porTabela].map(([t, ys]) =>
-    `${window.faixasAnosBR(ys)}, sem ${quantidadeDa(t)}`);
+    `${window.faixasAnosBR(ys)}, sem ${quantidadeDa(nome(t))}`);
   const um = anos.length === 1;
   return (
     <p className="caption coef-anos-fora" style={{ padding: '10px 4px 2px' }}>
@@ -104,7 +214,7 @@ function AnosForaDoCoeficiente({ anos, janela }) {
 // neutral, the ranking and the composition leave it out, and this note names it, with what is
 // missing and in which years. One list per table: carvão vegetal has 11 UFs without the
 // silvicultura and 2 without the native extraction.
-function UFsForaDoCoeficiente({ byUf }) {
+function UFsForaDoCoeficiente({ byUf, nome }) {
   const porTabela = new Map();
   (byUf || []).forEach((u) => (u.missing || []).forEach(({ tabela, years }) => {
     porTabela.set(tabela, [...(porTabela.get(tabela) || []),
@@ -121,7 +231,7 @@ function UFsForaDoCoeficiente({ byUf }) {
   return grupos.map(([t, itens], i) => (
     <window.CollapsingNameList
       key={t}
-      titulo={`Fora do coeficiente por UF, sem ${quantidadeDa(t)}`}
+      titulo={`Fora do coeficiente por UF, sem ${quantidadeDa(nome(t))}`}
       itens={itens}
       substantivo="UFs"
       regra={i === grupos.length - 1 ? regra : null} />
@@ -166,16 +276,20 @@ function ViewExportCoef() {
   // (v1.108.41). Without the server's count (an app from before it), the UFs with production
   // in their row, as before.
   const nUfs = Number.isFinite(nat.ufs) ? nat.ufs : comProducao.length;
-  const composicao = [
-    { id: 'productionExtractive', label: 'Extração nativa (PEVS)', color: 'var(--viz-2)' },
-    { id: 'productionCrop', label: 'Lavoura plantada (PAM)', color: 'var(--viz-6)' },
-  ];
+  // The halves this agrupamento has, named by their tables (v1.108.41): the composition draws
+  // only those, and the KPI splits the production between two or says which one it is.
+  const { metades, nome } = metadesDaProducao(data.sideTables);
+  const composicao = metades.map((m) => ({ id: m.id, label: rotuloDa(m), color: m.color }));
   // As 12 maiores produtoras, para a barra empilhada caber e ainda contar a história.
   const composicaoRows = comProducao.slice()
     .sort((a, b) => b.production - a.production)
     .slice(0, 12);
-  // `null > 0` is false: with no crop half (absent or zero), the sub says "só extração".
-  const temLavoura = nat.productionCrop > 0;
+  const subProducao = metades.length > 1
+    ? `${metades.map((m) => `${curtoDa(m)} ${msNum(nat[m.id], 1)}`).join(' · ')} mil t`
+    : `${nUfs} ${nUfs === 1 ? 'UF' : 'UFs'} · só ${curtoDa(metades[0])}`;
+  const tituloComposicao = metades.length > 1
+    ? `Quanto vem da ${curtoDa(metades[0], 'da ')} e quanto vem da ${curtoDa(metades[1], 'da ')}`
+    : `Toda a produção vem da ${curtoDa(metades[0], 'da ')}`;
   // Two spans, never hardcoded ("1997–2024"). The chart covers the series; the KPI, the map,
   // the composition and the ranking are CUMULATIVE over `data.window`, which the server
   // chooses (v1.108.41): it stops before a year in which a production code of the
@@ -228,20 +342,23 @@ function ViewExportCoef() {
         <window.KpiCardSpark label="UF mais exportadora" value={top?.uf || '—'} sub={top ? `${msPct(top.coefPct)} da produção` : '—'} />
         {ranked.length > 1
           ? <window.KpiCardSpark label="UF mais interna" value={bottom?.uf || '—'} sub={bottom?.coefPct == null ? '—' : `${msPct(bottom.coefPct)} exportado`} />
-          : <window.KpiCardSpark label="UF mais interna" value="—" sub="produção concentrada em 1 UF" />}
+          : <window.KpiCardSpark label="UF mais interna" value="—"
+              sub={semSegundaUF({
+                uf, nUfs, umNoRanking: ranked.length === 1,
+                fora: data.byUf.filter((u) => (u.missing || []).length).length,
+                abaixo: floor.dropped.length,
+              })} />}
         {/* As DUAS metades do denominador. A composição é separável e é o que o
             pesquisador quer ver; a RAZÃO não é — dividir todas as exportações por só
             uma das metades é exatamente o defeito que esta versão corrige. */}
         <window.KpiCardSpark
           label="Produção considerada"
           value={msNum(nat.production) + ' mil t'}
-          sub={temLavoura
-            ? `extração ${msNum(nat.productionExtractive, 1)} · lavoura ${msNum(nat.productionCrop, 1)} mil t`
-            : `${nUfs} ${nUfs === 1 ? 'UF' : 'UFs'} · só extração nativa`} />
+          sub={subProducao} />
       </div>
 
-      <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} />
-      <UFsForaDoCoeficiente byUf={data.byUf} />
+      <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} nome={nome} />
+      <UFsForaDoCoeficiente byUf={data.byUf} nome={nome} />
 
       <window.MaterialityFloorNote
         dropped={floor.dropped}
@@ -269,9 +386,8 @@ function ViewExportCoef() {
           valueKey="coefPct" label="% exportado" />
         <p className="caption" style={{ padding: '10px 4px 2px' }}>
           O coeficiente compara o <strong>peso exportado</strong> (MDIC) com a{' '}
-          <strong>massa produzida</strong> (IBGE) dos mesmos produtos — somando as{' '}
-          <strong>duas</strong> pesquisas de produção, extração nativa (PEVS) e lavoura
-          plantada (PAM), porque a alfândega não distingue as duas na saída. Pode passar
+          <strong>massa produzida</strong> (IBGE) dos mesmos produtos
+          <SomaNoMapa metades={metades} />. Pode passar
           de <strong>100%</strong> quando o estado exporta formas processadas, reexporta
           ou usa estoque de anos anteriores — não é erro. No mapa, valores abaixo de 0,5%
           aparecem arredondados como 0.
@@ -287,18 +403,11 @@ function ViewExportCoef() {
       <div className="card">
         <window.SectionHeader
           overline="Composição da produção · por UF"
-          title="Quanto vem de mata nativa e quanto vem de lavoura"
+          title={tituloComposicao}
           action={<span className="caption">mil t · acumulado {coefWindow}</span>} />
         <window.StackedBars rows={composicaoRows} series={composicao} labelKey="uf" label="mil t" />
-        <p className="caption" style={{ padding: '10px 4px 2px' }}>
-          O IBGE mede as duas em pesquisas separadas — <strong>PEVS</strong> conta o que
-          se colhe de floresta nativa, <strong>PAM</strong> o que se colhe de lavoura
-          plantada — e elas são disjuntas, então somam sem duplicar. A alfândega
-          <strong> não</strong> distingue as duas: o NCM da castanha de caju é
-          &ldquo;com casca&rdquo;/&ldquo;sem casca&rdquo;, uma distinção de
-          beneficiamento. Por isso o coeficiente acima é <strong>um só</strong>, sobre a
-          soma — dividir as exportações inteiras por uma das metades responderia outra
-          pergunta com o rótulo desta.
+        <p className="caption coef-composicao-legenda" style={{ padding: '10px 4px 2px' }}>
+          <LegendaDaComposicao metades={metades} />
         </p>
       </div>
 

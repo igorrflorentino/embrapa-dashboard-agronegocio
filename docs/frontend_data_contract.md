@@ -843,6 +843,16 @@ summed and what is checked for completeness are the same rows.
   neutral on the map and leaves it out of the ranking and the composition. The ranking's floor
   weighs each UF against `national.production` (`materialityFloor`'s `base`), not against the
   rows that kept a coefficient.
+- `sideTables: {pevs: [tabela], pam: [tabela]}` lists the tables in which each survey has a
+  production code of the agrupamento, from the same components; an empty list is no half there.
+  The view names every half from it: the composition's series, title and legend, the map's
+  caption, the KPI's "só …" and the tables in `missing`, with the names of
+  `window.TABELA_OPTIONS.ibge_pevs` (the PAM's, "lavoura plantada", lives in the view). On prod
+  (2026-12-05) carvão vegetal is `{pevs: ['289', '291'], pam: []}`, castanha-do-pará
+  `{pevs: ['289'], pam: []}`, açaí and castanha-de-caju `{pevs: ['289'], pam: ['5457']}`, and the
+  8 PAM-only agrupamentos `{pevs: [], pam: ['5457']}`. Until then the view named the PEVS half
+  "extração nativa" for every agrupamento, drew it for the PAM-only ones, and their KPI read
+  "extração 0,0".
 - Until v1.108.41 a year summed `mass_extractive.get(y, 0.0) + mass_crop.get(y, 0.0)`, and a UF
   without a row produced "zero" (`_uf_mass`): a survey or a table that had not published shrank
   the denominator and inflated the coefficient.
@@ -892,6 +902,8 @@ source code via the **"Cadastro de produtos"** admin view (writes to `research_i
 Verified (2023): the crosswalk links castanha and roundwood across all three
 sources, so e.g. the export coefficient (COMEX exports ÷ PEVS production) and the
 trade mirror (COMEX vs COMTRADE Brazil) compute on a common agrupamento.
+Today the export coefficient divides by the PEVS + PAM production (since v1.58.0), read per
+(code, table) of the agrupamento since v1.108.41 (§5).
 
 ---
 

@@ -281,6 +281,24 @@ def _componentes(sides: dict) -> list[_Componente]:
     return out
 
 
+def _side_tables(componentes: list[_Componente]) -> dict[str, list[str]]:
+    """``{'pevs': [tabela, ...], 'pam': [...]}``: the SIDRA tables in which each production
+    survey of the agrupamento has a code with rows (v1.108.41).
+
+    The screen names the halves of the production from it, so that a name is never assumed:
+    the PEVS side of carvão vegetal is the extração (289) AND the silvicultura (291), and soja
+    has no PEVS side at all — while the screen called the PEVS half "extração nativa" for every
+    agrupamento and drew a PEVS half where there is none. A survey with no code in the
+    agrupamento has an empty list. A code with rows in no table appears under its survey's
+    token ('pevs'/'pam'), as it does in ``missing``.
+    """
+    out: dict[str, list[str]] = {"pevs": [], "pam": []}
+    for c in componentes:
+        if c.tabela not in out[c.lado]:
+            out[c.lado].append(c.tabela)
+    return {lado: sorted(tabelas) for lado, tabelas in out.items()}
+
+
 def _tem(presenca: dict, y: int, ufs: tuple) -> bool:
     """True iff the component has a quantity for ``y`` in the scope: in EVERY selected UF,
     or, with none selected, in the country (some UF — the survey's national figure)."""
@@ -551,6 +569,8 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     ``by_uf`` row carries the same in ``missing`` (``[{tabela, years}]``) when a code of the
     agrupamento has no quantity for the UF in some year of the window: that UF's production
     and coefficient are then refused (None), and the view names it (v1.108.41).
+    ``side_tables`` (:func:`_side_tables`) lists the tables each survey has a code in, from
+    which the view names the halves.
     """
     if not _is_mass_basis(agrupamento_id):
         # Volume commodity (m³) or mixed basket: exported-kg ÷ produced-m³ is not a
@@ -593,6 +613,9 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     # on prod 2026-12-04, no year of the 12 mass agrupamentos' series is incomplete by
     # either criterion; the rule holds by construction.
     componentes = _componentes(sides)
+    # Which tables each half holds, for the screen to name it (the composition's series, its
+    # title and legend, the KPI's "só …"): from the same components the sums read.
+    lados = _side_tables(componentes)
     exp_mass = {
         y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, uf_codes).items()
     }
@@ -614,7 +637,7 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
         if y in com_linha or (y in periodo and _faltam(y, componentes, uf_codes))
     }
     if not years:
-        return _empty_export_coef(uf_codes)
+        return {**_empty_export_coef(uf_codes), "side_tables": lados}
     # And every refused year INSIDE the series, exported or not, becomes a point with no
     # value: without it the line would join its neighbours over the missing year, and the
     # cumulative figures, which stop at it (_complete_window), would start at a year the
@@ -652,6 +675,7 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
         "states": list(uf_codes),
         "window": window,
         "incomplete_years": incomplete,
+        "side_tables": lados,
     }
 
 
