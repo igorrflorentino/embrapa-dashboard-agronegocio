@@ -83,6 +83,20 @@ família, cada um medido antes de mudar.
   lido pela API (só leitura) e passado pelos formatadores de verdade antes e depois: mudaram 25 das
   44 leituras (ano × modo), as de 1974 a 1985 e a de 1992 com escala automática. De 1986 em
   diante, iguais.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-12-05, com o código do
+  `main` (d98ab12) e o desta versão:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | Perfil do produto, soja (PAM), R$ nominal, ranking de UFs de 1974, nas duas escalas | as dez pontas liam "0"; o eixo, "0 · 0 · 0" | de "0,001" (RS) a "0,00000004" (TO); o eixo, "0 · 0,0005 · 0,001" |
+  | o mesmo ranking em 1992 | com a escala automática, a ponta do DF lia "0" | "0,03"; as outras nove pontas e a escala fixa inteira, iguais |
+  | Comparativo entre territórios (PAM), Paraíso das Águas (MS) e Pinto Bandeira (RS), de 1995 a 2025 | 0 nos anos sem linha: Paraíso das Águas de 1995 a 2012, Pinto Bandeira de 1995 a 2000 e de 2002 a 2012 | lacuna nesses anos, e o 2001 de Pinto Bandeira, entre duas lacunas, ganha o marcador de ponto isolado; a tabela e a correlação (0,14), iguais |
+  | o mesmo par, de 2003 a 2012, sem linha nenhuma | duas linhas em 0; na tabela, "R$ 0" e "0%" | nenhuma linha, e a legenda diz "sem dado no período" ao lado de cada nome; na tabela, "—" |
+  | Pinto Bandeira e Bento Gonçalves (RS), 2001 e 2002 | Pinto Bandeira, sem linha em 2002, lia "R$ 0", "-100%", "-100,0%" e "0%" | "—" nas quatro colunas |
+  | soja (PAM), Roraima e Mato Grosso, de 1985 a 1993 | Roraima em 0 nos nove anos; na tabela, "R$ 0" e "0%" | de 1985 a 1992, anos que a fonte registra com 0, continua 0; 1993, sem linha, vira lacuna, e a tabela lê "—" |
+
+  - Na tela, o eixo do ranking de 1974 mostra três marcas, e não as quatro do texto acima.
+  - As capturas de antes e depois estão na pasta de notas das sessões, no computador local.
 
 ### Notas
 - O comentário do `presentes`, no Perfil do produto, foi reescrito. Dizia que o minigráfico
@@ -100,6 +114,11 @@ família, cada um medido antes de mudar.
   mapa de calor escreve 0 num mês sem linha, mas a média do mesmo mês no Perfil sazonal médio
   deixa esses anos de fora. Um código exportado em março em um só de dez anos: o mapa mostra um
   valor e nove zeros em março, e o perfil dá como média de março o valor daquele ano.
+- Visto na leitura de tela: quando nenhum lugar tem valor no período, o gráfico do Comparativo
+  entre territórios fica vazio, com um eixo de -1 a 4 R$ milhões que não mede nada. A legenda e a
+  tabela dizem que não há dado. Antes desta versão, as linhas em 0 escondiam esse caso. O Perfil
+  do produto, no mesmo caso, troca o gráfico por uma frase. Fica registrado, sem mudança nesta
+  versão.
 
 ## [1.108.37] - 2026-12-05
 
