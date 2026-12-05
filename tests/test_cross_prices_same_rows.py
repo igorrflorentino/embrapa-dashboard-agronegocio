@@ -19,6 +19,11 @@ preço falham com FOB 13,85, porteira 2,2 e preço de exportação 13,85 US$/kg.
 Desde a v1.108.35 o arquivo prova também as duas razões que ainda somavam cada metade sobre as
 próprias linhas: o preço de cada nível de industrialização no Valor agregado (o valor exportado
 dividido pelo peso, duas séries) e o rendimento da Produtividade (produção ÷ área colhida).
+
+Desde a v1.108.45 o preço de exportação do Cruzamento é corrigido pelo CPI-U americano
+(``val_real_cpi_usd``), e o FOB e o Valor agregado continuam no US$ declarado: a fixture põe o
+valor corrigido no DOBRO do declarado, e cada preço sai na sua coluna. O par continua o mesmo:
+um embarque entra nas duas metades só com o peso E o valor corrigido.
 """
 
 from __future__ import annotations
@@ -85,7 +90,7 @@ def armazem(monkeypatch):
     con.executescript(
         """
         create table serving_comex_annual (reference_year int, ncm_code text, flow text,
-            state_acronym text, val_yearfx_usd real, net_weight_kg real);
+            state_acronym text, val_yearfx_usd real, net_weight_kg real, val_real_cpi_usd real);
         create table serving_pevs_annual (product_code text, reference_year int, tabela text,
             state_acronym text, family text, qty_native real, qty_base real,
             val_yearfx_usd real, source_rows int);
@@ -94,13 +99,15 @@ def armazem(monkeypatch):
             val_yearfx_usd real, source_rows int);
         """
     )
+    # O valor corrigido pelo CPI-U é o dobro do declarado: um preço que sai em 20 US$/kg leu a
+    # coluna corrigida, um que sai em 10 leu a declarada.
     con.executemany(
-        "insert into serving_comex_annual values (?, ?, ?, ?, ?, ?)",
+        "insert into serving_comex_annual values (?, ?, ?, ?, ?, ?, ?)",
         [
-            (2020, "08012200", "export", "PA", 1000.0, 100.0),
-            (2020, "08012200", "export", "AM", 500.0, None),  # valor SEM peso
-            (2020, "08012200", "export", "PA", 300.0, 30.0),
-            (2020, "08012200", "import", "SP", 9999.0, 1.0),  # outro fluxo: nunca entra
+            (2020, "08012200", "export", "PA", 1000.0, 100.0, 2000.0),
+            (2020, "08012200", "export", "AM", 500.0, None, 1000.0),  # valor SEM peso
+            (2020, "08012200", "export", "PA", 300.0, 30.0, 600.0),
+            (2020, "08012200", "import", "SP", 9999.0, 1.0, 19998.0),  # outro fluxo: nunca entra
         ],
     )
     con.executemany(
@@ -156,10 +163,11 @@ def test_o_preco_de_porteira_divide_valor_e_quantidade_das_mesmas_linhas(armazem
 
 
 def test_o_preco_de_exportacao_divide_valor_e_peso_dos_mesmos_embarques(armazem):
-    # O Cruzamento entre fontes lê o COMEX inteiro (sem agrupamento): o mesmo 1300 ÷ 130.
-    pontos, _ = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
+    # O Cruzamento entre fontes lê o COMEX inteiro (sem agrupamento), corrigido pelo CPI-U desde
+    # a v1.108.45: (2000 + 600) ÷ (100 + 30) = 20 US$/kg. Com o embarque sem peso, 3600 ÷ 130.
+    pontos, _, _ = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
     assert [p["y"] for p in pontos] == [2020]
-    assert pontos[0]["v"] == pytest.approx(10.0)
+    assert pontos[0]["v"] == pytest.approx(20.0)
 
 
 def test_cada_preco_diz_quanto_do_valor_o_sustenta(armazem):
@@ -168,18 +176,51 @@ def test_cada_preco_diz_quanto_do_valor_o_sustenta(armazem):
     ponto = _ponto_2020()
     assert ponto["fobPricedShare"] == pytest.approx(1300 / 1800)
     assert ponto["gatePricedShare"] == pytest.approx(400_000 / 440_000)
-    pontos, _ = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
-    assert pontos[0]["pricedShare"] == pytest.approx(1300 / 1800)
+    pontos, _, _ = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
+    assert pontos[0]["pricedShare"] == pytest.approx(2600 / 3600)
 
 
 def test_um_ano_sem_linha_inteira_nao_tem_preco(armazem):
     """Sem nenhuma linha com as duas medidas, o ano não tem preço — nem divisão por 1, nem
     US$ 0/kg —, e também não tem cobertura a declarar."""
     armazem.execute(
-        "insert into serving_comex_annual values (2021, '08012200', 'export', 'PA', 700.0, null)"
+        "insert into serving_comex_annual values "
+        "(2021, '08012200', 'export', 'PA', 700.0, null, 1400.0)"
     )
-    pontos, _ = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2021, "US$/kg")
+    pontos, _, _ = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2021, "US$/kg")
     assert pontos[1] == {"y": 2021, "v": None, "pricedShare": None}
+
+
+def test_um_mes_sem_cpi_sai_das_duas_metades_e_a_lacuna_o_nomeia(armazem):
+    """Um mês do COMEX chega antes do CPI-U dele: o Gold o deixa com peso, valor declarado e
+    SEM valor corrigido. No preço do Cruzamento ele não entra em metade nenhuma — o preço segue
+    sendo 20 US$/kg, sobre os embarques que divide —, e a lacuna diz quanto do US$ declarado do
+    ano ficou de fora: 200 de 2000. O FOB, no US$ declarado, o inclui: (1300 + 200) ÷ 150."""
+    armazem.execute(
+        "insert into serving_comex_annual values "
+        "(2020, '08012200', 'export', 'PA', 200.0, 20.0, null)"
+    )
+    pontos, base, lacuna = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
+    assert pontos[0]["v"] == pytest.approx(20.0)
+    assert pontos[0]["pricedShare"] == pytest.approx(2600 / 3600)
+    assert base is None  # o armazém não tem as colunas de mês-base
+    assert lacuna == {
+        "years": [2020],
+        "partial": [2020],
+        "shares": {"2020": pytest.approx(200 / 2000)},
+        "valuedRange": [2020, 2020],
+    }
+    assert _ponto_2020()["fob"] == pytest.approx(10.0)
+
+
+def test_o_valor_exportado_do_cruzamento_soma_a_coluna_corrigida(armazem):
+    """A série de valor do Cruzamento lê a mesma coluna do preço ao lado: 2000 + 1000 + 600
+    US$ corrigidos, não os 1800 declarados."""
+    pontos, _, lacuna = seam_cross._cross_points(
+        "mdic_comex", "exp_value", 2020, 2020, "US$ bi", (), "val_real_cpi_usd"
+    )
+    assert pontos == [{"y": 2020, "v": pytest.approx(3600 / 1e9)}]
+    assert lacuna is None
 
 
 # ── O Valor agregado: o preço de cada nível de industrialização (v1.108.35) ────────────
@@ -216,7 +257,8 @@ def test_um_nivel_sem_embarque_no_ano_nao_tem_preco(armazem, monkeypatch):
     v1.108.35 o pivô escrevia US$ 0/kg, e a linha do preço caía ao chão num ano em que nada
     foi vendido (4.172 nível-anos nos recortes da tela, medido em 2026-12-04)."""
     armazem.execute(
-        "insert into serving_comex_annual values (2021, '08013100', 'export', 'CE', 800.0, 400.0)"
+        "insert into serving_comex_annual values "
+        "(2021, '08013100', 'export', 'CE', 800.0, 400.0, 1600.0)"
     )
     va = _valor_agregado(
         monkeypatch,

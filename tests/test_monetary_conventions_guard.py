@@ -42,7 +42,9 @@ _GATEWAY_PY = _RAIZ / "src" / "embrapa_dashboard" / "serving" / "gateway.py"
 _ROUTES_PY = _WEBAPI / "routes.py"
 _SEAMS = sorted(_WEBAPI.glob("seam*.py"))
 
-_MONETARIA = re.compile(r"\bval_(?:yearfx|real_(?:ipca|igpm|igpdi))_(?:brl|usd|eur)\b")
+# Os deflatores estrangeiros (CPI-U, HICP — v1.82.0) também são moeda: até a v1.108.45 a
+# varredura não os conhecia, e uma coluna corrigida por eles passava escrita sem motivo.
+_MONETARIA = re.compile(r"\bval_(?:yearfx|real_(?:ipca|igpm|igpdi|cpi|hicp))_(?:brl|usd|eur)\b")
 _COBERTURA = frozenset({"total_usd", "unvalued_usd"})
 
 # Leitores cujo SQL soma uma coluna monetária FIXA de propósito. Cada um diz por quê.
@@ -72,9 +74,16 @@ _LITERAL_POR_DESENHO = {
         "uma coluna de valor e ela é ignorada."
     ),
     ("seam_base.py", "_export_price_halves", "cross_price_annual"): (
-        "Preço de exportação (Cruzamento entre fontes) e preço FOB (Preço: porteira vs. FOB), "
-        "em US$/kg: o mesmo US$ declarado da série `exp_value` ao lado, e o FOB se compara "
-        "com a porteira dentro do ano, onde a inflação se cancela."
+        "Preço FOB (Preço: porteira vs. FOB) e preço por nível (Valor agregado), em US$/kg "
+        "declarado: o FOB se compara com a porteira dentro do ano, onde a inflação se "
+        "cancela, e o Valor agregado rotula o seu dólar como nominal na tela. O Cruzamento "
+        "entre fontes lê as mesmas metades corrigidas (`_export_price_halves_cpi`)."
+    ),
+    ("seam_base.py", "_export_price_halves_cpi", "cross_price_annual"): (
+        "Preço de exportação do Cruzamento entre fontes, em US$/kg corrigido pelo CPI-U: a "
+        "tela compara anos, e o comércio se corrige pelo índice da própria moeda (decisão "
+        "de 2026-12-05). É o mesmo CPI-U das séries de valor ao lado (`_CROSS_CORRECTED_COLUMN` "
+        "no seam_cross), e o Multi-fonte não tem faixa de convenções para contradizê-lo."
     ),
 }
 
@@ -344,19 +353,38 @@ def test_a_varredura_do_seam_acha_os_leitores():
         assert nome in leitores, f"{nome} deixou de aceitar value_column"
 
 
-def test_a_varredura_do_seam_acha_os_construtores(monkeypatch):
+@pytest.mark.parametrize(
+    ("funcao", "coluna"),
+    [
+        ("_export_price_halves", "val_yearfx_usd"),
+        # O caminho corrigido do Cruzamento (v1.108.45): sem `cpi` na regex, a varredura
+        # não o via — esta linha reprovava antes de a regex conhecer o CPI-U.
+        ("_export_price_halves_cpi", "val_real_cpi_usd"),
+    ],
+)
+def test_a_varredura_do_seam_acha_os_construtores(monkeypatch, funcao, coluna):
     """Guarda do instrumento do caminho direto: sem a exceção escrita, a varredura APONTA a
-    chamada real do seam que monta o SQL das metades do preço de exportação."""
+    chamada real do seam que monta o SQL das metades do preço de exportação — a declarada e
+    a corrigida, cada uma pela sua coluna."""
     construtores = _construtores_com_coluna()
     assert {"cross_price_annual", "product_timeseries"} <= construtores
-    chave = ("seam_base.py", "_export_price_halves", "cross_price_annual")
+    chave = ("seam_base.py", funcao, "cross_price_annual")
     monkeypatch.delitem(_LITERAL_POR_DESENHO, chave)
     fonte = (_WEBAPI / "seam_base.py").read_text(encoding="utf-8")
     achadas = chamadas_sem_coluna(fonte, "seam_base.py", construtores, "sqlbuild")
     assert achadas == [
-        "seam_base.py:_export_price_halves → sqlbuild.cross_price_annual"
-        "(value_column='val_yearfx_usd') literal"
+        f"seam_base.py:{funcao} → sqlbuild.cross_price_annual(value_column={coluna!r}) literal"
     ]
+
+
+@pytest.mark.parametrize("coluna", ["val_real_cpi_usd", "val_real_hicp_eur"])
+def test_a_varredura_conhece_os_deflatores_estrangeiros(coluna):
+    """O CPI-U e o HICP são moeda como o IPCA: escritos no código sem motivo, reprovam nas
+    duas regras — a soma no SQL e a coluna literal passada pelo seam."""
+    escrita = 'def leitor():\n    sql = """select sum(' + coluna + ') as value_usd from t"""\n'
+    assert somas_fixas(escrita) == [("leitor", f"sum({coluna}) as value_usd")]
+    literal = f"def f():\n    return gateway.leitor(value_column={coluna!r})\n"
+    assert chamadas_sem_coluna(literal, "x.py", {"leitor"})
 
 
 def test_a_varredura_do_seam_REPROVA_o_construtor_com_moeda_literal():

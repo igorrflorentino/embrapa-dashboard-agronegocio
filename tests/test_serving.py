@@ -1515,6 +1515,56 @@ def test_cross_annual_world_total_omits_reporter_filter():
     assert "reporter_iso_a3" not in query
 
 
+def test_cross_annual_corrected_read_carries_its_base_and_its_declared_coverage():
+    """The Cruzamento's trade read (v1.108.45): the CPI-corrected sum, the CPI's base month in
+    the same select, and the declared US$ it covers — the pair the partner ranking, the Sankey
+    and the seasonality already carry (``total_usd`` / ``unvalued_usd``)."""
+    plain, _ = sql.cross_annual(
+        "p.serving.serving_comex_annual", measure_column="val_real_cpi_usd", flow="export"
+    )
+    # Off by default: the caller that asks for neither gets the SQL it always got.
+    assert "price_base" not in plain and "total_usd" not in plain
+    query, _ = sql.cross_annual(
+        "p.serving.serving_comex_annual",
+        measure_column="val_real_cpi_usd",
+        flow="export",
+        price_base=True,
+        coverage=True,
+    )
+    flat = " ".join(query.split())
+    assert "sum(val_real_cpi_usd) as value" in flat
+    assert "max(cpi_base_month) as price_base_month" in flat
+    assert "cast(null as date) as price_base_fx_date" in flat  # an own-currency index
+    assert "sum(val_yearfx_usd) as total_usd" in flat
+    assert "sum(if(val_real_cpi_usd is null, val_yearfx_usd, null)) as unvalued_usd" in flat
+    # All in the one select that sums the value, never a group key.
+    assert flat.index("unvalued_usd") < flat.index("from `p.serving.serving_comex_annual`")
+    assert "total_usd" not in flat[flat.index("group by") :]
+
+
+def test_cross_price_annual_corrected_pair_keeps_one_condition_for_both_halves():
+    """The export price on the CPI-corrected column: a row enters both halves only with the
+    weight AND the corrected value, so a month whose CPI-U is not out yet leaves both."""
+    query, _ = sql.cross_price_annual(
+        "p.serving.serving_comex_annual",
+        value_column="val_real_cpi_usd",
+        qty_column="net_weight_kg",
+        flow="export",
+        price_base=True,
+        coverage=True,
+    )
+    flat = " ".join(query.split())
+    cond = "net_weight_kg is not null and (val_real_cpi_usd) is not null"
+    assert f"sum(case when {cond} then val_real_cpi_usd end) as priced_value" in flat
+    assert f"sum(case when {cond} then net_weight_kg end) as priced_qty" in flat
+    assert "max(cpi_base_month) as price_base_month" in flat
+    assert "sum(if(val_real_cpi_usd is null, val_yearfx_usd, null)) as unvalued_usd" in flat
+    declared, _ = sql.cross_price_annual(
+        "p.serving.serving_comex_annual", value_column="val_yearfx_usd", qty_column="net_weight_kg"
+    )
+    assert "price_base" not in declared and "unvalued_usd" not in declared
+
+
 # ── curation: append-only SCD2 writer ─────────────────────────────────────────
 
 
@@ -3273,6 +3323,59 @@ def test_fetch_cross_series_unknown_metric_raises(monkeypatch):
         cache.clear()
         with pytest.raises(ValueError, match="unknown cross metric"):
             gateway.fetch_cross_series("bogus:metric")
+
+
+def test_fetch_cross_series_reads_a_corrected_column_with_its_coverage(monkeypatch):
+    """A money metric read in a corrected column (the Cruzamento, v1.108.45): the corrected sum,
+    the declared US$ it covers, and the base month once the mart carries it. The metric's own
+    column, named or not, is the plain read and one cache entry."""
+    pytest.importorskip("flask_caching")
+    from embrapa_dashboard.serving import gateway
+
+    queries = []
+    monkeypatch.setattr(gateway, "run_query", lambda q, p, **k: queries.append(q) or "df")
+    monkeypatch.setattr(gateway, "get_settings", lambda: _isolated_settings())
+    monkeypatch.setattr(gateway, "fetch_table_columns", lambda *a: sql.PRICE_BASE_COLUMNS)
+    app, cache = _bind_simplecache()
+    with app.app_context():
+        cache.clear()
+        gateway.fetch_cross_series(
+            "mdic_comex:exp_value", value_column="val_real_cpi_usd", with_price_base=True
+        )
+        flat = " ".join(queries[-1].split())
+        assert "sum(val_real_cpi_usd) as value" in flat
+        assert "max(cpi_base_month) as price_base_month" in flat
+        assert "as unvalued_usd" in flat
+        # The own column: no coverage to measure, no base to date, and a single cache entry.
+        gateway.fetch_cross_series("mdic_comex:exp_value")
+        gateway.fetch_cross_series("mdic_comex:exp_value", value_column="val_yearfx_usd")
+        gateway.fetch_cross_series(
+            "mdic_comex:exp_value", value_column="val_yearfx_usd", with_price_base=True
+        )
+    assert len(queries) == 2
+    flat = " ".join(queries[-1].split())
+    assert "sum(val_yearfx_usd) as value" in flat
+    assert "unvalued_usd" not in flat and "price_base" not in flat
+
+
+@pytest.mark.parametrize(
+    ("metric", "column"),
+    [
+        ("mdic_comex:exp_weight", "val_real_cpi_usd"),  # a corrected WEIGHT is no number
+        ("mdic_comex:exp_value", "net_weight_kg"),  # a weight under a money label
+    ],
+)
+def test_fetch_cross_series_refuses_a_column_of_the_wrong_kind(monkeypatch, metric, column):
+    pytest.importorskip("flask_caching")
+    from embrapa_dashboard.serving import gateway
+
+    monkeypatch.setattr(gateway, "run_query", lambda *a, **k: pytest.fail("must reject"))
+    monkeypatch.setattr(gateway, "get_settings", lambda: _isolated_settings())
+    app, cache = _bind_simplecache()
+    with app.app_context():
+        cache.clear()
+        with pytest.raises(ValueError, match="cannot be read as"):
+            gateway.fetch_cross_series(metric, value_column=column)
 
 
 @pytest.mark.parametrize("fetch_name", ["fetch_production_overview", "fetch_production_by_uf"])
