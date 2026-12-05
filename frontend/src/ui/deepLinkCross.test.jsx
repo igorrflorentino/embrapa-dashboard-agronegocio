@@ -11,8 +11,10 @@
 // card drew nothing.
 //
 // The registry (bancos.js), the menu (views.js), the decoder (urlState.js), the view and its rule
-// (ViewCrossSource.jsx) and the producer (data/producers.js, over the real resource cache) are all
-// the REAL modules. Only the network (fetch) and the drawing atoms are stubbed.
+// (ViewCrossSource.jsx), the producer (data/producers.js, over the real resource cache) and the
+// provenance store (data/dataStore.js, whose /api/source-meta read gives the comparable window
+// since v1.108.39) are all the REAL modules. Only the network (fetch) and the drawing atoms are
+// stubbed.
 
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -123,6 +125,73 @@ describe('?xm= — the mode is one of the three the view draws', () => {
   });
 });
 
+// Until v1.108.39 the mode and the window were read only beside `?xs=`: a link carrying them
+// alone opened the default comparison in base 100 over the whole window, whatever it asked.
+describe('?xm=, ?xy0= and ?xy1= without ?xs= still open what they ask', () => {
+  it('the mode alone: the default series, in that mode, with nothing named as left out', () => {
+    const st = decode('?v=cross_source&xm=dual').crossState;
+    expect(st.series).toEqual(window.DEFAULT_CROSS_STATE.series);
+    expect(st.mode).toBe('dual');
+    expect(st.ignored).toBeUndefined();
+    expect(st.fallback).toBeUndefined();
+  });
+
+  it('the window alone: the default series over those years', () => {
+    expect(decode('?v=cross_source&xy0=2010&xy1=2020').crossState).toEqual({
+      series: window.DEFAULT_CROSS_STATE.series, mode: 'base100', y0: 2010, y1: 2020,
+    });
+  });
+
+  it('the same clamp as beside the series: a mode no chart draws opens the base 100', () => {
+    expect(decode('?v=cross_source&xm=xyz&xy1=2020').crossState).toMatchObject({ mode: 'base100', y1: 2020 });
+  });
+
+  it('control: a link with none of the four opens the default comparison itself', () => {
+    expect(decode('?v=cross_source').crossState).toBe(window.DEFAULT_CROSS_STATE);
+  });
+});
+
+// The UF the series are cut to travels as `?xu=` since v1.108.39. It was the view's own state:
+// the reference left it out, and its "Disponível em" reopened a Cruzamento of Pará as national.
+// Now the reference names it ("Território: Pará (PA)"), and the link must reopen it.
+describe('?xu= — the UF the series are cut to', () => {
+  it('alone, it opens the default comparison in that UF', () => {
+    expect(decode('?v=cross_source&xu=PA').crossState).toEqual({
+      series: window.DEFAULT_CROSS_STATE.series, mode: 'base100', y0: null, y1: null, uf: 'PA',
+    });
+  });
+
+  it('every UF the picker offers opens itself', () => {
+    // The picker lists window.UF_DATA (Atoms.UfScopePicker); the decoder accepts the same list.
+    expect(window.UF_DATA).toHaveLength(27);
+    for (const { uf } of window.UF_DATA) {
+      expect(decode(`?v=cross_source&xs=ibge_pevs:prod_value&xu=${uf}`).crossState.uf, uf).toBe(uf);
+    }
+  });
+
+  it.each(['XX', 'pa', 'BR', '', 'PA,RS'])('?xu=%s, a UF the picker does not offer, opens Brasil', (xu) => {
+    const st = decode(`?v=cross_source&xs=ibge_pevs:prod_value&xu=${encodeURIComponent(xu)}`).crossState;
+    expect(st.series).toEqual([{ b: 'ibge_pevs', m: 'prod_value' }]);
+    expect(st).not.toHaveProperty('uf');
+  });
+
+  it('round trip: buildUrlState writes it on the Cruzamento, and it decodes back', () => {
+    const crossState = { series: [{ b: 'ibge_pevs', m: 'prod_value' }], mode: 'dual', y0: 2010, y1: 2020, uf: 'PA' };
+    const out = window.buildUrlState({ view: 'cross_source', isCross: true, crossState, summary: {} });
+    expect(out.xu).toBe('PA');
+    const q = new URLSearchParams(Object.entries(out).filter(([, v]) => v != null && v !== ''));
+    expect(decode(`?${q}`).crossState).toEqual(crossState);
+  });
+
+  it('`xu` is one of the link\'s keys, left empty for Brasil and on another view', () => {
+    const cs = { ...window.DEFAULT_CROSS_STATE, uf: '' };
+    expect(window.buildUrlState({ view: 'cross_source', isCross: true, crossState: cs, summary: {} }).xu).toBe('');
+    expect(window.buildUrlState({ view: 'overview', isCross: false, crossState: { ...cs, uf: 'PA' }, summary: {} }).xu)
+      .toBe('');
+    expect(window.URL_STATE_KEYS).toContain('xu');
+  });
+});
+
 describe('the link the decoder rewrites carries only what is drawn', () => {
   it('buildUrlState writes the kept pairs, never the ignored ones', () => {
     const st = decode('?v=cross_source&xs=comex:exp_value|ibge_pevs:prod_value&xm=xyz');
@@ -154,6 +223,14 @@ const API_SERIES = {
   },
 };
 
+// …and what /api/source-meta answers: since v1.108.39 the comparable window is the span each
+// selected banco serves (gold_source_metadata), not a year pair written in the registry. The
+// spans match the coverage of the series above.
+const SOURCE_META = {
+  ibge_pevs: { yearStart: 1986, yearEnd: 2025 },
+  mdic_comex: { yearStart: 1997, yearEnd: 2024 },
+};
+
 let requests;
 let multiLineProps;
 let subscribeResource;
@@ -172,24 +249,29 @@ function stubAtoms() {
 }
 
 // The selection lives in React state, as in main.jsx, and the tree re-renders when a fetch
-// lands, as the CrossBoundary does.
+// lands, as the CrossBoundary does, and when a banco's served span lands, as main.jsx does.
 function Harness({ initial }) {
   const [cs, setCs] = React.useState(initial);
   const [, tick] = React.useState(0);
   React.useEffect(() => subscribeResource(() => tick((t) => t + 1)), []);
+  React.useEffect(() => window.dataStore.subscribe(() => tick((t) => t + 1)), []);
   return <window.ViewCrossSource value={cs} onChange={setCs} />;
 }
 
 beforeEach(async () => {
   requests = [];
   multiLineProps = undefined;
-  // A fresh resource cache per test, so every request is seen.
+  // A fresh resource cache and provenance store per test, so every request is seen.
   vi.resetModules();
   ({ subscribe: subscribeResource } = await import('../data/resource.js'));
+  await import('../data/dataStore.js');
   await import('../data/producers.js');
   vi.stubGlobal('fetch', vi.fn(async (url) => {
     const u = new URL(String(url), 'http://painel.test');
     requests.push(`${u.pathname}?${u.searchParams}`);
+    if (u.pathname.endsWith('/source-meta')) {
+      return { ok: true, json: async () => SOURCE_META[u.searchParams.get('banco')] ?? null };
+    }
     const key = `${u.searchParams.get('banco')}:${u.searchParams.get('metric')}`;
     // The real API: 200 with `null` for a pair it does not serve.
     return { ok: true, json: async () => API_SERIES[key] ?? null };
@@ -240,5 +322,13 @@ describe('the Cruzamento opened from the reported link', () => {
     const { container } = abre('?v=cross_source&xs=ibge_pevs:prod_value&xm=xyz');
     await carregou(container);
     expect(multiLineProps, 'no chart was drawn').toBeTruthy();
+  });
+
+  it('a link cut to a UF asks every series in it (v1.108.39)', async () => {
+    const { container } = abre('?v=cross_source&xs=ibge_pevs:prod_value|mdic_comex:exp_price&xu=PA');
+    await carregou(container);
+    const series = requests.filter((r) => r.startsWith('/api/cross/series?') && r.includes('y0='));
+    expect(series).toHaveLength(2);
+    for (const r of series) expect(new URLSearchParams(r.split('?')[1]).get('states'), r).toBe('PA');
   });
 });

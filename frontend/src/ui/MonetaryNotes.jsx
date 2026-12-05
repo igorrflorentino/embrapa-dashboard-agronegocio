@@ -85,6 +85,42 @@ window.cambioDe = (pb) => {
   return d ? `ao câmbio de ${d[3]}/${d[2]}/${d[1]}` : 'ao câmbio mais recente';
 };
 
+// ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.39) ──────────────────────
+// O Cruzamento não segue a convenção da faixa: o servidor fixa a de cada série (o valor do
+// PEVS em R$ corrigidos pelo IPCA; o do comércio nos US$ declarados). Até a v1.108.39 a
+// referência escrevia a convenção global, "Nominal", sobre a série corrigida. Estas frases
+// saem da PRÓPRIA resposta da série: `valueColumn`, a coluna que o servidor leu, e o mês do
+// `priceBase`. Um `priceBase` nulo sozinho NÃO quer dizer nominal: é também o de uma série
+// corrigida cujas tabelas ainda não têm as colunas de mês-base, e chamá-la de nominal seria o
+// mesmo erro ao contrário. A coluna é o inverso de window.valueColumnFor (seriesUtils.js).
+const _INDICE_DA_COLUNA = { ipca: 'IPCA', igpm: 'IGP-M', igpdi: 'IGP-DI', cpi: 'CPI', hicp: 'HICP' };
+const _MOEDA_DA_COLUNA = { brl: 'BRL', usd: 'USD', eur: 'EUR' };
+
+// { currency: 'BRL', correction: 'IPCA' } para 'val_real_ipca_brl'; null para outra coluna.
+window.convencaoDaColuna = (column) => {
+  const m = typeof column === 'string' ? /^val_real_([a-z]+)_([a-z]+)$/.exec(column) : null;
+  const correction = m ? _INDICE_DA_COLUNA[m[1]] : null;
+  const currency = m ? _MOEDA_DA_COLUNA[m[2]] : null;
+  return correction && currency ? { currency, correction } : null;
+};
+
+// A série está na moeda declarada, sem correção: o servidor leu uma coluna `val_yearfx_*`.
+window.serieNominal = (serie) => !!serie && typeof serie.valueColumn === 'string'
+  && serie.valueColumn.startsWith('val_yearfx_');
+
+// "corrigido pelo IPCA, a preços de outubro de 2026" · "valores nominais" · null (uma
+// quantidade, uma série que não diz a coluna, ou uma ainda a caminho, que não afirma nada).
+// Sem o mês, a frase do índice continua verdadeira e não o nomeia (window.precosDe); uma base
+// de coluna desconhecida diz só o mês.
+window.correcaoDaSerie = (serie) => {
+  if (!serie || serie.loading) return null;
+  if (window.serieNominal(serie)) return 'valores nominais';
+  const pb = serie.priceBase || null;
+  const conv = window.convencaoDaColuna(serie.valueColumn || (pb && pb.column));
+  if (conv) return `corrigido pelo ${conv.correction}, ${window.precosDe(pb)}`;
+  return pb ? window.precosDe(pb) : null;
+};
+
 // "soma de 1997 a 2026" — os anos que um total de vários anos REALMENTE soma (`sumRange`, os
 // anos com valor na convenção; os que ela não alcança a nota de lacuna já nomeia). null sem
 // período conhecido: a tela cala em vez de inventar um.

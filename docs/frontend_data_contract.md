@@ -713,7 +713,7 @@ COMEX Gold has `reference_month`. Build `matrix[year][1..12]`, `monthlyAvg[12]`,
 
 ## 5. Cross-source metrics (brief §4)
 
-`crossSeries(banco, metric, {y0,y1})` → annual `points:[{y,v}]` in the **DISPLAY_UNIT
+`crossSeries(banco, metric, {y0,y1,states})` → annual `points:[{y,v}]` in the **DISPLAY_UNIT
 magnitude**.
 
 The SPA asks only for the pairs the series picker offers. A link's `?xs=` is checked
@@ -783,6 +783,37 @@ both halves under an extraction label, and `prod_value` served R$ 47.7 bi for 20
 7.3× the extraction value. `tests/test_cross_pevs_tabela_guard.py` sweeps every read
 behind every PEVS cross series and checks that the SPA and backend registries agree.
 The two value series carry a `priceBase` (IPCA); the four quantity series carry none.
+
+**What each series' value IS: `valueColumn`** (v1.108.39). The Cruzamento does not follow
+the convention strip: the BFF fixes each series' convention (the table above), and every
+payload names the column it summed — `val_real_ipca_brl` for the two PEVS value series,
+`val_yearfx_usd` for the trade values and the export price, `null` for a quantity. The
+legend, the chip's hint and the citation write their phrase from it
+(`window.correcaoDaSerie`: "corrigido pelo IPCA, a preços de outubro de 2026" / "valores
+nominais"), and the high-inflation and nominal-dollar notes appear beside the series that
+need them. `priceBase` alone could not say it: `null` is both a nominal series and a
+corrected one served by tables without the base columns. Until v1.108.39 the citation wrote
+the GLOBAL convention over both ("BRL · Nominal" over a series corrected by the IPCA).
+`tests/test_webapi_seam.py::test_cross_series_value_column_is_the_column_its_reader_sums`
+drives every pair through its reader down to the SQL builder and checks that the field is
+the column summed, not a second copy of it.
+
+**A read on its way is not an answer: `loading`** (v1.108.39). While `/api/cross/series` is
+in flight, or a failure is being retried, `crossSeries` returns a shell with `loading:
+true`, no unit and no points; the view says "Lendo as séries…" and reads nothing off it.
+The BFF answers 200 `null` for a banco with no served span, so a settled `null` is an
+answer, and `resource.isPending(key)` is what tells the two apart.
+
+**The selection, UF included, is one reading** (v1.108.39). `crossState.uf` (`''` = Brasil)
+is part of the selection: each series is asked for with `states=[uf]` (a COMTRADE series
+ignores it, and the screen says so), the link carries it as `?xu=` (only a UF of
+`window.UF_DATA`, the picker's own list), and the citation names it. Until then it was the
+view's own state, and a Cruzamento of one UF was cited and shared as national.
+`window.crossReading(crossState)` computes what the view draws — the pairs it can draw, the
+window in effect, the UF and one `crossSeries` per pair — and the citation calls it with the
+same arguments, so it reads the same cached responses and describes the series on screen:
+"Recorte" is the window (with "(parcial)"), "Território" the UF, and "Convenções métricas"
+each series' unit and phrase.
 
 > `crossSeries.preview` **derives from the source banks' maturity** — true if any
 > source lacks real data (`MATURITY[b.maturity].hasData` is false), not a hardcoded
