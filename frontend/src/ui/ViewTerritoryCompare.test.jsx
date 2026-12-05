@@ -372,3 +372,104 @@ describe('ViewTerritoryCompare — a window of one year (v1.108.25)', () => {
     expect(notes(container).some((t) => t.includes('único ano'))).toBe(false);
   });
 });
+
+// ── Nothing to draw: a sentence, never an empty axis ──────────────────────────────────────────
+// Read on the screen (PAM, 2003–2012): two municípios installed after the window drew an empty
+// frame with an axis from -1 to 4 R$ milhões that measured nothing. Lines at 0 used to hide the
+// case. The product profile puts a sentence where its chart would be, and this screen does the same.
+describe('ViewTerritoryCompare — nothing to draw', () => {
+  const BELEM_TERESINA = [{ level: 'municipio', code: '1501402' }, { level: 'municipio', code: '2211001' }];
+  const PA_BELEM = [{ level: 'uf', code: 'PA' }, { level: 'municipio', code: '1501402' }];
+  const frases = (c) => [...c.querySelectorAll('.tc-no-chart')].map((n) => n.textContent);
+  const legend = (c) => c.querySelector('.pc-legend');
+  const rows = (c) => [...c.querySelectorAll('.pc-table tbody tr')]
+    .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+
+  it('no place has data in the period: one sentence in place of the chart and of its legend', () => {
+    stub({ muniRows: [] });
+    const { container } = render(<Harness initial={{ items: BELEM_TERESINA }} />);
+    expect(container.querySelector('.mlc')).toBeNull();
+    expect(frases(container)).toEqual(['Nenhum ano de 2019–2021 tem dados dos territórios escolhidos.']);
+    // The legend would say it again beside each name, with dots for lines that do not exist.
+    expect(legend(container)).toBeNull();
+    expect(container.textContent).not.toContain('sem dado no período');
+    // The table keeps a row per place, with no number in it.
+    expect(rows(container)).toEqual([
+      ['Belém (PA)', 'município', '—', '—', '—', '—'],
+      ['Teresina (PI)', 'município', '—', '—', '—', '—'],
+    ]);
+  });
+
+  it('one place names it, as the product profile names its product', () => {
+    stub({ muniRows: [] });
+    const { container } = render(<Harness initial={{ items: [{ level: 'municipio', code: '1501402' }] }} />);
+    expect(frases(container)).toEqual(['Nenhum ano de 2019–2021 tem dados de Belém (PA).']);
+  });
+
+  it('in the index too, no data comes before no base', () => {
+    stub({ muniRows: [] });
+    const { container } = render(<Harness initial={{ items: BELEM_TERESINA, mode: 'index' }} />);
+    expect(container.querySelector('.mlc')).toBeNull();
+    expect(frases(container)).toEqual(['Nenhum ano de 2019–2021 tem dados dos territórios escolhidos.']);
+  });
+
+  it('a correction that reaches no year of the period: the sentence names the convention', () => {
+    // PAM under IPCA in 1974–1979: the rows are there, the corrected value is not, and the note at
+    // the top of the screen (ValueGapNote, over the same `valueGap`) says which index reaches
+    // those years. "Sem dados" would contradict it.
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.map((r) => ({ ...r, value: null })),
+      products: [{ code: 'p0', family: 'mass' }],
+      valueGap: { years: [2019, 2020, 2021] },
+    }) };
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'PA' }, { level: 'uf', code: 'SP' }] }} />);
+    expect(container.querySelector('.mlc')).toBeNull();
+    expect(frases(container)).toEqual(['Nenhum ano de 2019–2021 tem valor nesta convenção.']);
+    // The tonnage is there, and on its metric the same places draw.
+    fireEvent.click(button(container, 'Quantidade (massa)'));
+    expect(container.querySelector('.mlc')).not.toBeNull();
+    expect(frases(container)).toEqual([]);
+  });
+
+  // The product comparison's rule (ViewProductCompare): an item with nothing in the window
+  // leaves the base year. Here it stayed in, and one município with no row blanked the index
+  // and the two growth columns of every other place.
+  it('a place with no data leaves the base year: the others keep their index and their growth', () => {
+    stub({ muniRows: [] });
+    const { container } = render(<Harness initial={{ items: PA_BELEM, mode: 'index' }} />);
+    expect(overlines(container)).toContain('Índice · base 100 em 2019');
+    expect(lastChart().series[0].data.map((p) => p.v)).toEqual([100, 200, 300]);    // Pará
+    expect(lastChart().series[1].data.map((p) => p.v)).toEqual([null, null, null]); // Belém
+    expect(rows(container)[0].slice(3, 5)).toEqual(['+200%', '+73,2%']);            // Pará, 2019 → 2021
+    expect(rows(container)[1].slice(2)).toEqual(['—', '—', '—', '—']);
+    expect(legend(container).textContent).toContain('Belém (PA) · sem dado no período');
+  });
+
+  it('index mode with no year where every place is above zero: a sentence about the base', () => {
+    // Amazonas registers zeros: a measurement, drawn at 0 in Valores, with nothing to index.
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.map((r) => (r.uf === 'AM' ? { ...r, value: 0 } : r)),
+      products: [{ code: 'p0', family: 'mass' }],
+    }) };
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'PA' }, { level: 'uf', code: 'AM' }], mode: 'index' }} />);
+    expect(container.querySelector('.mlc')).toBeNull();
+    expect(frases(container)).toEqual(['Nenhum ano de 2019–2021 serve de base 100: o índice precisa de '
+      + 'um ano em que nenhum território registre zero nem fique sem dado.']);
+    // Both places were measured, so the legend stays and names them with no reason beside.
+    expect(legend(container).textContent).toBe('ParáAmazonas');
+    fireEvent.click(button(container, 'Valores'));
+    expect(container.querySelector('.mlc')).not.toBeNull();
+    expect(frases(container)).toEqual([]);
+  });
+
+  it('a place that failed to load: no chart and no sentence, since nobody knows its data', () => {
+    // Rio de Janeiro has no row in the fixture; Belém's read failed.
+    stub({ muniError: 'HTTP 503' });
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'RJ' }, { level: 'municipio', code: '1501402' }] }} />);
+    expect(container.querySelector('.mlc')).toBeNull();
+    expect(frases(container)).toEqual([]);
+    expect(container.querySelector('.load-err')).not.toBeNull();
+    expect(legend(container).textContent).toContain('Rio de Janeiro · sem dado no período');
+    expect(legend(container).textContent).toContain('Belém (PA) · não foi possível carregar');
+  });
+});

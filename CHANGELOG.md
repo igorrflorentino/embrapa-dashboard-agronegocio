@@ -18,7 +18,8 @@ tem linha da PAM antes de 2013; Pinto Bandeira (RS) não tem de 2002 a 2012; Ror
 da soja em 1993. Cada um desses anos era desenhado como 0, e um lugar sem linha no último ano lia
 "-100%" de variação. O Perfil do território já lia esses anos como lacuna (v1.108.35): as duas
 perspectivas passam a ler a mesma ausência do mesmo jeito. Junto, três achados vizinhos da mesma
-família, cada um medido antes de mudar.
+família, cada um medido antes de mudar, e o gráfico vazio que a leitura de tela mostrou, com um
+vizinho dele: o lugar sem dado que tirava o índice dos outros.
 
 ### Corrigido
 - **Comparativo entre territórios: o ano sem linha é lacuna.**
@@ -27,9 +28,36 @@ família, cada um medido antes de mudar.
   - Na tabela, um lugar sem linha no último ano lia "R$ 0", "-100%", "-100,0%" e "0%"; agora lê
     "—" nas quatro colunas. A variação acumulada, o crescimento médio ao ano, a participação no
     país, o índice (base 100) e a correlação já tratavam o nulo como ausência; o ano-base comum
-    continua exigindo valor acima de zero em todos os lugares.
+    continua exigindo valor acima de zero em todos os lugares que têm linha.
   - Um município sem nenhuma linha no período não tem linha a desenhar, e a legenda diz "sem
     dado no período". Era uma linha em 0.
+- **Comparativo entre territórios: sem nada a desenhar, uma frase no lugar do gráfico.**
+  - Visto na leitura de tela: quando nenhum lugar tinha valor no período, o gráfico ficava vazio,
+    com um eixo de -1 a 4 R$ milhões que não media nada. Antes desta versão, as linhas em 0
+    escondiam o caso.
+  - Como no Perfil do produto, uma frase toma o lugar do gráfico: "Nenhum ano de 2003–2012 tem
+    dados dos territórios escolhidos." Com um lugar só, ela o nomeia, como o Perfil nomeia o
+    produto.
+  - A frase também toma o lugar da legenda, que diria o mesmo ao lado de cada nome, com pontos
+    coloridos de linhas que não existem. A tabela segue com uma linha por lugar, com "—" nas
+    quatro colunas de números.
+  - Numa correção que não alcança nenhum ano com registro (a PAM pelo IPCA de 1974 a 1979), há
+    linhas e não há valor. A frase diz então "Nenhum ano de 1974–1979 tem valor nesta
+    convenção.", como a nota do alto da tela, que lê a mesma lacuna. "Sem dados" a
+    contradiria.
+  - Enquanto um lugar carrega, ou se a leitura dele falhou, não há gráfico nem frase: o dado
+    dele não é conhecido, e a legenda diz onde cada lugar está.
+- **Comparativo entre territórios: um lugar sem dado no período não tira o índice dos outros.**
+  - Visto no código, ao corrigir o gráfico vazio. O ano-base comum exige valor acima de zero em
+    todos os lugares, e o lugar sem dado nenhum entrava na busca. Com ele, nenhum ano servia de
+    base: os outros lugares ficavam sem índice e, na tabela, sem a variação acumulada e o
+    crescimento médio ao ano. Antes desta versão era igual, com a linha em 0. Pelos dados
+    medidos acima, é o caso de Mato Grosso do Sul ao lado de Paraíso das Águas, de 2003 a 2012.
+  - Agora o lugar sem dado sai da busca, como o produto sem valor sai no Comparativo entre
+    produtos.
+  - Quando ainda assim nenhum ano serve de base (um lugar registra 0 em todos os anos), o índice
+    não desenha um gráfico vazio. Uma frase diz que nenhum ano do período serve de base 100,
+    porque o índice precisa de um ano em que nenhum território registre zero nem fique sem dado.
 - **Ranking em barras: a ponta da barra não escreve "0" para um valor acima de zero.**
   - Depois das reformas monetárias, o real nominal de antes de 1994 é minúsculo. No ranking de
     UFs da soja (PAM) em reais nominais, as dez pontas liam "0" de 1974 a 1981, ao lado de barras
@@ -60,7 +88,11 @@ família, cada um medido antes de mudar.
   como todo outro texto ao passar o mouse.
 
 ### Testes
-- 16 testes novos e 7 alterados de propósito.
+- 23 testes novos e 7 alterados de propósito.
+  - `ViewTerritoryCompare.test.jsx`, 7 novos: a frase no lugar do gráfico e da legenda (dois
+    lugares, um lugar, no índice e na correção que não alcança o período), o lugar sem dado fora
+    do ano-base, a frase do índice sem base e o lugar cuja leitura falhou, sem gráfico e sem
+    frase.
   - `territoryCompare.test.js` e `ViewTerritoryCompare.test.jsx`: o ano sem linha (antes de o
     município existir, no meio da série, no último ano), a quantidade que nenhuma linha traz e a
     linha com 0, que continua zero medido. Os alterados fixavam o zero: o ano sem linha, Belém sem
@@ -77,6 +109,9 @@ família, cada um medido antes de mudar.
   passam são guardas do que não muda: a linha com 0 continua 0, e a ponta que lia um número
   diferente de zero lê igual. Na varredura do eixo, o código anterior tem 316 marcas que não
   nomeiam o próprio valor.
+- Contraprova dos 7 testes da frase e do ano-base, com o código desta versão antes deles: os 7
+  falham. Em 5, o gráfico é desenhado; em 1, não há frase; em 1, o título diz "sem ano-base
+  comum". Os 25 testes que o arquivo já tinha passam.
 
 ### Validação
 - O ranking de UFs da soja (PAM) em reais nominais, de 1974 a 1995, nos dois modos de escala,
@@ -84,7 +119,7 @@ família, cada um medido antes de mudar.
   44 leituras (ano × modo), as de 1974 a 1985 e a de 1992 com escala automática. De 1986 em
   diante, iguais.
 - Conferido numa prévia local contra a produção (só leitura), em 2026-12-05, com o código do
-  `main` (d98ab12) e o desta versão:
+  `main` (d98ab12) e o desta versão antes da frase que troca o gráfico vazio:
 
   | onde | antes | agora |
   |---|---|---|
@@ -97,6 +132,8 @@ família, cada um medido antes de mudar.
 
   - Na tela, o eixo do ranking de 1974 mostra três marcas, e não as quatro do texto acima.
   - As capturas de antes e depois estão na pasta de notas das sessões, no computador local.
+  - A cena de 2003 a 2012 mudou depois dessa leitura: o gráfico vazio e a legenda dão lugar à
+    frase (ver Corrigido). A leitura da cena nova na tela ainda não foi feita.
 
 ### Notas
 - O comentário do `presentes`, no Perfil do produto, foi reescrito. Dizia que o minigráfico
@@ -114,11 +151,11 @@ família, cada um medido antes de mudar.
   mapa de calor escreve 0 num mês sem linha, mas a média do mesmo mês no Perfil sazonal médio
   deixa esses anos de fora. Um código exportado em março em um só de dez anos: o mapa mostra um
   valor e nove zeros em março, e o perfil dá como média de março o valor daquele ano.
-- Visto na leitura de tela: quando nenhum lugar tem valor no período, o gráfico do Comparativo
-  entre territórios fica vazio, com um eixo de -1 a 4 R$ milhões que não mede nada. A legenda e a
-  tabela dizem que não há dado. Antes desta versão, as linhas em 0 escondiam esse caso. O Perfil
-  do produto, no mesmo caso, troca o gráfico por uma frase. Fica registrado, sem mudança nesta
-  versão.
+- Visto ao corrigir o ano-base, não medido: um lugar que registra 0 em todos os anos da janela
+  também deixa a busca sem ano-base. Em Valores o gráfico desenha, mas a tabela mostra "—" na
+  variação acumulada e no crescimento médio de todos os lugares, sem dizer por quê. O Comparativo
+  entre produtos faz o mesmo com um produto em 0. Tirar esse lugar da busca pede uma decisão:
+  ele some do índice e precisa ser nomeado. Fica registrado, sem mudança nesta versão.
 
 ## [1.108.37] - 2026-12-05
 

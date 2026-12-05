@@ -136,9 +136,11 @@
   }
 
   /** Everything the view and the CSV need for a selection.
-   *  Returns { items, brasil, years, loading, loadError, muniCapable, priceBases,
-   *  comparedPriceBases }. An item carries `loading`, `loadError` or `unavailable` when it
-   *  has no points to show, and only an item with none of the three is a measurement. */
+   *  Returns { items, brasil, years, yearStart, yearEnd, loading, loadError, muniCapable,
+   *  priceBases, comparedPriceBases }. An item carries `loading`, `loadError` or
+   *  `unavailable` when it has no points to show, and only an item with none of the three
+   *  is a measurement. `years` are the years with a row; `yearStart`/`yearEnd` are the
+   *  window the researcher chose, which a sentence about an empty period names. */
   // `max` caps the selection (the screen's limit); the default-picking scan passes
   // Infinity, since it ranks all 27 states and must not see only the first eight.
   function build({ database, summary, selection, metric = 'value', max = MAX }) {
@@ -192,6 +194,8 @@
       items,
       brasil,
       years,
+      yearStart: y0,
+      yearEnd: y1,
       loading: items.some((it) => it.loading),
       // The first failed read, for the view's one note (each failed item is also marked).
       loadError: (items.find((it) => it.loadError) || {}).loadError || null,
