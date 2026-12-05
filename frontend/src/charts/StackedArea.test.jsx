@@ -71,6 +71,42 @@ describe('StackedArea', () => {
     expect(reactState.traces[0].name).toBe('0801');
   });
 
+  // A layer that lacks a year another has: Plotly stacked it as zero by itself, through a
+  // point with no index, whose hover read Plotly's "-" (and logged a warning). Valor e volume
+  // inserted 1.349 of those over MDIC COMEX (measured 2026-12-04). Each layer now carries
+  // every year, with a null where it has none, and the hover says "—".
+  it('gives each layer every year of the stack, with a null and a "—" where it has none', () => {
+    const full = { name: 'Açaí', data: [{ y: 2000, v: 1 }, { y: 2001, v: 2 }, { y: 2002, v: 3 }] };
+    const series = [
+      full,
+      { name: 'Babaçu', data: [{ y: 2000, v: 4 }, { y: 2002, v: 5 }] },   // skips 2001
+      { name: 'Cacau', data: [{ y: 2002, v: 0.5 }] },                     // starts in 2002
+    ];
+    render(<StackedArea series={series} />);
+    const [a, b, c] = reactState.traces;
+    expect(b.x).toEqual([2000, 2001, 2002]);
+    expect(b.y).toEqual([4, null, 5]);
+    expect(b.hovertext).toEqual(['4,00', '—', '5,00']);
+    expect(c.x).toEqual([2000, 2001, 2002]);
+    expect(c.y).toEqual([null, null, 0.5]);
+    expect(c.hovertext).toEqual(['—', '—', '0,50']);
+    // The layer that had every year is untouched, and the axis still sizes to the stack.
+    expect(a.x).toEqual([2000, 2001, 2002]);
+    expect(a.y).toEqual([1, 2, 3]);
+    expect(Math.max(...reactState.layout.yaxis.tickvals)).toBeGreaterThanOrEqual(8.5);
+  });
+
+  it('a stack whose layers share their years is drawn exactly as given', async () => {
+    const { withEveryYear } = await import('./StackedArea.jsx');
+    const series = [
+      { name: 'A', data: [{ y: 2020, v: 1 }, { y: 2021, v: 2 }] },
+      { name: 'B', data: [{ y: 2020, v: null }, { y: 2021, v: 3 }] },   // a null is a year it has
+    ];
+    const out = withEveryYear(series, 'v');
+    expect(out[0]).toBe(series[0]);
+    expect(out[1]).toBe(series[1]);
+  });
+
   it('shows the Plotly legend by default and hides it when showLegend=false', () => {
     // Default keeps the native legend (ViewValueVolume relies on it).
     render(<StackedArea series={[{ name: 'A', data: [{ y: 2020, v: 1 }] }]} />);

@@ -7,6 +7,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.42] - 2026-12-04
+
+**Comparativo entre territórios: um ano sem registro é lacuna, não zero.** A perspectiva
+desenhava 0 num ano em que o lugar não tem linha nenhuma, por uma decisão escrita no código (o
+cubo é esparso). Medido antes de mudar, nos dados de produção (só leitura): o zero que a fonte
+mede chega como uma linha com 0 (o cubo municipal da soja no Acre traz 878 linhas com valor e
+massa 0), e um ano sem linha é um ano sem dado. Paraíso das Águas (MS), instalado em 2013, não
+tem linha da PAM antes de 2013; Pinto Bandeira (RS) não tem de 2002 a 2012; Roraima não tem linha
+da soja em 1993. Cada um desses anos era desenhado como 0, e um lugar sem linha no último ano lia
+"-100%" de variação. O Perfil do território já lia esses anos como lacuna (v1.108.35): as duas
+perspectivas passam a ler a mesma ausência do mesmo jeito. Junto, três achados vizinhos da mesma
+família, cada um medido antes de mudar.
+
+### Corrigido
+- **Comparativo entre territórios: o ano sem linha é lacuna.**
+  - Vale para o valor e para as quantidades (massa, volume e contagens). A quantidade somava
+    `r[campo] || 0` e lia 0 t num ano em que nenhuma linha trazia a medida.
+  - Na tabela, um lugar sem linha no último ano lia "R$ 0", "-100%", "-100,0%" e "0%"; agora lê
+    "—" nas quatro colunas. A variação acumulada, o crescimento médio ao ano, a participação no
+    país, o índice (base 100) e a correlação já tratavam o nulo como ausência; o ano-base comum
+    continua exigindo valor acima de zero em todos os lugares.
+  - Um município sem nenhuma linha no período não tem linha a desenhar, e a legenda diz "sem
+    dado no período". Era uma linha em 0.
+- **Ranking em barras: a ponta da barra não escreve "0" para um valor acima de zero.**
+  - Depois das reformas monetárias, o real nominal de antes de 1994 é minúsculo. No ranking de
+    UFs da soja (PAM) em reais nominais, as dez pontas liam "0" de 1974 a 1981, ao lado de barras
+    de comprimentos diferentes; 9 em 1982, 7 em 1983, 2 em 1984 e 1 em 1985. Com a escala
+    automática, também o Distrito Federal em 1992 (R$ 28 mil, lido em milhões).
+  - `ptBrFigure`, em `_base.jsx`, escreve com as casas de sempre e, quando elas arredondam um
+    valor que não é zero para um texto só de zeros, com as casas que o primeiro algarismo
+    significativo pede: a regra do `ptBrHoverNumber`. Em 1974, o Rio Grande do Sul passa a
+    "0,001" e o Tocantins a "0,00000004". O `ptBrMagnitude` e o modo sem magnitude do `BarChart`
+    passam por ela. Fora desse caso, o texto é o de antes, caractere por caractere.
+- **O eixo de valores nomeia cada marca.** O `ptBrValueTicks` entregava ao `ptBrMagnitude` o
+  índice do `map` como número de casas, e a marca k tinha até k casas por acaso. O eixo de 1974
+  do mesmo ranking, com marcas a cada R$ 0,0005, lia "0 · 0 · 0 · 0,002"; agora lê "0 · 0,0005 ·
+  0,001 · 0,0015". As casas vêm do passo do eixo. Um eixo cujo passo é ao menos um décimo da
+  unidade lia certo e lê igual.
+- **Áreas empilhadas: o ano que falta numa camada lê "—" ao passar o mouse.** O Plotly empilha
+  como zero o ano que uma camada não tem, com um ponto que ele mesmo insere, sem lugar nos dados
+  dela, e o texto caía no "-" do próprio Plotly, com um aviso no console. Agora cada camada recebe
+  todos os anos da pilha, com nulo onde não tem valor: o desenho é o mesmo, e o texto diz "—".
+  Medido no histórico inteiro, com todos os produtos, só Valor e volume chega lá: 1.349 pontos em
+  73 das 118 camadas do MDIC COMEX, 936 em 56 das 90 do UN COMTRADE e 55 em 2 das 14 da PAM;
+  nenhum no PEVS e no PPM. A Qualidade dos dados e o Valor agregado já dão a cada camada todos os
+  anos.
+- **Sankey e mapa de calor mês × ano: o número padrão do texto ao passar o mouse vem do
+  `ptBrHoverNumber`.** O `maximumFractionDigits: 2` escrevia "0" abaixo de 0,005. O padrão do
+  mapa de calor não tem uso hoje (a Sazonalidade e tendências passa o seu); o do Sankey é o do
+  Balanço da cadeia, uma demonstração com valores ilustrativos, que passa a mostrar duas casas,
+  como todo outro texto ao passar o mouse.
+
+### Testes
+- 16 testes novos e 6 alterados de propósito.
+  - `territoryCompare.test.js` e `ViewTerritoryCompare.test.jsx`: o ano sem linha (antes de o
+    município existir, no meio da série, no último ano), a quantidade que nenhuma linha traz e a
+    linha com 0, que continua zero medido. Os alterados fixavam o zero: o ano sem linha, Belém sem
+    2020 e o município sem nenhuma linha.
+  - `_base.figure.test.js`, novo: o `ptBrFigure`, a ponta da barra e as marcas do eixo, com
+    varreduras de 10⁻⁹ a 10¹³ nos dois sinais. Nenhum texto que lia um número diferente de zero
+    mudou, e toda marca nomeia o próprio valor.
+  - `BarChart.test.jsx`, `StackedArea.test.jsx`, `SankeyChart.test.jsx` e
+    `MonthYearHeatmap.test.jsx`: a ponta da barra nos dois modos, a camada com todos os anos e o
+    número padrão dos dois formatadores. Os alterados fixavam o texto antigo ("0 US$", "2 US$").
+- Contraprova: com o código anterior a esta mudança e os testes novos, 20 dos 22 falham. Os 2 que
+  passam são guardas do que não muda: a linha com 0 continua 0, e a ponta que lia um número
+  diferente de zero lê igual. Na varredura do eixo, o código anterior tem 316 marcas que não
+  nomeiam o próprio valor.
+
+### Validação
+- O ranking de UFs da soja (PAM) em reais nominais, de 1974 a 1995, nos dois modos de escala,
+  lido pela API (só leitura) e passado pelos formatadores de verdade antes e depois: mudaram 25 das
+  44 leituras (ano × modo), as de 1974 a 1985 e a de 1992 com escala automática. De 1986 em
+  diante, iguais.
+
+### Notas
+- O comentário do `presentes`, no Perfil do produto, foi reescrito. Dizia que o minigráfico
+  desenha ausência como zero, o que deixou de valer na v1.108.35. O filtro ainda muda as pontas:
+  corta os anos sem valor do começo e do fim, e o ponto da direita marca o último ano com valor,
+  que nem sempre é o ano do número do cartão. Fica registrado, sem mudança de comportamento.
+- O marcador de ponto isolado num eixo de rótulos (Notas da v1.108.35) foi procurado na base, e o
+  caso hoje não existe. Dos 29 lugares que desenham os quatro gráficos de linha, só o Perfil
+  sazonal médio, da Sazonalidade e tendências, desenha rótulos (os meses), e as doze médias dele
+  nunca chegam nulas: o servidor dá 0 ao mês sem linha em ano nenhum, e a tela troca nulo por 0.
+  Sem nulo não há lacuna, e sem lacuna não há ponto isolado.
+- O arquivo CSV do Comparativo entre territórios ainda escreve 0 nas colunas de quantidade do ano
+  que agora é lacuna (`csvExport.js`, arquivo de outro PR aberto); a coluna de valor já sai vazia.
+- Visto de passagem, fora dos arquivos desta mudança, não medido: na Sazonalidade e tendências, o
+  mapa de calor escreve 0 num mês sem linha, mas a média do mesmo mês no Perfil sazonal médio
+  deixa esses anos de fora. Um código exportado em março em um só de dez anos: o mapa mostra um
+  valor e nove zeros em março, e o perfil dá como média de março o valor daquele ano.
+
 ## [1.108.40] - 2026-12-04
 
 **O texto ao passar o mouse não lê mais "0,00" num valor que não é zero.** Os gráficos

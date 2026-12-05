@@ -88,6 +88,18 @@ describe('SankeyChart — o hover padrão não inventa zero (v1.93.3)', () => {
     ];
     render(<SankeyChart nodes={nodes} links={[{ source: 'o1', target: 'd0', value: 15 }]} unit="US$" />);
     // `(Number(v) || 0)` printed "0 US$" for PA, a flow nobody measured.
-    expect(sankey().node.customdata).toEqual(['sem dado', '0 US$', '15 US$']);
+    expect(sankey().node.customdata).toEqual(['sem dado', '0,00 US$', '15,00 US$']);
+  });
+
+  // The default figure is ptBrHoverNumber's, as in every other hover: with
+  // `maximumFractionDigits: 2` a flow below 0,005 read "0 US$".
+  it('o hover padrão escreve o número com ptBrHoverNumber: nunca "0" para um valor acima de zero', () => {
+    const nodes = [
+      { id: 'o0', label: 'PA', side: 'origin', value: 0.0028 },
+      { id: 'd0', label: 'China', side: 'dest', value: 2.675 },
+    ];
+    render(<SankeyChart nodes={nodes} links={[{ source: 'o0', target: 'd0', value: 0.0028 }]} unit="US$" />);
+    expect(sankey().node.customdata).toEqual(['0,003 US$', '2,67 US$']);
+    expect(sankey().link.customdata).toEqual(['0,003 US$']);
   });
 });
