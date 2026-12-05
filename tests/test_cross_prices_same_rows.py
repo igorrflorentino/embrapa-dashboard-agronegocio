@@ -67,7 +67,9 @@ def _para_sqlite(sql: str, params) -> str:
     """O SQL do BigQuery que estes leitores montam, no dialeto do sqlite: tabela sem projeto e
     dataset, parâmetros escritos no texto, o ``array_agg(… limit 1)[offset(0)]`` da família
     trocado por ``min(family)`` (a fixture tem uma família por produto) e o ``any_value``, que o
-    sqlite não tem, por ``min`` (envolve só colunas constantes no grupo)."""
+    sqlite não tem, por ``min`` (envolve só colunas constantes no grupo). O ``if(`` vira ``iif(``:
+    o sqlite da CI é anterior ao ``if()`` (o 3.47.1 ainda não o tem; o 3.50.4, sim), e a recusa
+    no fim faz o teste reprovar num sqlite novo como reprova lá."""
     por_nome = {p.name: p for p in params}
     sql = re.sub(r"`[^`]*\.([A-Za-z0-9_]+)`", r"\1", sql)
     sql = re.sub(
@@ -78,9 +80,16 @@ def _para_sqlite(sql: str, params) -> str:
     )
     sql = re.sub(r"@(\w+)", lambda m: _literal(por_nome[m.group(1)].value), sql)
     sql = re.sub(r"\bany_value\(", "min(", sql)
-    return re.sub(
+    sql = re.sub(r"\bif\s*\(", "iif(", sql, flags=re.I)
+    sql = re.sub(
         r"array_agg\(family order by .*? limit 1\)\[offset\(0\)\]", "min(family)", sql, flags=re.S
     )
+    sobra = re.search(r"\bif\s*\(", sql, flags=re.I)
+    assert sobra is None, (
+        "if() sem tradução, que o sqlite da CI recusa: "
+        f"{sql[max(0, sobra.start() - 30) : sobra.end() + 40]!r}"
+    )
+    return sql
 
 
 @pytest.fixture
