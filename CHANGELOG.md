@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.40] - 2026-12-04
+## [1.108.37] - 2026-12-05
 
 **O texto ao passar o mouse não lê mais "0,00" num valor que não é zero.** Os gráficos
 formatavam o número no próprio modelo do texto do Plotly (`%{y:,.2f}`), com duas casas fixas em
