@@ -1932,6 +1932,119 @@ def test_export_coefficient_no_recorte_a_uf_recusa_o_ano_e_nao_a_si_mesma(monkey
     assert rj["missing"] == [] and rj["production"] == pytest.approx(0.11)
 
 
+def _componentes_carvao():
+    """Carvão vegetal, abridged: the extração (289) and the silvicultura (291), PA complete,
+    AC with no silvicultura in either year, RJ with no extração in 2001 (SIDRA '...')."""
+    cross = _cross()
+    nomes = {uf: _UF_NOMES[uf] for uf in ("AC", "PA", "RJ")}
+    return [
+        cross._Componente(
+            "pevs",
+            "289",
+            {"AC": {2000: 1.0, 2001: 1.0}, "PA": {2000: 5.0, 2001: 5.0}, "RJ": {2000: 0.5}},
+            nomes,
+        ),
+        cross._Componente(
+            "pevs", "291", {"PA": {2000: 1.0, 2001: 1.0}, "RJ": {2000: 0.1, 2001: 0.1}}, nomes
+        ),
+    ]
+
+
+def test_export_coef_by_uf_uf_que_nao_exportou_tem_0_exato_com_a_producao_incompleta(
+    monkeypatch,
+):
+    """Decided 2026-12-05 ("manter 0%"): zero over any production is zero.
+
+    ANCHOR, measured on prod 2026-12-05: in carvão vegetal, 12 of the 13 UFs with an
+    incomplete production exported nothing in 1997–2025. Refusing their production refuses no
+    ratio, so their coefficient is 0.0 and only the production is None, named in ``missing``.
+    RJ exported 0,28 t over an incomplete production: that ratio would come out larger than it
+    is, and it stays refused.
+    """
+    cross = _cross()
+    _gold_exportacao(monkeypatch, {}, {"PA": 1.2e6, "RJ": 280.0})
+    ac, pa, rj = cross._export_coef_by_uf(_componentes_carvao(), ("44029000",), 2000, 2001)
+    assert ac == {
+        "uf": "AC",
+        "name": "Acre",
+        "region": "N",
+        "production": None,
+        "productionExtractive": None,
+        "productionCrop": None,
+        "exportV": 0.0,
+        "coefPct": 0.0,
+        "missing": [{"tabela": "291", "years": [2000, 2001]}],
+    }
+    # A 0.0, not a None the screen would paint as "—": the decision is a figure.
+    assert ac["coefPct"] is not None
+    assert pa["missing"] == [] and pa["production"] == pytest.approx(12.0)
+    assert pa["coefPct"] == pytest.approx(10.0)  # 1,2 mil t / 12 mil t
+    assert rj["missing"] == [{"tabela": "289", "years": [2001]}]
+    assert rj["exportV"] == pytest.approx(0.00028)
+    assert rj["production"] is None and rj["coefPct"] is None
+    # The country still sums what IBGE published, the 0% UF's 2 mil t included, and the
+    # exports of every row: nothing about the national figure changed.
+    nacional = cross._export_coef_national([ac, pa, rj], _componentes_carvao(), 2000, 2001)
+    assert nacional["production"] == pytest.approx(2.0 + 12.0 + 0.7)
+    assert nacional["exportV"] == pytest.approx(1.2 + 0.00028)
+    assert nacional["ufs"] == 3
+
+
+def test_export_coef_by_uf_sem_quantidade_publicada_acima_de_zero_o_0_nao_e_exato(monkeypatch):
+    """The 0% needs a production above zero, and the published part is its lower bound: when
+    everything IBGE published for the UF is a zero (SIDRA '-'), the missing quantities may be
+    zeros too, and nothing ÷ nothing is no 0%. Not seen on prod (the smallest published part
+    of the 12 is RO's 8,069 mil t): the guard holds the rule by construction."""
+    cross = _cross()
+    nomes = {uf: _UF_NOMES[uf] for uf in ("AC", "PA")}
+    componentes = [
+        cross._Componente(
+            "pevs", "289", {"AC": {2000: 0.0, 2001: 0.0}, "PA": {2000: 5.0, 2001: 5.0}}, nomes
+        ),
+        cross._Componente("pevs", "291", {"PA": {2000: 1.0, 2001: 1.0}}, nomes),
+    ]
+    _gold_exportacao(monkeypatch, {}, {"PA": 1.2e6})
+    ac, _pa = cross._export_coef_by_uf(componentes, ("44029000",), 2000, 2001)
+    assert ac["missing"] == [{"tabela": "291", "years": [2000, 2001]}]
+    assert ac["coefPct"] is None and ac["production"] is None
+
+
+def test_export_coef_by_uf_peso_nulo_nao_e_exportacao_zero(monkeypatch):
+    """The 0% needs a MEASURED zero. A UF whose export weight the source left NULL is coerced
+    to 0 by the allowlisted ``float(… or 0)`` line, and that 0 is an unknown: no 0% for it. Not
+    seen on prod (no export row of the window lacks a weight); one row keeps the column an
+    object one, so the None reaches the reader as BigQuery's NULL would."""
+    cross = _cross()
+    _gold_exportacao(monkeypatch, {}, {"AC": None})
+    (ac,) = cross._export_coef_by_uf(_componentes_carvao(), ("44029000",), 2000, 2001, ("AC",))
+    assert ac["missing"] == [{"tabela": "291", "years": [2000, 2001]}]
+    assert ac["coefPct"] is None
+
+
+def test_export_coefficient_a_uf_com_0_exato_chega_ao_payload(monkeypatch):
+    """Through ``export_coefficient``: the 0% of a UF that exported nothing reaches ``by_uf``,
+    and the window, the series and the country are those of the refusal it replaces."""
+    _catalogo_coef(monkeypatch, pevs=["3433"], pam=[], comex=["44029000"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {"AC": {2000: 1.0, 2001: 1.0}, "PA": {2000: 5.0, 2001: 5.0}},
+            ("3433", "291"): {"PA": {2000: 1.0, 2001: 1.0}},
+        },
+    )
+    _gold_exportacao(monkeypatch, {2000: 6e5, 2001: 6e5}, {"PA": 1.2e6})
+    out = _seam().export_coefficient("x")
+    assert out["window"] == {"y0": 2000, "y1": 2001}
+    assert out["incomplete_years"] == []
+    ac, pa = out["by_uf"]
+    assert ac["coefPct"] == 0.0 and ac["coefPct"] is not None
+    assert ac["production"] is None
+    assert ac["missing"] == [{"tabela": "291", "years": [2000, 2001]}]
+    assert pa["coefPct"] == pytest.approx(10.0)
+    assert out["national"]["production"] == pytest.approx(14.0)
+    assert out["national"]["coefPct"] == pytest.approx(100 * 1.2 / 14.0)
+
+
 def test_export_coef_by_uf_pseudo_uf_nao_tem_producao_nem_falta(monkeypatch):
     """ND (origem não declarada) exporta sem ser UF: a pesquisa não a mede. A produção dela
     é ausente, não 0,0, e não lhe falta nada, então a tela não a nomeia. A exportação

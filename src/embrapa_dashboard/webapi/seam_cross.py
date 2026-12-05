@@ -687,7 +687,8 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     (``missing``: '289'/'291'/'5457', ids, not sentences: the view writes the pt-BR). Each
     ``by_uf`` row carries the same in ``missing`` (``[{tabela, years}]``) when a code of the
     agrupamento has no quantity for the UF in some year of the window: that UF's production
-    and coefficient are then refused (None), and the view names it (v1.108.41).
+    and coefficient are then refused (None), and the view names it (v1.108.41) — unless the
+    UF exported nothing, whose coefficient is an exact 0% (:func:`_export_coef_by_uf`).
     ``side_tables`` (:func:`_side_tables`) lists the tables each survey has a code in, from
     which the view names the halves.
     """
@@ -822,6 +823,16 @@ def _uf_side_mass(componentes: list, uf: str, anos: range, lado: str) -> float:
     return sum((c.presenca[uf][y] for c in componentes if c.lado == lado for y in anos), 0.0)
 
 
+def _uf_known_mass(componentes: list, uf: str, anos: range) -> float:
+    """The mass (mil t) the surveys PUBLISHED for a UF over ``anos``, whatever is missing: a
+    LOWER BOUND of its production, never the production itself (v1.108.41). Above zero, the
+    production is above zero too, so nothing exported over it is an exact 0%; at zero, the
+    missing quantities may be zero as well, and the coefficient may be 0 ÷ 0."""
+    return sum(
+        (q for c in componentes for y, q in c.presenca.get(uf, {}).items() if y in anos), 0.0
+    )
+
+
 def _export_coef_by_uf(
     componentes: list, ncms: tuple, y0: int, y1: int, uf_codes: tuple = ()
 ) -> list[dict]:
@@ -845,6 +856,16 @@ def _export_coef_by_uf(
     contradicts: the source marks each of those cells '...' (:func:`_code_presence`).
     Measured on prod 2026-12-04: DF and RJ in castanha-de-caju and castanha-do-pará, and
     13 UFs in carvão vegetal, 12 of which export nothing in the window.
+
+    Those 12 have a coefficient all the same (decided 2026-12-05): a UF that exported NOTHING
+    in the window is at exactly 0%, since zero over any production is zero, so refusing the
+    production refuses no ratio. Its coefficient is 0.0 and its production stays None, named
+    in ``missing``. Two conditions keep that 0 exact: the export weight is a measurement (a
+    NULL weight is an unknown, not a zero), and the quantity the surveys did publish for the
+    UF is above zero (:func:`_uf_known_mass`; below it the coefficient may be 0 ÷ 0). Measured
+    on prod 2026-12-05: the smallest published part among the 12 is 8,069 mil t (RO), and no
+    export row of the window lacks a weight. A UF that exported something with an incomplete
+    production (RJ in carvão vegetal, 0,28 t) is refused in both, as before.
     """
     anos = range(y0, y1 + 1)
     exp = gateway.fetch_comex_by_uf(
@@ -856,6 +877,12 @@ def _export_coef_by_uf(
         latest_year_only=False,
     )
     exp_by_uf = {r.state_acronym: float(r.total_weight_kg or 0) / 1e6 for r in exp.itertuples()}
+    # The UFs whose export weight the source left NULL: their 0 above is an absence coerced, not
+    # a measurement. None today (no COMEX row lacks a weight), which is immunity by DATA; only
+    # the exact 0% of an incomplete production reads it, so that 0 holds by construction.
+    peso_ausente = {
+        r.state_acronym for r in exp.itertuples() if measures.present(r.total_weight_kg) is None
+    }
     # Name and region of every REAL UF: from the production rows (any year, any table), or
     # from the export rows' UF lookup, empty for the COMEX pseudo-codes (ND, ZN, EX…) — the
     # rule `_is_real_uf` and gold_source_metadata.ufs_total apply.
@@ -897,6 +924,14 @@ def _export_coef_by_uf(
         pc = measures.present(_uf_side_mass(componentes, uf, anos, "pam")) if completa else None
         p = measures.present(pe + pc) if completa else None
         e = exp_by_uf.get(uf, 0.0)
+        # Nothing exported over an incomplete production is still an exact 0% (decided
+        # 2026-12-05): see the docstring for the two conditions that keep that 0 exact.
+        zero_exato = (
+            bool(missing)
+            and e == 0
+            and uf not in peso_ausente
+            and _uf_known_mass(componentes, uf, anos) > 0
+        )
         nome, regiao = nomes.get(uf, (uf, None))
         by_uf.append(
             {
@@ -911,8 +946,9 @@ def _export_coef_by_uf(
                 # o coeficiente NÃO EXISTE para ela. E quem cai aqui é justamente quem
                 # exporta sem produzir (origem não declarada, entreposto), então o 0
                 # dizia o oposto da verdade. O KPI nacional na SPA já tratava null; a
-                # tabela filtra production > 0; o mapa pinta não-positivo como "sem dado".
-                "coefPct": measures.pct_present(e, p),
+                # tabela filtra production > 0; o mapa escreve "—" no null e 0 no zero.
+                # The one exception is `zero_exato` above, where 0.0 is exact.
+                "coefPct": 0.0 if zero_exato else measures.pct_present(e, p),
                 "missing": missing,
             }
         )

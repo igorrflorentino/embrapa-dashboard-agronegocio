@@ -168,11 +168,13 @@ function SomaNoMapa({ metades }) {
 
 // "UF mais interna" needs a second UF in the ranking; without one, the sub says why
 // (v1.108.41). "Concentrated in 1 UF" only when it is so: a recorte of one UF, or other UFs
-// that produce but left the ranking — out of the coefficient, or below the floor — say that.
+// that produce but left the ranking — with an incomplete production, or below the floor — say
+// that. "Incomplete production", not "out of the coefficient": a UF that exported nothing
+// keeps an exact 0% and still leaves the ranking.
 function semSegundaUF({ uf, nUfs, umNoRanking, fora, abaixo }) {
   if (uf) return 'recorte de 1 UF';
   if (!fora && !abaixo) return nUfs === 1 ? 'produção concentrada em 1 UF' : '—';
-  const motivo = [fora && 'fora do coeficiente', abaixo && 'com produção pequena demais']
+  const motivo = [fora && 'com a produção incompleta', abaixo && 'com produção pequena demais']
     .filter(Boolean).join(' ou ');
   return umNoRanking
     ? `1 UF no ranking · as outras ${motivo}`
@@ -214,28 +216,54 @@ function AnosForaDoCoeficiente({ anos, janela, nome }) {
 // neutral, the ranking and the composition leave it out, and this note names it, with what is
 // missing and in which years. One list per table: carvão vegetal has 11 UFs without the
 // silvicultura and 2 without the native extraction.
-function UFsForaDoCoeficiente({ byUf, nome }) {
-  const porTabela = new Map();
+//
+// A UF that exported NOTHING keeps its coefficient (decided 2026-12-05): zero over any
+// production is zero, so the server sends an exact 0% and refuses only the production. Those
+// UFs are listed apart, with their own rule ("the coefficient would come out larger" is not
+// true of them), and the map writes 0 on their tile. The server decides which is which
+// (coefPct 0 or null) and the view does not re-derive it from exportV: an unknown weight, or a
+// published part of zero, keeps the refusal there.
+const REGRA_FORA = (
+  <>Nesses anos o IBGE não publicou essa quantidade para a UF (sem dado, não zero), e somar só
+    o resto encolheria a produção dela: o coeficiente sairia maior do que o real. Essas UFs
+    ficam no mapa em cinza e fora do ranking e da composição.</>
+);
+const regraZero = (janela) => (
+  <>Essas UFs não exportaram nada{janela ? ` em ${janela.y0}–${janela.y1}` : ''}, e zero
+    dividido por qualquer produção é zero: o coeficiente delas é 0%, e o mapa mostra 0. O que
+    fica de fora é a produção: nesses anos o IBGE não publicou essa quantidade para a UF (sem
+    dado, não zero), e a soma do resto não seria a produção dela. Por isso essas UFs ficam fora
+    do ranking e da composição.</>
+);
+function UFsForaDoCoeficiente({ byUf, nome, janela }) {
+  const grupos = new Map();
   (byUf || []).forEach((u) => (u.missing || []).forEach(({ tabela, years }) => {
-    porTabela.set(tabela, [...(porTabela.get(tabela) || []),
-      `${u.name} (${window.faixasAnosBR(years)})`]);
+    const tipo = u.coefPct === 0 ? 'zero' : 'fora';
+    const chave = `${tipo}|${tabela}`;
+    if (!grupos.has(chave)) grupos.set(chave, { tipo, tabela, itens: [] });
+    grupos.get(chave).itens.push(`${u.name} (${window.faixasAnosBR(years)})`);
   }));
-  const grupos = [...porTabela].sort(([a], [b]) => String(a).localeCompare(String(b)));
-  if (!grupos.length) return null;
-  const regra = (
-    <>Nesses anos o IBGE não publicou essa quantidade para a UF (sem dado, não zero), e somar
-      só o resto encolheria a produção dela: o coeficiente sairia maior do que o real. Essas UFs
-      ficam no mapa em cinza e fora do ranking e da composição. A produção do país soma o que o
-      IBGE publicou em cada ano.</>
-  );
-  return grupos.map(([t, itens], i) => (
-    <window.CollapsingNameList
-      key={t}
-      titulo={`Fora do coeficiente por UF, sem ${quantidadeDa(nome(t))}`}
-      itens={itens}
-      substantivo="UFs"
-      regra={i === grupos.length - 1 ? regra : null} />
-  ));
+  const lista = [...grupos.values()].sort((a, b) => (a.tipo === b.tipo
+    ? String(a.tabela).localeCompare(String(b.tabela))
+    : (a.tipo === 'fora' ? -1 : 1)));
+  if (!lista.length) return null;
+  return lista.map((g, i) => {
+    // Each kind states its rule once, on its last list; the country's sum closes the last one.
+    const ultimoDoTipo = !lista.slice(i + 1).some((o) => o.tipo === g.tipo);
+    const regra = g.tipo === 'zero' ? regraZero(janela) : REGRA_FORA;
+    return (
+      <window.CollapsingNameList
+        key={`${g.tipo}|${g.tabela}`}
+        titulo={`${g.tipo === 'zero' ? 'Coeficiente 0% por UF' : 'Fora do coeficiente por UF'}, `
+          + `sem ${quantidadeDa(nome(g.tabela))}`}
+        itens={g.itens}
+        substantivo="UFs"
+        regra={ultimoDoTipo
+          ? <>{regra}{i === lista.length - 1
+            ? <> A produção do país soma o que o IBGE publicou em cada ano.</> : null}</>
+          : null} />
+    );
+  });
 }
 
 function ViewExportCoef() {
@@ -358,7 +386,7 @@ function ViewExportCoef() {
       </div>
 
       <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} nome={nome} />
-      <UFsForaDoCoeficiente byUf={data.byUf} nome={nome} />
+      <UFsForaDoCoeficiente byUf={data.byUf} nome={nome} janela={data.window} />
 
       <window.MaterialityFloorNote
         dropped={floor.dropped}
@@ -370,18 +398,26 @@ function ViewExportCoef() {
         substantivo="UFs"
         base="da produção do recorte"
         porque="produção pequena demais para a fração exportada representar o estado"
-        segue="Seguem no mapa em cinza, sem cor de intensidade." />
+        segue={floor.dropped.some((u) => u.coefPct === 0)
+          ? 'Seguem no mapa em cinza, sem cor de intensidade. As que não exportaram nada '
+            + 'aparecem com 0, porque zero dividido por qualquer produção é zero; as outras, '
+            + 'sem número.'
+          : 'Seguem no mapa em cinza, sem cor de intensidade.'} />
 
       <div className="card">
         <window.SectionHeader overline="Orientação exportadora · por UF" title="Quanto da produção de cada estado vai para fora"
           action={<span className="caption">% exportado · IBGE × MDIC</span>} />
         {/* As UFs abaixo do piso continuam no grid, sem cor de intensidade: `null` cai
             no índice -1 do quantil e pinta neutro. Sem isso, os 786% de uma UF com 5 t
-            dominavam a escala e achatavam todas as outras numa faixa só. */}
+            dominavam a escala e achatavam todas as outras numa faixa só.
+            A 0% stays, below the floor or with an incomplete production (decided 2026-12-05):
+            zero over any base is zero, while the floor exists for a NON-zero ratio over a
+            small base. The tile writes 0 on the same neutral fill, and "—" stays for what is
+            no measurement: 0 ÷ 0 and a non-zero ratio below the floor. */}
         <window.BrazilTileMap
           data={data.byUf.map(u => ({
             ...u,
-            coefPct: comparavel.has(u.uf) ? u.coefPct : null,
+            coefPct: comparavel.has(u.uf) || u.coefPct === 0 ? u.coefPct : null,
           }))}
           valueKey="coefPct" label="% exportado" />
         <p className="caption" style={{ padding: '10px 4px 2px' }}>
