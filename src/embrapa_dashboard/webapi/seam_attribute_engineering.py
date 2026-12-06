@@ -300,7 +300,7 @@ def _value_added_accumulate(
     ONE query per present level (``seam_base._export_price_by_year``, the read behind the
     FOB price and ``exp_price``), so the cost stays flat as more codes are classified —
     never a BigQuery round-trip per code. The price divides the value and the weight of the
-    SAME shipments (``sql._priced_pair``). Until v1.108.35 it divided two separate series,
+    SAME shipments (``sql._priced_pair``). Until v1.108.40 it divided two separate series,
     ``exp_value`` ÷ ``exp_weight``, each over its own rows, so a shipment with a value and
     no net weight entered the numerator alone. No COMEX row lacks a weight today, which is
     immunity by DATA; the pair makes it hold by construction, and ``pricedShare`` says how

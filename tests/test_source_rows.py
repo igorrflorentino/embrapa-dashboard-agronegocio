@@ -71,7 +71,7 @@ def test_each_reader_counts_only_when_asked(nome):
     montar, expressao = _LEITORES[nome]
     sem, params_sem = montar(value_column="val_real_ipca_brl")
     # Off by default: no caller that does not ask gets the count back. The per-product series
-    # reads the column all the same, to rank the year's family by Gold rows (v1.108.35), and
+    # reads the column all the same, to rank the year's family by Gold rows (v1.108.40), and
     # that window is the one place it may appear.
     fora_do_ranking = _RANKING_DA_FAMILIA.sub("", " ".join(sem.split()))
     assert "source_rows" not in fora_do_ranking

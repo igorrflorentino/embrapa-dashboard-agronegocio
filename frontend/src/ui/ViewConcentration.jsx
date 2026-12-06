@@ -236,7 +236,7 @@ function ViewConcentration({ summary, conventions, database }) {
 
   return (
     <>
-      <window.RecorteNote recorte={filtered.recorte} />
+      <window.RecorteNote recorte={filtered.recorteFormas} semMunicipio={filtered.recorteSemMunicipio} />
       {/* The basket's own failure has its own alert: LoadErrorNote's "podem estar incompletos"
           would be wrong, since no number by UF is shown at all. */}
       <window.LoadErrorNote error={filtered.subUfLoadError || prodFalhou} />

@@ -951,7 +951,7 @@ def serialize_productivity(payload: dict | None) -> dict | None:
         return prod * 1000.0 / area
 
     # The yield's two halves come from the reader already paired, over the SAME rows
-    # (sql.productivity, v1.108.35): the production and the harvested area of the mart rows
+    # (sql.productivity, v1.108.40): the production and the harvested area of the mart rows
     # that carry both, so they are absent together in every (year, UF). Until then they were
     # paired here, per (year, UF), which left one level unpaired: inside a (year, UF), a row
     # with production and no area entered the production sum alone. None does today (0 of
@@ -1403,7 +1403,7 @@ def serialize_partner(
             "weight": _num(getattr(r, "total_weight_kg", 0)) / 1e6,  # kg → mil t
             # unit/kg. `_measure` is the coercion this line spelled out by hand (None and NaN →
             # None), and naming it lets tests/test_absence_contract_fields.py derive `price` as a
-            # nullable field: the inline form was invisible to it (v1.108.35).
+            # nullable field: the inline form was invisible to it (v1.108.40).
             "price": _measure(price),
             # Quanto do comércio do parceiro SUSTENTA esse preço. O COMTRADE publica
             # linhas com valor e sem peso, e o preço só pode ser calculado sobre as que
@@ -1616,7 +1616,7 @@ def serialize_value_added(d: dict) -> dict:
     A level with no shipment in a year has a value and a weight of 0 that year, and NO
     price. COMEX records every export, so the absence of the level's rows is a measured
     zero of US$ and of kg; a price is not: nothing was sold, and the lookup with a default of
-    0 that stood here until v1.108.35 drew those years as US$ 0/kg, a fall of the price line
+    0 that stood here until v1.108.40 drew those years as US$ 0/kg, a fall of the price line
     to the floor that never happened (4.172 level-years across the scopes the screen
     offers, measured on prod 2026-12-04). ``premium`` passes through as the seam computes it,
     None when fewer than two levels have a price; its old default of 0 could only apply to a

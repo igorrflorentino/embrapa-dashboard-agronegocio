@@ -622,7 +622,7 @@ def test_serialize_value_added_pivots_per_level():
     assert out["byLevel"]["commodity_pura"] == [{"y": 2020, "v": 2.0}]
     assert out["byLevel"]["manufaturado_industrial"] == [{"y": 2020, "v": 3.0}]
     # volume (mil t) + unit price (US$/kg) pivoted alongside, the price with the share of the
-    # level's value behind it (v1.108.35): the screen names it below 90%
+    # level's value behind it (v1.108.40): the screen names it below 90%
     assert out["byLevelWeight"]["commodity_pura"] == [{"y": 2020, "v": 8.0}]
     assert out["byLevelPrice"]["manufaturado_industrial"] == [
         {"y": 2020, "v": 1.5, "pricedShare": 0.8}
@@ -634,7 +634,7 @@ def test_serialize_value_added_pivots_per_level():
 def test_serialize_value_added_zero_fills_absent_level_year():
     """A level present overall but absent in a given year → value and weight 0 in that
     year's slot, so the stacked-area series stays continuous: COMEX records every export, so
-    no row is a measured zero. The PRICE is absent, not 0 (v1.108.35): nothing was sold, and
+    no row is a measured zero. The PRICE is absent, not 0 (v1.108.40): nothing was sold, and
     US$ 0/kg drew a fall of the price line to the floor that never happened."""
     out = s.serialize_value_added(
         {
@@ -886,7 +886,7 @@ def test_serialize_market_nature_empty_is_safe():
 
 
 def _par_do_rendimento(rows: pd.DataFrame) -> pd.DataFrame:
-    """The two halves of the yield, as ``sql.productivity`` returns them since v1.108.35: the
+    """The two halves of the yield, as ``sql.productivity`` returns them since v1.108.40: the
     production and the harvested area of the rows that carry BOTH (``sql._priced_pair``). Each
     fixture row stands for one mart row, so the condition applies to it as the SQL applies it
     to a mart row; ``production_t`` and ``area_harvested_ha`` stay the totals."""

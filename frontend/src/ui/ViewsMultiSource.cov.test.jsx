@@ -1393,7 +1393,7 @@ describe('ViewPriceSpread', () => {
     }
   });
 
-  // v1.108.35: a UF's FOB price over a trickle of exports is a sample, not a price (soja PE
+  // v1.108.40: a UF's FOB price over a trickle of exports is a sample, not a price (soja PE
   // 2021: 2 kg, a multiplier of 372). The server takes the year out of the series and returns
   // it in `belowFloor`; the screen names every one, with its weight and the rule it failed.
   const floorNote = (belowFloor) => {

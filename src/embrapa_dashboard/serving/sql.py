@@ -953,7 +953,7 @@ def productivity(
     for the latest year) from the two halves this query returns over the SAME rows:
     ``priced_value_yield`` (the production, t) and ``priced_qty_yield`` (the harvested
     area, ha) of the mart rows that carry both (:func:`_priced_pair` — the names are the
-    price's, numerator and denominator). Until v1.108.35 it divided ``production_t`` by
+    price's, numerator and denominator). Until v1.108.40 it divided ``production_t`` by
     ``area_harvested_ha``, each summed over its own rows, and the serializer paired them
     only per (year, UF): a mart row with production and no area entered the numerator
     alone. No PAM row does that today, which is immunity by DATA; since v1.108.33 every
@@ -1968,7 +1968,7 @@ def products(
     contribute no quantity: :func:`product_timeseries` sums each family apart.
 
     The counts that rank them, ``unit_rows`` and ``family_rows``, are rows of the analytical
-    base (Gold): ``sum(source_rows)``, the Gold rows each mart row folds (v1.108.35). Until
+    base (Gold): ``sum(source_rows)``, the Gold rows each mart row folds (v1.108.40). Until
     then they counted the mart's own rows, and since v1.108.33 one Gold group can fold into
     two mart rows (``absent_measures``), each adding one to its unit's count. No pick changes
     (measured on prod 2026-12-04, 256 codes): in PEVS, PAM, PPM and COMEX every code has one
@@ -2090,7 +2090,7 @@ def product_timeseries(
 
     ``family`` is the year's family by the rule :func:`products` ranks families with
     (:data:`_FAMILY_RANK`), over the year's Gold rows inside the filters (``sum(source_rows)``,
-    as :func:`products` counts since v1.108.35; the same family in all 5.784 code-years of
+    as :func:`products` counts since v1.108.40; the same family in all 5.784 code-years of
     the five marts as the count of mart rows, measured on prod 2026-12-04): deterministic, and, in
     every year with a row in a known unit, the family :func:`products` names, for the 100
     COMTRADE codes, for Brazil and for every reporter (measured on prod 2026-11-23). A year

@@ -16,7 +16,7 @@ Cada tabela tem UMA linha com valor e sem quantidade, e o preço certo sai de co
 sobre a fixture. Contraprova: rodados contra o ``src/`` do main (fe1aa51), os três testes de
 preço falham com FOB 13,85, porteira 2,2 e preço de exportação 13,85 US$/kg.
 
-Desde a v1.108.35 o arquivo prova também as duas razões que ainda somavam cada metade sobre as
+Desde a v1.108.40 o arquivo prova também as duas razões que ainda somavam cada metade sobre as
 próprias linhas: o preço de cada nível de industrialização no Valor agregado (o valor exportado
 dividido pelo peso, duas séries) e o rendimento da Produtividade (produção ÷ área colhida).
 """
@@ -182,7 +182,7 @@ def test_um_ano_sem_linha_inteira_nao_tem_preco(armazem):
     assert pontos[1] == {"y": 2021, "v": None, "pricedShare": None}
 
 
-# ── O Valor agregado: o preço de cada nível de industrialização (v1.108.35) ────────────
+# ── O Valor agregado: o preço de cada nível de industrialização (v1.108.40) ────────────
 
 
 def _valor_agregado(monkeypatch, niveis):
@@ -194,7 +194,7 @@ def _valor_agregado(monkeypatch, niveis):
 
 
 def test_o_preco_do_nivel_divide_valor_e_peso_dos_mesmos_embarques(armazem, monkeypatch):
-    """Até a v1.108.35 o Valor agregado dividia a série do valor exportado pela do peso, cada
+    """Até a v1.108.40 o Valor agregado dividia a série do valor exportado pela do peso, cada
     uma somando os próprios embarques: 1800 US$ ÷ 130 kg = 13,85 US$/kg, com o embarque sem
     peso só no numerador. Agora é o par do preço FOB: 1300 ÷ 130 = 10 US$/kg."""
     va = _valor_agregado(monkeypatch, {("mdic_comex", "08012200"): "commodity_pura"})
@@ -213,7 +213,7 @@ def test_o_preco_do_nivel_divide_valor_e_peso_dos_mesmos_embarques(armazem, monk
 def test_um_nivel_sem_embarque_no_ano_nao_tem_preco(armazem, monkeypatch):
     """Um nível presente na seleção e sem exportação num ano tem valor e peso 0 (o COMEX
     registra toda exportação: a falta de linha é um zero medido) e preço NENHUM. Até a
-    v1.108.35 o pivô escrevia US$ 0/kg, e a linha do preço caía ao chão num ano em que nada
+    v1.108.40 o pivô escrevia US$ 0/kg, e a linha do preço caía ao chão num ano em que nada
     foi vendido (4.172 nível-anos nos recortes da tela, medido em 2026-12-04)."""
     armazem.execute(
         "insert into serving_comex_annual values (2021, '08013100', 'export', 'CE', 800.0, 400.0)"
@@ -236,13 +236,13 @@ def test_um_nivel_sem_embarque_no_ano_nao_tem_preco(armazem, monkeypatch):
     assert out["premium"] is None
 
 
-# ── A Produtividade: produção e área colhida das mesmas linhas (v1.108.35) ─────────────
+# ── A Produtividade: produção e área colhida das mesmas linhas (v1.108.40) ─────────────
 
 
 def test_o_rendimento_divide_producao_e_area_das_mesmas_linhas(armazem):
     """Duas linhas da tabela pré-agregada na mesma UF e ano, que a coluna ``absent_measures``
     (v1.108.33) separa: uma com produção e área, outra com produção e sem área. O rendimento é
-    o da primeira, 300 t ÷ 100 ha = 3.000 kg/ha. Até a v1.108.35 o SQL somava cada metade
+    o da primeira, 300 t ÷ 100 ha = 3.000 kg/ha. Até a v1.108.40 o SQL somava cada metade
     sobre as próprias linhas, e o serializador pareava só por UF: 1.500 t ÷ 100 ha = 15.000
     kg/ha, um rendimento que linha nenhuma tem."""
     armazem.executescript(

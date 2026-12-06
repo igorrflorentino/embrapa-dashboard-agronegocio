@@ -120,7 +120,7 @@ def test_value_added_accumulate_skips_level_with_empty_value(monkeypatch):
     acc, n = seam._value_added_accumulate({"commodity_pura": ["A"]})
     assert acc == {} and n == 0
     # ONE read per present level: value and weight come back together, as the two halves of
-    # the price over the same shipments (v1.108.35), never as two series.
+    # the price over the same shipments (v1.108.40), never as two series.
     assert calls == [("A",)]
 
 
