@@ -246,6 +246,13 @@ One annual series per product, keyed by the same `code` as `products`.
 > series did not already read: every read processes the same bytes as before.
 > The per-product CSV writes an absent quantity as an empty cell (until v1.108.10,
 > `(d.q || 0)` wrote 0).
+> A present value is not written 0 either (v1.108.38): every number in every CSV keeps at least
+> four significant digits (`numeroCsv` in `csvExport.js`): whole units from 1.000 up, decimals
+> below, with the comma as the decimal mark the price column always used. `Math.round` wrote
+> 0 for PAM's soja in nominal R$, worth R$ 0,003 to R$ 0,15 a year from 1974 to 1982 once the
+> old currencies are carried to reais, and wrote its price as 0 through 1988. The quality
+> file's share column follows the quality screen (`fmtPctPart`), where a rare tag used to read
+> "0,00%".
 
 The snapshot's series are **national**: the marts carry a UF grain and the snapshot sums it
 away. Under a UF subset `applyFilters` swaps them for the selected UFs' own series from
@@ -487,8 +494,69 @@ município passes the cascade iff it clears every active facet (intersection).
   - *unavailable* (no reader for the banco) keeps the NATIONAL series, and the screens say
     plainly that the numbers per product are Brazil's;
   - *resolved* is a measurement: `{}` means the UFs record none of the banco's products.
-  The CSV of per-product series carries an `abrangencia_geografica` column ("Brasil", or the
-  UF acronyms), since a file has no chip beside it.
+  Both series files carry an `abrangencia_geografica` column, since a file has no chip beside
+  it: the per-product one (Perfil do produto, Comparativo entre produtos) and, since v1.108.38,
+  the aggregate one (Visão geral, Valor e volume). One rule writes it for both (`abrangenciaDe`
+  in `csvExport.js`):
+  - In UN COMTRADE, whose series are a reporter's, the column names the reporter from the
+    resolver behind the chip row (`window.axisScopeChips(...).reporter`). That is the label
+    ("Brasil", "Mundo (N)" with N the size of the reporter universe, one country's name), or
+    the countries' names when the label only counts them ("2 países", from
+    `chipFmt.countryNames`).
+  - Under a sub-UF recorte the aggregate series is the recorte's (summed from the município
+    cube), and the column names it in the words of the grid files' `recorte_geografico`. The
+    per-product series go no finer than a whole UF, and their file refuses a recorte
+    (`recorte-nao-se-aplica`, below).
+  - Under a UF subset the column holds the UF acronyms when the series is theirs
+    (`applyFilters.tsFromGrid` for the aggregate, `!productUfUnavailable` per product).
+    Otherwise it says "Brasil (este banco não tem séries por UF)".
+  - Anything else is "Brasil".
+
+  Until v1.108.38 the per-product file read only the UF filter and said "Brasil" under every
+  reporter. The aggregate file had no such column at all, while holding the world's series
+  under every reporter and the UFs' under a UF subset. The same version closed the files'
+  other unnamed axes. One list in `csvExport.js` (`eixosDaLinha`) ends every row of the series,
+  grid and territory files, in this order, before `correcao_monetaria`:
+  - `tabela_sidra`, in PEVS. It has ONE definition in every file: the half, or the halves, that
+    the row's numbers come from.
+    - A row of the per-product file is one product, so the cell names that product's own
+      half, whatever the filter: "Extração vegetal (nativa)" or "Silvicultura (plantada)", the
+      filter's labels. Under both halves madeira em tora, lenha and carvão vegetal appear twice
+      a year under one name (3435/3457, 3434/3456, 3433/3455). Besides the code, this column is
+      what tells those two rows apart.
+    - A row of the files that sum products (the aggregate series, the grid files, the
+      territory comparison) sums what the filter chose, so the cell names the filter: one half,
+      or "ambas as metades".
+    - A product whose half the payload does not carry gets the chosen half, or an empty cell
+      under both. The file does not guess a half.
+  - `nivel_industrializacao`, in every banco with products: one level's label, several joined
+    by " + ", or "todos os níveis". It says the filter in every file, the per-product one
+    included: the products list carries no level, and a level never makes two rows share a
+    name;
+  - `fluxo`, in COMEX and UN COMTRADE: "Exportação", "Importação" or "Todos os fluxos", from
+    the resolver behind the chip row;
+  - `parceiro`, in UN COMTRADE: "Todos (N)", one country, or the countries' names where the
+    chip says "2 de N", from the same resolver.
+
+  Before v1.108.38 the grid and territory files carried the first two and the series files
+  did not, though the server narrows the series reads by both, as it narrows the grid reads
+  (`routes._with_filter_axes`). The quality file takes none of the four, because the server
+  reads quality for the whole banco, whatever the half, level, flow, partner or reporter.
+  `recorte_geografico` is the long form of the recorte (`geoDrill.recorteTerritorial`,
+  v1.108.39), which the "Recorte territorial ativo" card and the citation also state. It names
+  every facet: one level as a list ("Marajó e Metropolitana de Belém (PA)", since a município is
+  in ONE of them), levels joined by " · " ("Nordeste Paraense · Belém (PA)", since it must be in
+  each). Then come the municípios the numbers cover, each with its UF as
+  `territoryCompare.labelOf` writes it ("Marajó (PA) · Breves (PA)"), joined as one level's
+  facets are ("Breves (PA) e Melgaço (PA)"): the citation is prose. Those are the
+  intersection the município cube is read by (`window.municipiosDoRecorte`, in
+  `dataFilters.js`), inside the chosen UFs: a hand-edited link that pairs the Marajó with Belém
+  covers none and says "Marajó (PA) · 0 municípios". The chip and the map popup state the short
+  form of the same recorte, which counts ("Marajó (PA) · 1 município", "1 UF · 2 municípios",
+  "3 recortes (PA)"). Until v1.108.38 a selection of municípios alone was written "sem recorte
+  sub-UF" over those municípios' numbers. Until v1.108.39 three facets or more were written
+  "3 recortes (PA)", a município outside the facets was named though no number covered it, and
+  the municípios were joined by commas ("Ananindeua (PA), Breves (PA)").
 - **What a sub-UF recorte can and cannot narrow (v1.108.2).** `applyFilters.subUfRequested` is
   true whenever a sub-UF recorte is ASKED for — loading, failed or resolved. Three rules hang
   on it:
@@ -512,6 +580,27 @@ município passes the cascade iff it clears every active facet (intersection).
     over the whole mesh) sized an estimate — 497 for the same two — and it now backs only the
     fallback for a payload without `rows`. While the recorte loads the counter shows "…", after
     a failure "—", in every case: never the estimate, and never a count of the UF grid.
+- **A recorte on a banco without the município grain (v1.108.39).** The geography filter is
+  shared, so a sub-UF recorte survives a banco switch (the link keeps `me=`/`mn=`).
+  - *UF grain (MDIC COMEX, `geoLevelFor` = `'uf'`).* The município cube answers `[]` by
+    construction, and the grid stays EMPTY: the whole state would answer another question
+    under the recorte's name. `applyFilters.recorteSemMunicipio` is then true, and the
+    "Recorte territorial ativo" card says why there are no values, where it described a sum of
+    municípios. It is true only when the registry SAYS the grain is the UF: a banco the
+    registry does not know gets no such sentence. Geografia's trail names the facet from the
+    mesh `applyFilters` resolved the recorte with, since the view itself reads the mesh only at
+    município scope ("Brasil › Pará › 1502" until v1.108.39).
+  - *No UF grid at all (UN COMTRADE).* The recorte narrows nothing and the series stays the
+    national one, so `recorte`/`recorteFormas` are `null` there, as `subUfLoadError` already
+    was: nothing may name a recorte over national numbers. Nor may it shrink the hero's
+    "Seleção ativa": `rowsInView` and `yearsCovered` count the national series with the recorte
+    as without it (a UF filter narrows nothing there either), and `_shares.muniShare` is `null`.
+    Until v1.108.39 the recorte stopped the count, and the estimate that stood in multiplied the
+    total by the recorte's share of the mesh ("Linhas ≈ 458 de 2,6 mi · Anos cobertos —"
+    beside "37 mil · 26 / 26" without the recorte). Before a snapshot lands every banco looks
+    gridless (`hasGeoData` is false); no product is known yet then, so the count is 0 either
+    way, and the município cube's early read is untouched (the gate sits on the count, not on
+    `subUfActive`).
 
 ### 3.7 `valueGap` — the periods the active convention cannot value (every banco)
 `{ years, partial, months, valuedRange, share: null }` or `null`.

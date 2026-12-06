@@ -18,9 +18,15 @@ function CollapsingNameList({
   substantivo,  // 'UFs' / 'parceiros' — o que a contagem conta quando a lista recolhe
   regra,        // o texto que enuncia POR QUE estes nomes estão aqui (JSX)
   marginTop = 10,
+  // For names that are not a plain list (v1.108.39): the territorial recorte joins mesorregiões
+  // and municípios with " · " and " e ", and has a counted form of its own ("Marajó (PA) ·
+  // 15 municípios"). `texto` replaces the comma-joined list; `resumo`, the count left in view
+  // once it collapses. `itens` still gives the count that decides whether it collapses.
+  texto,
+  resumo,
 }) {
   if (!itens || !itens.length) return null;
-  const lista = itens.join(', ');
+  const lista = texto || itens.join(', ');
   if (itens.length <= LISTA_LONGA) {
     return (
       <p className="caption" style={{ marginTop }}>
@@ -31,7 +37,7 @@ function CollapsingNameList({
   return (
     <div className="caption" style={{ marginTop }}>
       <p style={{ margin: 0 }}>
-        {titulo}: <strong>{itens.length}{substantivo ? ` ${substantivo}` : ''}</strong>. {regra}
+        {titulo}: <strong>{resumo || `${itens.length}${substantivo ? ` ${substantivo}` : ''}`}</strong>. {regra}
       </p>
       <details style={{ marginTop: 4 }}>
         <summary style={{ cursor: 'pointer' }}>Ver quais</summary>

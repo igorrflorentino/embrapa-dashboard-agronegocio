@@ -66,21 +66,33 @@
     // Reporter always NAMES a concrete scope — its default is Brasil, not "everyone" —
     // so it is never "unrestricted" the way the others can be, and a reference that
     // leaves it out describes a wider slice than the panel.
+    // `names` (reporter and parceiro): the countries, when the label only counts them
+    // (chipFmt.countryNames). The CSV writes them (v1.108.38): the reporter in the series
+    // files' abrangencia_geografica column, the partner in their parceiro column.
     const reporter = hasCountry
-      ? { label: s.reporter || window.chipFmt.reporter(
-            s.reporters ?? null,
-            universe ? universe.reporters.length : 0,
-            isoNameOf(universe && universe.reporters)),
-          narrowed: true }
+      ? (() => {
+          const sel = s.reporters ?? null;
+          const total = universe ? universe.reporters.length : 0;
+          const nameOf = isoNameOf(universe && universe.reporters);
+          return {
+            label: s.reporter || window.chipFmt.reporter(sel, total, nameOf),
+            narrowed: true,
+            names: window.chipFmt.countryNames(sel, total, nameOf),
+          };
+        })()
       : null;
 
     const parceiro = hasCountry
       ? (() => {
-          const label = s.parceiro || window.chipFmt.partner(
-            s.partners ?? null,
-            universe ? universe.partners.length : 0,
-            isoNameOf(universe && universe.partners));
-          return { label, narrowed: !/^Todos\b/.test(label) };
+          const sel = s.partners ?? null;
+          const total = universe ? universe.partners.length : 0;
+          const nameOf = isoNameOf(universe && universe.partners);
+          const label = s.parceiro || window.chipFmt.partner(sel, total, nameOf);
+          return {
+            label,
+            narrowed: !/^Todos\b/.test(label),
+            names: window.chipFmt.countryNames(sel, total, nameOf),
+          };
         })()
       : null;
 

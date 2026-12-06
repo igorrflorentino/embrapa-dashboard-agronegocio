@@ -645,7 +645,14 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   // Named by geoDrill so the rule lives with drillLevel/drillTrail and is swept by the
   // same invariant test: the trail must account for EVERY active narrowing, not the
   // first one it finds.
-  const subUfLabel = filtered.subUfActive ? window.subUfLabel(summary, mesh) : null;
+  // The names come from the mesh, which this view reads only at município scope. A banco with
+  // no município grain (MDIC COMEX) stops at the UF, so a recorte carried over from an IBGE
+  // banco went unnamed: "Brasil › Pará › 1502", the mesorregião's code. An active recorte means
+  // the mesh is already here: applyFilters resolved the recorte from it (v1.108.39).
+  const trailMesh = mesh || (filtered.subUfActive && window.geoMeshState
+    ? window.geoMeshState().municipios
+    : null);
+  const subUfLabel = filtered.subUfActive ? window.subUfLabel(summary, trailMesh) : null;
   // The active region's full UF list. The trail and stepOut must answer "is this
   // selection the region's own expansion?" the SAME way — they read it from here, never
   // each from its own derivation, which is how the two came to disagree before (v1.33.2).
@@ -813,7 +820,7 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   return (
     <>
       <window.UnitFamilyBanner families={families} />
-      <window.RecorteNote recorte={filtered.recorte} />
+      <window.RecorteNote recorte={filtered.recorteFormas} semMunicipio={filtered.recorteSemMunicipio} />
       {/* A sub-UF facet whose IBGE mesh failed cannot be resolved, so the map falls back to UF
           or região level over the states alone. At município level the distribution card
           says so itself; here nothing else would. */}
