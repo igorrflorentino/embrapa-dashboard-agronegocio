@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.38] - 2026-12-04
+## [1.108.38] - 2026-12-06
 
 **Os arquivos CSV dizem de quem é a série e com que filtros ela foi lida, e um número pequeno
 não sai mais 0.** Cinco correções no botão "Exportar CSV". A primeira fecha o achado das Notas da
