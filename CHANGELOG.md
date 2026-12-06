@@ -185,7 +185,39 @@ vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, q
   - Na tela, o eixo do ranking de 1974 mostra três marcas, e não as quatro do texto acima.
   - As capturas de antes e depois estão na pasta de notas das sessões, no computador local.
   - A cena de 2003 a 2012 mudou depois dessa leitura: o gráfico vazio e a legenda dão lugar à
-    frase (ver Corrigido). A leitura da cena nova na tela ainda não foi feita.
+    frase (ver Corrigido). A cena nova foi lida em 2026-12-06 (abaixo).
+- Relido numa prévia local em 2026-12-06, com esta versão inteira (5bb4eac) ao lado do `main`
+  (d98ab12), contra a produção (só leitura) entre 19h15 e 19h40 UTC, sem build no meio. Cada cena
+  trazia, escritos antes da leitura, o que se esperava ler nos dois lados e quantas leituras mudam
+  (uma por ponto de gráfico, célula de tabela ou texto): as 11 conferiram. O texto inteiro da tela
+  e os pontos dos gráficos também foram comparados, e nada mudou fora do que foi contado.
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | Comparativo entre territórios (PAM), Paraíso das Águas (MS) e Pinto Bandeira (RS), de 1995 a 2025 | 0 nos 35 pontos sem linha: Paraíso das Águas de 1995 a 2012, Pinto Bandeira de 1995 a 2000 e de 2002 a 2012 | lacuna nesses pontos, e o 2001 de Pinto Bandeira ganha o marcador de ponto isolado; a tabela e a correlação (0,14), iguais | 36 |
+  | o mesmo par, de 2003 a 2012, sem linha nenhuma | duas linhas em 0 e a legenda; na tabela, "R$ 0" e "0%" nos dois | "Nenhum ano de 2003–2012 tem dados dos territórios escolhidos." no lugar do gráfico e da legenda; na tabela, "—" nas quatro colunas de números | 10 |
+  | Mato Grosso do Sul e Paraíso das Águas, de 2003 a 2012, no índice | "Índice · sem ano-base comum" e nenhuma linha; na tabela, MS sem variação, e Paraíso das Águas com "R$ 0" e "0%" | "Índice · base 100 em 2003" e a linha de MS; na tabela, MS com "+128%" e "+9,6%" ao ano, e Paraíso das Águas com "—"; a legenda diz "Paraíso das Águas (MS) · sem dado no período" | 18 |
+  | castanha de caju (PAM), Ceará e São Paulo, de 2015 a 2024, em Valores | o Ceará sem variação, com São Paulo em 0 nos dez anos | o Ceará com "+175%" e "+11,9%" ao ano; a legenda diz "São Paulo · nenhum ano acima de zero", e a nota abaixo da tabela o nomeia | 5 |
+  | o mesmo par, no índice | "Índice · sem ano-base comum" e nenhuma linha | "Índice · base 100 em 2015" e a linha do Ceará; a legenda, a nota e a tabela como em Valores | 17 |
+  | soja (PAM), Roraima e Mato Grosso, de 1985 a 1993, em Valores | Roraima em 0 em 1993, ano sem linha; na tabela, "R$ 0" e "0%" | lacuna em 1993, e "—" na tabela; Mato Grosso segue sem variação (ver abaixo) | 3 |
+  | o mesmo par, no índice | os eixos sem linha nenhuma; na tabela, "R$ 0" e "0%" | "Nenhum ano de 1993 serve de base 100: o índice precisa de um ano em que Roraima e Mato Grosso estejam acima de zero ao mesmo tempo." no lugar do gráfico (ver abaixo); na tabela, "—" | 7 |
+  | Pinto Bandeira e Bento Gonçalves (RS), 2001 e 2002 | Pinto Bandeira em 0 em 2002, ano sem linha, e "R$ 0", "-100%", "-100,0%" e "0%" na tabela | lacuna em 2002, o 2001 com o marcador de ponto isolado, e "—" nas quatro colunas | 7 |
+  | Comparativo entre produtos, PEVS (extração), açaí e Pinheiro brasileiro (madeira em tora), de 2015 a 2024, em R$ nominais | "Séries normalizadas · sem ano-base comum" e nenhuma linha; o açaí sem variação | "base 100 em 2015" e a linha do açaí, com "+100%" e CAGR "+8,0%"; o Pinheiro sai do gráfico e da legenda e é nomeado na nota | 18 |
+  | PPM no Amapá, codornas e bovino, de 2015 a 2024 | "Séries normalizadas · sem ano-base comum" e nenhuma linha; o bovino sem variação | "base 100 em 2015" e a linha do bovino, com "-35%" e CAGR "-4,7%"; as codornas, em 0 cabeças, nomeadas na nota | 18 |
+  | MDIC COMEX, exportação, 08052000 e 08052100, de 2010 a 2024 | os eixos sem linha nenhuma, com o rótulo "índice (—=100)" | "Nenhum ano de 2010–2024 serve de base 100: o índice precisa de um ano em que todos os produtos da legenda estejam acima de zero ao mesmo tempo." no lugar do gráfico | 5 |
+
+  - Na cena de 2001 e 2002, o ponto de 2002 de Pinto Bandeira é lido duas vezes, no gráfico e
+    numa leitura só dele, e conta duas.
+  - Visto ao montar esta leitura, e confirmado na tela: em reais nominais de 1985 a 1993, a busca
+    do ano-base parte de 1993, o primeiro ano na moeda atual, e Roraima não tem linha da soja em
+    1993 (de 1985 a 1992, a fonte registra 0). Sem linha no único ano da busca, ele não conta
+    como lugar sem dado nem como lugar em zero, entra na busca, e nenhum ano serve: Mato Grosso,
+    com valor em 1993, fica sem índice, e a coluna da variação não diz "desde". No índice, a
+    frase diz "Nenhum ano de 1993" numa busca de um ano só, e pede um ano em que Roraima esteja
+    acima de zero, quando o que lhe falta em 1993 é a linha. A correção vem a seguir, nesta
+    versão, com a releitura das duas cenas.
+  - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
+    computador local.
 
 ### Notas
 - O comentário do `presentes`, no Perfil do produto, foi reescrito. Dizia que o minigráfico
