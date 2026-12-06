@@ -528,8 +528,13 @@ def test_serialize_value_added_pivots_per_level():
                 {
                     "y": 2020,
                     "levels": {
-                        "commodity_pura": {"v": 2.0, "w": 8.0, "price": 0.25},
-                        "manufaturado_industrial": {"v": 3.0, "w": 2.0, "price": 1.5},
+                        "commodity_pura": {"v": 2.0, "w": 8.0, "price": 0.25, "pricedShare": 1.0},
+                        "manufaturado_industrial": {
+                            "v": 3.0,
+                            "w": 2.0,
+                            "price": 1.5,
+                            "pricedShare": 0.8,
+                        },
                     },
                     "totalV": 5.0,
                     "totalW": 10.0,
@@ -546,28 +551,42 @@ def test_serialize_value_added_pivots_per_level():
     # value composition (US$ bi) pivoted into a continuous array per level
     assert out["byLevel"]["commodity_pura"] == [{"y": 2020, "v": 2.0}]
     assert out["byLevel"]["manufaturado_industrial"] == [{"y": 2020, "v": 3.0}]
-    # volume (mil t) + unit price (US$/kg) pivoted alongside
+    # volume (mil t) + unit price (US$/kg) pivoted alongside, the price with the share of the
+    # level's value behind it (v1.108.40): the screen names it below 90%
     assert out["byLevelWeight"]["commodity_pura"] == [{"y": 2020, "v": 8.0}]
-    assert out["byLevelPrice"]["manufaturado_industrial"] == [{"y": 2020, "v": 1.5}]
+    assert out["byLevelPrice"]["manufaturado_industrial"] == [
+        {"y": 2020, "v": 1.5, "pricedShare": 0.8}
+    ]
     # scalar rollups pass through
     assert out["premium"] == 6.0 and out["predominant"]["level"] == "manufaturado_industrial"
 
 
 def test_serialize_value_added_zero_fills_absent_level_year():
-    """A level present overall but absent in a given year → 0 in that year's slot,
-    so the stacked-area series stays continuous."""
+    """A level present overall but absent in a given year → value and weight 0 in that
+    year's slot, so the stacked-area series stays continuous: COMEX records every export, so
+    no row is a measured zero. The PRICE is absent, not 0 (v1.108.40): nothing was sold, and
+    US$ 0/kg drew a fall of the price line to the floor that never happened."""
     out = s.serialize_value_added(
         {
             "series": [
                 {
                     "y": 2019,
-                    "levels": {"commodity_pura": {"v": 1.0, "w": 4.0, "price": 0.25}},
+                    "levels": {
+                        "commodity_pura": {"v": 1.0, "w": 4.0, "price": 0.25, "pricedShare": 1.0}
+                    },
                     "totalV": 1.0,
                     "totalW": 4.0,
                 },
                 {
                     "y": 2020,
-                    "levels": {"manufaturado_industrial": {"v": 2.0, "w": 1.0, "price": 2.0}},
+                    "levels": {
+                        "manufaturado_industrial": {
+                            "v": 2.0,
+                            "w": 1.0,
+                            "price": 2.0,
+                            "pricedShare": 1.0,
+                        }
+                    },
                     "totalV": 2.0,
                     "totalW": 1.0,
                 },
@@ -584,6 +603,15 @@ def test_serialize_value_added_zero_fills_absent_level_year():
         {"y": 2019, "v": 0},
         {"y": 2020, "v": 1.0},
     ]
+    assert out["byLevelPrice"]["commodity_pura"] == [
+        {"y": 2019, "v": 0.25, "pricedShare": 1.0},
+        {"y": 2020, "v": None, "pricedShare": None},
+    ]
+    assert out["byLevelPrice"]["manufaturado_industrial"][0] == {
+        "y": 2019,
+        "v": None,
+        "pricedShare": None,
+    }
 
 
 def test_cross_series_none_passthrough():
@@ -787,6 +815,18 @@ def test_serialize_market_nature_empty_is_safe():
     }
 
 
+def _par_do_rendimento(rows: pd.DataFrame) -> pd.DataFrame:
+    """The two halves of the yield, as ``sql.productivity`` returns them since v1.108.40: the
+    production and the harvested area of the rows that carry BOTH (``sql._priced_pair``). Each
+    fixture row stands for one mart row, so the condition applies to it as the SQL applies it
+    to a mart row; ``production_t`` and ``area_harvested_ha`` stay the totals."""
+    par = rows["production_t"].notna() & rows["area_harvested_ha"].notna()
+    return rows.assign(
+        priced_value_yield=rows["production_t"].where(par),
+        priced_qty_yield=rows["area_harvested_ha"].where(par),
+    )
+
+
 def _productivity_payload():
     # Soja, 2 UFs × 2 years. Yield (kg/ha) = production_t × 1000 / area_harvested_ha,
     # recomputed from the SUMMED totals at each grain — never averaged across UFs.
@@ -838,7 +878,7 @@ def _productivity_payload():
         "crops": [{"code": "40124", "name": "Soja"}, {"code": "40122", "name": "Milho"}],
         "active": "40124",
         "active_name": "Soja",
-        "rows": rows,
+        "rows": _par_do_rendimento(rows),
     }
 
 
@@ -917,19 +957,21 @@ def test_serialize_productivity_handles_zero_area_and_empty():
             "crops": [{"code": "1", "name": "X"}],
             "active": "1",
             "active_name": "X",
-            "rows": pd.DataFrame(
-                [
-                    {
-                        "reference_year": 2024,
-                        "state_acronym": "PR",
-                        "state_name": "Paraná",
-                        "region": "Sul",
-                        "region_abbrev": "S",
-                        "production_t": 100.0,
-                        "area_planted_ha": 0.0,
-                        "area_harvested_ha": 0.0,
-                    }
-                ]
+            "rows": _par_do_rendimento(
+                pd.DataFrame(
+                    [
+                        {
+                            "reference_year": 2024,
+                            "state_acronym": "PR",
+                            "state_name": "Paraná",
+                            "region": "Sul",
+                            "region_abbrev": "S",
+                            "production_t": 100.0,
+                            "area_planted_ha": 0.0,
+                            "area_harvested_ha": 0.0,
+                        }
+                    ]
+                )
             ),
         }
     )
@@ -969,7 +1011,7 @@ def test_serialize_productivity_area_zero_e_rendimento_AUSENTE_nao_zero():
             "crops": [{"code": "1", "name": "Caju"}],
             "active": "1",
             "active_name": "Caju",
-            "rows": linhas,
+            "rows": _par_do_rendimento(linhas),
         }
     )
     por_uf = {u["uf"]: u["yieldKgHa"] for u in out["byUF"]}
@@ -999,7 +1041,12 @@ def test_serialize_productivity_cagr_nao_estoura_com_rendimento_ausente():
         ]
     )
     out = s.serialize_productivity(
-        {"crops": [{"code": "1", "name": "X"}], "active": "1", "active_name": "X", "rows": linhas}
+        {
+            "crops": [{"code": "1", "name": "X"}],
+            "active": "1",
+            "active_name": "X",
+            "rows": _par_do_rendimento(linhas),
+        }
     )
     assert out["series"][0]["yieldKgHa"] is None
     # Sem os dois extremos não há taxa a declarar: None, não o 0.0 que o default dava até a
@@ -1023,20 +1070,22 @@ def test_serialize_productivity_one_year_has_no_growth_rate():
 
 def _linhas_de_rendimento(*linhas):
     """(year, UF, production_t, area_harvested_ha) → the productivity reader's frame."""
-    return pd.DataFrame(
-        [
-            {
-                "reference_year": y,
-                "state_acronym": uf,
-                "state_name": uf,
-                "region": "Sul",
-                "region_abbrev": "S",
-                "production_t": prod,
-                "area_planted_ha": area,
-                "area_harvested_ha": area,
-            }
-            for y, uf, prod, area in linhas
-        ]
+    return _par_do_rendimento(
+        pd.DataFrame(
+            [
+                {
+                    "reference_year": y,
+                    "state_acronym": uf,
+                    "state_name": uf,
+                    "region": "Sul",
+                    "region_abbrev": "S",
+                    "production_t": prod,
+                    "area_planted_ha": area,
+                    "area_harvested_ha": area,
+                }
+                for y, uf, prod, area in linhas
+            ]
+        )
     )
 
 

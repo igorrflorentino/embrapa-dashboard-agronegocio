@@ -375,6 +375,210 @@ com medida.
 - O merge muda o painel e o servidor (com tag, pela política de release). O dbt não muda, então
   o merge não dispara um build de produção.
 
+## [1.108.40] - 2026-12-06
+
+**Os últimos preços que dividiam somas independentes passam a dividir as metades das mesmas linhas,
+e o preço FOB de uma UF só entra na comparação sobre uma base de exportação.** Fecha o segundo e o
+quinto achados das Notas da v1.108.13 e os dois que as Notas da v1.108.33 deixaram para os leitores.
+No painel, o preço por nível de industrialização deixa de cair a US$ 0/kg num ano sem exportação do
+nível, e "Preço: porteira vs. FOB" por UF deixa de publicar multiplicadores como 372× sobre 2 kg
+exportados e passa a nomear os anos que tirou.
+
+### Corrigido
+- **Valor agregado: um nível sem exportação num ano não tem preço, em vez de US$ 0/kg.**
+  - O servidor montava a série de cada nível com `.get(metric, 0)`: um nível presente na seleção e
+    sem exportação num ano ganhava valor, peso e preço 0 nesse ano, e a linha do preço caía ao
+    chão. Para o valor e o peso o zero é medido, porque o COMEX registra toda exportação. Para o
+    preço não: nada foi vendido.
+  - Medido na produção (2026-12-04): 4.172 nível-anos desenhados como US$ 0/kg em 229 recortes
+    que a tela oferece (agrupamento × UF). No Brasil, em três agrupamentos: bambu, castanha-de-caju
+    e lenha. Por UF, em "Todas curadas": DF 86, AL 70, MA 60, AP 53, CE 51, AM 42, entre outras.
+  - Agora o preço desse ano é nulo, uma lacuna na linha, e o valor e o peso seguem 0. Conferido
+    pelas rotas, na produção: em AL, AP e AC, os 70, 53 e 30 nível-anos voltam com preço nulo e
+    valor e peso 0, e nenhum preço sai 0.
+  - O peso de um nível num ano com valor e sem peso nenhum era `wt.get(y, 0.0)`, 0 kg. Agora é
+    nulo. Não acontece no dado de hoje.
+- **Valor agregado: o preço de cada nível divide o valor e o peso dos mesmos embarques.** Lia duas
+  séries, `exp_value` ÷ `exp_weight`, cada uma somando as próprias linhas, e um embarque com valor e
+  sem peso entrava só no numerador. Agora é uma leitura por nível, a mesma do preço FOB
+  (`sql.cross_price_annual`), e a parte do valor que sustenta o preço viaja com o ponto
+  (`pricedShare`). Abaixo de 90%, a tela nomeia o nível e o ano ("Preço apoiado em parte do
+  valor"). Imune pelo dado: nenhuma exportação do COMEX tem valor sem peso (cobertura 1,0 em todos
+  os níveis), então nenhum número muda e a nota não aparece hoje.
+- **Preço: porteira vs. FOB por UF: o preço FOB sobre poucos quilos sai da comparação, e a tela diz
+  quais anos saíram.**
+  - O preço FOB de uma UF divide o que ela exportou pelo que pesou, e sobre poucos quilos isso é
+    amostra, não preço. A soja de Pernambuco em 2021 foi 2 kg por US$ 276, US$ 138/kg contra
+    US$ 0,37/kg na porteira, um multiplicador de preço de 372. Alagoas em 2022: 359 kg, 135×.
+    Ceará em 2022: 310 kg, 12,5×.
+  - A regra tem duas provas, e passar numa basta: 100 t exportadas no ano, ou 0,1% do peso que o
+    Brasil exportou do agrupamento no mesmo ano. O peso é o que sustenta o preço (os embarques com
+    valor e peso). No recorte Brasil nada sai: o Brasil é 100% do peso que ele mesmo exportou.
+  - **Calibração, medida na produção (2026-12-04)** sobre os 4.118 UF-anos com preço FOB nos 12
+    agrupamentos de massa que a tela oferece, tomando como ruído a distância ao FOB do Brasil no
+    mesmo agrupamento-ano. Passam de 5× dele 48,6% dos preços sobre 1 a 10 kg, 22,7% sobre 100 kg
+    a 1 t, 8,1% sobre 10 a 100 t, 3,7% sobre 100 t a 1 mil t, 0,4% sobre 1 a 10 mil t e nenhum
+    acima. O ruído cai sem joelho, então a prova absoluta usa a barra que o preço por parceiro já
+    usa para a mesma pergunta (100 t). Acima dela a maior distância é 8,4×, contra 301,6× abaixo.
+  - A prova relativa existe para a UF pequena em quilos e grande no seu agrupamento: o Brasil
+    exporta uma mediana de 74 t de açaí por ano, e 100 t sozinhas esvaziariam a tela para ele.
+    Abaixo de 100 t, a parcela além de 5× cai de 27,2% (menos de 0,01% do Brasil) e 12,9% (0,01% a
+    0,03%) para 5,4% (0,03% a 0,1%), e a partir de 0,1% fica entre 2,5% e 6,4% em toda faixa até
+    100%. O que sobra ali é outra mistura de produto, não base pequena (o açaí do Amapá a
+    US$ 0,75–1,60/kg por seis anos). Daí 0,1%.
+  - **Efeito, na mesma medição:** dos 3.265 UF-anos com os dois preços, 882 saem, e em 50 dos 223
+    recortes agrupamento × UF saem todos os anos. Multiplicadores acima de 20×: de 109 para 19, e
+    o maior que fica (44×, limão, RN, 2001) vem do lado da porteira. No Brasil nada muda.
+  - **Conferido pelas rotas, na produção, na soja:** no Ceará, dos 8 anos com os dois preços,
+    nenhum fica, e a nota nomeia os 9 anos (de 75 a 870 kg). Alagoas fica com 2016 e 2018–2020 (de
+    2.000 a 24.805 t, de 0,9× a 1,4×) e nomeia 2021–2025. Pernambuco nomeia 2018, 2021 e 2023–2025
+    e fica com os 13 anos de 1998 a 2020, que só têm o lado FOB. O Brasil segue com os mesmos 29
+    anos. Os anos que ficam têm os mesmos preços.
+  - **Nada some em silêncio:** o ano que sai volta em `belowFloor`, com o peso e a participação, e
+    a tela o nomeia em "Fora da comparação por peso exportado", com a regra aplicada. O peso é
+    truncado, não arredondado: 99.959 kg se escreve "99,9 t", nunca "100 t" ao lado de uma regra
+    que diz "abaixo de 100 t". A calibração vive no servidor (`seam_cross._FOB_PRICE_FLOOR`, com a
+    medição ao lado) e no painel (`window.PRICE_SPREAD_FLOOR`, que a nota enuncia), presas por um
+    teste de paridade.
+- **Produtividade: o rendimento divide a produção e a área das mesmas linhas.** O leitor
+  (`sql.productivity`) somava `qty_native` e `area_harvested_ha` cada um sobre as próprias linhas,
+  e o rendimento de cada UF dividia as duas somas; só o nacional era pareado, por UF. Agora o leitor
+  soma as duas metades com uma condição só (`sql._priced_pair`), em cada linha da tabela
+  pré-agregada, e o rendimento por UF e o nacional as dividem. Produção e área continuam sendo os
+  totais. Imune pelo dado: no PAM nenhum grupo cultura × ano × UF tem produção sem área ou área sem
+  produção (0 de 18.158, 2026-11-29), e nenhum número muda.
+
+### Alterado
+- **A unidade de um produto e a família de cada ano contam linhas da base analítica.** `products` e
+  `product_timeseries` escolhem pela regra `_FAMILY_RANK` (família conhecida primeiro, depois a de
+  mais linhas, depois a unidade de mais linhas dentro dela), e "linhas" eram as da tabela
+  pré-agregada (`count(*)`). Desde a v1.108.33 um grupo da base pode cair em duas linhas da tabela
+  (a coluna `absent_measures`), e essa divisão somava um à contagem da sua unidade. Agora a contagem
+  é `sum(source_rows)`. Nenhuma escolha muda na produção (medido em 2026-12-04, 256 códigos e 5.784
+  código-anos): no PEVS, no PAM, no PPM e no COMEX cada código tem uma unidade candidata só, e no
+  COMTRADE, a única tabela cujos códigos misturam unidades (38 dos 100 sob algum filtro), cada linha
+  da tabela é uma linha da base.
+- **O preço por parceiro passa por `_measure`**, a mesma coerção que a linha escrevia à mão (None e
+  NaN viram None), para que a derivação dos campos anuláveis
+  (`tests/test_absence_contract_fields.py`) o veja. Nenhum comportamento muda.
+- O contrato do painel (`contracts.js` e `docs/frontend_data_contract.md`) descreve `belowFloor`, o
+  preço nulo e a cobertura por nível, o peso anulável, o `premium` nulo (já era) e o rendimento
+  pareado.
+
+### Testes
+- pytest, três arquivos novos:
+  - `tests/test_price_spread_floor.py`, 7 casos: o piso no leitor real, com o SQL de verdade num
+    sqlite (um ano que sai e é nomeado, outro que fica pela prova relativa, outro pela absoluta, o
+    embarque de 0 kg que entra na base como medida, o Brasil sem mudança), e a regra em `measures`;
+  - `tests/test_price_spread_floor_parity.py`, 4 casos: os dois lados da calibração, a barra comum
+    com o preço por parceiro, e a calibração presa às leituras de produção que a escolheram;
+  - `tests/test_unit_pick_counts_gold_rows.py`, 3 casos: a escolha da unidade e da família sobre o
+    SQL real, com a ordenação do BigQuery traduzida fielmente e uma guarda da tradução.
+- pytest, ampliados:
+  - `test_cross_prices_same_rows.py`: o preço do nível sobre um embarque sem peso, o nível sem
+    embarque no ano, e o rendimento sobre uma linha sem área;
+  - `test_ratio_same_rows_guard.py`: a produtividade entra no SQL gerado; varredura nova, nenhuma
+    função do servidor lê as duas metades de um preço como duas séries;
+  - `test_absence_guard.py`: varredura nova, `d.get(chave, 0)` (o zero na leitura de um mapa), com
+    quatro permissões justificadas: duas contagens, a exportação ausente que é 0 kg medido no
+    coeficiente, e o eixo Tipo de mercado, congelado;
+  - `test_absence_contract_fields.py`: `present` e `scale_present` entram na derivação dos campos
+    anuláveis. Acrescentam só `w` nesta versão, e nada no código do `main`.
+- vitest: `ViewsMultiSource.cov.test.jsx`, 4 casos: a nota do piso, o peso truncado, o silêncio
+  quando nada sai, e o Ceará, onde o piso tira os nove anos. Ali o gráfico fica vazio e os
+  indicadores dizem "—", mas a nota nomeia os nove anos e nada na tela diz "sem dados".
+  `ViewValueAdded.test.jsx`, novo, 3 casos: a nota de cobertura por nível, o ano sem preço não
+  nomeado, a lacuna entregue ao gráfico. `absenceGuard.test.js` ganha `w`.
+- **Contraprova com o código do `main`** (uma cópia por `git archive 40edbe3`, com os testes desta
+  versão por cima): 30 testes Python falham, cada um pelo motivo esperado. O leitor do FOB devolve
+  os quatro anos do Amazonas e nenhum `belowFloor`; a regra e a calibração não existem; a unidade
+  escolhida é `Toneladas` (3 linhas da base em 2 da tabela) contra `Quilogramas` (4 em 1), e a
+  família, `massa` contra `volume`; o preço do nível sai 13,85 US$/kg em vez de 10,0; o nível sem
+  embarque sai `{"y": 2020, "v": 0}`; o rendimento sai 15.000 kg/ha em vez de 3.000; as varreduras
+  acham `_value_added_accumulate` lendo duas séries e os três `.get(…, 0)` (o peso, o pivô e o
+  prêmio, este sem efeito, porque o seam sempre manda a chave). No painel, com as telas do
+  `main` de então (43e5607), 4 testes falham e 30 passam: as duas notas não existem lá, e os de
+  guarda passam nos dois.
+- Na árvore com o `main` mesclado (v1.108.39): vitest, 2.766 passando em 118 arquivos, com a
+  cobertura acima dos mínimos (90,70% das instruções, 82,80% dos ramos, 89,36% das funções,
+  93,08% das linhas), numa rodada só. pytest, 2.737 passando (15 pulados no Windows, que só rodam
+  no Linux), cobertura de 99,33%, e 100% das 39 linhas mensuráveis que esta versão muda
+  (`diff-cover` contra o `main`). As quatro linhas sem cobertura nos módulos alterados
+  (`measures.py` 114 e 117, `seam_attribute_engineering.py` 113, `seam_cross.py` 454) ficam
+  fora do que esta versão muda. `npm run lint`, `npm run build`, `uv lock --check`, `ruff check`
+  e `ruff format --check` passam. O `main` de agora não muda nenhum dos arquivos trocados nas
+  contraprovas.
+
+### Custo (BigQuery)
+- **Leituras do painel:**
+  - Valor agregado fica mais barato: de 10 para 5 consultas por pedido sem cache (de 43,3 para
+    26,8 MB lidos no Brasil, de 48,4 para 29,3 MB no Pará). Cada consulta fica abaixo do mínimo de
+    10 MB, então o faturado cai de 100 para 50 MB.
+  - Preço: porteira vs. FOB num recorte por UF faz uma leitura a mais, o FOB nacional do
+    agrupamento (5,4 MB lidos, 10 MB faturados). Ela é memoizada e é a mesma do recorte Brasil.
+  - Produtividade: os mesmos bytes (1.190.458 na soja).
+  - A lista de produtos e a série por produto passam a ler `source_rows`: de 0,08 a 1,02 MB a mais
+    no IBGE e no COMEX, e 20,4 MB a mais em cada no COMTRADE (a lista de 350,8 para 371,2 MB, +5,8%;
+    a série de 119,6 para 140,0 MB, +17,1%). As duas leituras têm cache.
+- **Build: nenhum.** Esta versão não muda `dbt/**` nem `config.py`, e o merge não dispara o build de
+  produção do dbt.
+- O trabalho desta versão faturou cerca de 1,6 GiB: a medição das contagens de unidade, 1,00; as
+  sondas pelas rotas, antes (cerca de 0,25, estimado: as consultas se misturam às de outra sessão no
+  mesmo minuto) e depois (0,27); as medições do Valor agregado e do piso, 0,09; a consulta à lista
+  de jobs, 0,02; os dry runs, nada.
+- As leituras de tela, feitas junto com as do #636 e contadas aqui uma vez só: a busca das
+  respostas dos três lados (2026-12-06, 06h08–06h09 UTC) faturou 840 MiB, 84 consultas no mínimo
+  de 10 MiB cada; a leitura na tela, 210 MiB. Das 695 consultas da leitura (20h33–20h50 UTC), 674
+  vieram do cache, e as 21 de fora leem as tabelas pré-agregadas da produção (PEVS, PAM) e da
+  exportação (COMEX), também a 10 MiB cada. As consultas à lista de jobs (`bq ls -j`) não faturam.
+
+### Validação
+- Lido numa prévia local em 2026-12-06, entre 20h34 e 20h41 UTC, contra a produção (só leitura) e
+  sem build no meio, com a cabeça deste branch de então (b40120b) ao lado do `main` de então
+  (d98ab12), cada um com o seu servidor: o Python e o painel do próprio commit. Cada cena trazia,
+  escritos antes da leitura, o que se esperava ler nos dois lados e cada mudança, contada por
+  indicador, nota, tabela ou série de gráfico (a série conta uma vez, com os anos que mudaram): as
+  oito cenas conferiram, numa tentativa cada, com as 65 mudanças anunciadas e nenhuma outra, e as 13
+  afirmações deste CHANGELOG e do PR que a tela mostra. A tela inteira foi comparada entre os dois
+  lados (indicadores, títulos, tabelas, notas e cada ponto dos gráficos), e nada mudou fora do que
+  foi contado.
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | Preço: porteira vs. FOB, soja, Ceará | os quatro indicadores com número: FOB "US$ 2,75/kg" em 2025, porteira "US$ 0,39/kg", "×7,0" e "US$ 2,36/kg"; as duas linhas e o multiplicador de 2008 a 2025 | os quatro em "—"; os nove anos saem do gráfico, e a nota "Fora da comparação por peso exportado" os nomeia, de 2024 (870 kg) a 2008 (75 kg) | 15 |
+  | o mesmo, Alagoas | FOB "US$ 2,61/kg" em 2025, porteira "US$ 0,36/kg", "×7,3" e "US$ 2,25/kg" | FOB "US$ 0,34/kg" em 2020, porteira "US$ 0,31/kg", "×1,1" e "US$ 0,04/kg"; a nota nomeia 2021–2025, de 9,3 t a 359 kg | 12 |
+  | o mesmo, Pernambuco | FOB "US$ 5,03/kg" em 2025, e o multiplicador de 2021 em 372× | FOB "US$ 0,34/kg" em 2020; a nota nomeia 2018, 2021 e 2023–2025, de 36,5 t a 2 kg, e os 13 anos com preço FOB de 1998 a 2020 ficam | 11 |
+  | o mesmo, Brasil | — | igual, e sem a nota | 0 |
+  | Valor agregado, "Todas curadas", Alagoas | 70 nível-anos sem exportação desenhados a US$ 0/kg | lacuna nesses 70 pontos e em nenhum outro; os pontos que ficam isolados ganham marcador, e as tendências se refazem; os quatro indicadores, iguais, e nenhuma nota de cobertura | 9 |
+  | o mesmo, Amapá | 53 nível-anos a US$ 0/kg | lacuna nos 53 | 12 |
+  | o mesmo, Acre | 30 nível-anos a US$ 0/kg | lacuna nos 30 | 6 |
+  | Produtividade (PAM), na cultura de abertura (abacaxi), Brasil | — | igual, leitura por leitura (51), e sem nota de cobertura do rendimento | 0 |
+
+  - A cabeça lida foi b40120b. Depois dela, este branch recebeu por merge o `main` v1.108.38 (#626)
+    e v1.108.39 (#634), que não mudam nenhum arquivo dele, e a renumeração para 1.108.40. O diff
+    próprio do branch contra o `main`, fora o CHANGELOG e os arquivos de versão, é o mesmo que foi
+    lido: 26 arquivos e 1.611 linhas, idênticas com 1.108.40 lido como 1.108.35. As cenas não foram
+    relidas sobre a árvore mesclada.
+  - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
+    computador local.
+
+### Notas
+- Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
+  nova e leva tag, pela política de release. Nenhum build do dbt.
+- Fora desta versão, para os leitores:
+  - `serving/gateway.py` ainda diz, em dois comentários, que o `exp_price` é derivado na tela como
+    `exp_value / exp_weight` (`fetch_cross_series` e o registro das métricas cruzadas). Desde a
+    v1.108.13 ele é o par do servidor. Só comentário.
+  - O coeficiente de exportação soma a massa das duas pesquisas com `mass_extractive.get(y, 0.0) +
+    mass_crop.get(y, 0.0)`. Para um total, somar as presentes é a leitura certa. Mas num ano de
+    fronteira em que uma pesquisa já publicou e a outra não, o denominador sai menor e o
+    coeficiente maior. A medir.
+  - O eixo Tipo de mercado, congelado, monta a série com `acc[y].get(m, 0.0)`. Se um mercado sem
+    linha no ano é zero ou ausência depende da classificação; a permissão na varredura cai quando o
+    eixo descongelar.
+  - A tela de Produtividade não diz a cobertura do rendimento pareado. Hoje não faria diferença (a
+    cobertura é total), e o arquivo é de outra frente.
+
 ## [1.108.39] - 2026-12-06
 
 **O recorte abaixo da UF sai inteiro: os municípios ao lado das facetas, e cada faceta pelo

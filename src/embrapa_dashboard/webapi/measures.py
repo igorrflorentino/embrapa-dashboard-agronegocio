@@ -119,6 +119,46 @@ def materiality_floor(
     return kept, [r for r in rows if id(r) not in keptset]
 
 
+def materiality_floor_against_whole(
+    rows: list[dict],
+    key: str,
+    whole_key: str,
+    *,
+    min_share: float = 0.0,
+    min_abs: float = 0.0,
+) -> tuple[list[dict], list[dict]]:
+    """:func:`materiality_floor` for rows that are not competitors in a ranking but the
+    years of ONE scope, each measured against the whole it is part of.
+
+    The same two tests, and passing ONE is enough; an unconfigured test is NON-EXISTENT. The
+    first use is the FOB price of a UF in Preço: porteira vs. FOB (v1.108.40): a row is a
+    year, ``key`` the weight behind the UF's price and ``whole_key`` what Brazil exported of
+    the same agrupamento that year. Two differences from the ranking floor, both deliberate:
+
+    * the relative test divides by each row's OWN whole, never by the sum of the rows. The
+      sum of a UF's years is the UF's own history, and a UF that only ever exports a trickle
+      would pass against itself;
+    * nothing is put back when every row fails. A ranking with nobody left is better shown
+      whole; a scope whose every year is a trickle has no price to show, and showing them all
+      would be the floor switching itself off in silence. The caller names the dropped rows.
+
+    A row whose whole is absent or not positive cannot prove its share, only its size.
+    Returns ``(kept, dropped)``, in the order of ``rows``.
+    """
+    provas = []
+    if min_share > 0:
+        provas.append(lambda r: (ratio_present(r.get(key), r.get(whole_key)) or 0.0) >= min_share)
+    if min_abs > 0:
+        provas.append(lambda r: (_finite(r.get(key)) or 0.0) >= min_abs)
+    if not provas:
+        return list(rows), []
+    kept: list[dict] = []
+    dropped: list[dict] = []
+    for r in rows:
+        (kept if any(p(r) for p in provas) else dropped).append(r)
+    return kept, dropped
+
+
 def mean_present(values: Iterable) -> float | None:
     """Média dos valores PRESENTES, ou ``None`` quando não há nenhum.
 

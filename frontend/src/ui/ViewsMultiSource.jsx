@@ -332,6 +332,16 @@ function ViewPriceSpread() {
     ].filter(Boolean);
     return lados.length ? [`${d.y} (${lados.join(' · ')})`] : [];
   });
+  // The years a UF's FOB price left the series because it stood on a trickle of exports
+  // (v1.108.40, window.PRICE_SPREAD_FLOOR): the server cuts them and names them here. The
+  // weight is TRUNCATED to one decimal of a tonne: rounding would print 99.959 kg as "100 t"
+  // beside the rule that says "below 100 t".
+  const fmtPeso = (kg) => {
+    if (!Number.isFinite(kg)) return '—';
+    if (kg < 1000) return `${msNum(Math.floor(kg), 0)} kg`;
+    const t = Math.floor(kg / 100) / 10;
+    return `${msNum(t, Number.isInteger(t) ? 0 : 1)} t`;
+  };
 
   return (
     <>
@@ -373,6 +383,19 @@ function ViewPriceSpread() {
               do ano sustenta o preço exibido.
             </>
           } />
+        <window.MaterialityFloorNote
+          dropped={data.belowFloor || []}
+          valueKey="weightKg"
+          labelKey="y"
+          fmt={fmtPeso}
+          floor={window.PRICE_SPREAD_FLOOR}
+          floorRel={null}
+          titulo="Fora da comparação por peso exportado"
+          substantivo="anos"
+          cada="Cada um"
+          base="do peso que o Brasil exportou do agrupamento no ano"
+          porque="exportação pequena demais para o preço FOB representar a UF"
+          segue="Esses anos saem do gráfico e dos indicadores." />
       </div>
 
       <div className="card">

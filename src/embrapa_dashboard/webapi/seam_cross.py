@@ -747,6 +747,71 @@ def _gate_price_by_year(
     return out
 
 
+# The materiality floor of the FOB price in a UF scope (v1.108.40), in kg, the unit of the
+# weight behind the price. A UF's FOB price divides what the UF exported by what it weighed,
+# and over a few kilos that is a sample, not a price: soja in Pernambuco, 2021, was 2 kg for
+# US$ 276, US$ 138/kg against US$ 0,37/kg at the farm gate, a multiplier of 372.
+#
+# Measured on prod 2026-12-04 over the 4,118 UF-years with a FOB price in the 12 agrupamentos
+# the view offers, taking the distance to Brazil's FOB in the same agrupamento-year as the
+# noise. Beyond 5× of it: 48.6% of the prices over 1–10 kg, 22.7% over 100 kg–1 t, 8.1% over
+# 10–100 t, 3.7% over 100 t–1 mil t, 0.4% over 1–10 mil t, none above. The noise falls with
+# the base and has no knee, so the absolute half takes the bar the partner price already
+# uses for the same question (serializers._PARTNER_PRICE_FLOOR, 100 t); above it the largest
+# distance is 8.4×, against 301.6× below.
+#
+# The relative half keeps a UF that is small in kilos but large in its agrupamento's export:
+# Brazil exports a median 74 t of açaí a year, and 100 t alone would empty the view for it.
+# Below 100 t, the share beyond 5× falls from 27.2% (under 0.01% of Brazil's weight) and
+# 12.9% (0.01–0.03%) to 5.4% (0.03–0.1%) and settles from 0.1% on, at 2.5–6.4% in every band
+# up to 100%: what remains there are steady levels of another product mix (açaí from Amapá at
+# US$ 0.75–1.60/kg for six years), not small bases. Hence 0.1%.
+#
+# Effect, same measurement: of the 3,265 UF-years with both prices, 882 leave the series; in
+# 50 of the 223 agrupamento × UF scopes every year does. Multipliers above 20× go from 109 to
+# 19, and the largest left (44×, limão, RN, 2001) comes from the farm-gate side. On the
+# national scope nothing changes: Brazil is 100% of itself.
+_FOB_PRICE_FLOOR = {"min_abs": 1e5, "min_share": 1e-3}
+
+
+def _fob_floor(
+    ncms: tuple, uf_codes: tuple, fob: dict[int, seam_base.PricedYear], years: list[int]
+) -> tuple[list[int], list[dict]]:
+    """``years`` split by the materiality floor of the FOB price (:data:`_FOB_PRICE_FLOOR`):
+    the years whose price stands on a material export base, and the ones left out, each
+    with the weight behind its price and its share of Brazil's export of the year, for the
+    screen to name (``belowFloor``). The national read is the same memoized query the view
+    makes on the Brasil scope.
+    """
+    if not uf_codes:
+        # Brazil is the whole: its share of itself is 100%, so the relative test passes every
+        # year by definition. Said here instead of left to the data: no read, nothing to name.
+        return years, []
+    national = _fob_price_by_year(ncms)
+    # Every year here has a FOB price (`_fob_price_by_year` keeps only those), so a positive
+    # weight stands behind each. Shipments weighed at 0 kg add their zero to it, as they add
+    # their value to the price (v1.108.13: a weight under half a kilo, not an absent one).
+    rows = [
+        {
+            "y": y,
+            "weightKg": fob[y].priced_qty,
+            "nationalKg": national[y].priced_qty if y in national else None,
+        }
+        for y in years
+    ]
+    kept, dropped = measures.materiality_floor_against_whole(
+        rows, "weightKg", "nationalKg", **_FOB_PRICE_FLOOR
+    )
+    return [r["y"] for r in kept], [
+        {
+            "y": r["y"],
+            "weightKg": r["weightKg"],
+            "share": measures.ratio_present(r["weightKg"], r["nationalKg"]),
+        }
+        for r in dropped
+    ]
+
+
 def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
     """Farm-gate implied price (IBGE, US$/kg) vs FOB export price (COMEX, US$/kg).
 
@@ -755,7 +820,9 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
     exportação.
 
     ``uf_codes`` optionally narrows BOTH sides to the same origin UF(s) — the
-    porteira-vs-FOB spread for a single state (cross-source per-UF scoping)."""
+    porteira-vs-FOB spread for a single state (cross-source per-UF scoping). There a year
+    whose FOB price stands on a trickle of exports leaves the series and is returned in
+    ``belowFloor`` (:data:`_FOB_PRICE_FLOOR`)."""
     if not _is_mass_basis(agrupamento_id):
         # Gate price = produção em valor ÷ produção em massa; para um agrupamento de
         # volume isso é US$/m³, não o US$/kg do preço FOB — o spread seria inválido.
@@ -777,6 +844,7 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
         return {"unit": "US$/kg", "series": []}
     fob = _fob_price_by_year(ncms, uf_codes)
     gate = _gate_price_by_year(pevs_codes, pam_codes, uf_codes)
+    years, below_floor = _fob_floor(ncms, uf_codes, fob, sorted(set(fob) & set(gate)))
     series = [
         {
             "y": y,
@@ -796,9 +864,9 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
             "fobPricedShare": measures.ratio_present(fob[y].priced_value, fob[y].total_value),
             "gatePricedShare": measures.ratio_present(gate[y].priced_value, gate[y].total_value),
         }
-        for y in sorted(set(fob) & set(gate))
+        for y in years
     ]
-    return {"unit": "US$/kg", "series": series}
+    return {"unit": "US$/kg", "series": series, "belowFloor": below_floor}
 
 
 def trade_mirror(agrupamento_id: str | None) -> dict:
