@@ -580,6 +580,19 @@ município passes the cascade iff it clears every active facet (intersection).
     over the whole mesh) sized an estimate — 497 for the same two — and it now backs only the
     fallback for a payload without `rows`. While the recorte loads the counter shows "…", after
     a failure "—", in every case: never the estimate, and never a count of the UF grid.
+- **A recorte on a banco without the município grain (v1.108.43).** The geography filter is
+  shared, so a sub-UF recorte survives a banco switch (the link keeps `me=`/`mn=`).
+  - *UF grain (MDIC COMEX, `geoLevelFor` = `'uf'`).* The município cube answers `[]` by
+    construction, and the grid stays EMPTY: the whole state would answer another question
+    under the recorte's name. `applyFilters.recorteSemMunicipio` is then true, and the
+    "Recorte territorial ativo" card says why there are no values, where it described a sum of
+    municípios. It is true only when the registry SAYS the grain is the UF: a banco the
+    registry does not know gets no such sentence. Geografia's trail names the facet from the
+    mesh `applyFilters` resolved the recorte with, since the view itself reads the mesh only at
+    município scope ("Brasil › Pará › 1502" until v1.108.43).
+  - *No UF grid at all (UN COMTRADE).* The recorte narrows nothing and the series stays the
+    national one, so `recorte`/`recorteFormas` are `null` there, as `subUfLoadError` already
+    was: nothing may name a recorte over national numbers.
 
 ### 3.7 `valueGap` — the periods the active convention cannot value (every banco)
 `{ years, partial, months, valuedRange, share: null }` or `null`.

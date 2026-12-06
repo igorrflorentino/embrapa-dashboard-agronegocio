@@ -16,8 +16,14 @@ import './CollapsingNameList.jsx';
 // names the recorte in full, municípios included. Past ten names the list collapses, as the
 // materiality notes do (CollapsingNameList): the counted form stays in view ("Marajó (PA) ·
 // 15 municípios") and the full one is a click away. A bare string is a name with one form.
+//
+// `semMunicipio` is applyFilters' recorteSemMunicipio: the banco's finest grain is the UF (MDIC
+// COMEX), so the recorte, carried over from an IBGE banco, leaves nothing in it and the screen is
+// empty. The rule below would then be false three times over: nothing is summed, there are no
+// values below it, and a trade flow is not "produção". The card says why the screen is empty and
+// where to undo it, as EmptySelectionNote does for a basket outside the origin (v1.108.43).
 
-function RecorteNote({ recorte }) {
+function RecorteNote({ recorte, semMunicipio = false }) {
   if (!recorte) return null;
   const formas = typeof recorte === 'string'
     ? { curta: recorte, longa: recorte, nomes: [recorte] }
@@ -31,7 +37,13 @@ function RecorteNote({ recorte }) {
         texto={formas.longa}
         resumo={formas.curta}
         marginTop={0}
-        regra={(
+        regra={semMunicipio ? (
+          <>
+            Este banco tem grão geográfico apenas por <strong>UF</strong>: não há como separar
+            dele os municípios desse recorte, e por isso não há valores a mostrar. Para ver o
+            estado inteiro, tire o recorte em <strong>Editar filtros</strong>.
+          </>
+        ) : (
           <>
             Os valores por UF abaixo somam <strong>apenas</strong> os municípios desse
             recorte — não a produção completa do estado.

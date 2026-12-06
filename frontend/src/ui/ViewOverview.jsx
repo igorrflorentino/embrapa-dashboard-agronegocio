@@ -204,7 +204,7 @@ function ViewOverview({ families, summary, database, conventions }) {
   return (
     <>
       <window.UnitFamilyBanner families={families} />
-      <window.RecorteNote recorte={filtered.recorteFormas} />
+      <window.RecorteNote recorte={filtered.recorteFormas} semMunicipio={filtered.recorteSemMunicipio} />
 
       {/* KPI strip */}
       <div className="kpi-row">

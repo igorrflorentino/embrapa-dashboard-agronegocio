@@ -212,11 +212,12 @@ describe('EmptySelectionNote — the card in the perspective’s place', () => {
 // takes the long form of geoDrill.recorteTerritorial now. Past ten names that would be a wall of
 // text over the map, so the list collapses as the materiality notes do: the counted form stays in
 // view and the full one is a click away.
+const REGRA = 'Os valores por UF abaixo somam apenas os municípios desse recorte — não a produção '
+  + 'completa do estado.';
+
 describe('RecorteNote — names the recorte in full, collapsing past ten names', () => {
   afterEach(cleanup);
   const card = (recorte) => render(<window.RecorteNote recorte={recorte} />).container;
-  const REGRA = 'Os valores por UF abaixo somam apenas os municípios desse recorte — não a produção '
-    + 'completa do estado.';
 
   it('up to ten names: the long form, in full', () => {
     const c = card({
@@ -264,5 +265,42 @@ describe('RecorteNote — names the recorte in full, collapsing past ten names',
     expect(card('Marajó (PA)').querySelector('strong').textContent).toBe('Marajó (PA)');
     cleanup();
     expect(card(null).textContent).toBe('');
+  });
+});
+
+// A sub-UF recorte survives a banco switch (the link keeps me=/mn=). On a banco whose finest grain
+// is the UF (MDIC COMEX) it leaves nothing: the município cube answers [] there, and the screen is
+// empty. Until v1.108.43 the card over that empty screen said the values below summed the
+// recorte's municípios — nothing was summed, nothing was below, and a trade flow is not
+// "produção". It says why the screen is empty and where to undo it, in these exact words.
+describe('RecorteNote — on a banco with no município grain, says why nothing is shown', () => {
+  afterEach(cleanup);
+  const FORMAS = {
+    curta: 'Marajó (PA) · 1 município',
+    longa: 'Marajó (PA) · Breves (PA)',
+    nomes: ['Marajó', 'Breves (PA)'],
+  };
+  const SEM_MUNICIPIO = 'Este banco tem grão geográfico apenas por UF: não há como separar dele os '
+    + 'municípios desse recorte, e por isso não há valores a mostrar. Para ver o estado inteiro, '
+    + 'tire o recorte em Editar filtros.';
+
+  it('still names the recorte, and the rule is the reason the screen is empty', () => {
+    const c = render(<window.RecorteNote recorte={FORMAS} semMunicipio />).container;
+    expect(c.textContent.replace(/\s+/g, ' ').trim())
+      .toBe(`Recorte territorial ativo: Marajó (PA) · Breves (PA). ${SEM_MUNICIPIO}`);
+    // The list is still the first emphasis; the rule's own are the grain and the button.
+    expect([...c.querySelectorAll('strong')].map((s) => s.textContent))
+      .toEqual(['Marajó (PA) · Breves (PA)', 'UF', 'Editar filtros']);
+    expect(c.textContent).not.toContain('somam');
+  });
+
+  it('by default the rule is the sum of the recorte’s municípios, as before', () => {
+    const c = render(<window.RecorteNote recorte={FORMAS} />).container;
+    expect(c.textContent.replace(/\s+/g, ' ')).toContain(REGRA);
+    expect(c.textContent).not.toContain('grão geográfico');
+  });
+
+  it('nothing to say without a recorte, whatever the banco', () => {
+    expect(render(<window.RecorteNote recorte={null} semMunicipio />).container.textContent).toBe('');
   });
 });

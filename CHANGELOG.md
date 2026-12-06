@@ -28,6 +28,11 @@ formas:
 - a **curta** conta: "Marajó (PA) · 1 município", "1 UF · 2 municípios", "3 recortes (PA)". Vai
   no chip e no popup do mapa, que tem 180 px de largura.
 
+E um achado da leitura na tela, que já estava no `main`: o recorte sobrevive à troca de banco, e
+no MDIC COMEX, que só tem a UF de origem, ele esvazia a tela. O cartão dizia, sobre a tela vazia,
+que os valores somavam os municípios do recorte. Agora diz por que não há valores, e a trilha da
+Geografia nomeia a mesorregião, onde mostrava o código.
+
 ### Corrigido
 - **Os municípios do recorte são os que os números somam.** As duas formas contam e nomeiam a
   interseção das facetas com os municípios escolhidos, dentro das UFs escolhidas. É a regra pela
@@ -60,7 +65,31 @@ formas:
   (PA)", e não "Breves (PA), Melgaço (PA)". A citação é prosa, e as duas partes do recorte seguem
   a mesma regra. Muda também o que a v1.108.38 escrevia em `recorte_geografico` e na abrangência
   da série agregada: "Ananindeua (PA), Breves (PA)" passa a "Ananindeua (PA) e Breves (PA)".
-- `docs/frontend_data_contract.md` diz as duas formas e de onde vêm os municípios.
+- **Num banco sem município, o cartão diz por que a tela está vazia.** Lido na tela em
+  2026-12-06, no `main` (d98ab12) e nos dois lados desta versão: com o Marajó e Breves escolhidos
+  no PEVS e o banco trocado para o MDIC COMEX, o recorte fica (o link guarda `me=` e `mn=`), e o
+  COMEX, que registra só a UF de origem, não tem linha nenhuma dele. A seleção ativa diz "Linhas 0
+  de 496 mil", e o popup do Pará, "sem dado". Sobre essa tela, o cartão dizia "Os valores por UF
+  abaixo somam apenas os municípios desse recorte — não a produção completa do estado": nada é
+  somado, não há valores abaixo, e um fluxo de comércio não é produção. A tela vazia fica, porque
+  o estado inteiro responderia outra pergunta com o nome do recorte. O cartão diz agora "Este
+  banco tem grão geográfico apenas por UF: não há como separar dele os municípios desse recorte,
+  e por isso não há valores a mostrar. Para ver o estado inteiro, tire o recorte em Editar
+  filtros.", como o Perfil do território já dizia do grão por UF. Vale nas três perspectivas que
+  montam o cartão (Visão geral, Geografia e Concentração), e só quando o registro dos bancos diz
+  que o grão é a UF (`applyFilters.recorteSemMunicipio`): um banco que o registro não conhece não
+  recebe a frase.
+- **No UN COMTRADE, que não tem território, o cartão não aparece.** Lá o recorte não estreita
+  nada, e a série é a nacional; o cartão apareceria sobre ela dizendo que soma os municípios do
+  recorte. `applyFilters` só publica o recorte (`recorte`, `recorteFormas`) num banco com grade
+  por UF, como já fazia com a carga e a falha do recorte. Lido no código e no teste, que reprova
+  com o `applyFilters` de antes; a leitura na tela fica com a prévia.
+- **A trilha da Geografia nomeia a mesorregião no COMEX.** Dizia "Brasil › Pará › 1502", o
+  código, porque a Geografia só lê a malha de municípios no nível de município, e o COMEX para na
+  UF. A malha já está carregada, porque o `applyFilters` resolveu o recorte com ela, e a trilha
+  passa a usá-la: "Brasil › Pará › Marajó".
+- `docs/frontend_data_contract.md` diz as duas formas, de onde vêm os municípios e o que o recorte
+  faz num banco sem município.
 - Conferido sem a tela, pelo código real do painel (`applyFilters`, `RecorteNote` e
   `prepareTableCSV`), com o da v1.108.38 (fd1b4a4) e o desta versão, sobre a malha de municípios
   da produção (5.571 municípios, de `/api/geo-mesh`, só leitura). Em nenhuma cena os municípios
@@ -117,7 +146,8 @@ formas:
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
-- vitest, 39 testes novos (2.720 em 115 arquivos, contra 2.681 na v1.108.38):
+- vitest, 50 testes novos (2.731 em 115 arquivos, contra 2.681 na v1.108.38). 39 são do recorte
+  inteiro:
   - `recorteTerritorial.test.js` (19, arquivo novo), sobre linhas reais da malha:
     - as três cenas combinadas: mesorregião e município, municípios só, três mesorregiões;
     - os municípios cobertos: o link editado à mão; só os escolhidos dentro da faceta; um
@@ -144,6 +174,22 @@ formas:
     chip; e uma dimensão que não se aplica não é citada, nem pela forma longa.
   - `FilterMenu.cov.test.jsx` (4): o chip e a forma longa publicada, com mesorregião e
     município, com municípios só e com três mesorregiões; e sem recorte, sem forma longa.
+- E 11 são do banco sem município:
+  - `RecorteNote.test.jsx` (3): o texto exato do cartão, com o recorte ainda nomeado; e dois
+    controles, a regra de sempre num banco com município, e nada sem recorte.
+  - `dataFilters.test.js` (4): no COMEX, a grade vazia, o recorte nomeado e
+    `recorteSemMunicipio`; num banco com município, sem o aviso; sem o registro dos bancos, ou
+    com um banco que ele não conhece, sem o aviso; no COMTRADE, a série nacional e nenhum
+    recorte publicado.
+  - `ViewGeography.cov.test.jsx` (2): a trilha diz "Marajó", não "1502"; e o cartão diz por que
+    não há valores.
+  - `ViewOverview.test.jsx` e `ViewConcentration.test.jsx` (1 cada): a perspectiva passa ao
+    cartão o que o `applyFilters` diz do banco.
+- Contraprova da correção do banco sem município, com os cinco arquivos de código de 5b6c823
+  sob os testes desta versão: reprovam 9 dos 287 testes dos cinco arquivos, os 9 novos que não
+  são controle; os 2 controles passam. Só com as montagens de antes na Visão geral e na
+  Concentração, reprovam os 2 testes delas. Na falha, a Geografia de antes mostra a trilha com o
+  código 1502 e a regra da soma de municípios.
 - 2 testes que já existiam (v1.108.38) mudam de expectativa, em `csvExport.cov.test.js`: os
   municípios de `recorte_geografico` e da abrangência da série agregada saem em prosa
   ("Ananindeua (PA) e Breves (PA)", sem aspas, porque a célula não tem mais vírgula).
@@ -163,8 +209,17 @@ formas:
   funções, 92,68% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
   que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
   `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+- Com a correção do banco sem município, a suíte do vitest rodou inteira de novo, sem cobertura:
+  2.731 passando em 115 arquivos. `npm run lint` e `npm run build` passam. A cobertura mínima
+  fica com o CI, que roda `vitest run --coverage`.
 
 ### Notas
+- **A perspectiva Valor e volume não monta o cartão do recorte, e não passa a montar.** Lido no
+  código: no COMEX com o recorte, a série agregada é a do recorte, sem linha nenhuma (sem valor,
+  e quantidade zero em todo ano), e a nota que a tela mostra fala só da composição por produto,
+  que não aparece com um recorte territorial. Pôr o cartão lá muda também o PEVS, o PAM e o PPM,
+  onde a regra do cartão fala de "valores por UF abaixo" que a Valor e volume não mostra. Fica
+  para uma versão à parte, depois de lida na tela.
 - **Duas facetas do mesmo nível, na forma curta, seguem como o chip as escrevia:**
   "Marajó · Metropolitana de Belém (PA)", na ordem em que foram escolhidas, com o " · " que
   entre níveis diferentes quer dizer "nas duas". A forma longa diz "Marajó e Metropolitana de

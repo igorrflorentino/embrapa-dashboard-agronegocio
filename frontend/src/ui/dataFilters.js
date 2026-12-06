@@ -343,10 +343,22 @@ import './productOrigin.js';
     const narrowedCities = municipiosDoRecorte(summary, mesh, geoFacets);
     // A sub-UF/município narrowing is active once the mesh is loaded AND a facet narrows.
     const subUfActive = narrowedCities != null;
-    // That narrowing, named (the `recorte` fields below).
-    const recorteFormas = (subUfActive && window.recorteTerritorial)
+    // That narrowing, named (the `recorte` fields below), on a banco with a territory only. A
+    // sub-UF facet survives a banco switch, and on a banco with no UF grid (UN COMTRADE) it
+    // narrows nothing: the series stays the national one (geoDerivedTs needs geo data). Named
+    // there, it put the card over those numbers saying they summed the recorte's municípios.
+    // Gated on geo data like subUfLoadError below, and for the reason given there.
+    const recorteFormas = (hasGeoData && subUfActive && window.recorteTerritorial)
       ? window.recorteTerritorial(summary, mesh)
       : null;
+    // A banco whose finest grain is the UF (MDIC COMEX) does not have the recorte's municípios:
+    // the município cube answers [] by construction (/api/municipio-yearly), and the grid is
+    // EMPTY. That empty answer stays — the whole state would answer another question under the
+    // recorte's name — and the card says why, where it used to describe a sum of municípios
+    // (v1.108.43). Only when the registry SAYS the grain is the UF, since that is what the card
+    // then states: a missing registry, or a banco it does not know (null), has nothing to explain.
+    const recorteSemMunicipio = !!recorteFormas
+      && !!window.geoLevelFor && window.geoLevelFor(bancoId) === 'uf';
     // The município cube's read (window.municipioYearly): `rows` is null in flight AND after
     // a failure — `loading`/`loadError` say which — [] when it loaded empty (zero cities
     // pass the facets, or those cities produce none of the basket), [...] = rows. We MUST
@@ -1091,6 +1103,9 @@ import './productOrigin.js';
       // it had no name here, and the card and the popup said nothing over its numbers.
       recorte: recorteFormas ? recorteFormas.curta : null,
       recorteFormas,
+      // The banco has no município grain, so the recorte leaves nothing in it (above): the
+      // card says that instead of the sum of municípios it describes elsewhere.
+      recorteSemMunicipio,
       // The município code set the active sub-UF/município facets resolve to (null when
       // no facet narrows). Exported because a view that lets the researcher FOCUS on one
       // território has to offer only territories the filter actually allows — otherwise
