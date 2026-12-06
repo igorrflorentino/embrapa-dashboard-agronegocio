@@ -127,19 +127,27 @@ class PricedYear(NamedTuple):
     total_value`` is the share of the year's value that stands behind it: the coverage a
     screen names when it falls short (``pricedShare``). Each is None when absent: a year in
     which no row carries both measures has no price, never a price of 0.
+
+    ``priced_qty`` is the base of the price in the reader's own unit (kg for COMEX): what a
+    materiality floor measures (v1.108.40). ``total_qty`` is the year's whole quantity, over
+    its own rows: a total to show beside the value, never a half of the price. Both are
+    filled by the export reader; the farm-gate side, which needs neither, leaves them None.
     """
 
     price: float | None
     priced_value: float | None
     total_value: float | None
+    priced_qty: float | None = None
+    total_qty: float | None = None
 
 
 @cache.memoize()
 def _export_price_halves(
     codes: tuple, uf_codes: tuple, year_start: int | None, year_end: int | None
 ) -> pd.DataFrame:
-    """Per year, the COMEX export value and the two halves of its price (US$ ÷ kg) over the
-    same shipments: ``total_value``, ``priced_value``, ``priced_qty`` (``sql.cross_price_annual``).
+    """Per year, the COMEX export value and weight and the two halves of their price (US$ ÷ kg)
+    over the same shipments: ``total_value``, ``total_qty``, ``priced_value``, ``priced_qty``
+    (``sql.cross_price_annual``).
 
     The export price used to divide two separate cross series, ``exp_value`` ÷ ``exp_weight``,
     each adding its own rows, so a shipment with a value and no net weight entered the
@@ -175,7 +183,8 @@ def _export_price_by_year(
     year_end: int | None = None,
 ) -> dict[int, PricedYear]:
     """``{year: PricedYear}`` for the COMEX export price in US$/kg — the FOB side of Preço:
-    porteira vs. FOB and the ``exp_price`` series of Cruzamento entre fontes.
+    porteira vs. FOB, the ``exp_price`` series of Cruzamento entre fontes and the price per
+    industrialization level of Valor agregado, whose value and weight come from the same read.
 
     ``codes`` narrows to an agrupamento's NCMs; empty means the WHOLE banco, which is what
     ``exp_price`` asks for and what a price-spread caller must never pass by accident (its
@@ -187,6 +196,8 @@ def _export_price_by_year(
             measures.ratio_present(r.priced_value, r.priced_qty),
             measures.present(r.priced_value),
             measures.present(r.total_value),
+            measures.present(r.priced_qty),
+            measures.present(r.total_qty),
         )
         for r in df.itertuples()
     }

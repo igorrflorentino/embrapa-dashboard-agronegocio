@@ -221,6 +221,14 @@ One annual series per product, keyed by the same `code` as `products`.
 > 2026-11-23: in the Brazil scope the year's family is the product's in every code-year with
 > a known unit. It is `desconhecida` in 3 of 1.404 code-years (Brazil) and 32 of 1.792
 > (every reporter).
+>
+> **"The most rows" counts Gold rows (v1.108.40).** Both the product's unit (`products`) and
+> the year's family rank by `SUM(source_rows)`, the Gold rows behind the mart rows. Until then
+> they counted the mart's rows, and since v1.108.33 one Gold group can fold into two mart rows
+> (the `absent_measures` column splits the rows that disagree on which measures they carry),
+> so the split added one to its unit. No pick changed in production (measured 2026-12-04, 256
+> codes and 5.784 code-years): in PEVS, PAM, PPM and COMEX every code has one candidate unit,
+> and in UN Comtrade, the one mart whose codes mix units, each mart row is one Gold row.
 
 > **Why the price has its own pair (v1.108.10).** `v` covers every row and `q` only the rows
 > in the product's unit, so `v ÷ q` — what Perfil do produto drew until v1.108.10 — divided
@@ -455,7 +463,9 @@ município passes the cascade iff it clears every active facet (intersection).
   then the serializer zeroed them (`_num`), and a screen ranking by mass could not name the
   products the source records at zero without naming every product of another unit beside them.
   `GET /api/productivity` follows the same rule for `areaHa` and `prodT` (§ `ProductivityData` in
-  `contracts.js`). **`available` is whether the banco has a reader at that grain
+  `contracts.js`), and since v1.108.40 its `yieldKgHa` divides the production and the area of
+  the same mart rows, the ones recording both (`sql._priced_pair`), by UF and nationally.
+  **`available` is whether the banco has a reader at that grain
   at all** — an empty `products` with `available: false` was never measured (COMTRADE; COMEX by
   município); with `available: true` it is a measured "nothing registered". The producers
   (`productsByUf`, `productsByMunicipio`) add `loading` and `loadError` on top, so a screen never
@@ -862,6 +872,27 @@ point below 0,9 is named under the chart, by year and share, in the note "Preço
 parte do valor" (e.g. `2023 (61,0%)`), and the price in the first or last year of the
 metrics table carries "apoiado em X% do valor". A null share (no price that year, or a
 payload from before v1.108.13) is never read as low (`window.pricedShareLow`).
+
+**The price per industrialization level (Valor agregado) reads the same pair** (v1.108.40):
+one `sql.cross_price_annual` read per level, the read behind the FOB price, instead of the
+`exp_value` and `exp_weight` series divided apart. `byLevelPrice[<level>]` points are
+`{y, v, pricedShare}`, with `v` null in a year with no shipment of the level: the pivot read
+that year as US$ 0/kg until then, a fall of the price line to the floor in 4.172 level-years of
+the scopes the screen offers (measured 2026-12-04). The value and the weight of that year stay
+0 in `byLevel` / `byLevelWeight`, a measured zero, because COMEX records every export; the
+weight (`w`, `totalW` and `byLevelWeight`'s `v`) is null only when the level's shipments carry
+no weight at all. `premium` is null with fewer than two priced levels. Below 0,9 the view
+names the level and the year whose price stands on part of the value, as Preço: porteira vs.
+FOB does.
+
+**A UF's FOB price needs a base of exports** (v1.108.40). On a UF scope, Preço: porteira vs.
+FOB keeps a year's FOB price only if the UF exported at least 100 t of the agrupamento that
+year, OR at least 0,1% of the weight Brazil exported of it (`seam_cross._FOB_PRICE_FLOOR` ↔
+`window.PRICE_SPREAD_FLOOR`, parity in `tests/test_price_spread_floor_parity.py`; the weight is
+the one behind the price, the shipments with a value and a weight). A year that fails both
+leaves the series and comes back in `priceSpread.belowFloor: [{y, weightKg, share}]`, which the
+view names ("Fora da comparação por peso exportado"). The national scope never has one: Brazil
+is all of its own exports. The measurement behind the two numbers is next to the constant.
 
 **Each PEVS metric is ONE half of the survey** (v1.106.0): `prod_*` is native-forest
 extraction (SIDRA 289) and `silv_*` is planted-forest silviculture (SIDRA 291). The

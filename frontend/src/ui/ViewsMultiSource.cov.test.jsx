@@ -405,6 +405,82 @@ describe('ViewPriceSpread', () => {
       cleanup();
     }
   });
+
+  // v1.108.40: a UF's FOB price over a trickle of exports is a sample, not a price (soja PE
+  // 2021: 2 kg, a multiplier of 372). The server takes the year out of the series and returns
+  // it in `belowFloor`; the screen names every one, with its weight and the rule it failed.
+  const floorNote = (belowFloor) => {
+    window.priceSpread = () => ({ ...goodSpread(), belowFloor });
+    const { container } = render(<ViewPriceSpread />);
+    return [...container.querySelectorAll('p.caption')]
+      .map((p) => p.textContent)
+      .find((t) => t.startsWith('Fora da comparação por peso exportado')) ?? null;
+  };
+
+  it('names each year cut by the floor, heaviest first, with the rule the server applied', () => {
+    expect(floorNote([
+      { y: 2021, weightKg: 2, share: 0.00000002 },
+      { y: 2022, weightKg: 359, share: 0.0000035 },
+    ])).toBe(
+      'Fora da comparação por peso exportado: 2022 (359 kg), 2021 (2 kg). '
+      + 'Cada um fica abaixo de 0.1% do peso que o Brasil exportou do agrupamento no ano e de '
+      + '100 t no total — exportação pequena demais para o preço FOB representar a UF. '
+      + 'Esses anos saem do gráfico e dos indicadores.',
+    );
+  });
+
+  it('truncates the weight: 99.959 kg is not "100 t" beside a rule that says below 100 t', () => {
+    expect(floorNote([{ y: 2019, weightKg: 99959, share: 0.0002 }]))
+      .toMatch(/^Fora da comparação por peso exportado: 2019 \(99\.9 t\)\./);
+    cleanup();
+    expect(floorNote([{ y: 2019, weightKg: 999.9, share: 0.0002 }]))
+      .toMatch(/^Fora da comparação por peso exportado: 2019 \(999 kg\)\./);
+    cleanup();
+    expect(floorNote([{ y: 2019, weightKg: 1000, share: 0.0002 }]))
+      .toMatch(/^Fora da comparação por peso exportado: 2019 \(1 t\)\./);
+  });
+
+  it('says nothing when no year was cut, or the payload predates the floor', () => {
+    expect(floorNote([])).toBeNull();
+    cleanup();
+    expect(floorNote(undefined)).toBeNull();
+  });
+
+  // Soja CE, measured in production (2026-12-04): the floor takes all nine years, from 75 to
+  // 870 kg, and the series comes back empty. An empty chart must not read as "the source has
+  // nothing": the chart gets no point, the KPIs say "—", the note names every year with its
+  // weight and says they left the chart, and nothing on the screen claims "sem dados".
+  it('when the floor takes every year, the empty chart is explained by the note, never by "sem dados"', () => {
+    const ce = [
+      [2008, 75], [2018, 80], [2019, 209], [2020, 802], [2021, 240],
+      [2022, 310], [2023, 754], [2024, 870], [2025, 679],
+    ].map(([y, weightKg]) => ({ y, weightKg, share: 1e-8 }));
+    const desenhado = [];
+    const original = window.MultiLineChart;
+    window.MultiLineChart = ({ series }) => {
+      desenhado.push(series);
+      return <div className="mlc" />;
+    };
+    try {
+      window.priceSpread = () => ({ incompatible: false, series: [], belowFloor: ce });
+      const { container } = render(<ViewPriceSpread />);
+      expect(desenhado.at(-1).map((s) => s.data.length)).toEqual([0, 0]);
+      const valor = (label) => container.querySelector(`[data-label="${label}"] .kpi-value`).textContent;
+      for (const label of ['Preço FOB atual', 'Preço na porteira', 'Multiplicador de preço', 'Diferença de preço']) {
+        expect(valor(label)).toBe('—');
+      }
+      const nota = [...container.querySelectorAll('p.caption')]
+        .map((p) => p.textContent)
+        .find((t) => t.startsWith('Fora da comparação por peso exportado'));
+      expect(nota).toMatch(
+        /^Fora da comparação por peso exportado: 2024 \(870 kg\), 2020 \(802 kg\), 2023 \(754 kg\), 2025 \(679 kg\), 2022 \(310 kg\), 2021 \(240 kg\), 2019 \(209 kg\), 2018 \(80 kg\), 2008 \(75 kg\)\. /,
+      );
+      expect(nota).toContain('Esses anos saem do gráfico e dos indicadores.');
+      expect(container.textContent).not.toMatch(/sem dados|nenhum dado/i);
+    } finally {
+      window.MultiLineChart = original;
+    }
+  });
 });
 
 // ── ViewMirror ──────────────────────────────────────────────────────────────

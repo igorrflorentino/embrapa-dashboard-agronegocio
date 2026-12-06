@@ -144,7 +144,7 @@
 // @property {{code:string,name:string}[]} crops
 // @property {boolean} [loading]          Only on the producer's frame while the read is on its way (no series yet); a failed read has `loadError` instead.
 // @property {{yieldKgHa:(number|null),areaHa:(number|null),prodT:(number|null),yieldCagr:(number|null)}} national   The latest year's totals and the yield CAGR. null when the rows do not give them (v1.108.25): an empty window has no totals, and ONE year has no growth rate — the 0.0 defaults read "CAGR +0,0%".
-// @property {{y:number,yieldKgHa:(number|null),areaHa:(number|null),prodT:(number|null)}[]} series   prodT = yieldKgHa × areaHa ÷ 1000. An area or a production the source does not record is null, never 0 (v1.108.26), and the yield over it is null too; the national yield divides the two totals over the same UFs, the ones recording both. None is null in the PAM today (0 of 18.158 crop × year × UF groups, measured 2026-11-29): the null holds by construction.
+// @property {{y:number,yieldKgHa:(number|null),areaHa:(number|null),prodT:(number|null)}[]} series   An area or a production the source does not record is null, never 0 (v1.108.26), and the yield over it is null too. The yield divides the production and the area of the SAME rows, the mart rows that record both (v1.108.40; until then a UF's yield divided two sums over their own rows, and only the national one was paired, by UF), while prodT and areaHa stay the totals: prodT = yieldKgHa × areaHa ÷ 1000 wherever every row records both, which is all of the PAM today (0 of 18.158 crop × year × UF groups lack either, measured 2026-11-29). The null and the pairing hold by construction.
 // @property {{uf:string,name:string,region:string,col:number,row:number,yieldKgHa:(number|null),areaHa:(number|null),prodT:(number|null)}[]} byUF   col/row decorated client-side (decorateUfRows). Same nulls as `series`.
 // While a read is on its way the producer's frame carries `crop` and `crops` from the banco's previous read (v1.108.26): the crop list belongs to the banco, not to the window, so the selector and the titles keep the crop a click asked for. Empty only before the banco's first read.
 //
@@ -182,7 +182,8 @@
 // @typedef {Object} PriceSpread         window.priceSpread(productCode)
 // @property {boolean} preview
 // @property {string}  unit
-// @property {{y:number,gate:(number|null),fob:number,spread:(number|null),markup:(number|null),fobPricedShare:(number|null),gatePricedShare:(number|null)}[]} series  US$/kg nominal. Each price divides the value and the quantity of the SAME rows (v1.108.13): the FOB, export rows with a value AND a net weight; the farm gate, PEVS + PAM rows with a value AND a mass, summed before the division. `fobPricedShare`/`gatePricedShare` are how much of each side's value those rows hold (null when the side has no price that year); below window.PRICED_SHARE_MIN the view names the year and the side. A year appears only when it has a FOB price.
+// @property {{y:number,gate:(number|null),fob:number,spread:(number|null),markup:(number|null),fobPricedShare:(number|null),gatePricedShare:(number|null)}[]} series  US$/kg nominal. Each price divides the value and the quantity of the SAME rows (v1.108.13): the FOB, export rows with a value AND a net weight; the farm gate, PEVS + PAM rows with a value AND a mass, summed before the division. `fobPricedShare`/`gatePricedShare` are how much of each side's value those rows hold (null when the side has no price that year); below window.PRICED_SHARE_MIN the view names the year and the side. A year appears only when it has a FOB price, and, in a UF scope, when that price stands on a material export base (`belowFloor`).
+// @property {{y:number,weightKg:number,share:(number|null)}[]} [belowFloor]  The years whose FOB price was left out by the materiality floor (v1.108.40, window.PRICE_SPREAD_FLOOR ↔ seam_cross._FOB_PRICE_FLOOR): the scope exported less than 100 t (`weightKg`, the weight behind the price) AND less than 0.1% of what Brazil exported of the agrupamento that year (`share`). Never on the national scope, where the share is 100%. Absent from the loading shell; the view reads it as [].
 //
 // @typedef {Object} TradeMirror         window.tradeMirror(productCode)
 // @property {boolean} preview
@@ -229,11 +230,11 @@
 // @property {boolean}  preview
 // @property {string[]} levels         Ordered level ids present in the analysis (least→most processed).
 // @property {number[]} years
-// @property {Object.<string,{y:number,v:number}[]>} byLevel        {<levelId>: [{y,v}]} — value (US$ bi) per level, a point per year (0 where absent).
-// @property {Object.<string,{y:number,v:number}[]>} byLevelWeight  {<levelId>: [{y,v}]} — volume (mil t) per level; backs the 100% volume composition.
-// @property {Object.<string,{y:number,v:number}[]>} byLevelPrice   {<levelId>: [{y,v}]} — unit price (US$/kg) per level.
-// @property {Object[]} series          One row per year: {y, levels:{<levelId>:{v,w,price}}} — the raw per-level pivot source.
-// @property {number}   premium         Price premium of the most- vs least-processed level.
+// @property {Object.<string,{y:number,v:number}[]>} byLevel        {<levelId>: [{y,v}]} — value (US$ bi) per level, a point per year; 0 in a year with no shipment of the level, a MEASURED zero (COMEX records every export).
+// @property {Object.<string,{y:number,v:(number|null)}[]>} byLevelWeight  {<levelId>: [{y,v}]} — volume (mil t) per level, 0 where the level has no shipment; null only when its shipments carry no weight at all.
+// @property {Object.<string,{y:number,v:(number|null),pricedShare:(number|null)}[]>} byLevelPrice   {<levelId>: [{y,v,pricedShare}]} — unit price (US$/kg) per level over the shipments with a value AND a weight (v1.108.40); null in a year with no shipment of the level (never US$ 0/kg). `pricedShare` is how much of the level's value those shipments hold; below window.PRICED_SHARE_MIN the view names the year and the level.
+// @property {Object[]} series          One row per year: {y, levels:{<levelId>:{v,w,price,pricedShare}}, totalV, totalW} — the raw per-level pivot source.
+// @property {?number}  premium         Price premium of the most- vs least-processed level; null with fewer than two priced levels.
 // @property {?string}  predominant     Level id with the largest value share.
 // @property {number}   nCodes   Count of classified COMEX codes included in the analysis (the "Códigos na análise" KPI).
 //
