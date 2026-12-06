@@ -266,6 +266,62 @@ com medida.
   `main` (a v1.108.37 não mexe no Python). `npm run lint`, `npm run build`, `uv lock --check`,
   `ruff check` e `ruff format --check` passam.
 
+### Validação
+- **Lido na tela, em 2026-12-06, de 20:53 a 21:01 UTC**, numa prévia local contra a produção (só
+  leitura): o painel do `main` na v1.108.37 (d98ab12) e o desta versão (8ee9854) servidos lado a
+  lado, cada um montado do seu commit e com o seu servidor. Sete cenas do Cruzamento entre fontes,
+  uma leitura de cada lado, 14 leituras. Cada leitura é o texto que a tela desenha, lido até duas
+  leituras seguidas saírem iguais: os indicadores, os seletores de ano, a legenda e as dicas do
+  seletor de séries, as notas, os pontos que o gráfico recebe, a tabela de métricas, a correlação
+  e, em três cenas, a citação. Os pedidos de cada lado foram só ao servidor dele, e nenhum falhou.
+- **O que muda foi listado antes da leitura, célula a célula: 233 células e 155 pontos do
+  gráfico.** A leitura achou exatamente esses, com os valores listados, e nenhum outro. A lista e a
+  expectativa de cada lado saíram do mesmo painel montado num navegador simulado (`jsdom`, com o
+  Plotly substituído), contra a mesma base. As 14 leituras batem com a expectativa em todas as
+  células e pontos, também nos que não mudam (de 112 a 146 células e de 32 a 90 pontos por
+  leitura).
+
+  | cena | `main` (v1.108.37) | esta versão |
+  |---|---|---|
+  | a abertura, `?v=cross_source`: extração vegetal (PEVS) × valor exportado (COMEX) | "Janela comparável" 1997–2024 e "fontes cobrem 1986–2025"; o gráfico e a tabela vão até 2024: a extração vegetal −21%, o valor exportado +800% | 1997–2025 e "fontes cobrem 1986–2026"; até 2025, a extração vegetal −29% (−1,2% ao ano) e o valor exportado +788% (+8,1% ao ano) |
+  | valor exportado × valor importado, os dois do COMEX | 1997–2024 | 1997–2026, com 2026 "(parcial)" no texto do indicador ("fontes cobrem 1997–2026 · 2026 (parcial)"), no título e na coluna da tabela e nos dois seletores de ano; abaixo do gráfico, "2026 (parcial): o ano cobre apenas 10 meses no MDIC COMEX. …" |
+  | valor exportado (COMEX) × exportação mundial (COMTRADE) | 2000–2024 | 2000–2025 |
+  | o controle: valor exportado (BR, COMTRADE) × extração vegetal | 2000–2025 | 2000–2025, igual |
+  | a extração vegetal sozinha, 1986–2025 | sem nota | a nota de inflação alta, "Valores corrigidos de anos até 1994 são indicativos. …" |
+  | `?v=cross_source&xm=dual&xy0=2010`, um link sem `xs` | o modo e o ano ignorados: base 100, 1997–2024 | eixo duplo, 2010–2025, R$ bi à esquerda e US$ bi à direita |
+  | `?v=cross_source&xu=PA` | a UF ignorada: o Brasil | o Pará, 1997–2025: a extração vegetal −26%, o valor exportado +758% |
+
+  Em todas as cenas, a legenda e a dica do seletor dizem o que cada série é:
+  - "IBGE PEVS · R$ bi · a preços de outubro de 2026" passa a "IBGE PEVS · R$ bi · corrigido pelo
+    IPCA, a preços de outubro de 2026", e "MDIC COMEX · US$ bi", a "MDIC COMEX · US$ bi · valores
+    nominais" (o mesmo no UN COMTRADE);
+  - as oito dicas do seletor de séries ganham a convenção, como "Soma do valor FOB das exportações,
+    valores nominais · valor monetário", onde se lia "Soma do valor FOB das exportações · valor
+    monetário";
+  - onde há uma série do comércio, a nota dos valores nominais aparece abaixo do gráfico.
+
+  A citação, nas três cenas em que foi lida:
+  - na abertura, "Recorte: 1986–2025. Convenções métricas: BRL · Nominal · t · m³." passa a
+    "Recorte: 1997–2025. Convenções métricas: Valor da extração vegetal (IBGE PEVS) em R$ bi,
+    corrigido pelo IPCA, a preços de outubro de 2026; Valor exportado (FOB) (MDIC COMEX) em US$ bi,
+    valores nominais.";
+  - nos dois do COMEX, "Recorte: 1997–2026 (parcial).";
+  - no Pará, "Território: Pará (PA)." e o "Disponível em" terminado em `&xu=PA`, onde o `main`
+    citava a versão nacional.
+- **A espera.** Nas sete cenas desta versão, a tela passou por "…" e "Lendo os anos cobertos por
+  cada fonte…" (de 0,3 a 0,7 s depois de abrir), depois por "Lendo as séries…", quando a janela
+  chegou (de 5,6 a 15,5 s), e desenhou o gráfico quando as séries chegaram (de 6,8 a 22,6 s). Em
+  nenhuma leitura apareceu "Não há ano em que…". No `main`, a janela escrita à mão aparecia de 0,3 a
+  0,5 s depois de abrir.
+- **Ficaram sem leitura na tela**, cobertos pelos testes: a cobertura que falha em todos os bancos
+  ("—" e o motivo), o "…" na legenda e na tabela enquanto as séries chegam, e a ressalva "exceto as
+  séries do UN Comtrade, que são nacionais" na citação de uma UF.
+- **A ponta andou depois da leitura.** 12382270 traz o `main` da v1.108.38 e da v1.108.39 (#626 e
+  #634) e a renumeração desta versão. O `main` dessas duas versões mexe em partes que toda
+  perspectiva usa (`main.jsx`, e `AppShell.jsx`, onde mora a citação), e por isso a diferença foi
+  medida, não deduzida: no navegador simulado, as sete cenas escrevem, no `main` de agora
+  (b13fa158) e em 12382270, as mesmas células e os mesmos pontos das leituras acima.
+
 ### Custo (BigQuery)
 - **Leituras do painel: nenhuma consulta nova.** O servidor lê a cobertura pela mesma chamada
   memorizada de `/api/source-meta` (`fetch_source_metadata(source=…)`), que o painel já faz para
@@ -283,6 +339,11 @@ com medida.
   - a medição do que a legenda e a citação descreviam, também em 2026-12-04, 52,4 MB: o valor do
     PEVS nas três convenções, 41,9 MB em 7 consultas (3 acharam o cache), e o COMEX corrigido pelo
     CPI-U, 10,5 MB em 2 (1 achou o cache). As consultas que mediram esse custo faturaram 0,0 MB.
+- **As leituras de tela (Validação) faturaram 0,0 MB**: de 20:52 a 21:02 UTC de 2026-12-06, 545
+  consultas, todas achadas no cache do BigQuery (contadas por usuário: incluem qualquer outra
+  sessão no intervalo). Prepará-las, para esta versão e para a do #641, faturou 1.391,5 MB, todos
+  em 2026-12-06 e quase todos nas duas primeiras rodadas, com o cache vazio (511,7 e 816,8 MB). As
+  três consultas que mediram esses custos faturaram 21,0 MB cada, 62,9 MB.
 
   Os testes unitários não leem a base.
 
