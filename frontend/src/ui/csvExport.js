@@ -86,6 +86,46 @@ import './countUnits.js';
     };
   }
 
+  // How a number is written (v1.108.38): with at least four significant digits — in whole units
+  // while they keep four, with the decimals that keep four below a thousand. Zero is written 0.
+  // `Math.round` erased everything below one unit: in nominal R$, PAM's soja is worth R$ 0,003 to
+  // R$ 0,15 a year from 1974 to 1982 (the old currencies carried to reais), and the file wrote 0
+  // for that value and for its price, a measurement the data does not have — the zero fmtPctSig
+  // already kept out of the share column. `casas` is a floor: the price has always carried four
+  // decimals. The decimal mark is the comma, as the price and the share already write it.
+  const ALGARISMOS = 4;
+  function numeroCsv(x, casas = 0) {
+    if (!Number.isFinite(x)) return '';
+    const abs = Math.abs(x);
+    const faltam = abs > 0 ? ALGARISMOS - 1 - Math.floor(Math.log10(abs)) : 0;
+    const decimais = Math.min(20, Math.max(casas, faltam));
+    return decimais === 0
+      ? Math.round(x)
+      : x.toLocaleString('pt-BR', { maximumFractionDigits: decimais, useGrouping: false });
+  }
+
+  // The sub-UF recorte as a file states it: the facets as the chip names them (geoDrill.
+  // subUfChipText), then the municípios chosen, by name (v1.108.38). subUfChipText leaves the
+  // município facet out because the Geografia chip counts it on its own ("1 UF · 2 municípios");
+  // a file has no chip beside it, and under a selection of municípios alone recorte_geografico
+  // read "sem recorte sub-UF" over those municípios' numbers. A município goes with its UF, as
+  // Comparativo entre territórios names it (territoryCompare.labelOf): there are five "Bom
+  // Jesus". The facet narrows as a proper, non-empty part of the mesh, the rule applyFilters
+  // sums by (dataFilters.geoFacetSets). Null when nothing narrows.
+  function textoDoRecorte(summary) {
+    const s = summary || {};
+    const mesh = (window.geoMesh && window.geoMesh()) || [];
+    const facetas = window.subUfChipText ? window.subUfChipText(s, mesh) : null;
+    const munis = [...new Set((Array.isArray(s.munis) ? s.munis : []).map(String))];
+    const universo = new Set(mesh.map((m) => String(m.cityCode))).size;
+    const tcm = window.territoryCompare;
+    const cidades = munis.length && munis.length < universo
+      ? munis.map((code) => (tcm ? tcm.labelOf({ level: 'municipio', code }) : code))
+        .sort((a, b) => a.localeCompare(b, 'pt-BR')).join(', ')
+      : '';
+    return [facetas, cidades].filter(Boolean).join(' · ') || null;
+  }
+
   // Why a selection holds no product (applyFilters' emptySelection, v1.108.31), as the reason a
   // file refuses. One reason, one sentence (CsvExportModal), as on the screen.
   const MOTIVO_SEM_PRODUTO = {
@@ -140,9 +180,50 @@ import './countUnits.js';
       if (!raw || raw === 'all') return 'ambas as metades';
       return (opts.find((o) => o.value === raw) || {}).label || raw;
     })();
-    const recorte = (window.subUfChipText
-      && window.subUfChipText(summary || {}, (window.geoMesh && window.geoMesh()) || []))
-      || 'sem recorte sub-UF';
+    const recorte = textoDoRecorte(summary) || 'sem recorte sub-UF';
+    // The trade axes the numbers were read under — the flow (COMEX, UN COMTRADE), the reporter
+    // and the partner (UN COMTRADE) — from the resolver behind the filter strip (window.
+    // axisScopeChips), so a file says what the chips say (v1.108.38). Several countries, which a
+    // chip only counts ("2 países", "2 de 246"), go by name, as the UFs do.
+    const eixos = (window.axisScopeChips
+      && window.axisScopeChips(summary || {}, window.bancoById ? window.bancoById(database) : null)) || {};
+    const nomeado = (e) => (e.names || []).join(', ') || e.label;
+    // ONE list of the axes that close a row, for every file whose numbers were read under them
+    // (v1.108.38): the PEVS half, the industrialization level, the flow and the partner, in this
+    // order. The server narrows every series and grid read by all four. Until v1.108.38 the
+    // grid files carried the half and the level and the series files carried neither, though
+    // the series follow both; and no file said the flow or the partner, so a file of the imports
+    // read the same as one of the exports. The quality file takes none of them: the quality
+    // reads are the whole banco's, whatever the half, the level, the flow or the partner.
+    // Each column says where the ROW's numbers come from. A row that sums products sums what
+    // the filter chose, so these cells say the filter; the per-product file's rows are one
+    // product each, and there tabela_sidra names that product's own half (eixosDoProduto).
+    const eixosDaLinha = [
+      ...(origem ? [['tabela_sidra', origem]] : []),
+      ...(nivel ? [['nivel_industrializacao', nivel]] : []),
+      ...(eixos.flow ? [['fluxo', eixos.flow.label]] : []),
+      ...(eixos.parceiro ? [['parceiro', nomeado(eixos.parceiro)]] : []),
+    ];
+    const eixosHeaders = eixosDaLinha.map(([coluna]) => coluna);
+    const eixosCells = eixosDaLinha.map(([, valor]) => valor);
+    // Whose numbers a series file holds, in its abrangencia_geografica column: ONE rule for the
+    // aggregate series and the per-product ones (v1.108.38). A downloaded table has no chip
+    // beside it, and until v1.108.3 a file exported under a UF filter carried Brazil's numbers
+    // unlabelled; until v1.108.38 the per-product file said "Brasil" over the world's numbers
+    // when every reporter was chosen, and the aggregate file had no such column at all.
+    //   - UN COMTRADE: the reporter's — Brasil, every reporter ("Mundo") or the countries chosen.
+    //   - A sub-UF recorte (`recorteDaSerie`): the recorte's. Only the aggregate reaches one; the
+    //     per-product series go no finer than a whole UF, and their file refuses it.
+    //   - A UF subset: the UFs', when the series are theirs (`porUf`). Without series per UF the
+    //     banco gives Brazil's, and the column says so instead of naming the UFs over them.
+    //   - Otherwise Brazil's.
+    const abrangenciaDe = (porUf, recorteDaSerie) => {
+      if (eixos.reporter) return nomeado(eixos.reporter);
+      if (recorteDaSerie) return recorteDaSerie;
+      if (!f.productUfRequested) return 'Brasil';
+      if (!porUf) return 'Brasil (este banco não tem séries por UF)';
+      return [...((summary || {}).states || [])].sort().join(', ');
+    };
     // A sub-UF narrowing still on its way, or failed for good, leaves applyFilters without
     // the selection's numbers: the series falls back to the national one, the grid to
     // nothing. The cases that read them refuse with the reason (v1.108.1) — a file is
@@ -171,16 +252,18 @@ import './countUnits.js';
     // A célula de VALOR de um ano que a convenção escolhida não cobre sai VAZIA, não
     // zero. Num CSV o zero é pior que na tela: ele é citável, entra em planilha e vira
     // média sem que ninguém veja a lacuna. `Math.round(null * 1e9)` dava exatamente 0.
+    // A present value keeps four significant digits (numeroCsv, v1.108.38).
     const celulaValor = (v, escala) => {
       const abs = window.scalePresent(v, escala);
-      return abs == null ? '' : Math.round(dispV(abs));
+      return abs == null ? '' : numeroCsv(dispV(abs));
     };
     // The QUANTITY follows the same rule (v1.108.10). A year with no quantity in the product's
     // unit (in UN Comtrade, that year's rows are in another unit or carry none) was written as
-    // 0: `(d.q || 0)` put a measurement nobody made into the file.
+    // 0: `(d.q || 0)` put a measurement nobody made into the file. Every quantity of every file
+    // goes through here, the counts and Comparativo entre territórios included (v1.108.38).
     const celulaQtd = (q, escala) => {
       const abs = window.scalePresent(q, escala);
-      return abs == null ? '' : Math.round(abs);
+      return abs == null ? '' : numeroCsv(abs);
     };
     // The per-product price, computed as the Perfil do produto computes it (v1.108.10): the
     // value and the quantity of the rows that have BOTH measures, per unit of the `unidade`
@@ -190,7 +273,8 @@ import './countUnits.js';
       const num = window.scalePresent(d.vPriced, 1e6);
       const den = window.scalePresent(d.qPriced, escala);
       const p = window.ratioPresent(num == null ? null : dispV(num), den);
-      return p == null ? '' : p.toLocaleString('pt-BR', { maximumFractionDigits: 4, useGrouping: false });
+      // Four decimals, as always, and the ones a smaller price needs to keep four digits.
+      return p == null ? '' : numeroCsv(p, 4);
     };
     // How much of the year's value stands behind that price — what the screen names below 90%.
     // fmtPctSig, not toFixed(2): a share of 0.003% would be written "0,00%", a zero.
@@ -204,7 +288,7 @@ import './countUnits.js';
     // products count different things has no unit, so it gets no column, as it gets no map.
     const countCols = (f.countGroups || []).filter((g) => !g.mixed);
     const countHeaders = countCols.map((g) => window.countColumn(g));
-    const countCells = (row) => countCols.map((g) => Math.round((row[g.key] || 0) * 1e6)); // mi un → un
+    const countCells = (row) => countCols.map((g) => celulaQtd(row[g.key], 1e6)); // mi un → un
 
     switch (view) {
       case 'value':
@@ -214,13 +298,20 @@ import './countUnits.js';
           return { headers: [], rows: [], subject: 'serie_agregada', motivo: cestaUfNaoResolvida };
         }
         // annual aggregate series (value + qty per family)
-        const headers = ['ano', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders];
+        const headers = ['ano', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders,
+          'abrangencia_geografica', ...eixosHeaders];
+        // The series is the UFs' or the recorte's only when it was summed from their grid
+        // (applyFilters' tsFromGrid); otherwise it is the national one.
+        const abrangencia = abrangenciaDe(f.tsFromGrid,
+          f.subUfActive && f.tsFromGrid ? textoDoRecorte(summary) : null);
         const rows = f.ts.map(d => [
           d.y,
           celulaValor(d.v, 1e9),
           celulaQtd(d.q_mass, 1e3),
           celulaQtd(d.q_vol, 1e6),
           ...countCells(d),
+          abrangencia,
+          ...eixosCells,
         ]);
         return { headers, rows, subject: 'serie_agregada' };
       }
@@ -244,17 +335,16 @@ import './countUnits.js';
         if (f.productUfLoading) {
           return { headers: [], rows: [], subject: 'series_por_produto', motivo: 'carregando-series-uf' };
         }
-        // Whose series these are, in a column: a downloaded table has no chip beside it, and
-        // until v1.108.3 a file exported under a UF filter carried Brazil's numbers unlabelled.
-        const abrangencia = !f.productUfRequested ? 'Brasil'
-          : f.productUfUnavailable ? 'Brasil (este banco não tem séries por UF)'
-          : [...((summary || {}).states || [])].sort().join(', ');
+        // Whose series these are (abrangenciaDe, the aggregate file's rule too): under a UF
+        // subset they are the UFs' unless the banco has no series per UF.
+        const abrangencia = abrangenciaDe(!f.productUfUnavailable, null);
         // per-product annual series. productTS.q is in mil t for mass but mi m³ for
         // volume — scaling both by 1e3 (the old code) mixed t and mil m³ under one
         // unitless "quantidade" header. Scale per family to its base unit (mass→t,
         // volume→m³) and emit the unit explicitly so the column is unambiguous.
         const headers = ['ano', 'codigo', 'produto', `valor_${conv.currency}`, 'quantidade', 'unidade',
-          `preco_implicito_${conv.currency}`, 'parcela_do_valor_no_preco', 'familia', 'abrangencia_geografica'];
+          `preco_implicito_${conv.currency}`, 'parcela_do_valor_no_preco', 'familia', 'abrangencia_geografica',
+          ...eixosHeaders];
         // Per-family base unit + multiplier: mass mil t→t, volume mi m³→m³, count mi un→ONE
         // of the thing counted. The old binary (volume?1e6:1e3 / m³:t) mislabelled a livestock
         // headcount as TONNES and scaled it 1000× wrong; map by family so the column is always
@@ -273,12 +363,31 @@ import './countUnits.js';
         // the internal ids (mass, volume, count). A family the registry has no name for, like
         // 'desconhecida', has none on any screen either: its cell stays empty.
         const familiaDe = (fam) => ((window.UNIT_FAMILIES || {})[fam] || {}).label || '';
+        // tabela_sidra has ONE definition in every file: the half, or the halves, the row's
+        // numbers come from (v1.108.38). A row here is one product, and a product belongs to one
+        // half, so the cell names THAT half, with the filter's labels. Under both halves madeira
+        // em tora, lenha and carvão vegetal come out twice under one name (3435/3457, 3434/3456,
+        // 3433/3455), and "ambas as metades" on every row left the code as the only way to tell
+        // them apart. Under one half every row says that half, which the filter guarantees. A
+        // product whose half the payload does not carry says the chosen half, or nothing under
+        // both: the file does not guess a half. The level stays the filter's: the products list
+        // carries no level, and a level never makes two rows share a name.
+        const opcoesMetade = origem ? window.tabelaOptionsFor(database) : null;
+        const filtroMetade = (summary || {}).tabela;
+        const metadeDe = (prod) => {
+          const propria = (opcoesMetade || []).find((o) => o.value !== 'all' && o.value === prod.tabela);
+          if (propria) return propria.label;
+          return filtroMetade && filtroMetade !== 'all' ? origem : '';
+        };
+        const eixosDoProduto = (prod) => eixosDaLinha.map(([coluna, valor]) =>
+          (coluna === 'tabela_sidra' ? metadeDe(prod) : valor));
         const rows = [];
         Object.entries(f.productTS).forEach(([code, series]) => {
           const prod = PRODS.find(p => p.code === code) || {};
           const escala = FAM_Q[prod.family] || null;
           const qUnit = escala ? escala.unit(prod) : '';
           const familia = familiaDe(prod.family);
+          const eixosDaSerie = eixosDoProduto(prod);
           // With no scale, a quantity that did arrive is not written either: under a guessed
           // multiplier it would be a number in no known unit, and the price and its share with it.
           series.forEach(d => rows.push([
@@ -290,6 +399,7 @@ import './countUnits.js';
             escala ? celulaParcela(d) : '',
             familia,
             abrangencia,
+            ...eixosDaSerie,
           ]));
         });
         // The units the file's rows are in, for the confirmation window: this file carries
@@ -308,7 +418,7 @@ import './countUnits.js';
         const sel = tcm ? tcm.selectionOf(ctx.territoryCompare, database, summary) : [];
         const headers = ['ano', 'territorio', 'nivel', 'codigo', `valor_${conv.currency}`,
           'massa_t', 'volume_m3', ...countHeaders]
-          .concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []);
+          .concat(eixosHeaders);
         // Three refusals the generic "sem linhas" would explain wrongly: nothing chosen (its
         // advice to widen the geography does nothing here), a place whose read failed, and
         // a place still loading — in both of the last two the file would silently leave the
@@ -333,10 +443,10 @@ import './countUnits.js';
             rows.push([
               pt.y, it.label, it.levelLabel, it.code,
               celulaValor(pt.v, 1e6),
-              Math.round((q('mass') || 0) * 1e3),     // mil t → t
-              Math.round((q('volume') || 0) * 1e6),   // mi m³ → m³
-              ...countCols.map((g) => Math.round((q(g.id) || 0) * 1e6)),  // mi un → un
-              ...(origem ? [origem] : []), ...(nivel ? [nivel] : []),
+              celulaQtd(q('mass'), 1e3),     // mil t → t
+              celulaQtd(q('volume'), 1e6),   // mi m³ → m³
+              ...countCols.map((g) => celulaQtd(q(g.id), 1e6)),  // mi un → un
+              ...eixosCells,
             ]);
           });
         });
@@ -366,14 +476,14 @@ import './countUnits.js';
                    subject: geoScope === 'region' ? 'distribuicao_por_regiao' : 'distribuicao_geografica' };
         }
         if (geoScope === 'region') {
-          const headers = ['ano', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []);
+          const headers = ['ano', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
           const rows = (f.regionData || []).map(r => [
             ano, r.label || r.id,
             celulaValor(r.value, 1e6),
             celulaQtd(r.q_mass, 1e3),
             celulaQtd(r.q_vol, 1e6),
             ...countCells(r),
-            escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []),
+            escopo, recorte, ...eixosCells,
           ]);
           return { headers, rows, subject: 'distribuicao_por_regiao' };
         }
@@ -386,25 +496,25 @@ import './countUnits.js';
                      motivo: leitura.loadError ? 'falha-recorte' : 'carregando-recorte' };
           }
           const munis = Array.isArray(window.geoExportMunis) ? window.geoExportMunis : [];
-          const headers = ['ano', 'municipio', 'uf', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []);
+          const headers = ['ano', 'municipio', 'uf', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
           const rows = munis.map(m => [
             ano, m.city, m.uf,
             celulaValor(m.value, 1e6),
             celulaQtd(m.q_mass, 1e3),
             celulaQtd(m.q_vol, 1e6),
             ...countCells(m),
-            escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []),
+            escopo, recorte, ...eixosCells,
           ]);
           return { headers, rows, subject: 'distribuicao_por_municipio' };
         }
-        const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []);
+        const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, 'qtd_massa_t', 'qtd_volume_m3', ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
         const rows = f.ufData.map(u => [
           ano, u.uf, u.name, u.region,
           celulaValor(u.value, 1e6),
           celulaQtd(u.q_mass, 1e3),
           celulaQtd(u.q_vol, 1e6),
           ...countCells(u),
-          escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : []),
+          escopo, recorte, ...eixosCells,
         ]);
         return { headers, rows, subject: 'distribuicao_geografica' };
       }
@@ -415,9 +525,9 @@ import './countUnits.js';
         }
         const ano = f.ufYearPartial ? `${f.ufLatestYear} (parcial)` : (f.ufLatestYear ?? '');
         const escopo = 'cesta selecionada';
-        const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(origem ? ['tabela_sidra'] : []).concat(nivel ? ['nivel_industrializacao'] : []);
+        const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
         const rows = f.ufData.slice().sort((a, b) => b.value - a.value)
-          .map(u => [ano, u.uf, u.name, u.region, celulaValor(u.value, 1e6), ...countCells(u), escopo, recorte, ...(origem ? [origem] : []), ...(nivel ? [nivel] : [])]);
+          .map(u => [ano, u.uf, u.name, u.region, celulaValor(u.value, 1e6), ...countCells(u), escopo, recorte, ...eixosCells]);
         return { headers, rows, subject: 'concentracao' };
       }
       case 'quality': {
@@ -429,9 +539,12 @@ import './countUnits.js';
         // positivo — acontece quando o filtro seleciona só flags sem linha no recorte),
         // e `null * 100` é 0 em JS. O CSV sai do dashboard: um "0,00%" ali vira número
         // numa planilha de alguém.
+        // A present share is written as the quality screens write it since v1.108.28
+        // (fmtPctPart, two decimals at least): `toFixed(2)` printed a marca under 0,005% of the
+        // rows as "0,00%" and one above 99,995% as "100,00%" (v1.108.38).
         const rows = f.qualityFlags.map(q => [
           q.id, q.label, q.count,
-          q.share == null ? '' : (q.share * 100).toFixed(2).replace('.', ',') + '%',
+          q.share == null ? '' : window.fmtPctPart(q.share, 2),
         ]);
         return { headers, rows, subject: 'qualidade' };
       }

@@ -52,6 +52,19 @@ window.chipFmt = {
     return `${sel.length} países`;
   },
 
+  // The countries' names when `reporter` or `partner` only COUNTS them ("2 países", "2 de 246"),
+  // sorted; null in every other case, where the label already names the scope (Brasil, Mundo,
+  // Todos, one country). The two labels count on the same branch — a list of two or more,
+  // short of the whole universe — so one rule serves both, with the same arguments as the
+  // label: the label and the names cannot describe two selections. The chip has the filter
+  // menu beside it to say which countries; a downloaded file has not, and the CSV writes these
+  // names (v1.108.38), as it writes the UFs' acronyms where the Geografia chip says "2 UFs".
+  countryNames(sel, total, nameOf) {
+    if (!Array.isArray(sel) || sel.length < 2 || (total && sel.length >= total)) return null;
+    return sel.map((iso) => (nameOf && nameOf(iso)) || iso)
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  },
+
   // COMTRADE país parceiro → chip. sel = null (all) | ISO array; total = partner universe.
   partner(sel, total, nameOf) {
     if (sel == null || !Array.isArray(sel) || sel.length === 0 || (total && sel.length >= total)) {
