@@ -915,11 +915,11 @@ describe('applyFilters — o recorte sub-UF sai nomeado do seam', () => {
   // A sub-UF facet survives a banco switch: the link keeps me=/mn=, and the switch only changes
   // the banco. Until v1.108.43 the card over the result said its numbers summed the recorte's
   // municípios on the two trade bancos too, where that is false for opposite reasons.
-  describe('num banco sem grão municipal', () => {
+  describe('num banco sem município', () => {
     afterEach(() => { delete window.geoLevelFor; });
     const NIVEL = { ibge_pevs: 'municipio', mdic_comex: 'uf', un_comtrade: null };
 
-    it('COMEX (grão UF): a grade fica vazia, o recorte segue nomeado e o cartão sabe por quê', async () => {
+    it('COMEX (só UF): a grade fica vazia, o recorte segue nomeado e o cartão sabe por quê', async () => {
       const applyFilters = await loadApplyFilters();
       window.geoLevelFor = (id) => NIVEL[id];
       window.geoMeshState = meshReady(MESH);
@@ -943,7 +943,7 @@ describe('applyFilters — o recorte sub-UF sai nomeado do seam', () => {
       expect(f.recorteSemMunicipio).toBe(false);
     });
 
-    it('só diz "apenas por UF" quando o registro diz: sem ele, ou banco desconhecido, nada', async () => {
+    it('só diz que o banco só tem dados por UF quando o registro diz: sem ele, ou banco desconhecido, nada', async () => {
       const applyFilters = await loadApplyFilters();
       window.geoMeshState = meshReady(MESH);
       window.municipioYearly = cubeReady([]);
@@ -966,6 +966,51 @@ describe('applyFilters — o recorte sub-UF sai nomeado do seam', () => {
       expect(f.recorte).toBeNull();
       expect(f.recorteFormas).toBeNull();
       expect(f.recorteSemMunicipio).toBe(false);
+    });
+
+    // "Seleção ativa" (MainScreen) counts what `ts` sums: `rowsInView`, `yearsCovered`, and the
+    // estimate's shares only when there is no count. The points carry their Gold rows, as every
+    // read has since v1.108.9: without them the count is unknown for another reason.
+    const COM_LINHAS = {
+      A: [{ y: 2020, v: 30, q: 3, family: 'mass', rows: 4 }, { y: 2021, v: 33, q: 3.3, family: 'mass', rows: 5 }],
+      B: [{ y: 2020, v: 20, q: 2, family: 'mass', rows: 2 }, { y: 2021, v: 22, q: 2.2, family: 'mass', rows: 3 }],
+      C: [{ y: 2020, v: 10, q: 1, family: 'mass', rows: 1 }, { y: 2021, v: 11, q: 1.1, family: 'mass', rows: 1 }],
+    };
+    // The link of the screen reading: st=PA&me=1502&mn=1501808, here the Marajó and one of its
+    // municípios.
+    const RECORTE = { states: ['PA'], mesos: ['M1'], munis: ['1'] };
+
+    it('COMTRADE: a seleção ativa conta a série nacional, com o recorte ou sem ele', async () => {
+      // Until v1.108.43 the facet stopped the count here, and the hero read "Linhas ≈ 458 · Anos
+      // cobertos —" (an estimate from the município share) beside "37 mil · 26 / 26" with st=PA
+      // alone, over the same national series.
+      const applyFilters = await loadApplyFilters();
+      window.dataStore = { get: () => ({ ...SNAP, productTS: COM_LINHAS, ufData: [], ufYearly: [] }) };
+      window.geoLevelFor = (id) => NIVEL[id];
+      window.geoMeshState = meshReady(MESH);
+      window.municipioYearly = cubeReady([]);
+      const soUf = applyFilters({ states: ['PA'] }, 'un_comtrade');
+      const f = applyFilters(RECORTE, 'un_comtrade');
+      expect(soUf.rowsInView).toBe(16);
+      expect(f.rowsInView).toBe(16);
+      expect(f.yearsCovered).toEqual([2020, 2021]);
+      expect(f.yearsCovered).toEqual(soUf.yearsCovered);
+      // And a payload with no count falls back to an estimate with no município share in it.
+      expect(f._shares.muniShare).toBeNull();
+    });
+
+    it('COMEX (controle): o mesmo recorte segue contando a grade vazia, 0 linhas e nenhum ano', async () => {
+      // The UF grid exists, and the recorte owns it: what the screen reading saw ("Linhas 0 de
+      // 496 mil"), before and after the COMTRADE fix.
+      const applyFilters = await loadApplyFilters();
+      window.dataStore = { get: () => ({ ...SNAP, productTS: COM_LINHAS }) };
+      window.geoLevelFor = (id) => NIVEL[id];
+      window.geoMeshState = meshReady(MESH);
+      window.municipioYearly = cubeReady([]);
+      const f = applyFilters(RECORTE, 'mdic_comex');
+      expect(f.rowsInView).toBe(0);
+      expect(f.yearsCovered).toEqual([]);
+      expect(f._shares.muniShare).toBeCloseTo(1 / MESH.length);
     });
   });
 });

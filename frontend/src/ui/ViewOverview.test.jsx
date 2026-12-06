@@ -414,7 +414,7 @@ describe('ViewOverview — a sub-UF narrowing on its way or failed holds the num
   it('the recorte card takes applyFilters’ word that the banco has no município grain', () => {
     const FORMAS = { curta: 'Marajó (PA)', longa: 'Marajó (PA)', nomes: ['Marajó'] };
     const comex = renderWith({ recorteFormas: FORMAS, recorteSemMunicipio: true }).textContent;
-    expect(comex).toContain('Este banco tem grão geográfico apenas por UF');
+    expect(comex).toContain('Este banco só tem dados por UF');
     expect(comex).not.toContain('somam apenas os municípios desse recorte');
     cleanup();
     expect(renderWith({ recorteFormas: FORMAS, recorteSemMunicipio: false }).textContent)

@@ -21,7 +21,9 @@ import './CollapsingNameList.jsx';
 // COMEX), so the recorte, carried over from an IBGE banco, leaves nothing in it and the screen is
 // empty. The rule below would then be false three times over: nothing is summed, there are no
 // values below it, and a trade flow is not "produção". The card says why the screen is empty and
-// where to undo it, as EmptySelectionNote does for a basket outside the origin (v1.108.43).
+// where to undo it, as EmptySelectionNote does for a basket outside the origin (v1.108.43). It
+// says "só tem dados por UF", not "grão": on this panel "grão" is a product word ("Soja (em
+// grão)"), and a researcher reads the sentence without the data model behind it.
 
 function RecorteNote({ recorte, semMunicipio = false }) {
   if (!recorte) return null;
@@ -39,9 +41,9 @@ function RecorteNote({ recorte, semMunicipio = false }) {
         marginTop={0}
         regra={semMunicipio ? (
           <>
-            Este banco tem grão geográfico apenas por <strong>UF</strong>: não há como separar
-            dele os municípios desse recorte, e por isso não há valores a mostrar. Para ver o
-            estado inteiro, tire o recorte em <strong>Editar filtros</strong>.
+            Este banco só tem dados por <strong>UF</strong>: não há como separar dele os
+            municípios desse recorte, e por isso não há valores a mostrar. Para ver o estado
+            inteiro, tire o recorte em <strong>Editar filtros</strong>.
           </>
         ) : (
           <>

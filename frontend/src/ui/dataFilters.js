@@ -876,8 +876,16 @@ import './productOrigin.js';
     // (`ts` sums every product there). MainScreen then holds the mark or shows the estimate
     // below and says it is one. The quality selection stays out by decision (MainScreen).
     // No product selected holds no row, whatever the geography.
+    //
+    // A sub-UF recorte holds the count only on a banco with a UF grid (hasGeoData), as a UF
+    // filter narrows only there (stateNarrowing): on UN COMTRADE `ts` is the national series
+    // under either, and is counted as one. Until v1.108.43 a facet carried over from an IBGE
+    // banco stopped the count there, and the hero read "Linhas ≈ 458 · Anos cobertos —" (the
+    // estimate from muniShare, below) over the series it counts at 37 mil rows and 26 years
+    // with the UF alone. Before the snapshot lands every banco looks gridless, and nothing
+    // changes then: no product is known yet, so the count is 0 either way.
     const rowsCountable = !geoComboPending && !geoComboLoadError
-      && (geoDerivedTs || (!stateNarrowing && !subUfOwnsGrid));
+      && (geoDerivedTs || (!stateNarrowing && !(hasGeoData && subUfOwnsGrid)));
     const rowsInView = !selectedProducts.length ? 0
       : rowsCountable ? ts.reduce((acc, d) => addCount(acc, d.rows), 0)
       : null;
@@ -964,8 +972,9 @@ import './productOrigin.js';
     // states) overstates it: Portel and Breves read as the whole Pará. muniShare = the
     // municípios in scope (the facets, intersected with the state filter, exactly as the
     // cube rows are) over the whole mesh. Null without a resolved recorte; the counter shows
-    // "…"/"—" while it loads or after it failed (MainScreen), never the state estimate.
-    const muniShare = (subUfActive && mesh && mesh.length)
+    // "…"/"—" while it loads or after it failed (MainScreen), never the state estimate. Null
+    // too on a banco with no UF grid, where the recorte narrows nothing (rowsCountable, above).
+    const muniShare = (hasGeoData && subUfActive && mesh && mesh.length)
       ? Math.min(1, mesh.filter(m => muniPassesFacets(m, geoFacets)
           && (!stateNarrowing || stateSet.has(m.uf))).length / mesh.length)
       : null;

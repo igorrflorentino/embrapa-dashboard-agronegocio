@@ -1779,8 +1779,8 @@ describe('ViewGeography — a recorte carried over to a banco with no município
 
   it('the card says why the screen is empty, instead of a sum of municípios', () => {
     const txt = open().textContent.replace(/\s+/g, ' ');
-    expect(txt).toContain('Recorte territorial ativo: Marajó (PA). Este banco tem grão geográfico '
-      + 'apenas por UF: não há como separar dele os municípios desse recorte');
+    expect(txt).toContain('Recorte territorial ativo: Marajó (PA). Este banco só tem dados por UF: '
+      + 'não há como separar dele os municípios desse recorte');
     expect(txt).not.toContain('somam apenas os municípios desse recorte');
   });
 });

@@ -592,7 +592,15 @@ município passes the cascade iff it clears every active facet (intersection).
     município scope ("Brasil › Pará › 1502" until v1.108.43).
   - *No UF grid at all (UN COMTRADE).* The recorte narrows nothing and the series stays the
     national one, so `recorte`/`recorteFormas` are `null` there, as `subUfLoadError` already
-    was: nothing may name a recorte over national numbers.
+    was: nothing may name a recorte over national numbers. Nor may it shrink the hero's
+    "Seleção ativa": `rowsInView` and `yearsCovered` count the national series with the recorte
+    as without it (a UF filter narrows nothing there either), and `_shares.muniShare` is `null`.
+    Until v1.108.43 the recorte stopped the count, and the estimate that stood in multiplied the
+    total by the recorte's share of the mesh ("Linhas ≈ 458 de 2,6 mi · Anos cobertos —"
+    beside "37 mil · 26 / 26" without the recorte). Before a snapshot lands every banco looks
+    gridless (`hasGeoData` is false); no product is known yet then, so the count is 0 either
+    way, and the município cube's early read is untouched (the gate sits on the count, not on
+    `subUfActive`).
 
 ### 3.7 `valueGap` — the periods the active convention cannot value (every banco)
 `{ years, partial, months, valuedRange, share: null }` or `null`.

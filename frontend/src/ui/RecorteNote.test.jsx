@@ -280,15 +280,17 @@ describe('RecorteNote — on a banco with no município grain, says why nothing 
     longa: 'Marajó (PA) · Breves (PA)',
     nomes: ['Marajó', 'Breves (PA)'],
   };
-  const SEM_MUNICIPIO = 'Este banco tem grão geográfico apenas por UF: não há como separar dele os '
-    + 'municípios desse recorte, e por isso não há valores a mostrar. Para ver o estado inteiro, '
-    + 'tire o recorte em Editar filtros.';
+  // "Só tem dados por UF", never "grão": on this panel "grão" is a product word ("Soja (em
+  // grão)"). The exact sentence below holds that too.
+  const SEM_MUNICIPIO = 'Este banco só tem dados por UF: não há como separar dele os municípios '
+    + 'desse recorte, e por isso não há valores a mostrar. Para ver o estado inteiro, tire o '
+    + 'recorte em Editar filtros.';
 
   it('still names the recorte, and the rule is the reason the screen is empty', () => {
     const c = render(<window.RecorteNote recorte={FORMAS} semMunicipio />).container;
     expect(c.textContent.replace(/\s+/g, ' ').trim())
       .toBe(`Recorte territorial ativo: Marajó (PA) · Breves (PA). ${SEM_MUNICIPIO}`);
-    // The list is still the first emphasis; the rule's own are the grain and the button.
+    // The list is still the first emphasis; the rule's own are the UF and the button.
     expect([...c.querySelectorAll('strong')].map((s) => s.textContent))
       .toEqual(['Marajó (PA) · Breves (PA)', 'UF', 'Editar filtros']);
     expect(c.textContent).not.toContain('somam');
@@ -297,7 +299,7 @@ describe('RecorteNote — on a banco with no município grain, says why nothing 
   it('by default the rule is the sum of the recorte’s municípios, as before', () => {
     const c = render(<window.RecorteNote recorte={FORMAS} />).container;
     expect(c.textContent.replace(/\s+/g, ' ')).toContain(REGRA);
-    expect(c.textContent).not.toContain('grão geográfico');
+    expect(c.textContent).not.toContain('só tem dados por UF');
   });
 
   it('nothing to say without a recorte, whatever the banco', () => {
