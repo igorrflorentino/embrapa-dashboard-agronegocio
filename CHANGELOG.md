@@ -82,8 +82,38 @@ formas:
   ajudante: os testes do `FilterMenu` conferem o chip e a forma longa publicada com mesorregião e
   município, com municípios só e com três mesorregiões, e os do `AppShell`, a citação com três
   mesorregiões e com mesorregião e municípios.
-- PENDENTE, antes do merge: as mesmas cenas na tela (chip, popup, cartão, citação e arquivo),
-  numa prévia local contra a produção. O servidor de prévia pede aprovação no app do computador.
+- **Lido na tela, em 2026-12-06**, numa prévia local contra a produção, com o painel de fd1b4a4
+  e o desta versão (5b6c823) lado a lado, cada um montado do seu commit: as nove cenas na
+  Geografia e na Visão geral, e três delas (Marajó e Breves, Breves e Melgaço, os 40 municípios)
+  também na Concentração, 42 leituras. O arquivo de cada leitura saiu dos botões "Exportar CSV"
+  e "Baixar" da tela. Os dois lados de cada cena fizeram as mesmas leituras à API e baixaram as
+  mesmas linhas. Nenhum número muda: as únicas colunas que mudam são `recorte_geografico` e
+  `abrangencia_geografica`, onde a tabela acima diz.
+  - O cartão e o arquivo dizem, nas nove cenas, o que a tabela acima diz. O popup também, lido no
+    COMEX com o mesmo recorte: no PEVS, um recorte abaixo da UF leva a Geografia ao nível de
+    município (`geoDrill.drillLevel`), onde não há o mapa por UF que tem o popup.
+  - O chip e a citação, que a leitura de 2026-12-04 deixou de fora. O chip é o mesmo nas três
+    perspectivas; a citação foi lida na Geografia.
+
+    | cena | chip | "Território:" na citação |
+    |---|---|---|
+    | Marajó e Breves | "Marajó (PA)" → "Marajó (PA) · 1 município" | "Marajó (PA)" → "Marajó (PA) · Breves (PA)" |
+    | Breves e Melgaço | "1 UF · 2 municípios", igual | "1 UF · 2 municípios" → "Breves (PA) e Melgaço (PA)" |
+    | três mesorregiões | "3 recortes (PA)", igual | "3 recortes (PA)" → "Marajó, Metropolitana de Belém e Nordeste Paraense (PA)" |
+    | Marajó e Metropolitana de Belém | "Marajó · Metropolitana de Belém (PA)", igual | "Marajó · Metropolitana de Belém (PA)" → "Marajó e Metropolitana de Belém (PA)" |
+    | Nordeste Paraense e a região intermediária de Belém | "Nordeste Paraense · Belém (PA)", igual | igual |
+    | Marajó e 15 dos seus 16 municípios | "Marajó (PA)" → "Marajó (PA) · 15 municípios" | "Marajó (PA)" → os 16 nomes, como no arquivo |
+    | link editado à mão: Marajó e Belém | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | não lida (abaixo) |
+    | 40 dos 49 municípios do Nordeste Paraense | "1 UF · 40 municípios", igual | "1 UF · 40 municípios" → os 40 nomes, como no arquivo |
+    | só o Marajó (controle) | "Marajó (PA)", igual | igual |
+
+  - Nesta versão, o arquivo diz o mesmo que o cartão nas 20 leituras que têm arquivo, e o mesmo
+    que a citação nas 8 cenas lidas na Geografia. Na v1.108.38, os três divergiam em cinco cenas:
+    Marajó e Breves, Breves e Melgaço, Marajó e 15 municípios, o link editado à mão e os 40
+    municípios.
+  - O link editado à mão não dá arquivo na Geografia, nos dois lados: ao exportar, a tela avisa
+    "O recorte atual não deixou nenhuma linha…", e a leitura para ali. Na Visão geral ele dá
+    arquivo, e foi lido lá. A citação dele ficou sem leitura.
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
