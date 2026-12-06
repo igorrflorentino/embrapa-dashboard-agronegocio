@@ -5,7 +5,7 @@
 
 // window.recorteNaoSeAplica — imported for real, so the view's tests load it on their own.
 import './RecorteNote.jsx';
-// window.CollapsingNameList — names the products with no value in the window.
+// window.CollapsingNameList — names the products with no value, or none above zero, in the window.
 import './CollapsingNameList.jsx';
 
 const { useState: usePCState } = React;
@@ -111,19 +111,40 @@ function ViewProductCompare({ summary, conventions, database }) {
   // (window.currentEraStart) e a tela diz por quê; as de cabeças não têm moeda e ficam
   // inteiras, mas o ano-base é comum, então ele acompanha o corte quando há valor.
   //
-  // The products the chart draws: every one with its measure somewhere in the window.
-  const desenhados = items.filter(it => !it.semValor);
+  // The products with their measure somewhere in the window: the era cut starts from them.
+  const comMedida = items.filter(it => !it.semValor);
   const semValorNomes = items.filter(it => it.semValor).map(it => it.label);
   const eraBreaks = window.valueEraBreaksFor ? window.valueEraBreaksFor(database) : [];
-  const eraStart = desenhados.some(it => it.mkey === 'v')
+  const eraStart = comMedida.some(it => it.mkey === 'v')
     ? window.currentEraStart(yearStart, yearEnd, eraBreaks) : null;
   const inEra = (pts) => (eraStart == null ? pts : pts.filter(d => d.y >= eraStart));
   const normPontos = items.map(it => {
     const pts = it.win.map(d => ({ y: d.y, v: d[it.mkey] }));
     return it.mkey === 'v' ? inEra(pts) : pts;
   });
-  const baseYear = window.commonBaseYear(normPontos.filter((_, i) => !items[i].semValor));
-  const normSeries = items.flatMap((it, i) => (it.semValor ? [] : [{
+  // A product whose figures are all at zero where the base is searched (zeros, or zeros and gaps)
+  // has no base of its own: from zero to zero there is no index, no change, no CAGR and no
+  // correlation. Measured on prod, 2015–2024: Pinheiro brasileiro (madeira em tora), PEVS, R$ 0 in
+  // every year with a quantity in each; codornas × AP, PPM, 0 heads. Like a product with no value,
+  // it leaves the chart and the base search and is named under the chart: kept in, it left every
+  // other product without its index, its accumulated change and its CAGR.
+  items.forEach((it, i) => {
+    it.zerado = !it.semValor && normPontos[i].some(d => Number.isFinite(d.v))
+      && !normPontos[i].some(d => d.v > 0);
+  });
+  const zeradoNomes = items.filter(it => it.zerado).map(it => it.label);
+  // The products the chart draws: every one with a year above zero somewhere in the window.
+  const desenhados = comMedida.filter(it => !it.zerado);
+  const baseYear = window.commonBaseYear(normPontos.filter((_, i) => !items[i].semValor && !items[i].zerado));
+  // Products above zero whose years never meet have no common base. COMEX, export (measured on
+  // prod): 08052000 has value until 2016 and 08052100 from 2017 on, when the NCM split the code.
+  // The chart drew its axes around nothing; a sentence takes its place, and the legend stays, as
+  // the list the sentence speaks of.
+  const semAnoComum = desenhados.length > 0 && baseYear == null;
+  const inicioBase = eraStart != null ? eraStart : yearStart;
+  const fraseSemAnoComum = `Nenhum ano de ${inicioBase === yearEnd ? yearEnd : `${inicioBase}–${yearEnd}`} serve de `
+    + 'base 100: o índice precisa de um ano em que todos os produtos da legenda estejam acima de zero ao mesmo tempo.';
+  const normSeries = items.flatMap((it, i) => (it.semValor || it.zerado ? [] : [{
     name: it.label,
     color: it.color,
     data: window.indexTo100(normPontos[i], baseYear),
@@ -157,12 +178,13 @@ function ViewProductCompare({ summary, conventions, database }) {
   // product with an internal year gap would otherwise correlate mismatched years.
   // Correlate on headcount for an all-herd basket, on value otherwise. A product with no
   // value in the window has no value growth to correlate: its cells are '—', never its
-  // tonnage correlated in the value's place.
+  // tonnage correlated in the value's place. Nor does a product at zero: once it leaves the
+  // chart, two herds may be all that is drawn, and the key turns to heads.
   const corrKey = desenhados.every(it => it.isStock) ? 'q' : 'v';
   // Na correlação de VALOR, o crescimento que atravessa uma reforma mede a troca de moeda,
   // não a produção: a mesma era do gráfico vale aqui.
   const corrWin = (it) => (corrKey === 'v' ? inEra(it.win) : it.win);
-  const corrMatrix = items.map(a => items.map(b => (a.semValor || b.semValor
+  const corrMatrix = items.map(a => items.map(b => (a.semValor || b.semValor || a.zerado || b.zerado
     ? null : window.pearsonByYear(corrWin(a), corrWin(b), corrKey))));
   const corrColor = window.corrColor;
 
@@ -216,7 +238,11 @@ function ViewProductCompare({ summary, conventions, database }) {
         {/* With no product to draw, no empty axes: the note below names them and says why. */}
         {desenhados.length > 0 && (
           <>
-            <window.MultiLineChart series={normSeries} label={`índice (${baseYear ?? '—'}=100)`} valueKey="v" height={300} showLegend={false} />
+            {semAnoComum ? (
+              <p className="caption pc-no-chart" style={{ padding: '40px 4px', textAlign: 'center' }}>{fraseSemAnoComum}</p>
+            ) : (
+              <window.MultiLineChart series={normSeries} label={`índice (${baseYear}=100)`} valueKey="v" height={300} showLegend={false} />
+            )}
             <div className="pc-legend">
               {desenhados.map(it => (
                 <span key={it.code} className="pc-legend-item">
@@ -237,6 +263,14 @@ function ViewProductCompare({ summary, conventions, database }) {
           regra={semValorNomes.length === 1
             ? 'Nenhum ano da janela selecionada tem valor nesta convenção para ele, por isso fica fora do índice, da variação acumulada, do CAGR e da correlação, que medem o valor.'
             : 'Nenhum ano da janela selecionada tem valor nesta convenção para eles, por isso ficam fora do índice, da variação acumulada, do CAGR e da correlação, que medem o valor.'} />
+        {/* The products at zero in every year where the base is searched: out of the chart too. */}
+        <window.CollapsingNameList
+          titulo={`Nenhum ano acima de zero ${eraStart != null ? `desde ${eraStart}` : 'na janela'}`}
+          itens={zeradoNomes}
+          substantivo="produtos"
+          regra={zeradoNomes.length === 1
+            ? 'De zero a zero não há variação a medir, por isso ele fica fora do índice, da variação acumulada, do CAGR e da correlação.'
+            : 'De zero a zero não há variação a medir, por isso eles ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
         {eraStart != null && (
           <p className="caption" style={{ margin: '8px 2px 0' }}>
             Sem correção pela inflação, os anos antes de {eraStart} estão em outra moeda e não se

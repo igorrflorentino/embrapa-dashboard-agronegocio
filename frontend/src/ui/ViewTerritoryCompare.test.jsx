@@ -445,18 +445,22 @@ describe('ViewTerritoryCompare — nothing to draw', () => {
     expect(legend(container).textContent).toContain('Belém (PA) · sem dado no período');
   });
 
-  it('index mode with no year where every place is above zero: a sentence about the base', () => {
-    // Amazonas registers zeros: a measurement, drawn at 0 in Valores, with nothing to index.
+  it('index mode with no year where the places above zero meet: a sentence naming them', () => {
+    // Pará is above zero only in 2019, Amazonas only in 2021: each has a base of its own and
+    // none in common. São Paulo, at zero in every year, takes no part in the search, so the
+    // sentence names the two that do, never "every place".
+    const valor = { PA: { 2019: 100, 2020: 0, 2021: 0 }, AM: { 2019: 0, 2020: 0, 2021: 40 }, SP: {} };
     window.dataStore = { get: () => ({
-      ufYearly: UF_ROWS.map((r) => (r.uf === 'AM' ? { ...r, value: 0 } : r)),
+      ufYearly: UF_ROWS.map((r) => ({ ...r, value: valor[r.uf][r.year] ?? 0 })),
       products: [{ code: 'p0', family: 'mass' }],
     }) };
-    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'PA' }, { level: 'uf', code: 'AM' }], mode: 'index' }} />);
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'PA' }, { level: 'uf', code: 'AM' },
+      { level: 'uf', code: 'SP' }], mode: 'index' }} />);
     expect(container.querySelector('.mlc')).toBeNull();
     expect(frases(container)).toEqual(['Nenhum ano de 2019–2021 serve de base 100: o índice precisa de '
-      + 'um ano em que nenhum território registre zero nem fique sem dado.']);
-    // Both places were measured, so the legend stays and names them with no reason beside.
-    expect(legend(container).textContent).toBe('ParáAmazonas');
+      + 'um ano em que Pará e Amazonas estejam acima de zero ao mesmo tempo.']);
+    // Every place was measured, so the legend stays, and gives São Paulo its reason.
+    expect(legend(container).textContent).toBe('ParáAmazonasSão Paulo · nenhum ano acima de zero');
     fireEvent.click(button(container, 'Valores'));
     expect(container.querySelector('.mlc')).not.toBeNull();
     expect(frases(container)).toEqual([]);
@@ -471,5 +475,111 @@ describe('ViewTerritoryCompare — nothing to draw', () => {
     expect(container.querySelector('.load-err')).not.toBeNull();
     expect(legend(container).textContent).toContain('Rio de Janeiro · sem dado no período');
     expect(legend(container).textContent).toContain('Belém (PA) · não foi possível carregar');
+  });
+});
+
+// ── A place at zero in every year: out of the base, named with its reason ───────────────────────
+// SIDRA publishes a zeroed row where a place does not produce: castanha de caju is 0 in every year
+// of 2015–2024 in 16 UFs (measured on prod). Kept in the base search, such a place left every other
+// place without its index (the base sentence took the chart's place) and, in Valores, without its
+// two growth columns, with no word on why.
+describe('ViewTerritoryCompare — a place at zero in every year', () => {
+  const PA_AM = [{ level: 'uf', code: 'PA' }, { level: 'uf', code: 'AM' }];
+  const frases = (c) => [...c.querySelectorAll('.tc-no-chart')].map((n) => n.textContent);
+  const legend = (c) => c.querySelector('.pc-legend').textContent;
+  const rows = (c) => [...c.querySelectorAll('.pc-table tbody tr')]
+    .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+  const zeroNote = (c) => [...c.querySelectorAll('p.caption')].map((n) => n.textContent.replace(/\s+/g, ' ').trim())
+    .filter((t) => t.startsWith('Nenhum ano acima de zero'));
+  // Amazonas's value in each year (the other places keep the fixture's); its tonnage stays.
+  const amazonas = (valores, extra = {}) => {
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.map((r) => (r.uf === 'AM' ? { ...r, value: valores[r.year] } : r)),
+      products: [{ code: 'p0', family: 'mass' }],
+      ...extra,
+    }) };
+  };
+
+  it('in Valores, the others keep their growth, and the table says why the zero place has none', () => {
+    amazonas({ 2019: 0, 2020: 0, 2021: 0 });
+    const { container } = render(<Harness initial={{ items: PA_AM }} />);
+    // The zeros are a measurement, drawn at 0.
+    expect(lastChart().series.map((s) => s.data.map((p) => p.v))).toEqual([[100, 200, 300], [0, 0, 0]]);
+    expect([...container.querySelectorAll('.pc-table th')].map((t) => t.textContent))
+      .toContain('Variação acumulada (desde 2019)');
+    // Pará measures from 2019; Amazonas has its value and its share, and no change to measure.
+    expect(rows(container)).toEqual([
+      ['Pará', 'estado', 'R$ 300000000', '+200%', '+73,2%', '60%'],
+      ['Amazonas', 'estado', 'R$ 0', '—', '—', '0%'],
+    ]);
+    expect(legend(container)).toBe('ParáAmazonas · nenhum ano acima de zero');
+    expect(zeroNote(container)).toEqual(['Nenhum ano acima de zero na janela: Amazonas. De zero a zero não há '
+      + 'variação a medir, por isso ele fica fora do índice, da variação acumulada, do crescimento médio e da correlação.']);
+    // Its correlation has no number either; Pará's own diagonal is '—' as always.
+    const corr = [...container.querySelectorAll('.pc-corr tbody tr')]
+      .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    expect(corr).toEqual([['—', '—'], ['—', '—']]);
+
+    // Control: the zero is the value's. Its tonnage is above zero, and on that metric nothing is said.
+    fireEvent.click(button(container, 'Quantidade (massa)'));
+    expect(legend(container)).toBe('ParáAmazonas');
+    expect(zeroNote(container)).toEqual([]);
+    expect(rows(container)[1].slice(3, 5)).toEqual(['+100%', '+41,4%']);   // Amazonas, 2 → 4 mil t
+  });
+
+  it.each([
+    ['zeros in every year', { 2019: 0, 2020: 0, 2021: 0 }],
+    ['zeros and a gap', { 2019: 0, 2020: null, 2021: 0 }],
+  ])('in the index, %s: the others keep their base, and the zero place is named', (_caso, valores) => {
+    amazonas(valores);
+    const { container } = render(<Harness initial={{ items: PA_AM, mode: 'index' }} />);
+    expect(overlines(container)).toContain('Índice · base 100 em 2019');
+    expect(frases(container)).toEqual([]);
+    expect(lastChart().series[0].data.map((p) => p.v)).toEqual([100, 200, 300]);    // Pará
+    expect(lastChart().series[1].data.map((p) => p.v)).toEqual([null, null, null]); // Amazonas: no line
+    expect(legend(container)).toBe('ParáAmazonas · nenhum ano acima de zero');
+    expect(zeroNote(container)).toHaveLength(1);
+  });
+
+  it('every place at zero: in the index a sentence about the base; in Valores the zeros are drawn', () => {
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.map((r) => (r.uf === 'PA' ? r : { ...r, value: 0 })),
+      products: [{ code: 'p0', family: 'mass' }],
+    }) };
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'AM' }, { level: 'uf', code: 'SP' }],
+      mode: 'index' }} />);
+    expect(container.querySelector('.mlc')).toBeNull();
+    expect(frases(container)).toEqual(['Nenhum ano de 2019–2021 serve de base 100: o índice precisa de um ano acima de zero.']);
+    // The legend gives each place its reason; the sentence does not repeat it.
+    expect(legend(container)).toBe('Amazonas · nenhum ano acima de zeroSão Paulo · nenhum ano acima de zero');
+    expect(zeroNote(container)).toEqual(['Nenhum ano acima de zero na janela: Amazonas, São Paulo. De zero a zero não há '
+      + 'variação a medir, por isso eles ficam fora do índice, da variação acumulada, do crescimento médio e da correlação.']);
+    fireEvent.click(button(container, 'Valores'));
+    expect(lastChart().series.map((s) => s.data.map((p) => p.v))).toEqual([[0, 0, 0], [0, 0, 0]]);
+    expect(frases(container)).toEqual([]);
+  });
+
+  it('a place still on its way: no sentence about the base, since its data are not known', () => {
+    stub({ muniRows: null });
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.map((r) => (r.uf === 'SP' ? { ...r, value: 0 } : r)),
+      products: [{ code: 'p0', family: 'mass' }],
+    }) };
+    const { container } = render(<Harness initial={{ items: [{ level: 'uf', code: 'SP' }, { level: 'municipio', code: '1501402' }],
+      mode: 'index' }} />);
+    expect(container.querySelector('.mlc')).toBeNull();
+    expect(frases(container)).toEqual([]);
+    expect(legend(container)).toBe('São Paulo · nenhum ano acima de zeroBelém (PA) · carregando…');
+  });
+
+  it('in nominal R$ across a reform, a place at zero since the cut says since when', () => {
+    // A reform in 2020: Amazonas had a value in 2019, in the old currency, and none above zero since.
+    amazonas({ 2019: 20, 2020: 0, 2021: 0 }, { valueEraBreaks: [2020] });
+    const { container } = render(<Harness initial={{ items: PA_AM, mode: 'index' }} />);
+    expect(overlines(container)).toContain('Índice · base 100 em 2020');
+    expect(lastChart().series[0].data).toEqual([{ y: 2020, v: 100 }, { y: 2021, v: 150 }]);   // Pará
+    expect(legend(container)).toBe('ParáAmazonas · nenhum ano acima de zero desde 2020');
+    expect(zeroNote(container)).toEqual(['Nenhum ano acima de zero desde 2020: Amazonas. De zero a zero não há '
+      + 'variação a medir, por isso ele fica fora do índice, da variação acumulada, do crescimento médio e da correlação.']);
   });
 });

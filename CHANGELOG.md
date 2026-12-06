@@ -18,8 +18,9 @@ tem linha da PAM antes de 2013; Pinto Bandeira (RS) não tem de 2002 a 2012; Ror
 da soja em 1993. Cada um desses anos era desenhado como 0, e um lugar sem linha no último ano lia
 "-100%" de variação. O Perfil do território já lia esses anos como lacuna (v1.108.35): as duas
 perspectivas passam a ler a mesma ausência do mesmo jeito. Junto, três achados vizinhos da mesma
-família, cada um medido antes de mudar, e o gráfico vazio que a leitura de tela mostrou, com um
-vizinho dele: o lugar sem dado que tirava o índice dos outros.
+família, cada um medido antes de mudar, e o gráfico vazio que a leitura de tela mostrou, com os
+vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, que tiravam o
+índice dos outros nos dois comparativos.
 
 ### Corrigido
 - **Comparativo entre territórios: o ano sem linha é lacuna.**
@@ -55,9 +56,50 @@ vizinho dele: o lugar sem dado que tirava o índice dos outros.
     medidos acima, é o caso de Mato Grosso do Sul ao lado de Paraíso das Águas, de 2003 a 2012.
   - Agora o lugar sem dado sai da busca, como o produto sem valor sai no Comparativo entre
     produtos.
-  - Quando ainda assim nenhum ano serve de base (um lugar registra 0 em todos os anos), o índice
-    não desenha um gráfico vazio. Uma frase diz que nenhum ano do período serve de base 100,
-    porque o índice precisa de um ano em que nenhum território registre zero nem fique sem dado.
+  - Quando ainda assim nenhum ano serve de base, o índice não desenha um gráfico vazio: uma frase
+    toma o lugar dele (ver o item seguinte).
+- **Comparativo entre territórios e Comparativo entre produtos: um lugar ou produto em zero em
+  todos os anos não tira o índice dos outros.**
+  - Medido na produção (só leitura), de 2015 a 2024. A SIDRA publica uma linha com 0 onde o lugar
+    não produz: a castanha de caju fica em 0 nos dez anos em 16 UFs, o açaí em 11, o café em 7 e a
+    soja em Sergipe. No Comparativo entre produtos, sem recorte, o Pinheiro brasileiro (madeira em
+    tora), do PEVS, tem valor 0 nos dez anos e quantidade em todos; num recorte do Amapá, as
+    codornas têm 0 cabeças.
+  - O ano-base comum exige um ano acima de zero em cada série. Com um lugar ou produto assim,
+    nenhum ano servia: no índice, a frase tomava o lugar do gráfico; em Valores, a variação
+    acumulada e o crescimento médio de todos liam "—", sem dizer por quê.
+  - Agora ele sai da busca, como o que não tem dado, e os outros ficam com índice e crescimento.
+    Vale para só zeros e para zeros com lacuna.
+  - Ele é nomeado com o motivo.
+    - No Comparativo entre territórios, a legenda diz "nenhum ano acima de zero" ao lado do nome,
+      nos dois modos, e uma nota abaixo da tabela diz: "Nenhum ano acima de zero na janela:
+      Amazonas. De zero a zero não há variação a medir, por isso ele fica fora do índice, da
+      variação acumulada, do crescimento médio e da correlação." Em Valores, a linha dele segue
+      desenhada em 0: é um zero medido.
+    - No Comparativo entre produtos, ele sai do gráfico e da legenda, como o produto sem valor, e
+      a mesma nota fica abaixo do gráfico, com o CAGR no lugar do crescimento médio.
+    - Em reais nominais, numa janela que atravessa uma reforma, a busca parte da moeda atual, e o
+      texto diz "desde 1994" no lugar de "na janela".
+  - A frase do índice sem base mudou, porque o lugar em zero já não entra na conta. Com lugares
+    acima de zero cujos anos não coincidem, ela os nomeia: "…o índice precisa de um ano em que
+    Pará e Amazonas estejam acima de zero ao mesmo tempo." Sem nenhum lugar acima de zero, diz "o
+    índice precisa de um ano acima de zero.", e a legenda dá o motivo de cada lugar. Esse último
+    caso só é dito quando todos os lugares já carregaram: um lugar a caminho pode trazer o ano que
+    falta.
+  - No Comparativo entre produtos, a correlação do produto em zero é "—". Sem essa guarda, com ele
+    fora do gráfico e só rebanhos desenhados, a correlação passa a ser por cabeças, e a tonelagem
+    dele ganharia um número.
+- **Comparativo entre produtos: produtos cujos anos acima de zero não coincidem não desenham um
+  gráfico vazio.**
+  - Medido na produção: no MDIC COMEX, na exportação, o código 08052000 (tangerinas) tem valor de
+    1997 a 2016 e o 08052100 (mandarinas) de 2017 em diante, quando a NCM desdobrou o código; o
+    mesmo com os limões na importação (08053000 até 2001, 08055000 desde 2002). Escolhidos juntos,
+    não há ano-base comum, e o gráfico desenhava os eixos em volta de nada, com o rótulo "índice
+    (—=100)".
+  - Uma frase toma o lugar do gráfico: "Nenhum ano de 2015–2018 serve de base 100: o índice precisa
+    de um ano em que todos os produtos da legenda estejam acima de zero ao mesmo tempo." A legenda
+    fica, como a lista de que a frase fala. Os nomes do COMEX são longos e têm vírgulas, por isso a
+    frase não os enumera, como faz a do Comparativo entre territórios.
 - **Ranking em barras: a ponta da barra não escreve "0" para um valor acima de zero.**
   - Depois das reformas monetárias, o real nominal de antes de 1994 é minúsculo. No ranking de
     UFs da soja (PAM) em reais nominais, as dez pontas liam "0" de 1974 a 1981, ao lado de barras
@@ -88,11 +130,16 @@ vizinho dele: o lugar sem dado que tirava o índice dos outros.
   como todo outro texto ao passar o mouse.
 
 ### Testes
-- 23 testes novos e 7 alterados de propósito.
+- 35 testes novos e 7 alterados de propósito.
   - `ViewTerritoryCompare.test.jsx`, 7 novos: a frase no lugar do gráfico e da legenda (dois
     lugares, um lugar, no índice e na correção que não alcança o período), o lugar sem dado fora
     do ano-base, a frase do índice sem base e o lugar cuja leitura falhou, sem gráfico e sem
-    frase.
+    frase. O da frase do índice sem base usa anos acima de zero que não coincidem, porque o lugar
+    em zero já não chega a ela.
+  - `ViewTerritoryCompare.test.jsx`, 6 novos, e `ViewProductCompare.cov.test.jsx`, 6 novos: o
+    lugar ou produto em zero (só zeros, e zeros com lacuna) fora do ano-base e nomeado, nos dois
+    modos; todos em zero; um lugar ainda a caminho; o corte da moeda; a correlação dos rebanhos
+    sem a tonelagem do produto em zero; e os produtos cujos anos acima de zero não coincidem.
   - `territoryCompare.test.js` e `ViewTerritoryCompare.test.jsx`: o ano sem linha (antes de o
     município existir, no meio da série, no último ano), a quantidade que nenhuma linha traz e a
     linha com 0, que continua zero medido. Os alterados fixavam o zero: o ano sem linha, Belém sem
@@ -112,6 +159,11 @@ vizinho dele: o lugar sem dado que tirava o índice dos outros.
 - Contraprova dos 7 testes da frase e do ano-base, com o código desta versão antes deles: os 7
   falham. Em 5, o gráfico é desenhado; em 1, não há frase; em 1, o título diz "sem ano-base
   comum". Os 25 testes que o arquivo já tinha passam.
+- Contraprova dos 12 testes do lugar ou produto em zero e do teste da frase reescrito, com os dois
+  comparativos do commit anterior a esta correção (874b35b): os 13 falham. No Comparativo entre
+  produtos, 5 leem "sem ano-base comum" e 1 desenha o gráfico vazio. No Comparativo entre
+  territórios, 3 ficam sem ano-base, 1 perde o "(desde 2019)" da coluna e 3 mostram a frase
+  antiga. Os 58 testes que os dois arquivos já tinham passam.
 
 ### Validação
 - O ranking de UFs da soja (PAM) em reais nominais, de 1974 a 1995, nos dois modos de escala,
@@ -151,11 +203,6 @@ vizinho dele: o lugar sem dado que tirava o índice dos outros.
   mapa de calor escreve 0 num mês sem linha, mas a média do mesmo mês no Perfil sazonal médio
   deixa esses anos de fora. Um código exportado em março em um só de dez anos: o mapa mostra um
   valor e nove zeros em março, e o perfil dá como média de março o valor daquele ano.
-- Visto ao corrigir o ano-base, não medido: um lugar que registra 0 em todos os anos da janela
-  também deixa a busca sem ano-base. Em Valores o gráfico desenha, mas a tabela mostra "—" na
-  variação acumulada e no crescimento médio de todos os lugares, sem dizer por quê. O Comparativo
-  entre produtos faz o mesmo com um produto em 0. Tirar esse lugar da busca pede uma decisão:
-  ele some do índice e precisa ser nomeado. Fica registrado, sem mudança nesta versão.
 
 ## [1.108.37] - 2026-12-05
 
