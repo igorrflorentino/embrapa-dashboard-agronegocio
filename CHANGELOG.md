@@ -527,11 +527,11 @@ produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por U
 - **Contraprova da operação de 0 kg**: com a condição da primeira versão desta etapa (peso acima
   de zero, no recorte e no Brasil), os 2 casos novos falham por `[] == [2001]`. Os 2 casos de x ÷ 0
   com peso acima de zero passam nas duas.
-- Na árvore desta versão, sobre a da v1.108.40 com o main v1.108.37 mesclado (b40120b, a ponta
-  do #632): vitest, 2.719 passando em 117 arquivos (os 2.661 de lá e 58 a mais), com a
-  cobertura acima dos mínimos (90,73% das instruções, 82,7% dos ramos, 89,41% das funções,
-  93,11% das linhas), numa rodada só. pytest, 2.785 passando (os 2.737 de lá e 48 a mais; 15
-  pulados no Windows, que só rodam no Linux), cobertura de 99,34%. O `diff-cover` contra b40120b
+- Na árvore desta versão, sobre a da v1.108.40 com o main v1.108.39 mesclado (ccfbd8c, a ponta
+  do #632): vitest, 2.824 passando em 118 arquivos (os 2.766 de lá e 58 a mais), com a
+  cobertura acima dos mínimos (90,90% das instruções, 83,11% dos ramos, 89,61% das funções,
+  93,22% das linhas), numa rodada só. pytest, 2.785 passando (os 2.737 de lá e 48 a mais; 15
+  pulados no Windows, que só rodam no Linux), cobertura de 99,34%. O `diff-cover` contra ccfbd8c
   dá 100% das 180 linhas mensuráveis que esta versão muda no servidor e das 158 que muda no
   painel (lido do `clover.xml` do vitest, que conta também as linhas de condição e de função).
   Cada decisão de 2026-12-05, sozinha, também dá 100%: a do 0% exato, 4 e 16 linhas; a do
@@ -567,6 +567,8 @@ produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por U
     consultas, pelas mesmas chaves. A produção do país sai dos componentes que já estão na
     memória.
 - **Build: nenhum.** Esta versão não muda `dbt/**` nem `config.py`.
+- **Leituras de tela**, feitas junto com as do #632: o custo, contado uma vez só, está na
+  v1.108.40 (a busca das respostas, 840 MiB; a leitura na tela, 210 MiB).
 - O trabalho desta versão faturou cerca de 3,8 GiB, quase tudo no mínimo de 10 MB por consulta: a
   sonda antes/depois, 72 respostas em cada versão, 2,56; a medição da cobertura por código, 0,54;
   a medição por UF, 0,19; a do rendimento pareado, 0,14; a das linhas sem quantidade, 0,06; as
@@ -587,6 +589,45 @@ produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por U
   também. No intervalo da janela do país (17h15–19h10 UTC), todas as consultas são desta medição;
   no da primeira reprodução do piso, 22 consultas de leitura de tela de outra sessão (0,19 GiB)
   ficam de fora.
+
+### Validação
+- Lido numa prévia local em 2026-12-06, entre 20h41 e 20h49 UTC, contra a produção (só leitura) e
+  sem build no meio, com a cabeça deste branch de então (9ddcf4c) ao lado da cabeça do #632 de
+  então (b40120b), cada uma com o seu servidor: o Python e o painel do próprio commit, porque esta
+  versão muda a API e não só o painel. As leituras vieram logo depois das do #632, na mesma
+  rodada. Cada cena trazia, escritos antes da leitura, o que se esperava ler nos dois lados e cada
+  mudança, contada por indicador, nota, tabela, cartão, mapa ou série de gráfico (a série conta
+  uma vez, com os anos que mudaram): as oito cenas conferiram, numa tentativa cada, com as 169
+  mudanças anunciadas e nenhuma outra, e as 32 afirmações deste CHANGELOG e do PR que a tela
+  mostra. A tela inteira foi comparada entre os dois lados (indicadores, títulos, tabelas, notas,
+  o mapa e cada ponto dos gráficos), e nada mudou fora do que foi contado.
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | Coeficiente de exportação, milho em grão, Paraíba | "44,3%", acumulado 2019–2019, sobre 39 mil t | "1,0%", acumulado 1997–2025, o mesmo que a UF tem no recorte Brasil, sobre 1.671 mil t; a nota "Nenhuma operação registrada em 1997–2018 e 2020–2025" diz que esses anos são 0% | 27 |
+  | castanha-de-caju, Rio de Janeiro | "22,9%", acumulado 1999–2025, sobre "0 mil t" | "—", e a produção "—", "incompleta · falta uma das quantidades": 2013–2015 ficam fora, sem a quantidade da extração vegetal (nativa); 2007–2011 e 2018–2025 são exportação sem produção, lacuna no gráfico; 1997–1998, 2000 e 2005 são 0%; a UF sai da tabela e fica sem cor no mapa | 31 |
+  | castanha-de-caju, Distrito Federal | "—", acumulado 2022–2025, sobre "0 mil t" | "—", acumulado 1997–2025, e a produção "—", incompleta; as notas dizem por quê: 1997–2016 ficam fora, sem a quantidade da extração vegetal (nativa); nenhuma operação em 1997–2021; exportação sem produção em 2022–2025 | 20 |
+  | açaí, Acre | a tela vazia: "—", "acumulado —" | "0,0%", acumulado 2018–2025, sobre 36 mil t (extração 35,3, lavoura 0,6); o AC entra no mapa e na tabela, e a nota diz que 2018–2025 são 0% | 24 |
+  | açaí, Goiás | "acumulado —" | acumulado 2018–2025, e a nota "Nesse período esta UF não produziu nem exportou nada: não há coeficiente."; GO entra no mapa, sem cor | 18 |
+  | castanha-do-pará, Minas Gerais | "—", sem o motivo, acumulado 2017–2025 | "—", "produção pequena demais para a fração representar a UF", acumulado 1997–2025; a nota "Fora do ranking por produção" nomeia MG (0,005 mil t), abaixo de 0,01% da produção do país (0,094 mil t); exportação sem produção em 2017–2025 | 21 |
+  | soja, Pernambuco | "9.341,9%", sobre 1,0 mil t produzidas e 93,4 mil t exportadas; no mapa, "9,3 mil" | "—", "produção pequena demais para a fração representar a UF": a nota nomeia PE (1,0 mil t), abaixo de 0,01% da produção do país (234,0 mil t); exportação sem produção em 17 anos, 2022 incluído, com 0 kg; a UF sai da tabela e fica sem cor no mapa | 28 |
+  | Produtividade (PAM), na cultura de abertura (abacaxi), Brasil | — | igual, leitura por leitura (51), e sem nota de cobertura do rendimento | 0 |
+
+  - Em toda cena do coeficiente, o cartão "Quanto vem de mata nativa e quanto vem de lavoura"
+    passa a "Quanto vem da extração e quanto vem da lavoura", ou, quando o agrupamento só tem
+    código numa pesquisa, a "Toda a produção vem da lavoura" (milho, soja) ou "Toda a produção vem
+    da extração" (castanha-do-pará); o "UF mais interna" passa de "produção concentrada em 1 UF"
+    a "recorte de 1 UF"; o acumulado passa à janela do país; e a nota sobre as duas pesquisas vira
+    a legenda da composição, com o nome de cada metade, ou diz de qual pesquisa vem toda a
+    produção.
+  - A cabeça lida foi 9ddcf4c. Depois dela, este branch recebeu por merge a ponta do #632
+    (ccfbd8c: o `main` v1.108.38 e v1.108.39, a renumeração para 1.108.40 e a Validação dele), as
+    sete citações do #632 passaram a v1.108.40, e a data desta entrada passou a 2026-12-06. O diff
+    próprio do branch contra o #632, fora o CHANGELOG e os arquivos de versão, é o mesmo que foi
+    lido: 20 arquivos e 4.448 linhas, idênticas com 1.108.40 lido como 1.108.35. As cenas não
+    foram relidas sobre a árvore mesclada.
+  - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
+    computador local, junto com as do #632.
 
 ### Notas
 - Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
