@@ -147,8 +147,13 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // formatCountQty whatever the family, so a crop that reached them (a window with no value,
   // see isStock) was multiplied as a count and labelled "un".
   const fmtQty = (q) => window.formatProductQty(prod, q, conv);
-  // A sparkline draws an absent point as a zero (Sparkline.jsx reads `Math.min(null, …)` as
-  // 0), so each card gets only the points that exist; with fewer than two, no line at all.
+  // Each card gets only the years that carry the measure. The filter was born when the
+  // sparkline drew an absent point as a zero; it no longer does (Sparkline.jsx leaves the
+  // point out and keeps an empty slot for a year missing inside the series), so what the
+  // filter still changes is the ends: absent first and last years are trimmed, the line spans
+  // the card from the first year with a value to the last, and the dot on the right marks the
+  // last year WITH a value, which is not always the year the card's number is about (`last`,
+  // whose number may read "—"). With fewer than two values, the card shows no line.
   const presentes = (serie, chave) => serie.filter(d => Number.isFinite(d[chave]));
   // The price's denominator: ONE of the unit the quantity is shown in — "R$ por ovo", "R$/kg".
   // It was the family's base unit (prod.unit), so every count read "/un", and with kg chosen

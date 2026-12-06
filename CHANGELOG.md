@@ -7,6 +7,203 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.42] - 2026-12-04
+
+**Comparativo entre territórios: um ano sem registro é lacuna, não zero.** A perspectiva
+desenhava 0 num ano em que o lugar não tem linha nenhuma, por uma decisão escrita no código (o
+cubo é esparso). Medido antes de mudar, nos dados de produção (só leitura): o zero que a fonte
+mede chega como uma linha com 0 (o cubo municipal da soja no Acre traz 878 linhas com valor e
+massa 0), e um ano sem linha é um ano sem dado. Paraíso das Águas (MS), instalado em 2013, não
+tem linha da PAM antes de 2013; Pinto Bandeira (RS) não tem de 2002 a 2012; Roraima não tem linha
+da soja em 1993. Cada um desses anos era desenhado como 0, e um lugar sem linha no último ano lia
+"-100%" de variação. O Perfil do território já lia esses anos como lacuna (v1.108.35): as duas
+perspectivas passam a ler a mesma ausência do mesmo jeito. Junto, três achados vizinhos da mesma
+família, cada um medido antes de mudar, e o gráfico vazio que a leitura de tela mostrou, com os
+vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, que tiravam o
+índice dos outros nos dois comparativos.
+
+### Corrigido
+- **Comparativo entre territórios: o ano sem linha é lacuna.**
+  - Vale para o valor e para as quantidades (massa, volume e contagens). A quantidade somava
+    `r[campo] || 0` e lia 0 t num ano em que nenhuma linha trazia a medida.
+  - Na tabela, um lugar sem linha no último ano lia "R$ 0", "-100%", "-100,0%" e "0%"; agora lê
+    "—" nas quatro colunas. A variação acumulada, o crescimento médio ao ano, a participação no
+    país, o índice (base 100) e a correlação já tratavam o nulo como ausência; o ano-base comum
+    continua exigindo valor acima de zero em todos os lugares que têm linha.
+  - Um município sem nenhuma linha no período não tem linha a desenhar, e a legenda diz "sem
+    dado no período". Era uma linha em 0.
+- **Comparativo entre territórios: sem nada a desenhar, uma frase no lugar do gráfico.**
+  - Visto na leitura de tela: quando nenhum lugar tinha valor no período, o gráfico ficava vazio,
+    com um eixo de -1 a 4 R$ milhões que não media nada. Antes desta versão, as linhas em 0
+    escondiam o caso.
+  - Como no Perfil do produto, uma frase toma o lugar do gráfico: "Nenhum ano de 2003–2012 tem
+    dados dos territórios escolhidos." Com um lugar só, ela o nomeia, como o Perfil nomeia o
+    produto.
+  - A frase também toma o lugar da legenda, que diria o mesmo ao lado de cada nome, com pontos
+    coloridos de linhas que não existem. A tabela segue com uma linha por lugar, com "—" nas
+    quatro colunas de números.
+  - Numa correção que não alcança nenhum ano com registro (a PAM pelo IPCA de 1974 a 1979), há
+    linhas e não há valor. A frase diz então "Nenhum ano de 1974–1979 tem valor nesta
+    convenção.", como a nota do alto da tela, que lê a mesma lacuna. "Sem dados" a
+    contradiria.
+  - Enquanto um lugar carrega, ou se a leitura dele falhou, não há gráfico nem frase: o dado
+    dele não é conhecido, e a legenda diz onde cada lugar está.
+- **Comparativo entre territórios: um lugar sem dado no período não tira o índice dos outros.**
+  - Visto no código, ao corrigir o gráfico vazio. O ano-base comum exige valor acima de zero em
+    todos os lugares, e o lugar sem dado nenhum entrava na busca. Com ele, nenhum ano servia de
+    base: os outros lugares ficavam sem índice e, na tabela, sem a variação acumulada e o
+    crescimento médio ao ano. Antes desta versão era igual, com a linha em 0. Pelos dados
+    medidos acima, é o caso de Mato Grosso do Sul ao lado de Paraíso das Águas, de 2003 a 2012.
+  - Agora o lugar sem dado sai da busca, como o produto sem valor sai no Comparativo entre
+    produtos.
+  - Quando ainda assim nenhum ano serve de base, o índice não desenha um gráfico vazio: uma frase
+    toma o lugar dele (ver o item seguinte).
+- **Comparativo entre territórios e Comparativo entre produtos: um lugar ou produto em zero em
+  todos os anos não tira o índice dos outros.**
+  - Medido na produção (só leitura), de 2015 a 2024. A SIDRA publica uma linha com 0 onde o lugar
+    não produz: a castanha de caju fica em 0 nos dez anos em 16 UFs, o açaí em 11, o café em 7 e a
+    soja em Sergipe. No Comparativo entre produtos, sem recorte, o Pinheiro brasileiro (madeira em
+    tora), do PEVS, tem valor 0 nos dez anos e quantidade em todos; num recorte do Amapá, as
+    codornas têm 0 cabeças.
+  - O ano-base comum exige um ano acima de zero em cada série. Com um lugar ou produto assim,
+    nenhum ano servia: no índice, a frase tomava o lugar do gráfico; em Valores, a variação
+    acumulada e o crescimento médio de todos liam "—", sem dizer por quê.
+  - Agora ele sai da busca, como o que não tem dado, e os outros ficam com índice e crescimento.
+    Vale para só zeros e para zeros com lacuna.
+  - Ele é nomeado com o motivo.
+    - No Comparativo entre territórios, a legenda diz "nenhum ano acima de zero" ao lado do nome,
+      nos dois modos, e uma nota abaixo da tabela diz: "Nenhum ano acima de zero na janela:
+      Amazonas. De zero a zero não há variação a medir, por isso ele fica fora do índice, da
+      variação acumulada, do crescimento médio e da correlação." Em Valores, a linha dele segue
+      desenhada em 0: é um zero medido.
+    - No Comparativo entre produtos, ele sai do gráfico e da legenda, como o produto sem valor, e
+      a mesma nota fica abaixo do gráfico, com o CAGR no lugar do crescimento médio.
+    - Em reais nominais, numa janela que atravessa uma reforma, a busca parte da moeda atual, e o
+      texto diz "desde 1994" no lugar de "na janela".
+  - A frase do índice sem base mudou, porque o lugar em zero já não entra na conta. Com lugares
+    acima de zero cujos anos não coincidem, ela os nomeia: "…o índice precisa de um ano em que
+    Pará e Amazonas estejam acima de zero ao mesmo tempo." Sem nenhum lugar acima de zero, diz "o
+    índice precisa de um ano acima de zero.", e a legenda dá o motivo de cada lugar. Esse último
+    caso só é dito quando todos os lugares já carregaram: um lugar a caminho pode trazer o ano que
+    falta.
+  - No Comparativo entre produtos, a correlação do produto em zero é "—". Sem essa guarda, com ele
+    fora do gráfico e só rebanhos desenhados, a correlação passa a ser por cabeças, e a tonelagem
+    dele ganharia um número.
+- **Comparativo entre produtos: produtos cujos anos acima de zero não coincidem não desenham um
+  gráfico vazio.**
+  - Medido na produção: no MDIC COMEX, na exportação, o código 08052000 (tangerinas) tem valor de
+    1997 a 2016 e o 08052100 (mandarinas) de 2017 em diante, quando a NCM desdobrou o código; o
+    mesmo com os limões na importação (08053000 até 2001, 08055000 desde 2002). Escolhidos juntos,
+    não há ano-base comum, e o gráfico desenhava os eixos em volta de nada, com o rótulo "índice
+    (—=100)".
+  - Uma frase toma o lugar do gráfico: "Nenhum ano de 2015–2018 serve de base 100: o índice precisa
+    de um ano em que todos os produtos da legenda estejam acima de zero ao mesmo tempo." A legenda
+    fica, como a lista de que a frase fala. Os nomes do COMEX são longos e têm vírgulas, por isso a
+    frase não os enumera, como faz a do Comparativo entre territórios.
+- **Ranking em barras: a ponta da barra não escreve "0" para um valor acima de zero.**
+  - Depois das reformas monetárias, o real nominal de antes de 1994 é minúsculo. No ranking de
+    UFs da soja (PAM) em reais nominais, as dez pontas liam "0" de 1974 a 1981, ao lado de barras
+    de comprimentos diferentes; 9 em 1982, 7 em 1983, 2 em 1984 e 1 em 1985. Com a escala
+    automática, também o Distrito Federal em 1992 (R$ 28 mil, lido em milhões).
+  - `ptBrFigure`, em `_base.jsx`, escreve com as casas de sempre e, quando elas arredondam um
+    valor que não é zero para um texto só de zeros, com as casas que o primeiro algarismo
+    significativo pede: a regra do `ptBrHoverNumber`. Em 1974, o Rio Grande do Sul passa a
+    "0,001" e o Tocantins a "0,00000004". O `ptBrMagnitude` e o modo sem magnitude do `BarChart`
+    passam por ela. Fora desse caso, o texto é o de antes, caractere por caractere.
+- **O eixo de valores nomeia cada marca.** O `ptBrValueTicks` entregava ao `ptBrMagnitude` o
+  índice do `map` como número de casas, e a marca k tinha até k casas por acaso. O eixo de 1974
+  do mesmo ranking, com marcas a cada R$ 0,0005, lia "0 · 0 · 0 · 0,002"; agora lê "0 · 0,0005 ·
+  0,001 · 0,0015". As casas vêm do passo do eixo. Um eixo cujo passo é ao menos um décimo da
+  unidade lia certo e lê igual.
+- **Áreas empilhadas: o ano que falta numa camada lê "—" ao passar o mouse.** O Plotly empilha
+  como zero o ano que uma camada não tem, com um ponto que ele mesmo insere, sem lugar nos dados
+  dela, e o texto caía no "-" do próprio Plotly, com um aviso no console. Agora cada camada recebe
+  todos os anos da pilha, com nulo onde não tem valor: o desenho é o mesmo, e o texto diz "—".
+  Medido no histórico inteiro, com todos os produtos, só Valor e volume chega lá: 1.349 pontos em
+  73 das 118 camadas do MDIC COMEX, 936 em 56 das 90 do UN COMTRADE e 55 em 2 das 14 da PAM;
+  nenhum no PEVS e no PPM. A Qualidade dos dados e o Valor agregado já dão a cada camada todos os
+  anos.
+- **Sankey e mapa de calor mês × ano: o número padrão do texto ao passar o mouse vem do
+  `ptBrHoverNumber`.** O `maximumFractionDigits: 2` escrevia "0" abaixo de 0,005. O padrão do
+  mapa de calor não tem uso hoje (a Sazonalidade e tendências passa o seu); o do Sankey é o do
+  Balanço da cadeia, uma demonstração com valores ilustrativos, que passa a mostrar duas casas,
+  como todo outro texto ao passar o mouse.
+
+### Testes
+- 35 testes novos e 7 alterados de propósito.
+  - `ViewTerritoryCompare.test.jsx`, 7 novos: a frase no lugar do gráfico e da legenda (dois
+    lugares, um lugar, no índice e na correção que não alcança o período), o lugar sem dado fora
+    do ano-base, a frase do índice sem base e o lugar cuja leitura falhou, sem gráfico e sem
+    frase. O da frase do índice sem base usa anos acima de zero que não coincidem, porque o lugar
+    em zero já não chega a ela.
+  - `ViewTerritoryCompare.test.jsx`, 6 novos, e `ViewProductCompare.cov.test.jsx`, 6 novos: o
+    lugar ou produto em zero (só zeros, e zeros com lacuna) fora do ano-base e nomeado, nos dois
+    modos; todos em zero; um lugar ainda a caminho; o corte da moeda; a correlação dos rebanhos
+    sem a tonelagem do produto em zero; e os produtos cujos anos acima de zero não coincidem.
+  - `territoryCompare.test.js` e `ViewTerritoryCompare.test.jsx`: o ano sem linha (antes de o
+    município existir, no meio da série, no último ano), a quantidade que nenhuma linha traz e a
+    linha com 0, que continua zero medido. Os alterados fixavam o zero: o ano sem linha, Belém sem
+    2020 e o município sem nenhuma linha.
+  - `csvExport.cov.test.js`, um alterado: a linha do arquivo de Belém em 2020, ano sem linha no
+    cubo, fixava `0;0;0`. Agora fixa o valor vazio e a massa e o volume ainda em 0, até o #626.
+  - `_base.figure.test.js`, novo: o `ptBrFigure`, a ponta da barra e as marcas do eixo, com
+    varreduras de 10⁻⁹ a 10¹³ nos dois sinais. Nenhum texto que lia um número diferente de zero
+    mudou, e toda marca nomeia o próprio valor.
+  - `BarChart.test.jsx`, `StackedArea.test.jsx`, `SankeyChart.test.jsx` e
+    `MonthYearHeatmap.test.jsx`: a ponta da barra nos dois modos, a camada com todos os anos e o
+    número padrão dos dois formatadores. Os alterados fixavam o texto antigo ("0 US$", "2 US$").
+- Contraprova: com o código anterior a esta mudança e os testes novos, 21 dos 23 falham. Os 2 que
+  passam são guardas do que não muda: a linha com 0 continua 0, e a ponta que lia um número
+  diferente de zero lê igual. Na varredura do eixo, o código anterior tem 316 marcas que não
+  nomeiam o próprio valor.
+- Contraprova dos 7 testes da frase e do ano-base, com o código desta versão antes deles: os 7
+  falham. Em 5, o gráfico é desenhado; em 1, não há frase; em 1, o título diz "sem ano-base
+  comum". Os 25 testes que o arquivo já tinha passam.
+- Contraprova dos 12 testes do lugar ou produto em zero e do teste da frase reescrito, com os dois
+  comparativos do commit anterior a esta correção (874b35b): os 13 falham. No Comparativo entre
+  produtos, 5 leem "sem ano-base comum" e 1 desenha o gráfico vazio. No Comparativo entre
+  territórios, 3 ficam sem ano-base, 1 perde o "(desde 2019)" da coluna e 3 mostram a frase
+  antiga. Os 58 testes que os dois arquivos já tinham passam.
+
+### Validação
+- O ranking de UFs da soja (PAM) em reais nominais, de 1974 a 1995, nos dois modos de escala,
+  lido pela API (só leitura) e passado pelos formatadores de verdade antes e depois: mudaram 25 das
+  44 leituras (ano × modo), as de 1974 a 1985 e a de 1992 com escala automática. De 1986 em
+  diante, iguais.
+- Conferido numa prévia local contra a produção (só leitura), em 2026-12-05, com o código do
+  `main` (d98ab12) e o desta versão antes da frase que troca o gráfico vazio:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | Perfil do produto, soja (PAM), R$ nominal, ranking de UFs de 1974, nas duas escalas | as dez pontas liam "0"; o eixo, "0 · 0 · 0" | de "0,001" (RS) a "0,00000004" (TO); o eixo, "0 · 0,0005 · 0,001" |
+  | o mesmo ranking em 1992 | com a escala automática, a ponta do DF lia "0" | "0,03"; as outras nove pontas e a escala fixa inteira, iguais |
+  | Comparativo entre territórios (PAM), Paraíso das Águas (MS) e Pinto Bandeira (RS), de 1995 a 2025 | 0 nos anos sem linha: Paraíso das Águas de 1995 a 2012, Pinto Bandeira de 1995 a 2000 e de 2002 a 2012 | lacuna nesses anos, e o 2001 de Pinto Bandeira, entre duas lacunas, ganha o marcador de ponto isolado; a tabela e a correlação (0,14), iguais |
+  | o mesmo par, de 2003 a 2012, sem linha nenhuma | duas linhas em 0; na tabela, "R$ 0" e "0%" | nenhuma linha, e a legenda diz "sem dado no período" ao lado de cada nome; na tabela, "—" |
+  | Pinto Bandeira e Bento Gonçalves (RS), 2001 e 2002 | Pinto Bandeira, sem linha em 2002, lia "R$ 0", "-100%", "-100,0%" e "0%" | "—" nas quatro colunas |
+  | soja (PAM), Roraima e Mato Grosso, de 1985 a 1993 | Roraima em 0 nos nove anos; na tabela, "R$ 0" e "0%" | de 1985 a 1992, anos que a fonte registra com 0, continua 0; 1993, sem linha, vira lacuna, e a tabela lê "—" |
+
+  - Na tela, o eixo do ranking de 1974 mostra três marcas, e não as quatro do texto acima.
+  - As capturas de antes e depois estão na pasta de notas das sessões, no computador local.
+  - A cena de 2003 a 2012 mudou depois dessa leitura: o gráfico vazio e a legenda dão lugar à
+    frase (ver Corrigido). A leitura da cena nova na tela ainda não foi feita.
+
+### Notas
+- O comentário do `presentes`, no Perfil do produto, foi reescrito. Dizia que o minigráfico
+  desenha ausência como zero, o que deixou de valer na v1.108.35. O filtro ainda muda as pontas:
+  corta os anos sem valor do começo e do fim, e o ponto da direita marca o último ano com valor,
+  que nem sempre é o ano do número do cartão. Fica registrado, sem mudança de comportamento.
+- O marcador de ponto isolado num eixo de rótulos (Notas da v1.108.35) foi procurado na base, e o
+  caso hoje não existe. Dos 29 lugares que desenham os quatro gráficos de linha, só o Perfil
+  sazonal médio, da Sazonalidade e tendências, desenha rótulos (os meses), e as doze médias dele
+  nunca chegam nulas: o servidor dá 0 ao mês sem linha em ano nenhum, e a tela troca nulo por 0.
+  Sem nulo não há lacuna, e sem lacuna não há ponto isolado.
+- O arquivo CSV do Comparativo entre territórios acompanha a tela a partir do #626. Até lá, no ano
+  que agora é lacuna, a coluna de valor sai vazia, mas as de massa e de volume ainda escrevem 0.
+- Visto de passagem, fora dos arquivos desta mudança, não medido: na Sazonalidade e tendências, o
+  mapa de calor escreve 0 num mês sem linha, mas a média do mesmo mês no Perfil sazonal médio
+  deixa esses anos de fora. Um código exportado em março em um só de dez anos: o mapa mostra um
+  valor e nove zeros em março, e o perfil dá como média de março o valor daquele ano.
+
 ## [1.108.37] - 2026-12-05
 
 **O texto ao passar o mouse não lê mais "0,00" num valor que não é zero.** Os gráficos

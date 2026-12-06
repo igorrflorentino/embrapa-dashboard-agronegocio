@@ -9,6 +9,8 @@
 // A count group the comparison cannot draw (its products count different things) is
 // named, not dropped (countUnits.js).
 import './CountUnitNotes.jsx';
+// A place at zero in every year of the window is named under the table, with what it costs.
+import './CollapsingNameList.jsx';
 
 const { useState: useTCState, useMemo: useTCMemo } = React;
 
@@ -65,6 +67,12 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
   // Only a measured item is drawn. A failed one (loadError) is named in the legend and the
   // chart card says why — it used to read "carregando…" for good (until v1.108.1).
   const ready = items.filter((it) => !it.loading && !it.loadError && !it.unavailable);
+  // A measured place with no year carrying the metric in the window (a município installed
+  // after it, or one IBGE never published): no line to draw, so the legend says why instead
+  // of naming a place with nothing beside it. It used to be a line at 0.
+  const semDado = (it) => ready.includes(it) && !it.points.some((p) => Number.isFinite(p.v));
+  // The measured places with the metric in some year of the window: the ones with a line.
+  const comDado = ready.filter((it) => !semDado(it));
 
   // ── Series, index base and metrics (same primitives as the product comparison) ──────
   const firstYear = data.years.length ? data.years[0] : null;
@@ -77,7 +85,20 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
   const breaks = metric === 'value' && window.valueEraBreaksFor ? window.valueEraBreaksFor(database) : [];
   const eraStart = window.currentEraStart(firstYear, lastYear, breaks);
   const inEra = (pts) => (eraStart == null ? pts : pts.filter((d) => d.y >= eraStart));
-  const baseYear = window.commonBaseYear(ready.map((it) => inEra(it.points)));
+  // A place whose figures are all at zero where the base is searched (zeros, or zeros and gaps)
+  // has no base of its own: from zero to zero there is no index, no change, no growth and no
+  // correlation. SIDRA publishes a zeroed row where a place does not produce, so this is a
+  // common pick, not an edge: castanha de caju is 0 in every year of 2015–2024 in 16 UFs
+  // (measured on prod). The legend marks it and a note under the table says what it costs.
+  const zerado = (it) => comDado.includes(it)
+    && inEra(it.points).some((p) => Number.isFinite(p.v))
+    && !inEra(it.points).some((p) => p.v > 0);
+  const zerados = ready.filter(zerado);
+  const comBase = comDado.filter((it) => !zerado(it));
+  // The base year is one where every place with a year above zero is above zero. A place with
+  // nothing in the window, or only zeros, leaves the search, as a product does in the product
+  // comparison: kept in, it left every other place without its index and its growth columns.
+  const baseYear = window.commonBaseYear(comBase.map((it) => inEra(it.points)));
   const series = ready.map((it) => ({
     name: it.label,
     color: it.color,
@@ -103,6 +124,43 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
     it.share = window.scalePresent(window.ratioPresent(it.vT, brasilLast), 100);
   });
   const corr = ready.map((a) => ready.map((b) => window.pearsonByYear(inEra(a.points), inEra(b.points), 'v')));
+
+  // ── Nothing to draw: a sentence where the chart would be (the product profile's rule) ──
+  // An empty frame still draws an axis that measures nothing ("-1 a 4 R$ milhões", read on
+  // the screen). Three cases:
+  //  - every place measured, none with the metric in the window: one sentence, which takes the
+  //    legend's place too, since the legend would only say it again beside each name;
+  //  - the index with no base year: a sentence about the base, and the legend stays to name the
+  //    places and say what each one lacks;
+  //  - a place still loading, failed, or without município grain: no chart and no sentence,
+  //    since its data are not known; the legend says where each place is.
+  const todosSemDado = items.length > 0 && ready.length === items.length && comDado.length === 0;
+  const semBase = mode === 'index' && comDado.length > 0 && baseYear == null;
+  const desenha = comDado.length > 0 && !semBase;
+  const intervalo = (a, b) => (a === b ? String(a) : `${a}–${b}`);
+  const periodo = intervalo(data.yearStart, data.yearEnd);
+  // Under a correction that reaches none of the years with rows (PAM under IPCA in 1974–1979)
+  // the rows are there and the value is not. The sentence then names the convention, as the
+  // note at the top of the screen does (ValueGapNote reads the same gap), never "sem dados".
+  const gap = metric === 'value' && window.valueGapFor ? window.valueGapFor(database) : null;
+  const semValorNaConvencao = !!(gap && gap.years) && data.years.length > 0
+    && data.years.every((y) => gap.years.includes(y));
+  const fraseSemDado = semValorNaConvencao
+    ? `Nenhum ano de ${periodo} tem valor nesta convenção.`
+    : `Nenhum ano de ${periodo} tem dados ${ready.length === 1 ? `de ${ready[0].label}` : 'dos territórios escolhidos'}.`;
+  // The index searches its base from the first year in the current currency (eraStart). Places
+  // above zero whose years never meet: the sentence names them, since the places left out of the
+  // search are in the legend too. No place above zero: said once every place is known, since a
+  // place on its way may bring the year; the years that never meet stay so whatever arrives.
+  const lista = (nomes) => (nomes.length < 2 ? nomes.join('')
+    : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`);
+  const fraseSemBase = !semBase ? null
+    : `Nenhum ano de ${intervalo(eraStart != null ? eraStart : data.yearStart, data.yearEnd)} serve de base 100: `
+      + (comBase.length > 0
+        ? `o índice precisa de um ano em que ${lista(comBase.map((it) => it.label))} estejam acima de zero ao mesmo tempo.`
+        : 'o índice precisa de um ano acima de zero.');
+  const fraseNoGrafico = todosSemDado ? fraseSemDado
+    : semBase && (comBase.length > 0 || ready.length === items.length) ? fraseSemBase : null;
 
   const levels = new Set(items.map((it) => it.level));
   const mixedLevels = levels.size > 1;
@@ -282,21 +340,32 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
               )}
             />
             <window.LoadErrorNote error={data.loadError} />
-            {ready.length > 0 && (
+            {desenha && (
               <window.MultiLineChart series={series} valueKey="v" height={320} showLegend={false}
-                                     label={mode === 'index' ? `índice (${baseYear ?? '—'}=100)` : tcUnit(metricMeta, conv)} />
+                                     label={mode === 'index' ? `índice (${baseYear}=100)` : tcUnit(metricMeta, conv)} />
             )}
-            <div className="pc-legend">
-              {items.map((it) => (
-                <span key={it.key} className="pc-legend-item">
-                  <span className="pc-legend-dot" style={{ background: it.color }}></span>
-                  {it.label}
-                  {it.loading && <small className="caption"> · carregando…</small>}
-                  {it.loadError && <small className="caption"> · não foi possível carregar</small>}
-                  {it.unavailable && <small className="caption"> · sem dado por município neste banco</small>}
-                </span>
-              ))}
-            </div>
+            {fraseNoGrafico && (
+              <p className="caption tc-no-chart" style={{ padding: '40px 4px', textAlign: 'center' }}>
+                {fraseNoGrafico}
+              </p>
+            )}
+            {!todosSemDado && (
+              <div className="pc-legend">
+                {items.map((it) => (
+                  <span key={it.key} className="pc-legend-item">
+                    <span className="pc-legend-dot" style={{ background: it.color }}></span>
+                    {it.label}
+                    {it.loading && <small className="caption"> · carregando…</small>}
+                    {it.loadError && <small className="caption"> · não foi possível carregar</small>}
+                    {it.unavailable && <small className="caption"> · sem dado por município neste banco</small>}
+                    {semDado(it) && <small className="caption"> · sem dado no período</small>}
+                    {zerado(it) && (
+                      <small className="caption"> · nenhum ano acima de zero{eraStart != null ? ` desde ${eraStart}` : ''}</small>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
             {mixedLevels && mode === 'abs' && (
               <p className="caption tc-note">
                 A comparação mistura níveis diferentes, e uma região é naturalmente muito maior
@@ -370,6 +439,15 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
                 para comparar.
               </p>
             )}
+            {/* A place at zero in every year has a value and a share in its row, and no change to
+                measure: the legend marks it, and this says what it costs. */}
+            <window.CollapsingNameList
+              titulo={`Nenhum ano acima de zero ${eraStart != null ? `desde ${eraStart}` : 'na janela'}`}
+              itens={zerados.map((it) => it.label)}
+              substantivo="territórios"
+              regra={zerados.length === 1
+                ? 'De zero a zero não há variação a medir, por isso ele fica fora do índice, da variação acumulada, do crescimento médio e da correlação.'
+                : 'De zero a zero não há variação a medir, por isso eles ficam fora do índice, da variação acumulada, do crescimento médio e da correlação.'} />
           </div>
 
           <div className="card">

@@ -4,7 +4,8 @@
 //   matrix: { [year]: number[12] }
 
 import {
-  Plot, VERTICAL_COLORBAR, baseLayout, colorbarAnchors, cssVar, resolveColor, verticalColorbarUnit,
+  Plot, VERTICAL_COLORBAR, baseLayout, colorbarAnchors, cssVar, ptBrHoverNumber, resolveColor,
+  verticalColorbarUnit,
 } from './_base';
 
 // Default month labels if the global isn't set (matches the prototype's pt-BR).
@@ -26,11 +27,13 @@ function MonthYearHeatmap({ matrix = {}, years = [], unit = '', height, formatVa
   // Per-cell hover text via a caller-supplied formatter so the magnitude shows:
   // the serializer pre-scales monthly values to millions, so the raw "%{z}" with a
   // bare unit would read e.g. 2.07 instead of "2,07 mi US$". Default = value+unit.
-  // A cell with no value is a gap in the heat and "sem dado" in the hover, not "0".
+  // A cell with no value is a gap in the heat and "sem dado" in the hover, not "0". The
+  // figure is ptBrHoverNumber's, like every other hover: `maximumFractionDigits: 2` wrote "0"
+  // for a value below 0,005.
   const fmtVal = formatValue || ((v) => {
     const n = v == null ? NaN : Number(v);
     return Number.isFinite(n)
-      ? `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
+      ? `${ptBrHoverNumber(n)}${unit ? ` ${unit}` : ''}`
       : 'sem dado';
   });
   const customdata = z.map((row) => row.map(fmtVal));
