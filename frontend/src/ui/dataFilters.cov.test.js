@@ -468,6 +468,46 @@ describe('applyFilters — state + basket narrowing (geoYearly cube)', () => {
   });
 });
 
+// ── Where the aggregate series came from (tsFromGrid, v1.108.38) ─────────────
+// The aggregate CSV says whose series it holds (csvExport's abrangencia_geografica). It names
+// the UFs, or the recorte, only when `ts` was summed from their grid; under a UF subset with no
+// grid to sum, the series is the national one, and the file says that instead.
+describe('applyFilters — tsFromGrid says whether the series was summed from the UF grid', () => {
+  const MESH = [
+    { cityCode: 'c1', cityName: 'Cidade 1', uf: 'PA', meso: { code: 'M1' } },
+    { cityCode: 'c2', cityName: 'Cidade 2', uf: 'SP', meso: { code: 'M2' } },
+  ];
+
+  it('a UF subset summed from the grid: true, and the series is the subset’s', () => {
+    installGlobals(makeSnapshot());
+    const out = window.applyFilters({ basket: null, states: ['PA'] }, 'ibge_pevs');
+    expect(out.tsFromGrid).toBe(true);
+    expect(out.ts.find((t) => t.y === 2021).v).toBeCloseTo(5, 6);   // PA's 5000 mi
+  });
+
+  it('a UF subset over a snapshot with no UF grid: false, and the series is the national one', () => {
+    installGlobals({ ...makeSnapshot(), ufYearly: [] });
+    const out = window.applyFilters({ basket: null, states: ['PA'] }, 'ibge_pevs');
+    expect([out.productUfRequested, out.tsFromGrid]).toEqual([true, false]);
+    // Every product's 2021 value, Σ 11·i for i = 1…8 = 396 mi: Brazil's, not the Pará's.
+    expect(out.ts.find((t) => t.y === 2021).v).toBeCloseTo(0.396, 6);
+  });
+
+  it('a sub-UF recorte summed from the município cube: true', () => {
+    installGlobals(makeSnapshot(), {
+      mesh: MESH,
+      muniCube: [{ cityCode: 'c1', uf: 'PA', year: 2021, value: 100, q_mass: 1, q_vol: 0, q_count_stock: 0, q_count_flow: 0 }],
+    });
+    const out = window.applyFilters({ basket: null, mesos: ['M1'] }, 'ibge_pevs');
+    expect([out.subUfActive, out.tsFromGrid]).toEqual([true, true]);
+  });
+
+  it('no narrowing: false — the national per-product series', () => {
+    installGlobals(makeSnapshot());
+    expect(window.applyFilters({ basket: null }, 'ibge_pevs').tsFromGrid).toBe(false);
+  });
+});
+
 // ── Sub-UF mesh cascade (município cube rollup) ──────────────────────────────
 describe('applyFilters — sub-UF mesh narrowing (município cube)', () => {
   const MESH = [

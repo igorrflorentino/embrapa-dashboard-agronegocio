@@ -989,6 +989,11 @@ import './productOrigin.js';
       productUfLoading,
       productUfLoadError,
       productUfUnavailable,
+      // Whether `ts` was summed from the (UF × year) grid — the selected UFs', a sub-UF
+      // recorte's or a basket cube's — rather than from the national per-product series
+      // (v1.108.38). Under a UF subset with no grid to sum, `ts` is the national series, and
+      // the aggregate file says so instead of naming the UFs over Brazil's numbers.
+      tsFromGrid: geoDerivedTs,
       // The month the UFs' corrected values are at — read off their own response (v1.105.0);
       // null with no UF subset, while it loads, or under a nominal convention. A request cached
       // on its own, so across a build it can be a month apart from the snapshot
