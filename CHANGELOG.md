@@ -213,17 +213,25 @@ nacional, como já contava com a UF só.
   municípios de `recorte_geografico` e da abrangência da série agregada saem em prosa
   ("Ananindeua (PA) e Breves (PA)", sem aspas, porque a célula não tem mais vírgula).
 - Contraprova com o código da v1.108.38 (os onze arquivos de código desta versão, de fd1b4a4,
-  sob os testes desta versão): reprovam 39 dos 564 testes dos sete arquivos, os 36 novos que não
-  são controle, os 2 de expectativa mudada e o que ganhou a verificação de `recorteFormas`. Os 3
-  controles passam nos dois. Com o código de da63ebd, o commit anterior desta versão, em que os
-  municípios ainda saíam com vírgula, reprovam 10, os que fixam a prosa: 6 do ajudante, 1 do
-  menu e 3 do arquivo. Os 47 testes de `geoDrill.test.js` passam sem mudança: `subUfLabel` e
-  `subUfChipText` foram reescritos sobre os ajudantes novos e dizem o mesmo.
+  sob os testes desta versão): reprovam 46 dos 573 testes dos sete arquivos. São os 36 novos do
+  recorte que não são controle, os 2 de expectativa mudada, o que ganhou a verificação de
+  `recorteFormas`, e 7 dos 9 do banco sem município que estão nesses arquivos: os 5 do
+  `dataFilters.test.js` que não são controle, e o texto exato do cartão e o controle da regra de
+  sempre, que o `RecorteNote` de lá nem chega a montar, porque recebe o recorte como texto e os
+  testes o passam nas três formas desta versão. Passam os 3 controles do recorte, o do COMEX e o
+  de nada sem recorte. Com o código de da63ebd, o commit anterior desta versão, em que os
+  municípios ainda saíam com vírgula, reprovam 16: os 10 que fixam a prosa (6 do ajudante, 1 do
+  menu e 3 do arquivo) e 6 do banco sem município, que veio depois (os mesmos 5 do
+  `dataFilters.test.js` e o texto exato do cartão); os 6 controles passam. Os 47 testes de
+  `geoDrill.test.js` passam sem mudança: `subUfLabel` e `subUfChipText` foram reescritos sobre os
+  ajudantes novos e dizem o mesmo.
 - No sentido inverso, os 525 testes desses seis arquivos em fd1b4a4, sobre o código desta
-  versão: reprovam 3, os 2 de expectativa mudada e um que depende de `dataFilters.js`. O arquivo
-  de testes de lá não o importa, e sem ele o ajudante só conta os municípios
-  ("Marajó (PA) · 1 município"); o painel sempre o carrega (`main.jsx`). Com só essa importação
-  acrescentada, reprovam os 2.
+  versão: reprovam 3, todos do `csvExport.cov.test.js` e pela mesma causa. O arquivo de testes
+  de lá não importa `dataFilters.js`, e sem ele o recorte não nomeia os municípios: as células
+  saem "Brasil", "sem recorte sub-UF" e "Marajó (PA) · 1 município", onde os testes esperam os
+  nomes. O painel sempre o carrega (`main.jsx`). Com só essa importação acrescentada, passa um, e
+  reprovam os 2 de expectativa mudada, que recebem a prosa ("Ananindeua (PA) e Breves (PA)") onde
+  esperam a vírgula.
 - vitest, sobre o merge com o `main` da v1.108.38: a suíte inteira numa rodada só, com
   cobertura, como no CI. 2.759 passando em 117 arquivos, com a cobertura acima dos mínimos
   (90,70% das instruções, 82,78% dos ramos, 89,34% das funções, 93,07% das linhas). pytest:
