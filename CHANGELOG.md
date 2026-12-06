@@ -129,11 +129,11 @@ exportados e passa a nomear os anos que tirou.
   embarque sai `{"y": 2020, "v": 0}`; o rendimento sai 15.000 kg/ha em vez de 3.000; as varreduras
   acham `_value_added_accumulate` lendo duas séries e os três `.get(…, 0)` (o peso, o pivô e o
   prêmio, este sem efeito, porque o seam sempre manda a chave). No painel, com as telas do
-  `main` de agora (43e5607), 4 testes falham e 30 passam: as duas notas não existem lá, e os de
+  `main` de então (43e5607), 4 testes falham e 30 passam: as duas notas não existem lá, e os de
   guarda passam nos dois.
-- Na árvore com o `main` mesclado (v1.108.36): vitest, 2.635 passando em 115 arquivos, com a
-  cobertura acima dos mínimos (90,16% das instruções, 82,06% dos ramos, 88,62% das funções,
-  92,57% das linhas), numa rodada só. pytest, 2.737 passando (15 pulados no Windows, que só rodam
+- Na árvore com o `main` mesclado (v1.108.39): vitest, 2.766 passando em 118 arquivos, com a
+  cobertura acima dos mínimos (90,70% das instruções, 82,80% dos ramos, 89,36% das funções,
+  93,08% das linhas), numa rodada só. pytest, 2.737 passando (15 pulados no Windows, que só rodam
   no Linux), cobertura de 99,33%, e 100% das 39 linhas mensuráveis que esta versão muda
   (`diff-cover` contra o `main`). As quatro linhas sem cobertura nos módulos alterados
   (`measures.py` 114 e 117, `seam_attribute_engineering.py` 113, `seam_cross.py` 454) ficam
@@ -158,6 +158,41 @@ exportados e passa a nomear os anos que tirou.
   sondas pelas rotas, antes (cerca de 0,25, estimado: as consultas se misturam às de outra sessão no
   mesmo minuto) e depois (0,27); as medições do Valor agregado e do piso, 0,09; a consulta à lista
   de jobs, 0,02; os dry runs, nada.
+- As leituras de tela, feitas junto com as do #636 e contadas aqui uma vez só: a busca das
+  respostas dos três lados (2026-12-06, 06h08–06h09 UTC) faturou 840 MiB, 84 consultas no mínimo
+  de 10 MiB cada; a leitura na tela, 210 MiB. Das 695 consultas da leitura (20h33–20h50 UTC), 674
+  vieram do cache, e as 21 de fora leem as tabelas pré-agregadas da produção (PEVS, PAM) e da
+  exportação (COMEX), também a 10 MiB cada. As consultas à lista de jobs (`bq ls -j`) não faturam.
+
+### Validação
+- Lido numa prévia local em 2026-12-06, entre 20h34 e 20h41 UTC, contra a produção (só leitura) e
+  sem build no meio, com a cabeça deste branch de então (b40120b) ao lado do `main` de então
+  (d98ab12), cada um com o seu servidor: o Python e o painel do próprio commit. Cada cena trazia,
+  escritos antes da leitura, o que se esperava ler nos dois lados e cada mudança, contada por
+  indicador, nota, tabela ou série de gráfico (a série conta uma vez, com os anos que mudaram): as
+  oito cenas conferiram, numa tentativa cada, com as 65 mudanças anunciadas e nenhuma outra, e as 13
+  afirmações deste CHANGELOG e do PR que a tela mostra. A tela inteira foi comparada entre os dois
+  lados (indicadores, títulos, tabelas, notas e cada ponto dos gráficos), e nada mudou fora do que
+  foi contado.
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | Preço: porteira vs. FOB, soja, Ceará | os quatro indicadores com número: FOB "US$ 2,75/kg" em 2025, porteira "US$ 0,39/kg", "×7,0" e "US$ 2,36/kg"; as duas linhas e o multiplicador de 2008 a 2025 | os quatro em "—"; os nove anos saem do gráfico, e a nota "Fora da comparação por peso exportado" os nomeia, de 2024 (870 kg) a 2008 (75 kg) | 15 |
+  | o mesmo, Alagoas | FOB "US$ 2,61/kg" em 2025, porteira "US$ 0,36/kg", "×7,3" e "US$ 2,25/kg" | FOB "US$ 0,34/kg" em 2020, porteira "US$ 0,31/kg", "×1,1" e "US$ 0,04/kg"; a nota nomeia 2021–2025, de 9,3 t a 359 kg | 12 |
+  | o mesmo, Pernambuco | FOB "US$ 5,03/kg" em 2025, e o multiplicador de 2021 em 372× | FOB "US$ 0,34/kg" em 2020; a nota nomeia 2018, 2021 e 2023–2025, de 36,5 t a 2 kg, e os 13 anos com preço FOB de 1998 a 2020 ficam | 11 |
+  | o mesmo, Brasil | — | igual, e sem a nota | 0 |
+  | Valor agregado, "Todas curadas", Alagoas | 70 nível-anos sem exportação desenhados a US$ 0/kg | lacuna nesses 70 pontos e em nenhum outro; os pontos que ficam isolados ganham marcador, e as tendências se refazem; os quatro indicadores, iguais, e nenhuma nota de cobertura | 9 |
+  | o mesmo, Amapá | 53 nível-anos a US$ 0/kg | lacuna nos 53 | 12 |
+  | o mesmo, Acre | 30 nível-anos a US$ 0/kg | lacuna nos 30 | 6 |
+  | Produtividade (PAM), na cultura de abertura (abacaxi), Brasil | — | igual, leitura por leitura (51), e sem nota de cobertura do rendimento | 0 |
+
+  - A cabeça lida foi b40120b. Depois dela, este branch recebeu por merge o `main` v1.108.38 (#626)
+    e v1.108.39 (#634), que não mudam nenhum arquivo dele, e a renumeração para 1.108.40. O diff
+    próprio do branch contra o `main`, fora o CHANGELOG e os arquivos de versão, é o mesmo que foi
+    lido: 26 arquivos e 1.637 linhas, idênticas com 1.108.40 lido como 1.108.35. As cenas não foram
+    relidas sobre a árvore mesclada.
+  - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
+    computador local.
 
 ### Notas
 - Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
