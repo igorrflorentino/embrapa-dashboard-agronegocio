@@ -7,6 +7,264 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.39] - 2026-12-06
+
+**O recorte abaixo da UF sai inteiro: os municípios ao lado das facetas, e cada faceta pelo
+nome.** Fecha as três Notas da v1.108.38 sobre o recorte territorial. Nos três casos, a tela ou
+o arquivo dizia uma parte do recorte sobre números do recorte inteiro:
+- com uma seleção só de municípios, o cartão "Recorte territorial ativo" não aparecia na Visão
+  geral, na Geografia nem na Concentração, e o popup do mapa da Geografia não dizia recorte
+  nenhum;
+- com mesorregião e municípios juntos, o chip de Geografia, o popup, o cartão e a citação diziam
+  só a mesorregião ("Marajó (PA)");
+- com três facetas ou mais, `recorte_geografico`, a abrangência da série agregada, o cartão e a
+  citação diziam "3 recortes (PA)", sem dizer quais.
+
+Um ajudante só, `geoDrill.recorteTerritorial`, escreve agora o recorte para todos, em duas
+formas:
+- a **longa** nomeia tudo, cada faceta pelo nome e cada município com a sua UF, em prosa
+  ("Breves (PA) e Melgaço (PA)"). Vai no arquivo, na citação e no cartão. A citação sai da tela
+  sozinha e deve dizer o recorte exato consultado;
+- a **curta** conta: "Marajó (PA) · 1 município", "1 UF · 2 municípios", "3 recortes (PA)". Vai
+  no chip e no popup do mapa, que tem 180 px de largura.
+
+E dois achados das leituras na tela, que já estavam no `main`, os dois do recorte que sobrevive à
+troca de banco. No MDIC COMEX, que só tem a UF de origem, ele esvazia a tela, e o cartão dizia,
+sobre a tela vazia, que os valores somavam os municípios do recorte. Agora diz por que não há
+valores, e a trilha da Geografia nomeia a mesorregião, onde mostrava o código. No UN COMTRADE,
+que não tem UF, ele não estreita nada, mas a seleção ativa encolhia. Agora ela conta a série
+nacional, como já contava com a UF só.
+
+### Corrigido
+- **Os municípios do recorte são os que os números somam.** As duas formas contam e nomeiam a
+  interseção das facetas com os municípios escolhidos, dentro das UFs escolhidas. É a regra pela
+  qual o cubo por município é lido, agora numa função só (`municipiosDoRecorte`, em
+  `dataFilters.js`), que o cubo e o ajudante usam. Pelo menu, a cascata só deixa escolher
+  municípios das facetas e das UFs escolhidas, e a interseção é a própria lista. Um link editado
+  à mão que junte o Marajó e Belém não soma município nenhum, e as duas formas dizem
+  "Marajó (PA) · 0 municípios". O arquivo dizia "Marajó (PA) · Belém (PA)", nomeando um
+  município que os números não têm.
+- **O cartão "Recorte territorial ativo"** diz a forma longa (`applyFilters.recorteFormas`) e
+  aparece também com uma seleção só de municípios. Passando de 10 nomes, somadas facetas e
+  municípios, a lista recolhe num `<details>`, como na `MaterialityFloorNote`
+  (`CollapsingNameList`): a forma curta fica à vista, e os nomes, a um clique.
+- **O chip de Geografia** diz a forma curta, pelo menu (`FilterMenu`) e pelo link (`main.jsx`).
+  Com mesorregião e municípios, "Marajó (PA) · 1 município", onde dizia "Marajó (PA)". Com
+  municípios só, já dizia "1 UF · 2 municípios", e passa a contar as UFs dos municípios
+  cobertos: com o Pará e o Amazonas marcados e dois municípios do Pará escolhidos, dizia
+  "2 UFs · 2 municípios" sobre números só do Pará. A linha de resumo do menu diz a forma curta
+  quando há faceta; com municípios só, mantém "1 nação(ões), 1 UF, 2 municípios".
+- **A citação** diz a forma longa depois de "Território:". O menu e o link a publicam ao lado do
+  chip (`geoLonga`), e só a linha do território muda.
+- **O popup do mapa da Geografia** diz a forma curta (`applyFilters.recorte`), agora com os
+  municípios contados. A caixa quebra a linha em 180 px e não corta o texto.
+- **`recorte_geografico` e a abrangência da série agregada** dizem a forma longa: cada faceta
+  pelo nome, onde diziam "3 recortes (PA)". Num nível, as facetas formam uma lista ("Marajó e
+  Metropolitana de Belém (PA)"), porque o município está em uma delas. Entre níveis, " · "
+  ("Nordeste Paraense · Belém (PA)"), porque ele precisa estar em todas. Duas facetas do mesmo
+  nível, que o arquivo escrevia com o " · " dos níveis, saem unidas por "e".
+- **Os municípios saem em prosa**, unidos como as facetas de um nível: "Breves (PA) e Melgaço
+  (PA)", e não "Breves (PA), Melgaço (PA)". A citação é prosa, e as duas partes do recorte seguem
+  a mesma regra. Muda também o que a v1.108.38 escrevia em `recorte_geografico` e na abrangência
+  da série agregada: "Ananindeua (PA), Breves (PA)" passa a "Ananindeua (PA) e Breves (PA)".
+- **Num banco sem município, o cartão diz por que a tela está vazia.** Lido na tela em
+  2026-12-06, no `main` (d98ab12) e nos dois lados desta versão: com o Marajó e Breves escolhidos
+  no PEVS e o banco trocado para o MDIC COMEX, o recorte fica (o link guarda `me=` e `mn=`), e o
+  COMEX, que registra só a UF de origem, não tem linha nenhuma dele. A seleção ativa diz "Linhas 0
+  de 496 mil", e o popup do Pará, "sem dado". Sobre essa tela, o cartão dizia "Os valores por UF
+  abaixo somam apenas os municípios desse recorte — não a produção completa do estado": nada é
+  somado, não há valores abaixo, e um fluxo de comércio não é produção. A tela vazia fica, porque
+  o estado inteiro responderia outra pergunta com o nome do recorte. O cartão diz agora "Este
+  banco só tem dados por UF: não há como separar dele os municípios desse recorte, e por isso não
+  há valores a mostrar. Para ver o estado inteiro, tire o recorte em Editar filtros." Vale nas
+  três perspectivas que montam o cartão (Visão geral, Geografia e Concentração), e só quando o
+  registro dos bancos diz que o banco só tem dados por UF (`applyFilters.recorteSemMunicipio`): um
+  banco que o registro não conhece não recebe a frase. Lido na tela em 8b88786, nas três
+  perspectivas, com a frase numa primeira redação, que dizia "tem grão geográfico apenas por UF"
+  onde ela diz "só tem dados por UF": neste painel, "grão" é palavra de produto ("Soja (em
+  grão)").
+- **No UN COMTRADE, que não tem território, o cartão não aparece.** Lá o recorte não estreita
+  nada, e a série é a nacional; o cartão apareceria sobre ela dizendo que soma os municípios do
+  recorte. `applyFilters` só publica o recorte (`recorte`, `recorteFormas`) num banco com grade
+  por UF, como já fazia com a carga e a falha do recorte. Lido na tela em 8b88786, na Visão geral
+  com `st=PA&me=1502&mn=1501808`: o cartão, que em 5b6c823 aparecia com a regra da soma, não
+  aparece. O arquivo é o mesmo com e sem o recorte, nos dois lados (27 linhas, nenhuma célula
+  diferente).
+- **No UN COMTRADE, a seleção ativa não encolhe com o recorte.** Lido na tela em 2026-12-06 (já
+  no `main`, d98ab12, e em 8b88786), na mesma Visão geral: com o recorte, "Linhas ≈ 458 de
+  2,6 mi · Anos cobertos — / 26"; sem ele, "Linhas 37 mil de 2,6 mi · Anos cobertos 26 / 26".
+  A série e o arquivo são os mesmos nos dois casos. O recorte parava a contagem, e a estimativa
+  que ocupava o lugar dela multiplicava o total pela fração dos municípios do recorte na malha
+  inteira (1 de 5.571). Num banco sem grade por UF, `applyFilters` deixa de parar a contagem pelo
+  recorte, como já não a parava por um filtro de UF, e a fração dos municípios fica nula. Muda só
+  o UN COMTRADE: no COMEX e nos bancos do IBGE a grade existe, e o recorte segue contando sobre
+  ela (no COMEX, "Linhas 0"). "UFs cobertas 0 / 27" fica como estava (Notas).
+- **A trilha da Geografia nomeia a mesorregião no COMEX.** Dizia "Brasil › Pará › 1502", o
+  código, porque a Geografia só lê a malha de municípios no nível de município, e o COMEX para na
+  UF. A malha já está carregada, porque o `applyFilters` resolveu o recorte com ela, e a trilha
+  passa a usá-la: "Brasil › Pará › Marajó".
+- `docs/frontend_data_contract.md` diz as duas formas, de onde vêm os municípios e o que o recorte
+  faz num banco sem município.
+- Conferido sem a tela, pelo código real do painel (`applyFilters`, `RecorteNote` e
+  `prepareTableCSV`), com o da v1.108.38 (fd1b4a4) e o desta versão, sobre a malha de municípios
+  da produção (5.571 municípios, de `/api/geo-mesh`, só leitura). Em nenhuma cena os municípios
+  somados mudam; muda o que se diz deles.
+
+  | cena (PEVS, Pará) | municípios somados | popup do mapa | cartão | `recorte_geografico` |
+  |---|---|---|---|---|
+  | Marajó e Breves | 1 | "Marajó (PA)" → "Marajó (PA) · 1 município" | "Marajó (PA)" → "Marajó (PA) · Breves (PA)" | "Marajó (PA) · Breves (PA)", igual |
+  | Breves e Melgaço | 2 | nenhum recorte → "1 UF · 2 municípios" | não aparecia → "Breves (PA) e Melgaço (PA)" | "Breves (PA), Melgaço (PA)" → "Breves (PA) e Melgaço (PA)" |
+  | Marajó, Metropolitana de Belém e Nordeste Paraense | 76 | "3 recortes (PA)", igual | "3 recortes (PA)" → "Marajó, Metropolitana de Belém e Nordeste Paraense (PA)" | idem |
+  | Marajó e Metropolitana de Belém | 27 | "Marajó · Metropolitana de Belém (PA)", igual | "Marajó · Metropolitana de Belém (PA)" → "Marajó e Metropolitana de Belém (PA)" | idem |
+  | Nordeste Paraense e a região intermediária de Belém | 14 | "Nordeste Paraense · Belém (PA)", igual | igual | igual |
+  | Marajó e 15 dos seus 16 municípios | 15 | "Marajó (PA)" → "Marajó (PA) · 15 municípios" | "Marajó (PA)" → recolhido, com "Marajó (PA) · 15 municípios" à vista e os 16 nomes a um clique | os 16 nomes, com "e" antes do último, onde havia vírgula (267 caracteres) |
+  | link editado à mão: Marajó e Belém | 0 | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | "Marajó (PA) · Belém (PA)" → "Marajó (PA) · 0 municípios" |
+  | 40 dos 49 municípios do Nordeste Paraense | 40 | nenhum recorte → "1 UF · 40 municípios" | não aparecia → recolhido, com "1 UF · 40 municípios" à vista e os 40 nomes a um clique | os 40 nomes, com "e" antes do último, onde havia vírgula (759 caracteres) |
+  | só o Marajó (controle) | 16 | "Marajó (PA)", igual | igual | igual |
+
+  O chip e a citação ficaram fora dessa leitura. Eles dizem a forma curta e a longa do mesmo
+  ajudante: os testes do `FilterMenu` conferem o chip e a forma longa publicada com mesorregião e
+  município, com municípios só e com três mesorregiões, e os do `AppShell`, a citação com três
+  mesorregiões e com mesorregião e municípios.
+- **Lido na tela, em 2026-12-06**, numa prévia local contra a produção, com o painel de fd1b4a4
+  e o desta versão (5b6c823) lado a lado, cada um montado do seu commit: as nove cenas na
+  Geografia e na Visão geral, e três delas (Marajó e Breves, Breves e Melgaço, os 40 municípios)
+  também na Concentração, 42 leituras. O arquivo de cada leitura saiu dos botões "Exportar CSV"
+  e "Baixar" da tela. Os dois lados de cada cena fizeram as mesmas leituras à API e baixaram as
+  mesmas linhas. Nenhum número muda: as únicas colunas que mudam são `recorte_geografico` e
+  `abrangencia_geografica`, onde a tabela acima diz.
+  - O cartão e o arquivo dizem, nas nove cenas, o que a tabela acima diz. O popup também, lido no
+    COMEX com o mesmo recorte: no PEVS, um recorte abaixo da UF leva a Geografia ao nível de
+    município (`geoDrill.drillLevel`), onde não há o mapa por UF que tem o popup.
+  - O chip e a citação, que a leitura de 2026-12-04 deixou de fora. O chip é o mesmo nas três
+    perspectivas; a citação foi lida na Geografia.
+
+    | cena | chip | "Território:" na citação |
+    |---|---|---|
+    | Marajó e Breves | "Marajó (PA)" → "Marajó (PA) · 1 município" | "Marajó (PA)" → "Marajó (PA) · Breves (PA)" |
+    | Breves e Melgaço | "1 UF · 2 municípios", igual | "1 UF · 2 municípios" → "Breves (PA) e Melgaço (PA)" |
+    | três mesorregiões | "3 recortes (PA)", igual | "3 recortes (PA)" → "Marajó, Metropolitana de Belém e Nordeste Paraense (PA)" |
+    | Marajó e Metropolitana de Belém | "Marajó · Metropolitana de Belém (PA)", igual | "Marajó · Metropolitana de Belém (PA)" → "Marajó e Metropolitana de Belém (PA)" |
+    | Nordeste Paraense e a região intermediária de Belém | "Nordeste Paraense · Belém (PA)", igual | igual |
+    | Marajó e 15 dos seus 16 municípios | "Marajó (PA)" → "Marajó (PA) · 15 municípios" | "Marajó (PA)" → os 16 nomes, como no arquivo |
+    | link editado à mão: Marajó e Belém | "Marajó (PA)" → "Marajó (PA) · 0 municípios" | não lida (abaixo) |
+    | 40 dos 49 municípios do Nordeste Paraense | "1 UF · 40 municípios", igual | "1 UF · 40 municípios" → os 40 nomes, como no arquivo |
+    | só o Marajó (controle) | "Marajó (PA)", igual | igual |
+
+  - Nesta versão, o arquivo diz o mesmo que o cartão nas 20 leituras que têm arquivo, e o mesmo
+    que a citação nas 8 cenas lidas na Geografia. Na v1.108.38, os três divergiam em cinco cenas:
+    Marajó e Breves, Breves e Melgaço, Marajó e 15 municípios, o link editado à mão e os 40
+    municípios.
+  - O link editado à mão não dá arquivo na Geografia, nos dois lados: ao exportar, a tela avisa
+    "O recorte atual não deixou nenhuma linha…", e a leitura para ali. Na Visão geral ele dá
+    arquivo, e foi lido lá. A citação dele ficou sem leitura.
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 52 testes novos (2.759 em 117 arquivos, sobre o merge com o `main`). 39 são do recorte
+  inteiro:
+  - `recorteTerritorial.test.js` (19, arquivo novo), sobre linhas reais da malha:
+    - as três cenas combinadas: mesorregião e município, municípios só, três mesorregiões;
+    - os municípios cobertos: o link editado à mão; só os escolhidos dentro da faceta; um
+      município fora das UFs escolhidas; municípios de duas UFs, em ordem de nome; uma UF
+      marcada sem município escolhido, que não conta;
+    - como a forma longa junta as facetas: um nível, dois níveis, uma lista por nível com os
+      níveis unidos, as UFs das facetas, uma faceta só (as duas formas são o chip de antes), os
+      nomes que o cartão conta e os municípios em prosa ("A e B", "A, B e C");
+    - sem recorte ou sem malha: nulo quando nada estreita; sem a malha, a faceta pelo código e
+      os municípios contados como estão, ou nulo com municípios só; um código que a malha não
+      resolve sai como código, sem UF inventada.
+  - `RecorteNote.test.jsx` (5): até 10 nomes, a forma longa inteira; passando de 10, a curta à
+    vista e a longa a um clique; exatamente 10 nomes ficam à vista, o limite da
+    `MaterialityFloorNote`; um recorte sem município coberto ainda aparece ("0 municípios"); e o
+    controle, um texto simples como antes, e nada sem recorte.
+  - `csvExport.cov.test.js` (4): três mesorregiões, cada uma pelo nome; o link editado à mão,
+    "0 municípios"; a abrangência da série agregada com as três; e mesorregião com municípios,
+    em prosa.
+  - `dataFilters.test.js` (3): municípios só, contados no popup e nomeados no cartão;
+    mesorregião e municípios; os municípios que o cubo soma, não os que o link pede. Um teste
+    que já existia verifica também que `recorteFormas` é nulo quando nada estreita.
+  - `AppShell.cov.test.jsx` (4): na citação, três mesorregiões pelo nome; mesorregião e
+    municípios pelo nome; e dois que passam também na v1.108.38: sem recorte, a citação cita o
+    chip; e uma dimensão que não se aplica não é citada, nem pela forma longa.
+  - `FilterMenu.cov.test.jsx` (4): o chip e a forma longa publicada, com mesorregião e
+    município, com municípios só e com três mesorregiões; e sem recorte, sem forma longa.
+- E 13 são do banco sem município:
+  - `RecorteNote.test.jsx` (3): o texto exato do cartão, com o recorte ainda nomeado; e dois
+    controles, a regra de sempre num banco com município, e nada sem recorte.
+  - `dataFilters.test.js` (6): no COMEX, a grade vazia, o recorte nomeado e
+    `recorteSemMunicipio`; num banco com município, sem o aviso; sem o registro dos bancos, ou
+    com um banco que ele não conhece, sem o aviso; no COMTRADE, a série nacional e nenhum
+    recorte publicado; no COMTRADE, a seleção ativa conta com o recorte o que conta sem ele (16
+    linhas, os dois anos), sem fração de municípios para a estimativa; e o controle no COMEX,
+    onde o mesmo recorte segue contando a grade vazia (0 linhas, nenhum ano).
+  - `ViewGeography.cov.test.jsx` (2): a trilha diz "Marajó", não "1502"; e o cartão diz por que
+    não há valores.
+  - `ViewOverview.test.jsx` e `ViewConcentration.test.jsx` (1 cada): a perspectiva passa ao
+    cartão o que o `applyFilters` diz do banco.
+- Contraprova da correção do banco sem município, com os cinco arquivos de código de 5b6c823
+  sob os testes desta versão: reprovam 10 dos 289 testes dos cinco arquivos, os 10 novos que não
+  são controle; os 3 controles passam. Com o código de 8b88786, que já tinha o cartão e a
+  trilha, reprovam 5: os 4 que fixam a redação nova do cartão, e a contagem do COMTRADE, nula
+  com o recorte e 16 sem ele; o controle do COMEX passa. Só com as montagens de antes na Visão
+  geral e na Concentração, reprovam os 2 testes delas. Na falha, a Geografia de antes mostra a
+  trilha com o código 1502 e a regra da soma de municípios.
+- 2 testes que já existiam (v1.108.38) mudam de expectativa, em `csvExport.cov.test.js`: os
+  municípios de `recorte_geografico` e da abrangência da série agregada saem em prosa
+  ("Ananindeua (PA) e Breves (PA)", sem aspas, porque a célula não tem mais vírgula).
+- Contraprova com o código da v1.108.38 (os onze arquivos de código desta versão, de fd1b4a4,
+  sob os testes desta versão): reprovam 46 dos 573 testes dos sete arquivos. São os 36 novos do
+  recorte que não são controle, os 2 de expectativa mudada, o que ganhou a verificação de
+  `recorteFormas`, e 7 dos 9 do banco sem município que estão nesses arquivos: os 5 do
+  `dataFilters.test.js` que não são controle, e o texto exato do cartão e o controle da regra de
+  sempre, que o `RecorteNote` de lá nem chega a montar, porque recebe o recorte como texto e os
+  testes o passam nas três formas desta versão. Passam os 3 controles do recorte, o do COMEX e o
+  de nada sem recorte. Com o código de da63ebd, o commit anterior desta versão, em que os
+  municípios ainda saíam com vírgula, reprovam 16: os 10 que fixam a prosa (6 do ajudante, 1 do
+  menu e 3 do arquivo) e 6 do banco sem município, que veio depois (os mesmos 5 do
+  `dataFilters.test.js` e o texto exato do cartão); os 6 controles passam. Os 47 testes de
+  `geoDrill.test.js` passam sem mudança: `subUfLabel` e `subUfChipText` foram reescritos sobre os
+  ajudantes novos e dizem o mesmo.
+- No sentido inverso, os 525 testes desses seis arquivos em fd1b4a4, sobre o código desta
+  versão: reprovam 3, todos do `csvExport.cov.test.js` e pela mesma causa. O arquivo de testes
+  de lá não importa `dataFilters.js`, e sem ele o recorte não nomeia os municípios: as células
+  saem "Brasil", "sem recorte sub-UF" e "Marajó (PA) · 1 município", onde os testes esperam os
+  nomes. O painel sempre o carrega (`main.jsx`). Com só essa importação acrescentada, passa um, e
+  reprovam os 2 de expectativa mudada, que recebem a prosa ("Ananindeua (PA) e Breves (PA)") onde
+  esperam a vírgula.
+- vitest, sobre o merge com o `main` da v1.108.38: a suíte inteira numa rodada só, com
+  cobertura, como no CI. 2.759 passando em 117 arquivos, com a cobertura acima dos mínimos
+  (90,70% das instruções, 82,78% dos ramos, 89,34% das funções, 93,07% das linhas). pytest:
+  2.685 passando (15 pulados no Windows, que só rodam no Linux), cobertura de 99,33%, sem mudança
+  no Python. `npm run lint`, `npm run build`, o guarda editorial, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **A perspectiva Valor e volume não monta o cartão do recorte, e não passa a montar.** Lido no
+  código: no COMEX com o recorte, a série agregada é a do recorte, sem linha nenhuma (sem valor,
+  e quantidade zero em todo ano), e a nota que a tela mostra fala só da composição por produto,
+  que não aparece com um recorte territorial. Pôr o cartão lá muda também o PEVS, o PAM e o PPM,
+  onde a regra do cartão fala de "valores por UF abaixo" que a Valor e volume não mostra. Fica
+  para uma versão à parte, depois de lida na tela.
+- **Duas facetas do mesmo nível, na forma curta, seguem como o chip as escrevia:**
+  "Marajó · Metropolitana de Belém (PA)", na ordem em que foram escolhidas, com o " · " que
+  entre níveis diferentes quer dizer "nas duas". A forma longa diz "Marajó e Metropolitana de
+  Belém (PA)". A forma curta combinada é a do chip como era; mudá-la é uma linha em
+  `subUfLabel`.
+- **A forma longa não tem teto.** Com 40 municípios, `recorte_geografico` e a citação levam 759
+  caracteres de nomes. O arquivo já era assim desde a v1.108.38, e a citação dizia
+  "1 UF · 40 municípios". Um teto ("e mais 30") tiraria da citação o recorte exato consultado.
+- **"0 municípios" só aparece num link editado à mão.** Pelo menu, a cascata não deixa escolher
+  município fora das facetas nem das UFs escolhidas. Os números não somam município nenhum, e
+  o texto diz isso.
+- **No UN COMTRADE, a seleção ativa diz "UFs cobertas 0 / 27", com o recorte ou sem ele.** O
+  banco não tem UF, e a conta diz zero onde não há o que contar. Fica fora desta versão, que
+  tira do recorte só o que ele mudava sem que os dados mudassem.
+- **O Perfil do território segue dizendo "Este banco tem grão geográfico apenas por UF"**, sobre
+  o COMEX, e o glossário diz "a coluna faz parte do grão" no verbete de `gold_comtrade_flows`.
+  As duas frases são do `main` e ficam como estão nesta versão. A ideia do cartão do recorte sai
+  assim com duas redações: a dele, "só tem dados por UF", e a do Perfil do território.
+
 ## [1.108.38] - 2026-12-06
 
 **Os arquivos CSV dizem de quem é a série e com que filtros ela foi lida, e um número pequeno
