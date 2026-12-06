@@ -407,6 +407,19 @@ describe('ViewOverview — a sub-UF narrowing on its way or failed holds the num
     expect(c.textContent).toContain('Cobertura geográfica da seleção: 1 /');
     expect(c.querySelector('.load-err')).toBeNull();
   });
+
+  // A recorte carried over to MDIC COMEX, whose grain is the UF, leaves the screen empty, and
+  // the card says why where it used to describe a sum of municípios (v1.108.39). The wording is
+  // RecorteNote.test.jsx's; this pins that the view hands the card applyFilters' flag.
+  it('the recorte card takes applyFilters’ word that the banco has no município grain', () => {
+    const FORMAS = { curta: 'Marajó (PA)', longa: 'Marajó (PA)', nomes: ['Marajó'] };
+    const comex = renderWith({ recorteFormas: FORMAS, recorteSemMunicipio: true }).textContent;
+    expect(comex).toContain('Este banco só tem dados por UF');
+    expect(comex).not.toContain('somam apenas os municípios desse recorte');
+    cleanup();
+    expect(renderWith({ recorteFormas: FORMAS, recorteSemMunicipio: false }).textContent)
+      .toContain('somam apenas os municípios desse recorte');
+  });
 });
 
 // ── Sob um recorte sub-UF, a composição e o mapa são os do recorte (v1.108.2) ─────────────

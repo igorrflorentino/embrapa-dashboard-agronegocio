@@ -1,3 +1,5 @@
+import './CollapsingNameList.jsx';
+
 // RecorteNote — states the active sub-UF recorte directly above the territorial cards.
 //
 // A meso/micro/intermediária/imediata narrowing restricts the data to a FRACTION of one
@@ -9,16 +11,47 @@
 //
 // One component, three views, so the three cannot describe one recorte three ways.
 // Renders nothing when nothing narrows.
+//
+// `recorte` is applyFilters' recorteFormas (geoDrill.recorteTerritorial, v1.108.39). The card
+// names the recorte in full, municípios included. Past ten names the list collapses, as the
+// materiality notes do (CollapsingNameList): the counted form stays in view ("Marajó (PA) ·
+// 15 municípios") and the full one is a click away. A bare string is a name with one form.
+//
+// `semMunicipio` is applyFilters' recorteSemMunicipio: the banco's finest grain is the UF (MDIC
+// COMEX), so the recorte, carried over from an IBGE banco, leaves nothing in it and the screen is
+// empty. The rule below would then be false three times over: nothing is summed, there are no
+// values below it, and a trade flow is not "produção". The card says why the screen is empty and
+// where to undo it, as EmptySelectionNote does for a basket outside the origin (v1.108.39). It
+// says "só tem dados por UF", not "grão": on this panel "grão" is a product word ("Soja (em
+// grão)"), and a researcher reads the sentence without the data model behind it.
 
-function RecorteNote({ recorte }) {
+function RecorteNote({ recorte, semMunicipio = false }) {
   if (!recorte) return null;
+  const formas = typeof recorte === 'string'
+    ? { curta: recorte, longa: recorte, nomes: [recorte] }
+    : recorte;
   return (
-    <div className="card subtle" style={{ marginBottom: 12 }}>
-      <p className="caption" style={{ padding: '10px 12px' }}>
-        Recorte territorial ativo: <strong>{recorte}</strong>. Os valores por UF abaixo
-        somam <strong>apenas</strong> os municípios desse recorte — não a produção
-        completa do estado.
-      </p>
+    <div className="card subtle" style={{ marginBottom: 12, padding: '10px 12px' }}>
+      <window.CollapsingNameList
+        titulo="Recorte territorial ativo"
+        // A recorte with no name left to list ("0 municípios") is still one recorte.
+        itens={formas.nomes && formas.nomes.length ? formas.nomes : [formas.longa]}
+        texto={formas.longa}
+        resumo={formas.curta}
+        marginTop={0}
+        regra={semMunicipio ? (
+          <>
+            Este banco só tem dados por <strong>UF</strong>: não há como separar dele os
+            municípios desse recorte, e por isso não há valores a mostrar. Para ver o estado
+            inteiro, tire o recorte em <strong>Editar filtros</strong>.
+          </>
+        ) : (
+          <>
+            Os valores por UF abaixo somam <strong>apenas</strong> os municípios desse
+            recorte — não a produção completa do estado.
+          </>
+        )}
+      />
     </div>
   );
 }
