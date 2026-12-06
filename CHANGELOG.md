@@ -116,7 +116,7 @@ mostrou: o lugar ou produto sem dado desde o corte da moeda também tirava o ano
     - No Comparativo entre territórios, a legenda diz "sem dado desde 1993" ao lado do nome. Em
       Valores, a linha dele segue com os anos de antes do corte.
     - No Comparativo entre produtos, ele sai do gráfico, da legenda e da correlação, e uma nota
-      abaixo do gráfico o nomeia: "Sem valor desde 1993: Milho (em grão), Soja (em grão). O ano de
+      abaixo do gráfico o nomeia: "Sem valor desde 1993: Soja (em grão), Milho (em grão). O ano de
       1993 não tem valor para eles, por isso ficam fora do índice, da variação acumulada, do CAGR e
       da correlação, que partem de 1993."
   - Com Roraima fora, a base de Mato Grosso é 1993, que também é o último ano. A coluna passa a
