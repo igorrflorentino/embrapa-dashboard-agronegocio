@@ -1748,7 +1748,7 @@ describe('ViewGeography — which quantities the source carries comes from the b
 });
 
 // A sub-UF recorte survives a banco switch. On MDIC COMEX, whose finest grain is the UF, the view
-// stops at the UF and reads no mesh of its own, so until v1.108.43 the trail named the
+// stops at the UF and reads no mesh of its own, so until v1.108.39 the trail named the
 // mesorregião by its code ("Brasil › Pará › 1502"), and the card over the empty screen said its
 // values summed the recorte's municípios. The mesh is here all the same: applyFilters resolved
 // the recorte from it.

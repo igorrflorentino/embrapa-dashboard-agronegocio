@@ -12,7 +12,7 @@ import './CollapsingNameList.jsx';
 // One component, three views, so the three cannot describe one recorte three ways.
 // Renders nothing when nothing narrows.
 //
-// `recorte` is applyFilters' recorteFormas (geoDrill.recorteTerritorial, v1.108.43). The card
+// `recorte` is applyFilters' recorteFormas (geoDrill.recorteTerritorial, v1.108.39). The card
 // names the recorte in full, municípios included. Past ten names the list collapses, as the
 // materiality notes do (CollapsingNameList): the counted form stays in view ("Marajó (PA) ·
 // 15 municípios") and the full one is a click away. A bare string is a name with one form.
@@ -21,7 +21,7 @@ import './CollapsingNameList.jsx';
 // COMEX), so the recorte, carried over from an IBGE banco, leaves nothing in it and the screen is
 // empty. The rule below would then be false three times over: nothing is summed, there are no
 // values below it, and a trade flow is not "produção". The card says why the screen is empty and
-// where to undo it, as EmptySelectionNote does for a basket outside the origin (v1.108.43). It
+// where to undo it, as EmptySelectionNote does for a basket outside the origin (v1.108.39). It
 // says "só tem dados por UF", not "grão": on this panel "grão" is a product word ("Soja (em
 // grão)"), and a researcher reads the sentence without the data model behind it.
 

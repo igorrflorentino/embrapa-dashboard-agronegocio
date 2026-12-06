@@ -543,7 +543,7 @@ município passes the cascade iff it clears every active facet (intersection).
   (`routes._with_filter_axes`). The quality file takes none of the four, because the server
   reads quality for the whole banco, whatever the half, level, flow, partner or reporter.
   `recorte_geografico` is the long form of the recorte (`geoDrill.recorteTerritorial`,
-  v1.108.43), which the "Recorte territorial ativo" card and the citation also state. It names
+  v1.108.39), which the "Recorte territorial ativo" card and the citation also state. It names
   every facet: one level as a list ("Marajó e Metropolitana de Belém (PA)", since a município is
   in ONE of them), levels joined by " · " ("Nordeste Paraense · Belém (PA)", since it must be in
   each). Then come the municípios the numbers cover, each with its UF as
@@ -554,7 +554,7 @@ município passes the cascade iff it clears every active facet (intersection).
   covers none and says "Marajó (PA) · 0 municípios". The chip and the map popup state the short
   form of the same recorte, which counts ("Marajó (PA) · 1 município", "1 UF · 2 municípios",
   "3 recortes (PA)"). Until v1.108.38 a selection of municípios alone was written "sem recorte
-  sub-UF" over those municípios' numbers. Until v1.108.43 three facets or more were written
+  sub-UF" over those municípios' numbers. Until v1.108.39 three facets or more were written
   "3 recortes (PA)", a município outside the facets was named though no number covered it, and
   the municípios were joined by commas ("Ananindeua (PA), Breves (PA)").
 - **What a sub-UF recorte can and cannot narrow (v1.108.2).** `applyFilters.subUfRequested` is
@@ -580,7 +580,7 @@ município passes the cascade iff it clears every active facet (intersection).
     over the whole mesh) sized an estimate — 497 for the same two — and it now backs only the
     fallback for a payload without `rows`. While the recorte loads the counter shows "…", after
     a failure "—", in every case: never the estimate, and never a count of the UF grid.
-- **A recorte on a banco without the município grain (v1.108.43).** The geography filter is
+- **A recorte on a banco without the município grain (v1.108.39).** The geography filter is
   shared, so a sub-UF recorte survives a banco switch (the link keeps `me=`/`mn=`).
   - *UF grain (MDIC COMEX, `geoLevelFor` = `'uf'`).* The município cube answers `[]` by
     construction, and the grid stays EMPTY: the whole state would answer another question
@@ -589,13 +589,13 @@ município passes the cascade iff it clears every active facet (intersection).
     municípios. It is true only when the registry SAYS the grain is the UF: a banco the
     registry does not know gets no such sentence. Geografia's trail names the facet from the
     mesh `applyFilters` resolved the recorte with, since the view itself reads the mesh only at
-    município scope ("Brasil › Pará › 1502" until v1.108.43).
+    município scope ("Brasil › Pará › 1502" until v1.108.39).
   - *No UF grid at all (UN COMTRADE).* The recorte narrows nothing and the series stays the
     national one, so `recorte`/`recorteFormas` are `null` there, as `subUfLoadError` already
     was: nothing may name a recorte over national numbers. Nor may it shrink the hero's
     "Seleção ativa": `rowsInView` and `yearsCovered` count the national series with the recorte
     as without it (a UF filter narrows nothing there either), and `_shares.muniShare` is `null`.
-    Until v1.108.43 the recorte stopped the count, and the estimate that stood in multiplied the
+    Until v1.108.39 the recorte stopped the count, and the estimate that stood in multiplied the
     total by the recorte's share of the mesh ("Linhas ≈ 458 de 2,6 mi · Anos cobertos —"
     beside "37 mil · 26 / 26" without the recorte). Before a snapshot lands every banco looks
     gridless (`hasGeoData` is false); no product is known yet then, so the count is 0 either

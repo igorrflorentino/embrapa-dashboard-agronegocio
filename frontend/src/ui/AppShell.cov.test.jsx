@@ -1199,7 +1199,7 @@ describe('citação — o eixo origem da PEVS', () => {
 });
 
 // ---------------------------------------------------------------------------------
-// O recorte abaixo da UF vai INTEIRO na referência (v1.108.43). A referência citava o chip,
+// O recorte abaixo da UF vai INTEIRO na referência (v1.108.39). A referência citava o chip,
 // e o chip conta a partir de dois nomes: três mesorregiões saíam "3 recortes (PA)" num texto
 // de métodos, onde o leitor não tem mais nada. O chip publica ao lado dele a forma longa
 // (`geoLonga`), e é ela que a referência cita.

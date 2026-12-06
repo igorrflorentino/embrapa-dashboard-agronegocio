@@ -105,8 +105,8 @@ import './countUnits.js';
   }
 
   // The sub-UF recorte as a file states it: the long form of geoDrill.recorteTerritorial, which
-  // names every facet and every município the data covers (v1.108.43). A file has no chip
-  // beside it, so it never counts: until v1.108.43, three facets or more read "3 recortes (PA)"
+  // names every facet and every município the data covers (v1.108.39). A file has no chip
+  // beside it, so it never counts: until v1.108.39, three facets or more read "3 recortes (PA)"
   // here. Under a selection of municípios alone it names them (v1.108.38), each with its UF, as
   // Comparativo entre territórios names them: there are five "Bom Jesus". Null when nothing
   // narrows.

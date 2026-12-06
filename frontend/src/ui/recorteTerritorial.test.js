@@ -1,7 +1,7 @@
-// recorteTerritorial.test.js — the recorte below the UF, every part of it, in two forms (v1.108.43).
+// recorteTerritorial.test.js — the recorte below the UF, every part of it, in two forms (v1.108.39).
 //
 // One recorte, two narrowings: the aggregate facets and the municípios chosen one by one. Until
-// v1.108.43 each surface named a different part of it. The chip and the citation said the
+// v1.108.39 each surface named a different part of it. The chip and the citation said the
 // mesorregião and dropped the municípios beside it; the card and the map popup named nothing
 // under municípios alone; and past two facets everything but the file counted ("3 recortes
 // (PA)"), the citation included. One helper now gives every surface the same recorte, in the
@@ -95,7 +95,7 @@ describe('recorteTerritorial — the municípios are the ones the data covers', 
   });
 
   it('a UF ticked with no município chosen in it adds nothing: the UFs counted are those covered', () => {
-    // The município list narrows every UF, so the Amazonas sums nothing here. Until v1.108.43
+    // The município list narrows every UF, so the Amazonas sums nothing here. Until v1.108.39
     // the chip counted the UFs ticked and said "2 UFs · 2 municípios".
     expect(recorteTerritorial({ states: ['PA', 'AM'], munis: [BREVES, MELGACO] }, MALHA)).toEqual({
       curta: '1 UF · 2 municípios',

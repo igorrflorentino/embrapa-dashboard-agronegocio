@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.43] - 2026-12-04
+## [1.108.39] - 2026-12-06
 
 **O recorte abaixo da UF sai inteiro: os municípios ao lado das facetas, e cada faceta pelo
 nome.** Fecha as três Notas da v1.108.38 sobre o recorte territorial. Nos três casos, a tela ou
@@ -161,7 +161,7 @@ nacional, como já contava com a UF só.
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
-- vitest, 52 testes novos (2.731 em 115 arquivos, contra 2.681 na v1.108.38). 39 são do recorte
+- vitest, 52 testes novos (2.759 em 117 arquivos, sobre o merge com o `main`). 39 são do recorte
   inteiro:
   - `recorteTerritorial.test.js` (19, arquivo novo), sobre linhas reais da malha:
     - as três cenas combinadas: mesorregião e município, municípios só, três mesorregiões;
@@ -224,13 +224,12 @@ nacional, como já contava com a UF só.
   de testes de lá não o importa, e sem ele o ajudante só conta os municípios
   ("Marajó (PA) · 1 município"); o painel sempre o carrega (`main.jsx`). Com só essa importação
   acrescentada, reprovam os 2.
-- vitest: cobertura acima dos mínimos (90,34% das instruções, 82,44% dos ramos, 88,81% das
-  funções, 92,68% das linhas), numa rodada só. pytest: 2.685 passando (15 pulados no Windows,
-  que só rodam no Linux), cobertura de 99,33%, sem mudança no Python. `npm run lint`,
-  `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
-- Com a correção do banco sem município, a suíte do vitest rodou inteira de novo, sem cobertura:
-  2.731 passando em 115 arquivos. `npm run lint` e `npm run build` passam. A cobertura mínima
-  fica com o CI, que roda `vitest run --coverage`.
+- vitest, sobre o merge com o `main` da v1.108.38: a suíte inteira numa rodada só, com
+  cobertura, como no CI. 2.759 passando em 117 arquivos, com a cobertura acima dos mínimos
+  (90,70% das instruções, 82,78% dos ramos, 89,34% das funções, 93,07% das linhas). pytest:
+  2.685 passando (15 pulados no Windows, que só rodam no Linux), cobertura de 99,33%, sem mudança
+  no Python. `npm run lint`, `npm run build`, o guarda editorial, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
 
 ### Notas
 - **A perspectiva Valor e volume não monta o cartão do recorte, e não passa a montar.** Lido no

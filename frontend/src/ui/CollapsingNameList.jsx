@@ -18,7 +18,7 @@ function CollapsingNameList({
   substantivo,  // 'UFs' / 'parceiros' — o que a contagem conta quando a lista recolhe
   regra,        // o texto que enuncia POR QUE estes nomes estão aqui (JSX)
   marginTop = 10,
-  // For names that are not a plain list (v1.108.43): the territorial recorte joins mesorregiões
+  // For names that are not a plain list (v1.108.39): the territorial recorte joins mesorregiões
   // and municípios with " · " and " e ", and has a counted form of its own ("Marajó (PA) ·
   // 15 municípios"). `texto` replaces the comma-joined list; `resumo`, the count left in view
   // once it collapses. `itens` still gives the count that decides whether it collapses.

@@ -648,7 +648,7 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
   // The names come from the mesh, which this view reads only at município scope. A banco with
   // no município grain (MDIC COMEX) stops at the UF, so a recorte carried over from an IBGE
   // banco went unnamed: "Brasil › Pará › 1502", the mesorregião's code. An active recorte means
-  // the mesh is already here: applyFilters resolved the recorte from it (v1.108.43).
+  // the mesh is already here: applyFilters resolved the recorte from it (v1.108.39).
   const trailMesh = mesh || (filtered.subUfActive && window.geoMeshState
     ? window.geoMeshState().municipios
     : null);

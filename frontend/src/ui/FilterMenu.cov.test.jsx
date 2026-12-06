@@ -866,7 +866,7 @@ describe('FilterMenu — sob uma origem, o seletor oferece só os produtos dela'
   });
 });
 
-// ── The chip states the whole recorte, and publishes it in full for the citation (v1.108.43) ──
+// ── The chip states the whole recorte, and publishes it in full for the citation (v1.108.39) ──
 // The chip took the facets' text alone: with a mesorregião and a município in it, it said the
 // mesorregião and dropped the município, and the citation quoted that. It takes the short form
 // of geoDrill.recorteTerritorial now, which counts the municípios the data covers, and publishes

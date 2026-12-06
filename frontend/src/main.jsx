@@ -177,7 +177,7 @@ function withChips(summary, database, conventions) {
   const muniLevel =
     hasGeo && (!window.geoLevelFor || window.geoLevelFor(database) === 'municipio');
   const muniSliceable = muniLevel && meshLen > 0;
-  // The whole recorte below the UF, in its two forms (geoDrill.recorteTerritorial, v1.108.43):
+  // The whole recorte below the UF, in its two forms (geoDrill.recorteTerritorial, v1.108.39):
   // the chip states the short one, and the long one travels beside it for the ABNT citation,
   // which leaves the screen alone and must name the exact recorte consulted. The municípios
   // count only on a banco that reaches them, as `muniLevel` already decides for the chip.

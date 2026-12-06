@@ -716,7 +716,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
   // território" while its own badge says "recorte ativo" — and formatted by the one
   // shared formatter (geoDrill.recorteTerritorial) the applied-filter path also uses, so the
   // two can't drift into two different sentences for one selection.
-  // Since v1.108.43 it is the WHOLE recorte, the municípios chosen beside a facet included,
+  // Since v1.108.39 it is the WHOLE recorte, the municípios chosen beside a facet included,
   // in its two forms: the chip states the short one and publishes the long one for the
   // citation. The header line states the short one over a facet, and keeps its own count
   // under municípios alone.
@@ -979,7 +979,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       muniSliceable,
       muniUniverseUnknown,
       // The chip states the whole recorte in its short form — under municípios alone too, so
-      // it counts the municípios the data covers (geoDrill.recorteTerritorial, v1.108.43).
+      // it counts the municípios the data covers (geoDrill.recorteTerritorial, v1.108.39).
       subUf: recorte.formas ? recorte.formas.curta : null,
     });
     // Published beside the chip on this path too — see main.jsx. (The two paths derive

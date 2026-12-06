@@ -206,7 +206,7 @@ describe('EmptySelectionNote — the card in the perspective’s place', () => {
   });
 });
 
-// ── The card names the recorte in full (v1.108.43) ────────────────────────────────────────────
+// ── The card names the recorte in full (v1.108.39) ────────────────────────────────────────────
 // The card took the chip's text, which counts: three mesorregiões read "3 recortes (PA)", and a
 // selection of municípios alone had no text, so the card did not appear over its numbers. It
 // takes the long form of geoDrill.recorteTerritorial now. Past ten names that would be a wall of
@@ -270,7 +270,7 @@ describe('RecorteNote — names the recorte in full, collapsing past ten names',
 
 // A sub-UF recorte survives a banco switch (the link keeps me=/mn=). On a banco whose finest grain
 // is the UF (MDIC COMEX) it leaves nothing: the município cube answers [] there, and the screen is
-// empty. Until v1.108.43 the card over that empty screen said the values below summed the
+// empty. Until v1.108.39 the card over that empty screen said the values below summed the
 // recorte's municípios — nothing was summed, nothing was below, and a trade flow is not
 // "produção". It says why the screen is empty and where to undo it, in these exact words.
 describe('RecorteNote — on a banco with no município grain, says why nothing is shown', () => {

@@ -169,7 +169,7 @@ export function subUfLabel(summary, mesh) {
 }
 
 // The four aggregate sub-UF facets, as the summary keys them and as the mesh nests them. One
-// list for the three namers below (it was written out twice before v1.108.43).
+// list for the three namers below (it was written out twice before v1.108.39).
 const FACETAS = [
   ['mesos', 'meso'], ['micros', 'micro'],
   ['inters', 'intermediaria'], ['imediatas', 'imediata'],
@@ -230,10 +230,10 @@ const listaPt = (nomes) => (nomes.length < 2
   : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`);
 const municipiosContados = (n) => `${n} ${n === 1 ? 'município' : 'municípios'}`;
 
-/** The whole recorte below the UF, every part of it, in its two forms (v1.108.43).
+/** The whole recorte below the UF, every part of it, in its two forms (v1.108.39).
  *
  *  Two kinds of narrowing make a recorte: the aggregate facets (mesorregião, microrregião,
- *  região intermediária, imediata) and the municípios chosen one by one. Until v1.108.43 each
+ *  região intermediária, imediata) and the municípios chosen one by one. Until v1.108.39 each
  *  surface named a different part. The chip named the facet and dropped the municípios beside
  *  it. The card and the map popup named nothing under municípios alone. Past two facets every
  *  surface but the file counted them ("3 recortes (PA)"), including the citation, which leaves

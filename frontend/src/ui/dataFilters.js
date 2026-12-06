@@ -84,7 +84,7 @@ import './productOrigin.js';
   // The municípios a selection resolves to: those clearing EVERY active facet, i.e. their
   // intersection. Null when no facet narrows or there is no mesh to resolve it. It is the one
   // rule the cube is read by (narrowedCities, in applyFilters) and the recorte is named by
-  // (geoDrill.recorteTerritorial, v1.108.43), so a name cannot count a município the data does
+  // (geoDrill.recorteTerritorial, v1.108.39), so a name cannot count a município the data does
   // not cover: a link that pairs the Marajó with Belém sums nothing, and its name says
   // "0 municípios".
   function municipiosDoRecorte(summary, mesh, gf = geoFacetSets(summary || {}, mesh)) {
@@ -355,7 +355,7 @@ import './productOrigin.js';
     // the município cube answers [] by construction (/api/municipio-yearly), and the grid is
     // EMPTY. That empty answer stays — the whole state would answer another question under the
     // recorte's name — and the card says why, where it used to describe a sum of municípios
-    // (v1.108.43). Only when the registry SAYS the grain is the UF, since that is what the card
+    // (v1.108.39). Only when the registry SAYS the grain is the UF, since that is what the card
     // then states: a missing registry, or a banco it does not know (null), has nothing to explain.
     const recorteSemMunicipio = !!recorteFormas
       && !!window.geoLevelFor && window.geoLevelFor(bancoId) === 'uf';
@@ -879,7 +879,7 @@ import './productOrigin.js';
     //
     // A sub-UF recorte holds the count only on a banco with a UF grid (hasGeoData), as a UF
     // filter narrows only there (stateNarrowing): on UN COMTRADE `ts` is the national series
-    // under either, and is counted as one. Until v1.108.43 a facet carried over from an IBGE
+    // under either, and is counted as one. Until v1.108.39 a facet carried over from an IBGE
     // banco stopped the count there, and the hero read "Linhas ≈ 458 · Anos cobertos —" (the
     // estimate from muniShare, below) over the series it counts at 37 mil rows and 26 years
     // with the UF alone. Before the snapshot lands every banco looks gridless, and nothing
@@ -1106,9 +1106,9 @@ import './productOrigin.js';
       // prints a UF name beside a number has to say so where the number is. The chip and
       // the citation state it for the panel; a map popup and a card need it locally, or
       // the reader takes "Pará · R$ 655 mi" for the Pará. Null when nothing narrows.
-      // Two forms of one name (geoDrill.recorteTerritorial, v1.108.43): `recorte` is the short
+      // Two forms of one name (geoDrill.recorteTerritorial, v1.108.39): `recorte` is the short
       // one, for the 180-px map popup; `recorteFormas` carries both, for the card that names
-      // the recorte in full. A selection of municípios alone is a recorte too: until v1.108.43
+      // the recorte in full. A selection of municípios alone is a recorte too: until v1.108.39
       // it had no name here, and the card and the popup said nothing over its numbers.
       recorte: recorteFormas ? recorteFormas.curta : null,
       recorteFormas,

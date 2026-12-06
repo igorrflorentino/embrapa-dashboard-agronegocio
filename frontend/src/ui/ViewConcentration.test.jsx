@@ -228,7 +228,7 @@ describe('ViewConcentration — under a sub-UF recorte', () => {
   afterEach(() => { delete window.productsByMunicipio; });
 
   // A recorte carried over to MDIC COMEX, whose grain is the UF, leaves the screen empty, and
-  // the card says why where it used to describe a sum of municípios (v1.108.43). The wording is
+  // the card says why where it used to describe a sum of municípios (v1.108.39). The wording is
   // RecorteNote.test.jsx's; this pins that the view hands the card applyFilters' flag.
   it('the recorte card takes applyFilters’ word that the banco has no município grain', () => {
     const FORMAS = { curta: 'Marajó (PA)', longa: 'Marajó (PA)', nomes: ['Marajó'] };

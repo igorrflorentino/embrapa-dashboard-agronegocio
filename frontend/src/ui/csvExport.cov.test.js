@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // stubbing it would let the test and the product disagree about what the file says.
 import './geoDrill.js';
 // The recorte names the municípios the data covers, by dataFilters' own rule
-// (window.municipiosDoRecorte, v1.108.43). Each test still stubs window.applyFilters.
+// (window.municipiosDoRecorte, v1.108.39). Each test still stubs window.applyFilters.
 import './dataFilters.js';
 import './filtersSchema.js';
 import './territoryCompare.js';
@@ -1647,7 +1647,7 @@ describe('exportActiveTableCSV — the aggregate series says whose it is, by the
     window.geoMesh = () => MESH_PA;
     const recortado = { subUfActive: true, tsFromGrid: true, productUfRequested: false };
     expect(abrangenciaDe('overview', { mesos: ['1502'] }, IBGE_PAM, recortado)).toBe('Marajó (PA)');
-    // Joined as prose since v1.108.43, as the facets of one level are (no comma, no quotes).
+    // Joined as prose since v1.108.39, as the facets of one level are (no comma, no quotes).
     expect(abrangenciaDe('value', { munis: ['1501808', '1500800'] }, IBGE_PAM, recortado))
       .toBe('Ananindeua (PA) e Breves (PA)');
   });
@@ -1669,7 +1669,7 @@ describe('exportActiveTableCSV — recorte_geografico names the municípios chos
   afterEach(() => { delete window.geoMesh; });
 
   it('a selection of municípios alone: their names, each with its UF, sorted', () => {
-    // Joined as prose since v1.108.43 (geoDrill.recorteTerritorial).
+    // Joined as prose since v1.108.39 (geoDrill.recorteTerritorial).
     expect(recorteDe({ munis: ['1501808', '1500800'] })).toBe('Ananindeua (PA) e Breves (PA)');
   });
 
@@ -1685,7 +1685,7 @@ describe('exportActiveTableCSV — recorte_geografico names the municípios chos
   });
 });
 
-// ── recorte_geografico never counts, and names only what the data covers (v1.108.43) ──────────
+// ── recorte_geografico never counts, and names only what the data covers (v1.108.39) ──────────
 // The file took the facets from the chip, which counts past two: three mesorregiões wrote
 // "3 recortes (PA)" here. It takes the long form of geoDrill.recorteTerritorial now, which names
 // every one. The municípios it names are the ones the data covers (dataFilters' rule), so a link
