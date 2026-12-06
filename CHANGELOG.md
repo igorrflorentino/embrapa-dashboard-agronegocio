@@ -7,11 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.41] - 2026-12-04
+## [1.108.41] - 2026-12-06
 
 **O coeficiente de exportação deixa de dividir pela produção de um ano ou de uma UF que o IBGE não
 publicou inteira, e a tela nomeia o que ficou de fora. A Produtividade passa a dizer em quanto da
-produção se apoia o rendimento.** Fecha os dois achados que as Notas da v1.108.35 deixaram: a soma
+produção se apoia o rendimento.** Fecha os dois achados que as Notas da v1.108.40 deixaram: a soma
 `.get(y, 0.0)` das duas pesquisas no coeficiente e a cobertura do rendimento pareado. No painel, no
 carvão vegetal, 13 UFs saem do ranking e da composição e são nomeadas com a tabela e os anos que
 faltam: 12 não exportaram nada e seguem no mapa com 0%, que é exato, e o Rio de Janeiro, que
@@ -64,7 +64,7 @@ produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por U
     extração vegetal (nativa): Rio de Janeiro (2013–2015)"), uma lista por tabela, os anos em
     faixas e a regra uma vez só. O mapa a pinta neutra, sem número, e o ranking e a composição a
     deixam de fora. A produção do país soma o que o IBGE publicou em cada ano.
-  - **Medido na produção** (2026-12-04), o código da v1.108.35 contra esta versão, 12
+  - **Medido na produção** (2026-12-04), o código da v1.108.40 contra esta versão, 12
     agrupamentos × 6 recortes, 72 respostas: 17 pares UF × agrupamento recusados, todos no
     recorte Brasil.
     - Carvão vegetal, 13: AC, AL, AM, PB, PE, PI, RN, RO, RR, SE e TO sem a silvicultura; DF e RJ
@@ -280,7 +280,7 @@ produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por U
   sonda de produção (12 agrupamentos × 6 recortes, 2026-12-04): no recorte Brasil, os 12 têm mais
   de uma UF no ranking; nos 60 recortes de uma UF, a frase antiga aparecia em todos e passa a
   "recorte de 1 UF".
-- **Produtividade: a tela diz em quanto da produção se apoia o rendimento.** Desde a v1.108.35 o
+- **Produtividade: a tela diz em quanto da produção se apoia o rendimento.** Desde a v1.108.40 o
   rendimento divide a produção e a área das mesmas linhas, as que registram as duas. Agora a
   parte da produção por trás dele viaja com o ponto (`yieldShare`: no número nacional, em cada
   ano da série, no último ano e em cada UF). Abaixo de 90%, a tela nomeia o ano ou a UF
@@ -387,7 +387,7 @@ produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por U
   `seriesUtils.test.js`, 2 (a `base` do piso).
   A tela usa o `filtersSchema.js` real, não um substituto: um nome de metade trocado no filtro de
   origem tem de quebrar o teste.
-- **Contraprova com o código da v1.108.35** (f65aee1, por `git archive`, com os testes desta versão
+- **Contraprova com o código da v1.108.40** (f65aee1, por `git archive`, com os testes desta versão
   por cima):
   - No painel, 31 testes falham, cada um pelo motivo esperado: 29 dos 35 novos (as notas, a
     contagem, a `base` e os nomes das metades não existem lá, e a "UF mais interna" diz
@@ -404,10 +404,10 @@ produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por U
     falham na montagem, e isso não prova comportamento; os de `side_tables` também. Sobre o leitor
     novo sem o campo, os 7 que o leem falham pela função e pelo campo que faltam. A contraprova de
     comportamento é por cenário: a mesma base falsa, lida por todo leitor que as duas versões
-    usam. Um componente que entra na pesquisa em 2014: a v1.108.35 publica 18,18% de 2010 a 2013
+    usam. Um componente que entra na pesquisa em 2014: a v1.108.40 publica 18,18% de 2010 a 2013
     e 15,22% no acumulado, sobre 920 mil t; esta versão recusa os quatro anos (falta a tabela
     5457) e dá 12,5% sobre 480 mil t de 2014–2016. Uma UF sem a tabela 291 em 2012–2014: a
-    v1.108.35 publica 2,98% sobre 470 mil t; esta versão a recusa e nomeia `291 · 2012–2014`, e o
+    v1.108.40 publica 2,98% sobre 470 mil t; esta versão a recusa e nomeia `291 · 2012–2014`, e o
     número nacional não muda. No recorte dessa UF, de 2,98% para 2,5% sobre os anos completos de
     2015–2016.
 - **Contraprova da decisão de 2026-12-05 com o código de 22129e7**, a ponta anterior deste PR (os
@@ -527,7 +527,7 @@ produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por U
 - **Contraprova da operação de 0 kg**: com a condição da primeira versão desta etapa (peso acima
   de zero, no recorte e no Brasil), os 2 casos novos falham por `[] == [2001]`. Os 2 casos de x ÷ 0
   com peso acima de zero passam nas duas.
-- Na árvore desta versão, sobre a da v1.108.35 com o main v1.108.37 mesclado (b40120b, a ponta
+- Na árvore desta versão, sobre a da v1.108.40 com o main v1.108.37 mesclado (b40120b, a ponta
   do #632): vitest, 2.719 passando em 117 arquivos (os 2.661 de lá e 58 a mais), com a
   cobertura acima dos mínimos (90,73% das instruções, 82,7% dos ramos, 89,41% das funções,
   93,11% das linhas), numa rodada só. pytest, 2.785 passando (os 2.737 de lá e 48 a mais; 15
