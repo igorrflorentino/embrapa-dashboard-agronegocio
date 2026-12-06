@@ -189,7 +189,7 @@ exportados e passa a nomear os anos que tirou.
   - A cabeça lida foi b40120b. Depois dela, este branch recebeu por merge o `main` v1.108.38 (#626)
     e v1.108.39 (#634), que não mudam nenhum arquivo dele, e a renumeração para 1.108.40. O diff
     próprio do branch contra o `main`, fora o CHANGELOG e os arquivos de versão, é o mesmo que foi
-    lido: 26 arquivos e 1.637 linhas, idênticas com 1.108.40 lido como 1.108.35. As cenas não foram
+    lido: 26 arquivos e 1.611 linhas, idênticas com 1.108.40 lido como 1.108.35. As cenas não foram
     relidas sobre a árvore mesclada.
   - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
     computador local.
