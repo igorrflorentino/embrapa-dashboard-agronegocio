@@ -22,7 +22,10 @@ recorte que não exportou nada deixa de sair vazio (62 dos 324 recortes por UF),
 262 deixam de publicar um número diferente do mapa (o milho na Paraíba, de 44,25% para 1,04%). A
 tela também passa a nomear as metades da produção pelas tabelas que cada agrupamento tem: o lado
 PEVS do carvão vegetal é a extração e a silvicultura, e os oito agrupamentos só da PAM, a soja
-entre eles, deixam de mostrar uma metade de extração com 0,0.
+entre eles, deixam de mostrar uma metade de extração com 0,0. E o recorte de UF passa a pesar as
+UFs contra a produção do país, como o mapa: a castanha-do-pará em MG deixa de publicar 825,58%
+sobre 5 t, e 18 recortes passam a mostrar "—" com o motivo. Os anos em que a UF exportou sem
+produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por UF.
 
 ### Corrigido
 - **Coeficiente de exportação: o ano em que falta a quantidade de um código do agrupamento é
@@ -182,10 +185,61 @@ entre eles, deixam de mostrar uma metade de extração com 0,0.
       segue sem coeficiente, recusada como no mapa (falta a extração nativa em 1997–2016).
     - A conferência com os leitores reais no Brasil, na PB, no RJ e no DF, 48 respostas, dá as
       mesmas respostas da reprodução, 48 de 48.
-- **O piso de materialidade do ranking pesa cada UF contra a produção do recorte inteiro**, não
-  contra as linhas que ficaram com coeficiente (`window.materialityFloor` ganha `base`). Sem isso,
-  a UF recusada encolheria a base. No carvão vegetal, 1,89% da produção está em UFs recusadas, e
-  nenhuma decisão do piso muda em nenhum dos 12 agrupamentos (medido em 2026-12-04).
+- **Coeficiente de exportação: o recorte de UF pesa as UFs contra a produção do país, como o mapa,
+  e nomeia os anos em que exportou sem produção** (decidido em 2026-12-05, depois da janela do país
+  em todo recorte).
+  - **O piso.** A frase "o coeficiente desta UF é o mesmo que ela tem no recorte Brasil" tinha uma
+    exceção. O piso de materialidade do ranking (0,01% da produção) pesava cada UF contra a
+    produção do próprio recorte, e uma UF sozinha é toda a produção dele. O indicador publicava o
+    coeficiente que o mapa do Brasil deixa de fora: a castanha-do-pará em MG, 825,58% sobre 5 t,
+    que são 0,0005% das 936,1 mil t do país.
+  - Agora o servidor manda, em todo recorte, a produção do país na janela (`countryProduction`),
+    e o piso pesa contra ela. O coeficiente do recorte abaixo do piso aparece como "—", com
+    "acumulado 1997–2025 · produção pequena demais para a fração representar a UF" ("o recorte",
+    com várias UFs). A nota do piso nomeia a UF que caiu e o tamanho dela ("MG (0,005 mil t)"),
+    contra "0,01% da produção do país". O 0% segue 0% abaixo do piso: zero não é fração de base
+    pequena. Com um servidor anterior ao campo, a tela pesa contra a produção do recorte, como
+    antes.
+  - **A exportação sem produção.** O ano em que o recorte exportou sobre uma produção completa
+    igual a zero não tem coeficiente (x ÷ 0), e era uma lacuna sem explicação no gráfico. Agora o
+    servidor lista esses anos (`exportsWithoutProductionYears`), e a tela os nomeia: "Exportação
+    sem produção em 2017–2025: nesses anos esta UF exportou algum código do agrupamento, mas a
+    produção que o IBGE publicou para ela é zero. Exportação dividida por produção zero não é
+    coeficiente: esses anos ficam como lacuna no gráfico."
+  - Conta como exportação a operação registrada com peso conhecido, a de 0 kg também. Quatro dos
+    367 anos pesam 0 kg: o arroz no DF em 2023, a castanha-do-pará em AL em 2025 e em SP em 2004,
+    e a soja em PE em 2022. A primeira versão desta etapa pedia peso acima de zero e os deixava
+    sem nota. O ano cujas linhas estão todas sem peso segue desconhecido, fora da lista.
+  - **Medido na produção** (2026-12-05), as mesmas 396 respostas da etapa anterior, com o código
+    de f7d5be4 e com o desta versão:
+    - Todo campo que já existia é idêntico nas 396, e as leituras são as mesmas: nenhuma consulta
+      nova.
+    - `countryProduction` é igual à `national.production` do Brasil nas 396, bit a bit.
+    - O indicador de 18 recortes passa de um número para "—": 17 UFs e o Centro-Oeste no açaí
+      (0,39%, 0,0027% da produção do país). As UFs são:
+      - a castanha-do-pará em MG (825,58%);
+      - a soja em PE (9.341,90% sobre 1.000 t), no ES (3.394,86%), na PB (3.360,50%), no RJ
+        (822,28%), no RN (373,58%), no AM (140,55%), em AL (93,90%), no AC (92,38%) e no CE
+        (0,01%);
+      - o milho no AP (54,60%), o açaí no RJ (156,78%) e o arroz no DF (0,13%);
+      - a castanha-de-caju no ES (1,49%), no AM (0,16%), em GO (0,16%) e em RR (0,01%).
+    - Os 6 recortes com 0% abaixo do piso seguem com 0%: o açaí em AL, MT, PE e RN, e a
+      castanha-do-pará e a laranja no TO.
+    - Das 538 linhas de UF pesadas dentro dos recortes, nenhuma tem decisão diferente da que tem
+      no recorte Brasil.
+    - A exportação sem produção soma 367 anos em 52 recortes por UF e 98 em 6 recortes de região,
+      e nenhum no Brasil. A lista é igual, nas 396, à que se deriva do censo das linhas de
+      exportação do COMEX. Com ela, todo ponto sem valor de toda série tem a sua nota: recusado,
+      sem operação ou exportação sem produção.
+    - Nas cenas, a castanha-do-pará em MG passa de 825,58% para "—". Ela tem 1997 a 0%, 1998–2016
+      como lacuna de 0 ÷ 0 sem operação, e 2017–2025 nomeados como exportação sem produção. A
+      castanha-de-caju nomeia 2022–2025 no DF, e 2007–2011 e 2018–2025 no RJ; a soja em PE nomeia
+      17 anos. O milho na PB (1,04%, 0,08% da produção do país) e o açaí no AC (0%) não mudam.
+- **O piso de materialidade do ranking pesa cada UF contra a produção inteira**, não contra as
+  linhas que ficaram com coeficiente (`window.materialityFloor` ganha `base`). Sem isso, a UF
+  recusada encolheria a base. No carvão vegetal, 1,89% da produção está em UFs recusadas, e nenhuma
+  decisão do piso muda em nenhum dos 12 agrupamentos (medido em 2026-12-04). A produção inteira é
+  a do país, também num recorte de UF (decidido em 2026-12-05, acima).
 - O indicador diz quantas UFs a produção do país soma ("27 UFs" no carvão vegetal, das quais 14
   ficam com coeficiente), e não quantas linhas ficaram com produção.
 - **Coeficiente de exportação: as metades da produção são nomeadas pelas tabelas que o agrupamento
@@ -295,6 +349,20 @@ entre eles, deixam de mostrar uma metade de extração com 0,0.
 - `(nat.productionCrop || 0) > 0` sai. Quem diz quais metades o agrupamento tem é `sideTables`,
   não um número: o teste olhava só a lavoura e supunha a extração, e por isso o indicador da soja
   lia "extração 0,0". E o `|| 0` é o que a varredura de ausência passa a ver.
+- O contrato do coeficiente ganha, em todo recorte, `countryProduction` (a produção do país na
+  janela, a `national.production` do Brasil; `null` sem janela) e `exportsWithoutProductionYears`
+  (os anos de exportação sem produção; `[]` sem nenhum). Estão no §5 de
+  `docs/frontend_data_contract.md` e no typedef `ExportCoefficient` de `contracts.js`.
+  `seam_cross._producao_na_janela` (novo) soma a produção do país na janela com os componentes que
+  já estão na memória, nos mesmos termos e na mesma ordem da `national.production`.
+  `_export_coef_recorte` mantém a assinatura e as leituras; ganha a lista e o campo.
+- `window.materialityFloor` ganha `allowEmpty`. Sem ele, quando todas as linhas caem, o piso as
+  mantém todas, a regra de sempre, que segue no Brasil e com um servidor anterior. Num recorte de
+  UF, com a produção do país como base, todas podem cair: era essa volta que deixava a UF sozinha
+  passar.
+- `country_production` fica fora da derivação da varredura de ausência
+  (`tests/test_absence_contract_fields.py`): ela reconhece a ausência que sai de uma medida, e o
+  campo sai de uma soma, como `window`. A tela o lê com `Number.isFinite`.
 
 ### Testes
 - pytest, `test_webapi_seam.py`: o bloco do coeficiente reescrito sobre uma base falsa no formato
@@ -426,18 +494,52 @@ entre eles, deixam de mostrar uma metade de extração com 0,0.
     sem exigir `noOperationYears` (1); a falta de produção que não é dita (2); a lacuna que
     engole o ano recusado (2); a soma do país de volta na lista (2); e as várias UFs lidas como
     uma (1).
+- **O piso contra a produção do país e a exportação sem produção** (decisões de 2026-12-05):
+  - pytest, 6 casos novos. Em `test_webapi_seam.py`, 5:
+    - a base do piso é a `national.production` do Brasil, bit a bit, num recorte também;
+    - a exportação sem produção é nomeada no recorte, e só ela (o ano sem operação, o peso nulo e
+      a produção incompleta ficam nas suas listas), e no Brasil;
+    - a operação de 0 kg sobre produção zero é nomeada, no recorte e no Brasil (2 casos).
+  - Em `test_webapi_serializers.py`, 1: os dois campos, e `null` e `[]` numa carga sem eles. E 2
+    casos que já existiam conferem os campos novos: a resposta inteira de um recorte e o `null`
+    sem janela.
+  - vitest, 8 casos novos. Em `ViewsMultiSource.cov.test.jsx`, 7, sobre as cenas medidas:
+    - a castanha-do-pará em MG, com "—", o motivo e a nota do piso;
+    - a nota dos anos 2017–2025 de MG;
+    - o milho na PB acima do piso;
+    - o açaí em AL, a 0% abaixo dele;
+    - várias UFs, com o coeficiente do recorte abaixo do piso;
+    - um servidor anterior aos campos;
+    - e o Brasil, com a sua lacuna nomeada.
+  - Em `seriesUtils.test.js`, 1: `allowEmpty`.
+- **Contraprova com o código de f7d5be4**, a ponta anterior deste PR:
+  - No servidor, os 8 casos desta etapa sobre o código de f7d5be4 (os 6 novos e os 2 que ganham
+    os campos), num processo que imprime de onde veio cada módulo: falham os 8, 7 por `KeyError`
+    no campo que falta e 1, o que compara a resposta inteira, pela igualdade.
+  - No painel, sobre a tela de f7d5be4, falham 6 dos 8 casos novos:
+    - 4 por um valor: o piso mantém a UF sozinha (`[{uf: 'MG', production: 0.005}]` no lugar de
+      `[]`), o indicador de MG lê "825.6%", o de várias UFs "0.4%", e a nota do piso não existe
+      no 0%, porque a base antiga nunca tira a UF;
+    - 2 pela nota dos anos de exportação sem produção, que não existe na tela de f7d5be4 (nem a
+      frase, nem o campo): o elemento não está lá.
+  - Passam os 2 de guarda: o milho na PB, acima do piso nas duas bases, e o servidor anterior
+    aos campos, que pesa contra a produção do recorte nas duas versões.
+- **Contraprova da operação de 0 kg**: com a condição da primeira versão desta etapa (peso acima
+  de zero, no recorte e no Brasil), os 2 casos novos falham por `[] == [2001]`. Os 2 casos de x ÷ 0
+  com peso acima de zero passam nas duas.
 - Na árvore desta versão, sobre a da v1.108.35 com o main v1.108.37 mesclado (b40120b, a ponta
-  do #632): vitest, 2.711 passando em 117 arquivos (os 2.661 de lá e 50 a mais), com a
-  cobertura acima dos mínimos (90,71% das instruções, 82,65% dos ramos, 89,4% das funções,
-  93,09% das linhas), numa rodada só. pytest, 2.779 passando (os 2.737 de lá e 42 a mais; 15
+  do #632): vitest, 2.719 passando em 117 arquivos (os 2.661 de lá e 58 a mais), com a
+  cobertura acima dos mínimos (90,73% das instruções, 82,7% dos ramos, 89,41% das funções,
+  93,11% das linhas), numa rodada só. pytest, 2.785 passando (os 2.737 de lá e 48 a mais; 15
   pulados no Windows, que só rodam no Linux), cobertura de 99,34%. O `diff-cover` contra b40120b
-  dá 100% das 170 linhas mensuráveis que esta versão muda no servidor e das 141 que muda no
+  dá 100% das 180 linhas mensuráveis que esta versão muda no servidor e das 158 que muda no
   painel (lido do `clover.xml` do vitest, que conta também as linhas de condição e de função).
   Cada decisão de 2026-12-05, sozinha, também dá 100%: a do 0% exato, 4 e 16 linhas; a do
-  recorte vazio, 41 e 5; e a da janela do país em todo recorte, contra d3d7f0f, 71 e 46.
+  recorte vazio, 41 e 5; a da janela do país em todo recorte, contra d3d7f0f, 71 e 46; e a do
+  piso contra a produção do país e da exportação sem produção, contra f7d5be4, 14 e 21.
   Mede-se com `--diff-file` sobre o `git diff` contra a base: com um commit e mudanças ainda não
   commitadas, o `diff-cover` junta a numeração de linhas das duas e acusa uma linha que não
-  mudou. A única linha sem cobertura nos módulos alterados do servidor, `seam_cross.py` 667 (o
+  mudou. A única linha sem cobertura nos módulos alterados do servidor, `seam_cross.py` 678 (o
   agrupamento sem código de produção, de 2026-08-27), fica fora do que esta versão muda.
   `npm run lint`, `npm run build`, `uv lock --check`, `ruff check`, `ruff format --check` e os
   ganchos do pre-commit, o gitleaks incluído, passam.
@@ -461,6 +563,9 @@ entre eles, deixam de mostrar uma metade de extração com 0,0.
     da instância, sobe de 3 para 4 consultas (de 31 para 42 MB), e a quarta é a série do país,
     pela chave do Brasil, que o pedido do Brasil depois encontra no cache. A releitura das linhas
     do próprio recorte, com o peso nulo, vem do cache da instância.
+  - O piso contra a produção do país e a exportação sem produção não leem nada novo: as mesmas
+    consultas, pelas mesmas chaves. A produção do país sai dos componentes que já estão na
+    memória.
 - **Build: nenhum.** Esta versão não muda `dbt/**` nem `config.py`.
 - O trabalho desta versão faturou cerca de 3,8 GiB, quase tudo no mínimo de 10 MB por consulta: a
   sonda antes/depois, 72 respostas em cada versão, 2,56; a medição da cobertura por código, 0,54;
@@ -474,26 +579,24 @@ entre eles, deixam de mostrar uma metade de extração com 0,0.
   publicada das 13 UFs do carvão, o custo da leitura de cobertura do COMEX) não faturaram nada: a
   execução a seco é gratuita e as consultas reais vieram do cache. Do cache vieram também as 360
   consultas das reproduções e das duas rodadas do recorte vazio sobre os leitores reais, e as da
-  reprodução das 396 respostas da janela do país. A conta é por intervalo e forma de consulta:
-  0,71 GiB dos mesmos intervalos são leituras de tela e do cubo por município de outra sessão e
-  ficam de fora, e 0,36 GiB do intervalo do recorte vazio, consultas de `val_real_cpi_usd` de
-  outra sessão, também. No intervalo da janela do país (17h15–19h10 UTC), todas as consultas são
-  desta medição.
+  reprodução das 396 respostas da janela do país. O piso e a exportação sem produção custaram
+  0,02: as duas reproduções das 396 respostas, 22 consultas cada, vieram do cache, e o histórico
+  de jobs que o conferiu faturou 20 MB. A conta é por intervalo e forma de consulta: 0,71 GiB dos
+  mesmos intervalos são leituras de tela e do cubo por município de outra sessão e ficam de fora,
+  e 0,36 GiB do intervalo do recorte vazio, consultas de `val_real_cpi_usd` de outra sessão,
+  também. No intervalo da janela do país (17h15–19h10 UTC), todas as consultas são desta medição;
+  no da primeira reprodução do piso, 22 consultas de leitura de tela de outra sessão (0,19 GiB)
+  ficam de fora.
 
 ### Notas
 - Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
   nova e leva tag, pela política de release. Nenhum build do dbt.
 - Fora desta versão, para os leitores:
-  - O indicador do recorte de uma UF mostra o coeficiente dela mesmo quando o mapa do recorte
-    Brasil o esconde abaixo do piso de materialidade, que é do ranking e do mapa: num recorte de
-    uma UF, ela é toda a produção do recorte e passa no piso. Três dos 5 recortes que esta versão
-    passa a calcular estão nesse caso: a castanha-do-pará em MG, 825,58% sobre 5 t produzidas; a
-    soja no RN, 373,58% sobre 480 t; e a castanha-de-caju no ES, 1,49% sobre 165 t. Antes, os três
-    saíam sem coeficiente, com produção zero na janela da própria UF. Se o indicador do recorte
-    deve trazer a ressalva do piso é uma decisão à parte.
-  - Um ano em que a UF exportou sobre uma produção zero (x ÷ 0) é lacuna no gráfico do recorte, e
-    nenhuma nota o nomeia: 367 pontos em 52 recortes por UF, os mesmos antes e depois desta etapa.
-    Os anos sem operação, ao contrário, são todos nomeados.
+  - O piso de materialidade é do acumulado e do ranking, não de cada ano da série. Nos 18
+    recortes em que o indicador passa a "—", o gráfico segue desenhando os anos com valor, e 5
+    deles têm anos acima de 100%: 20 pontos, o maior a soja no AM, 3.375,74% em 2013 (no RJ,
+    1.808,11% em 2021; no AC, 1.422,76% em 2018; em AL, 1.002,22% em 2018; e o milho no AP,
+    591,74% em 2023). Um piso por ano é uma decisão à parte.
   - A composição do carvão vegetal mostra a PEVS numa série só, "Extração vegetal (nativa) e
     silvicultura (plantada)": o servidor manda por UF a soma da PEVS, não a de cada tabela.
     Separar as duas, a pergunta natural daquele cartão, pede a produção por tabela no contrato.

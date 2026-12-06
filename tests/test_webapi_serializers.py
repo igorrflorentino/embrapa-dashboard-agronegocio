@@ -569,6 +569,28 @@ def test_serialize_export_coef_leva_os_anos_sem_operacao_do_recorte():
     assert ec["timeseries"] == [{"y": 2018, "v": 0.0}, {"y": 2019, "v": 12.5}]
 
 
+def test_serialize_export_coef_leva_a_base_do_piso_e_a_exportacao_sem_producao():
+    """The country's production over the window, the floor's base in every scope, and the years
+    exported over a production of zero travel to the view (v1.108.41, decided 2026-12-05).
+    Absent (a payload with nothing to weigh or name), null and [] — never 0."""
+    ec = s.serialize_export_coef(
+        {
+            "unit": "mil t",
+            "by_uf": [],
+            "national": {"production": 0.005, "exportV": 0.04, "coefPct": 825.58},
+            "timeseries": [{"y": 2022, "v": None}],
+            "states": ["MG"],
+            "window": {"y0": 1997, "y1": 2025},
+            "country_production": 936.1,
+            "exports_without_production_years": [2022, 2023],
+        }
+    )
+    assert ec["countryProduction"] == 936.1
+    assert ec["exportsWithoutProductionYears"] == [2022, 2023]
+    vazio = s.serialize_export_coef({"unit": "mil t", "by_uf": [], "timeseries": []})
+    assert vazio["countryProduction"] is None and vazio["exportsWithoutProductionYears"] == []
+
+
 def test_serialize_value_added_pivots_per_level():
     out = s.serialize_value_added(
         {

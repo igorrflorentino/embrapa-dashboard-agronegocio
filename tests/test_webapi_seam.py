@@ -2078,6 +2078,9 @@ def test_export_coefficient_recorte_sem_exportacao_usa_os_anos_do_pais(monkeypat
         "incomplete_years": [],
         "side_tables": {"pevs": ["289"], "pam": []},
         "no_operation_years": [2018, 2019],
+        # The country's production over the window, the floor's base: AC 4 + PA 100.
+        "country_production": pytest.approx(104.0),
+        "exports_without_production_years": [],
     }
 
 
@@ -2460,6 +2463,88 @@ def test_export_coefficient_recorte_sem_exportacao_e_sem_ano_completo_no_pais(mo
     assert out["incomplete_years"] == [{"y": 2000, "missing": ["289", "291"]}]
     assert out["no_operation_years"] == [2000]
     assert not [r for r in leituras if r[0] == "por_uf"]
+    # No window, no country's production over it: the floor has no base (null, not 0).
+    assert out["country_production"] is None
+
+
+def test_export_coefficient_recorte_nomeia_a_exportacao_sem_producao(monkeypatch):
+    """A year in which the recorte exported over a complete production of ZERO (decided
+    2026-12-05): x ÷ 0 is no coefficient, a gap, and it was a SILENT one — 367 points in 52 UF
+    recortes on prod (2026-12-05), castanha-de-caju in DF among them. The year is listed in
+    ``exports_without_production_years`` for the view to name it.
+
+    Only that gap: a year with no operation over a production of zero (0 ÷ 0, 2003) is named
+    by ``no_operation_years``; one whose rows all lack a weight (2004) is an unknown, not an
+    export; and one whose production is incomplete in the recorte (2005, PA has no row) is
+    refused and named in ``incomplete_years``.
+    """
+    _producao_pa_ce(
+        monkeypatch,
+        {2000: 10.0, 2001: 0.0, 2002: 10.0, 2003: 0.0, 2004: 0.0},
+        {y: 5.0 for y in range(2000, 2006)},
+    )
+    _comex(
+        monkeypatch,
+        {
+            "PA": {2000: 2e6, 2001: 1e6, 2002: 2e6, 2004: None, 2005: 1e6},
+            "CE": {y: 1e6 for y in range(2000, 2006)},
+        },
+    )
+    out = _seam().export_coefficient("x", ("PA",))
+    assert out["timeseries"] == [
+        {"y": 2000, "v": pytest.approx(20.0)},
+        {"y": 2001, "v": None},
+        {"y": 2002, "v": pytest.approx(20.0)},
+        {"y": 2003, "v": None},
+        {"y": 2004, "v": None},
+        {"y": 2005, "v": None},
+    ]
+    assert out["exports_without_production_years"] == [2001]
+    assert out["no_operation_years"] == [2003]
+    assert out["incomplete_years"] == [{"y": 2005, "missing": ["289"]}]
+
+
+def test_export_coefficient_brasil_nomeia_a_exportacao_sem_producao(monkeypatch):
+    """The same gap in "Brasil": the country exported in 2001 over a complete national
+    production of zero. None on prod (2026-12-05), held by construction."""
+    _producao_pa_ce(monkeypatch, {2000: 10.0, 2001: 0.0, 2002: 10.0}, {2000: 5.0, 2001: 0.0})
+    _comex(monkeypatch, {"PA": {y: 1e6 for y in range(2000, 2003)}})
+    out = _seam().export_coefficient("x")
+    assert out["timeseries"][1] == {"y": 2001, "v": None}
+    assert out["exports_without_production_years"] == [2001]
+    assert out["incomplete_years"] == []
+
+
+@pytest.mark.parametrize("ufs", [("PA",), ()], ids=["recorte", "brasil"])
+def test_export_coefficient_nomeia_a_operacao_de_0_kg_sem_producao(monkeypatch, ufs):
+    """An operation that weighs 0 kg over a complete production of zero is named too: the source
+    registered an export of the agrupamento, and 0 ÷ 0 is no coefficient either. 4 of the 367
+    UF-years on prod (2026-12-05: arroz in DF 2023, castanha-do-pará in AL 2025 and in SP 2004,
+    soja in PE 2022); a first version that asked for a weight above zero left them silent. Not
+    a year with no operation: the row is there, and that note would say none was registered."""
+    _producao_pa_ce(monkeypatch, {2000: 10.0, 2001: 0.0, 2002: 10.0}, {2000: 5.0, 2001: 0.0})
+    _comex(monkeypatch, {"PA": {2000: 1e6, 2001: 0.0, 2002: 1e6}})
+    out = _seam().export_coefficient("x", ufs)
+    assert out["timeseries"][1] == {"y": 2001, "v": None}
+    assert out["exports_without_production_years"] == [2001]
+    assert out.get("no_operation_years", []) == []
+    assert out["incomplete_years"] == []
+
+
+def test_export_coefficient_a_base_do_piso_e_a_producao_do_pais(monkeypatch):
+    """Every scope carries the country's production over the window (decided 2026-12-05), the
+    base the view's floor weighs each UF against, as the map does: "Brasil"'s
+    ``national.production``, to the last bit, in a recorte too. A recorte weighed its UFs against
+    its own production and kept them all, its coefficient with them (castanha-do-pará in MG,
+    825,58% over 5 t, 0,0005% of the country's 936,1 mil t, measured on prod 2026-12-05)."""
+    _producao_pa_ce(monkeypatch, {y: 0.001 for y in range(2000, 2003)})
+    _comex(monkeypatch, {"PA": {y: 2e6 for y in range(2000, 2003)}, "CE": {2000: 1e6}})
+    brasil = _seam().export_coefficient("x")
+    out = _seam().export_coefficient("x", ("PA",))
+    assert brasil["country_production"] == brasil["national"]["production"]
+    assert out["country_production"] == brasil["national"]["production"]
+    assert out["national"]["production"] == pytest.approx(0.003)
+    assert out["country_production"] == pytest.approx(15.003)
 
 
 def test_export_coefficient_brasil_nao_traz_anos_sem_operacao(monkeypatch):

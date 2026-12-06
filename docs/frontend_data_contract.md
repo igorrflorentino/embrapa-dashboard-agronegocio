@@ -858,7 +858,8 @@ summed and what is checked for completeness are the same rows.
   would come out larger" of the other list is not true of it), keeps "0" on its tile, and leaves
   the ranking and the composition all the same, which need its production. Which list a UF joins
   is the server's `coefPct`, never its `exportV`. The ranking's floor weighs each UF against
-  `national.production` (`materialityFloor`'s `base`), not against the rows that kept a
+  the country's production over the window (`countryProduction`, `materialityFloor`'s `base`;
+  in a UF recorte too since 2026-12-05, below), not against the rows that kept a
   coefficient. Below the floor a UF at `coefPct: 0` keeps "0" on its tile as well (the floor is
   for a non-zero ratio over a small base), and the floor note says so; "—" is left for what is no
   measurement, 0 ÷ 0 and a non-zero ratio below the floor.
@@ -927,6 +928,42 @@ summed and what is checked for completeness are the same rows.
     map (0.01% before); and 5 get a coefficient from the production the country's window gives
     them (castanha-de-caju in ES and RO, castanha-do-pará in MG, soja in RN, tangerina in MA).
     The 3,267 points that had a value keep it.
+- **`countryProduction` and `exportsWithoutProductionYears`**, in every scope (decided
+  2026-12-05, after the recorte took the country's window). No new read: the country's
+  production comes from the components already in memory.
+  - `countryProduction` is the country's production over `window` (mil t,
+    `seam_cross._producao_na_janela`): "Brasil"'s `national.production` to the last bit, `null`
+    with no window. The ranking's floor weighs each UF against it, in a recorte too, as the map
+    does. Weighed against the recorte's own production, a lone UF is all of it and always
+    passed, so the KPI published the coefficient the map leaves out: castanha-do-pará in MG,
+    825.58% over 5 t, 0.0005% of the country's 936.1 mil t. Now a non-zero `national.coefPct`
+    below the floor reads "—" on the KPI ("produção pequena demais para a fração representar a
+    UF", or "o recorte"), and the floor note names the dropped UFs against "da produção do
+    país". `materialityFloor` gains `allowEmpty`, set only in a UF recorte with the field: the
+    fallback that keeps every row when all of them drop is what let the lone UF through. The
+    fallback stays in "Brasil" and with a server before the field, where the view weighs against
+    the scope's own production as before. A 0% stays 0% below the floor.
+  - `exportsWithoutProductionYears` lists the years of the series in which the scope exported
+    over a complete production of zero: x ÷ 0 is no coefficient, a `null` point that was a
+    silent gap. The view names them (`AnosExportacaoSemProducao`): "Exportação sem produção em
+    2017–2025: nesses anos esta UF exportou algum código do agrupamento, mas a produção que o
+    IBGE publicou para ela é zero. Exportação dividida por produção zero não é coeficiente:
+    esses anos ficam como lacuna no gráfico." An export is a registered operation with a known
+    weight, 0 kg included (4 of the 367 UF-years weigh 0 kg); a year whose rows all lack a
+    weight stays an unknown, out of the list. `[]` where there is none.
+  - Measured over the same 396 payloads, replayed with the code of f7d5be4 and with this one:
+    every field that existed is identical in all 396, from the same reads (22 queries, all from
+    BigQuery's cache); `countryProduction` equals "Brasil"'s `national.production` in all 396;
+    the floor turns 18 KPIs from a number into "—" (17 UF recortes and açaí in the
+    Centro-Oeste) and keeps the 6 at 0%; none of the 538 UF rows weighed inside the recortes
+    gets a verdict other than its "Brasil" one. `exportsWithoutProductionYears` holds 367 years
+    in 52 UF recortes, 98 in 6 region recortes and none in "Brasil", equal in all 396 to the
+    list derived from the census of the COMEX rows. With it every `null` point of every series
+    has its note: refused (`incompleteYears`), no operation (`noOperationYears`) or exports
+    without production.
+  - Not covered: the floor is the cumulative figure's and the ranking's, not each year's. 5 of
+    the 18 floored recortes still plot yearly points above 100% (20 points; soja in AM, 3,375.74%
+    in 2013).
 - `sideTables: {pevs: [tabela], pam: [tabela]}` lists the tables in which each survey has a
   production code of the agrupamento, from the same components; an empty list is no half there.
   The view names every half from it: the composition's series, title and legend, the map's

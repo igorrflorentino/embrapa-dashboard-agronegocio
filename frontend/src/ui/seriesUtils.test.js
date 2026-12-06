@@ -230,6 +230,19 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
     expect(soAbsoluto.dropped.map((u) => u.uf).sort()).toEqual(['PI', 'RN']);
   });
 
+  it('com allowEmpty, o piso pode tirar todos: o veredito de um recorte é o do mapa (v1.108.41)', () => {
+    // Castanha-do-pará em MG, pesada contra a produção do PAÍS (936,1 mil t): 0,005 mil t é
+    // 0,0005%, abaixo de 0,01%. Sem a opção, o piso "não discrimina" e devolve MG inteira,
+    // e o recorte mostrava os 825,58% que o mapa do recorte Brasil deixa de fora.
+    const MG = [{ uf: 'MG', production: 0.005 }];
+    const base = { ...window.PRODUCAO_FLOOR, base: 936.1 };
+    expect(window.materialityFloor(MG, 'production', base).kept).toEqual(MG);
+    const recorte = window.materialityFloor(MG, 'production', { ...base, allowEmpty: true });
+    expect(recorte.kept).toEqual([]);
+    expect(recorte.dropped).toEqual(MG);
+    expect(recorte.total).toBe(936.1);
+  });
+
   it('devolve os descartados para que a tela possa NOMEÁ-LOS (nada some em silêncio)', () => {
     const { kept, dropped } = window.materialityFloor(CANA_2024, 'areaHa', window.AREA_FLOOR);
     // A regra do projeto: filtrar sem dizer é proibido. O contrato do helper é

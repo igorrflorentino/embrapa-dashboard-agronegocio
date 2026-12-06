@@ -1095,6 +1095,13 @@ def serialize_export_coef(d: dict) -> dict:
         # (seam_cross._export_coef_recorte, v1.108.41): the view says why each is 0%, or a gap
         # where the production is zero too. [] in "Brasil", whose years are those it exported.
         "noOperationYears": d.get("no_operation_years", []),
+        # The country's production over `window` (mil t), "Brasil"'s `national.production` in
+        # every scope: the base the ranking's floor weighs each UF against, in a recorte too
+        # (v1.108.41, decided 2026-12-05). None with no window, or from a server before it.
+        "countryProduction": d.get("country_production"),
+        # The years of the series in which the scope exported over a complete production of
+        # zero: x ÷ 0 is no coefficient, a gap the view names (v1.108.41, decided 2026-12-05).
+        "exportsWithoutProductionYears": d.get("exports_without_production_years", []),
     }
     if d.get("incompatible"):
         out["incompatible"] = True
