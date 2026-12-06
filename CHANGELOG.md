@@ -214,8 +214,8 @@ vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, q
     como lugar sem dado nem como lugar em zero, entra na busca, e nenhum ano serve: Mato Grosso,
     com valor em 1993, fica sem índice, e a coluna da variação não diz "desde". No índice, a
     frase diz "Nenhum ano de 1993" numa busca de um ano só, e pede um ano em que Roraima esteja
-    acima de zero, quando o que lhe falta em 1993 é a linha. A correção vem a seguir, nesta
-    versão, com a releitura das duas cenas.
+    acima de zero, quando o que lhe falta em 1993 é a linha. A correção fica para depois desta
+    leitura, com a releitura das duas cenas.
   - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
     computador local.
 
