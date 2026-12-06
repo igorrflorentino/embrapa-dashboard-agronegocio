@@ -258,7 +258,7 @@ nacional, como já contava com a UF só.
   As duas frases são do `main` e ficam como estão nesta versão. A ideia do cartão do recorte sai
   assim com duas redações: a dele, "só tem dados por UF", e a do Perfil do território.
 
-## [1.108.38] - 2026-12-04
+## [1.108.38] - 2026-12-06
 
 **Os arquivos CSV dizem de quem é a série e com que filtros ela foi lida, e um número pequeno
 não sai mais 0.** Cinco correções no botão "Exportar CSV". A primeira fecha o achado das Notas da
@@ -416,14 +416,55 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
   | PEVS, Perfil do produto, as duas madeiras em tora (3435 e 3457) | idem: 40 pares repetidos em 80 linhas | 40 de cada metade, nenhum par repetido |
   | COMEX, Visão geral, exportação, Commodity Pura | sem abrangência, nível nem fluxo | "Brasil", "Commodity Pura", "Exportação" |
   | PEVS, Geografia, silvicultura e Commodity Pura; COMEX, Geografia, exportação, Commodity Pura | já traziam a metade e o nível | as mesmas células; o COMEX ganha `fluxo` |
-  | PEVS, Qualidade, extração vegetal | — | nenhuma célula muda |
+  | PEVS, Qualidade, extração vegetal | 3 marcas com "0,01%" e "0,00%" | "0,006%", "0,001%" e "0,0007%", da quarta correção; nenhuma coluna nova |
 
   Nas cinco cenas com série e grade, as células das colunas novas da série são as da grade, salvo
   a metade no arquivo por produto, que é a de cada linha. Com uma metade só, ela é a mesma do
   filtro em toda linha. As duas metades somam o total: em 2024, R$ 5.867.051.000 e R$ 37.136.592.000 dão os
   R$ 43.003.643.000 das duas juntas.
-- PENDENTE, antes do merge: as mesmas cenas na tela, pelo botão "Exportar CSV" de uma prévia
-  local contra a produção. O servidor de prévia pede aprovação no app do computador.
+- **Lido na tela, em 2026-12-06:** as 38 cenas das três tabelas acima, numa prévia local contra a
+  produção (só leitura), com o painel do `main` (d98ab12) e o desta versão (f6a4e79) servidos lado
+  a lado. Cada leitura apertou o botão "Exportar CSV" e o "Baixar" da janela de confirmação, e
+  guardou o arquivo que o painel entregaria depois de dois arquivos iguais seguidos, sem pedido ao
+  servidor no meio. As 76 leituras conferiram que a página carregou a versão certa, e as duas
+  leituras de cada cena fizeram os mesmos pedidos ao servidor.
+  - Em toda cena, o arquivo tem o mesmo nome e o mesmo número de linhas antes e depois, nenhuma
+    coluna sai, e as que já existiam ficam na mesma ordem. Os chips da faixa dizem o que as
+    colunas novas dizem, com os nomes onde o chip conta. No arquivo por produto, a metade é a de
+    cada linha.
+  - Em 33 cenas, o arquivo desta versão é, célula por célula, o que o cliente de teste montou em
+    2026-12-04. As outras cinco são da Geografia, e a tela exportou outro nível: as regiões, nas
+    quatro sem recorte, e os municípios, na de Ananindeua e Breves, onde o cliente de teste lera
+    as UFs. Nas regiões, nenhum número muda, e a linha da PB em 2026 ("15,29" t) segue lida só
+    pelo cliente de teste.
+  - Fora das colunas novas, mudam 393 células, e nenhuma muda de valor: 102 de
+    `abrangencia_geografica` no arquivo por produto do UN COMTRADE, 2 de `recorte_geografico` e
+    289 números. Cada número é o mesmo, com mais algarismos: arredondado como antes, ele dá o
+    texto de antes. Desses, 142 eram 0.
+
+  | arquivo (linhas) | células de antes que mudam |
+  |---|---|
+  | UN COMTRADE, Perfil do produto, soja: todos os países (26) e China (24) | `abrangencia_geografica`, em toda linha |
+  | UN COMTRADE, Comparativo entre produtos, China e EUA (52) | `abrangencia_geografica`, em toda linha; 3 quantidades da castanha-do-pará: 892 → "892,4" (2013), 951 → "951,5" (2014) e 897 → "896,8" (2022) |
+  | PAM, Perfil do produto, soja em grão (52) | valor: 15, dos quais 9 eram 0 (1974–1982); preço: 18, dos quais 15 eram 0 (1974–1988) |
+  | idem, PR e SC (52) | valor: 16, 10 eram 0 (1974–1983); preço: 18, 15 eram 0 (1974–1988) |
+  | PAM, Visão geral (52) | valor: 14, 7 eram 0 (1974–1980) |
+  | idem, PR e SC (52) | valor: 14, 10 eram 0 (1974–1983) |
+  | idem, Ananindeua e Breves (52) | valor: 17, 15 eram 0 (1974–1988) |
+  | PAM, Geografia, Ananindeua e Breves (2, por município) | `recorte_geografico`, nas duas linhas |
+  | PAM, Qualidade (8) | as 4 participações "0,00%" |
+  | COMEX, Qualidade, exportação (6) | as 2 participações "0,00%" |
+  | PEVS, Visão geral: as duas metades, extração vegetal e silvicultura (40 cada) | valor: 3 em cada, de 1986 a 1988; nas duas metades, 15 → "14,77", 58 → "58,18" e 351 → "350,5" |
+  | idem, Commodity Pura (40) | valor: 4, 1 era 0 (1986, "0,2957") |
+  | PEVS, Perfil do produto, madeira em tora, extração vegetal (40) | valor: 2; preço: 7, 3 eram 0 (1986–1988) |
+  | PEVS, Comparativo entre produtos, os três da silvicultura (120) | valor: 11; preço: 20, 10 eram 0 |
+  | idem, os três de Commodity Pura (120) | valor: 16, 6 eram 0; preço: 18, 7 eram 0 |
+  | idem, as duas metades, os seis de nome repetido (240) | valor: 19; preço: 40, 20 eram 0 |
+  | PEVS, Perfil do produto, as duas madeiras em tora (80) | valor: 5; preço: 14, 6 eram 0 |
+  | PEVS, Qualidade, extração vegetal (7) | 3 participações: "0,01%" → "0,006%", "0,00%" → "0,001%" e "0,00%" → "0,0007%" |
+
+  Nas outras 17 cenas, nenhuma célula de antes muda: o arquivo só ganha as colunas novas, ou, na
+  Qualidade do UN COMTRADE e na Geografia do PEVS (silvicultura; Commodity Pura), é o mesmo.
 - O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
 
 ### Testes
@@ -492,15 +533,15 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
 - **"Mundo (203)" e "Todos (246)" contam a lista, não o ano.** No arquivo, como no chip, o
   número é o de países da lista do filtro. Cada linha é um ano, e nem todo país publicou em todos
   os anos.
-- **A tela tem o mesmo zero, no rótulo do gráfico.** Lido no código, ainda não na tela: o rótulo
-  de passar o mouse do `LineChart` tem duas casas fixas (`%{y:,.2f}`, igual no `main` da
-  v1.108.36). No Perfil do produto, com a soja da PAM em R$ nominais:
-  - o preço (R$/t) mostra "0,00" de 1974 a 1990;
-  - o valor mostra "0,00" em 1974 e 1975 na escala fixa, com que o painel abre, e de 1974 a 1992
-    na escala automática.
+- **A tela tinha o mesmo zero, no rótulo do gráfico.** Lido no código: o rótulo de passar o
+  mouse do `LineChart` tinha duas casas fixas (`%{y:,.2f}`, igual no `main` da v1.108.36). No
+  Perfil do produto, com a soja da PAM em R$ nominais:
+  - o preço (R$/t) mostrava "0,00" de 1974 a 1990;
+  - o valor mostrava "0,00" em 1974 e 1975 na escala fixa, com que o painel abre, e de 1974 a
+    1992 na escala automática.
 
-  O `LineChart` é comum a muitas telas, e esta versão não muda tela nenhuma. A correção e a
-  leitura na tela ficam com o PR seguinte dos gráficos de linha.
+  O `LineChart` é comum a muitas telas, e esta versão não muda tela nenhuma. A correção veio à
+  parte, na v1.108.37 (#633), que entrou no `main` antes desta versão.
 - **Com municípios escolhidos, a tela não nomeia o recorte.** `applyFilters.recorte` vem de
   `subUfChipText`, que deixa os municípios de fora. Com uma seleção só de municípios, o cartão
   "Recorte territorial ativo" (`RecorteNote`) não aparece na Visão geral, na Geografia nem na
@@ -515,6 +556,78 @@ na janela de confirmação do CSV e na citação. Um arquivo baixado não tem na
 - **Três facetas ou mais saem contadas.** Com três códigos de faceta ou mais (mesorregião,
   microrregião, região intermediária ou imediata), `recorte_geografico` e a abrangência da série
   agregada dizem "3 recortes (PA)", como o chip. Os municípios saem sempre pelo nome.
+
+## [1.108.37] - 2026-12-05
+
+**O texto ao passar o mouse não lê mais "0,00" num valor que não é zero.** Os gráficos
+formatavam o número no próprio modelo do texto do Plotly (`%{y:,.2f}`), com duas casas fixas em
+todo ponto, e depois das reformas monetárias o real nominal de antes de 1994 é minúsculo. No
+Perfil do produto da soja (PAM), em reais nominais, 1974 tem R$ 0,0028 de valor e R$ 3,6·10⁻¹⁰
+por tonelada, e o texto dizia "1974  0,00" nos dois cartões. Medido hoje nesse produto: "0,00" em
+2 anos do valor e em 17 do preço (1974–1990). Nas séries nacionais do acervo, em reais nominais:
+60 pontos de valor da PAM e 47 do PPM, e 238 de preço por tonelada (PAM 169, PEVS 23, PPM 46;
+contados só nas séries de massa, onde a unidade da tela foi conferida). O MDIC COMEX e o UN
+COMTRADE começam depois do real.
+
+### Corrigido
+- **Uma regra só, em `_base.jsx`: o gráfico escreve o número, e o modelo só o insere.**
+  - `ptBrHoverNumber` segue o `fmtPctSig`: duas casas, como antes, e, entre zero e um, as casas
+    que o primeiro algarismo significativo pede. Em 1974, o valor passa a "0,003" e o preço a
+    "0,0000000004"; em 1990, o preço vai de "0,00" a "0,003".
+  - De 0,01 para cima, o texto é o de antes, caractere por caractere: o número arredonda como o
+    d3 arredondava (`toFixed` sobre o valor binário). Numa sonda de 58.040 valores, positivos e
+    negativos, de 0,01 a 10¹⁶, nenhum mudou. A primeira versão usava `toLocaleString`, que
+    arredonda o decimal (2,675 dá "2,68", e o d3 dava "2,67"), e mudava o último dígito de 2.272
+    deles.
+  - A alternativa, a magnitude de cada ponto (`magnitudeParts`), foi descartada: os gráficos
+    recebem o valor já na unidade do eixo, e o texto discordaria do eixo.
+- **Os 13 gráficos que formatavam o número no modelo**: os quatro de linha; as áreas e as barras
+  empilhadas; as barras de região e de ranking (`BarChart`, inclusive a base que ele mostra ao
+  lado, como a área colhida, que segue sem casas e, abaixo de um, ganha a casa do primeiro
+  algarismo significativo: 0,4 ha lia "0"); o mapa de calor, célula a célula; a variação anual
+  (`YoYBars`: uma variação abaixo de 0,005% dizia "0,00%", "não mudou"); e, na Defasagem safra →
+  embarque, o perfil mensal e a correlação por defasagem (`LagBars`: "r = 0,00"). Essa perspectiva
+  ainda é uma demonstração, com valores ilustrativos: o IBGE não publica produção mensal.
+- **Curva de Lorenz**: as participações passam pelo `fmtPctPart`, como as do gráfico "Por
+  produto" da Qualidade (v1.108.28). O `.0%` escrevia "0%" para uma participação acima de zero e
+  "100%" um ponto antes do todo.
+- **O ano que o `withMissingYears` (v1.108.35) acrescenta leva junto o seu lugar no texto**: o
+  preenchimento estende também `hovertext`, `customdata` e `text`. Sem isso, cada ano depois do
+  buraco mostraria o texto do ano anterior.
+
+### Testes
+- 26 testes novos e 4 alterados de propósito.
+  - `hoverFormatGuard.test.js` é uma varredura: nenhum texto do SPA traz um número formatado num
+    modelo do Plotly (`%{nome:formato}`). Lê pela árvore sintática, então comentários ficam de
+    fora, e um formato de data (`%{x|%Y}`) passa. Sobre o código anterior, nomeia 16 formatos em
+    14 modelos de 13 arquivos.
+  - `hoverText.test.jsx`: o texto que cada um dos 13 gráficos escreve para um valor abaixo de
+    0,01. `_base.test.jsx`: o `ptBrHoverNumber`, contra o texto que o d3 escrevia nos casos de
+    arredondamento. `isolatedPoints.test.js`: o texto que acompanha o ano acrescentado.
+  - Os alterados: três do `LineChart` e um do `YoYBars` fixavam o modelo antigo.
+- Contraprova: com os 15 arquivos de código anteriores e os testes novos, 28 dos 30 falham. Os 2
+  que passam são os autotestes do detector da varredura, que leem código escrito no próprio
+  teste.
+
+### Validação
+- Prévia local contra os dados de produção (só leitura), no Perfil do produto da soja (PAM) em
+  reais nominais, lido no texto que o Plotly desenha, antes e depois. Valor: 1974 de "0,00" a
+  "0,003", 1975 de "0,00" a "0,004", 1976 de "0,01" a "0,006". Preço: 1974 de "0,00" a
+  "0,0000000004", 1990 de "0,00" a "0,003". Iguais antes e depois: 1993 e 2025 ("3,69",
+  "1.907,28", "315.194.933.000,00"). Tudo como previsto antes da leitura.
+- No Plotly de verdade, também os outros formatos de modelo:
+  - o ranking de UFs ("MT  90.342.152.000,00");
+  - o mapa de calor da Geografia, célula a célula ("Norte · 1974" e, na linha de baixo,
+    "0,00000004 R$"; nessa cena, 33 das 257 células positivas escreviam "0,00");
+  - a curva de Lorenz da Concentração ("valor acum.: 0,0002%", onde o `.0%` escrevia "0%").
+
+### Notas
+- A mesma família do "0,00", fora do alcance da varredura, que lê modelos do Plotly e não
+  formatadores em JavaScript. Visto no código, não medido: o rótulo na ponta da barra do
+  `BarChart` (`ptBrMagnitude`, no máximo uma casa abaixo de 10) escreve "0" para um valor abaixo
+  de 0,05; o formatador padrão do `SankeyChart` (`maximumFractionDigits: 2`), que o Balanço da
+  cadeia usa sem passar o seu, escreve "0" abaixo de 0,005. O Balanço da cadeia ainda é uma
+  demonstração, com valores ilustrativos: hoje nenhum número real passa por esse formatador.
 
 ## [1.108.36] - 2026-12-04
 

@@ -3,7 +3,7 @@
 // unchanged — but now with zoom/pan/hover (the point of the Plotly migration).
 //   data: [{ y, [valueKey] }]
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, withAlpha, yearAxis } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, withAlpha, yearAxis } from './_base';
 import { withIsolatedPoints } from './isolatedPoints';
 
 function LineChart({ data = [], height = 200, color = 'var(--viz-1)', label = '', valueKey = 'v', trend = false }) {
@@ -23,7 +23,10 @@ function LineChart({ data = [], height = 200, color = 'var(--viz-1)', label = ''
       line: { color: c, width: 2, shape: 'linear' },
       fill: 'tozeroy',
       fillcolor: withAlpha(c, 0.1),
-      hovertemplate: '<b>%{x}</b>  %{y:,.2f}<extra></extra>',
+      // The chart writes each figure (ptBrHoverNumber): `%{y:,.2f}` read "0,00" for a value
+      // that is not zero, as PAM soja's R$ 0,0028 of 1974 in nominal R$.
+      hovertext: data.map((d) => ptBrHoverNumber(d[valueKey])),
+      hovertemplate: '<b>%{x}</b>  %{hovertext}<extra></extra>',
       name: label,
     },
   ]);
