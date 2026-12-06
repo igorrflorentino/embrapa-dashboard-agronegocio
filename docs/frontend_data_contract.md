@@ -254,6 +254,13 @@ One annual series per product, keyed by the same `code` as `products`.
 > series did not already read: every read processes the same bytes as before.
 > The per-product CSV writes an absent quantity as an empty cell (until v1.108.10,
 > `(d.q || 0)` wrote 0).
+> A present value is not written 0 either (v1.108.38): every number in every CSV keeps at least
+> four significant digits (`numeroCsv` in `csvExport.js`): whole units from 1.000 up, decimals
+> below, with the comma as the decimal mark the price column always used. `Math.round` wrote
+> 0 for PAM's soja in nominal R$, worth R$ 0,003 to R$ 0,15 a year from 1974 to 1982 once the
+> old currencies are carried to reais, and wrote its price as 0 through 1988. The quality
+> file's share column follows the quality screen (`fmtPctPart`), where a rare tag used to read
+> "0,00%".
 
 The snapshot's series are **national**: the marts carry a UF grain and the snapshot sums it
 away. Under a UF subset `applyFilters` swaps them for the selected UFs' own series from
@@ -497,8 +504,59 @@ município passes the cascade iff it clears every active facet (intersection).
   - *unavailable* (no reader for the banco) keeps the NATIONAL series, and the screens say
     plainly that the numbers per product are Brazil's;
   - *resolved* is a measurement: `{}` means the UFs record none of the banco's products.
-  The CSV of per-product series carries an `abrangencia_geografica` column ("Brasil", or the
-  UF acronyms), since a file has no chip beside it.
+  Both series files carry an `abrangencia_geografica` column, since a file has no chip beside
+  it: the per-product one (Perfil do produto, Comparativo entre produtos) and, since v1.108.38,
+  the aggregate one (Visão geral, Valor e volume). One rule writes it for both (`abrangenciaDe`
+  in `csvExport.js`):
+  - In UN COMTRADE, whose series are a reporter's, the column names the reporter from the
+    resolver behind the chip row (`window.axisScopeChips(...).reporter`). That is the label
+    ("Brasil", "Mundo (N)" with N the size of the reporter universe, one country's name), or
+    the countries' names when the label only counts them ("2 países", from
+    `chipFmt.countryNames`).
+  - Under a sub-UF recorte the aggregate series is the recorte's (summed from the município
+    cube), and the column names it in the words of the grid files' `recorte_geografico`. The
+    per-product series go no finer than a whole UF, and their file refuses a recorte
+    (`recorte-nao-se-aplica`, below).
+  - Under a UF subset the column holds the UF acronyms when the series is theirs
+    (`applyFilters.tsFromGrid` for the aggregate, `!productUfUnavailable` per product).
+    Otherwise it says "Brasil (este banco não tem séries por UF)".
+  - Anything else is "Brasil".
+
+  Until v1.108.38 the per-product file read only the UF filter and said "Brasil" under every
+  reporter. The aggregate file had no such column at all, while holding the world's series
+  under every reporter and the UFs' under a UF subset. The same version closed the files'
+  other unnamed axes. One list in `csvExport.js` (`eixosDaLinha`) ends every row of the series,
+  grid and territory files, in this order, before `correcao_monetaria`:
+  - `tabela_sidra`, in PEVS. It has ONE definition in every file: the half, or the halves, that
+    the row's numbers come from.
+    - A row of the per-product file is one product, so the cell names that product's own
+      half, whatever the filter: "Extração vegetal (nativa)" or "Silvicultura (plantada)", the
+      filter's labels. Under both halves madeira em tora, lenha and carvão vegetal appear twice
+      a year under one name (3435/3457, 3434/3456, 3433/3455). Besides the code, this column is
+      what tells those two rows apart.
+    - A row of the files that sum products (the aggregate series, the grid files, the
+      territory comparison) sums what the filter chose, so the cell names the filter: one half,
+      or "ambas as metades".
+    - A product whose half the payload does not carry gets the chosen half, or an empty cell
+      under both. The file does not guess a half.
+  - `nivel_industrializacao`, in every banco with products: one level's label, several joined
+    by " + ", or "todos os níveis". It says the filter in every file, the per-product one
+    included: the products list carries no level, and a level never makes two rows share a
+    name;
+  - `fluxo`, in COMEX and UN COMTRADE: "Exportação", "Importação" or "Todos os fluxos", from
+    the resolver behind the chip row;
+  - `parceiro`, in UN COMTRADE: "Todos (N)", one country, or the countries' names where the
+    chip says "2 de N", from the same resolver.
+
+  Before v1.108.38 the grid and territory files carried the first two and the series files
+  did not, though the server narrows the series reads by both, as it narrows the grid reads
+  (`routes._with_filter_axes`). The quality file takes none of the four, because the server
+  reads quality for the whole banco, whatever the half, level, flow, partner or reporter.
+  `recorte_geografico` names the municípios chosen after the facets ("Marajó (PA) · Breves
+  (PA)"), each with its UF as `territoryCompare.labelOf` writes it. `geoDrill.subUfChipText`
+  leaves them out because the Geografia chip counts them on its own. Until v1.108.38 a
+  selection of municípios alone was written "sem recorte sub-UF" over those municípios'
+  numbers.
 - **What a sub-UF recorte can and cannot narrow (v1.108.2).** `applyFilters.subUfRequested` is
   true whenever a sub-UF recorte is ASKED for — loading, failed or resolved. Three rules hang
   on it:
