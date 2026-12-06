@@ -521,6 +521,76 @@ def test_serialize_cross_camelcase_and_preview():
     assert ec["byUf"] == [] and ec["incompatible"] is True and ec["preview"] is False
 
 
+def test_serialize_export_coef_leva_a_janela_e_os_anos_recusados():
+    """O acumulado e a série deixam de cobrir os mesmos anos quando um ano é recusado
+    (v1.108.41), então a janela viaja explícita, e os anos recusados com a tabela que falta."""
+    ec = s.serialize_export_coef(
+        {
+            "unit": "mil t",
+            "by_uf": [],
+            "national": {},
+            "timeseries": [{"y": 2025, "v": 19.2}, {"y": 2026, "v": None}],
+            "states": [],
+            "window": {"y0": 1997, "y1": 2025},
+            "incomplete_years": [{"y": 2026, "missing": ["5457"]}],
+            "side_tables": {"pevs": ["289", "291"], "pam": []},
+        }
+    )
+    assert ec["window"] == {"y0": 1997, "y1": 2025}
+    assert ec["incompleteYears"] == [{"y": 2026, "missing": ["5457"]}]
+    # The tables of each side, from which the view names the halves (v1.108.41).
+    assert ec["sideTables"] == {"pevs": ["289", "291"], "pam": []}
+    # An empty payload and a refusal by unit family have nothing to name.
+    vazio = s.serialize_export_coef({"unit": "mil t", "by_uf": [], "timeseries": []})
+    assert vazio["window"] is None and vazio["incompleteYears"] == []
+    assert vazio["sideTables"] is None
+    # Only a UF recorte has years with no export row (v1.108.41): [] in "Brasil" and empty.
+    assert ec["noOperationYears"] == [] and vazio["noOperationYears"] == []
+    assert "noExports" not in ec
+
+
+def test_serialize_export_coef_leva_os_anos_sem_operacao_do_recorte():
+    """A UF recorte takes the country's years (v1.108.41, decided 2026-12-05): the years in
+    which it has no export row travel, so the view can say why each is 0% (or a gap)."""
+    ec = s.serialize_export_coef(
+        {
+            "unit": "mil t",
+            "by_uf": [],
+            "national": {"production": 4.0, "exportV": 0.0, "coefPct": 0.0},
+            "timeseries": [{"y": 2018, "v": 0.0}, {"y": 2019, "v": 12.5}],
+            "states": ["AC"],
+            "window": {"y0": 2018, "y1": 2019},
+            "incomplete_years": [],
+            "side_tables": {"pevs": ["289"], "pam": []},
+            "no_operation_years": [2018],
+        }
+    )
+    assert ec["noOperationYears"] == [2018]
+    assert ec["timeseries"] == [{"y": 2018, "v": 0.0}, {"y": 2019, "v": 12.5}]
+
+
+def test_serialize_export_coef_leva_a_base_do_piso_e_a_exportacao_sem_producao():
+    """The country's production over the window, the floor's base in every scope, and the years
+    exported over a production of zero travel to the view (v1.108.41, decided 2026-12-05).
+    Absent (a payload with nothing to weigh or name), null and [] — never 0."""
+    ec = s.serialize_export_coef(
+        {
+            "unit": "mil t",
+            "by_uf": [],
+            "national": {"production": 0.005, "exportV": 0.04, "coefPct": 825.58},
+            "timeseries": [{"y": 2022, "v": None}],
+            "states": ["MG"],
+            "window": {"y0": 1997, "y1": 2025},
+            "country_production": 936.1,
+            "exports_without_production_years": [2022, 2023],
+        }
+    )
+    assert ec["countryProduction"] == 936.1
+    assert ec["exportsWithoutProductionYears"] == [2022, 2023]
+    vazio = s.serialize_export_coef({"unit": "mil t", "by_uf": [], "timeseries": []})
+    assert vazio["countryProduction"] is None and vazio["exportsWithoutProductionYears"] == []
+
+
 def test_serialize_value_added_pivots_per_level():
     out = s.serialize_value_added(
         {
@@ -950,6 +1020,7 @@ def test_serialize_productivity_handles_zero_area_and_empty():
         "areaHa": None,
         "prodT": None,
         "yieldCagr": None,
+        "yieldShare": None,
     }
     # Área colhida zero: o rendimento é INDEFINIDO, não zero (ver o teste dedicado abaixo).
     zero = s.serialize_productivity(
@@ -1143,6 +1214,51 @@ def test_serialize_productivity_national_yield_pairs_its_halves():
     assert out["national"]["yieldKgHa"] == pytest.approx(3000.0)
     # The totals beside it stay the totals.
     assert (out["national"]["prodT"], out["national"]["areaHa"]) == (1500.0, 150.0)
+    # And the yield says how much of them it stands on: 300 of the 1500 t (v1.108.41).
+    assert out["national"]["yieldShare"] == pytest.approx(0.2)
+
+
+def test_serialize_productivity_yield_share_travels_with_each_point():
+    """How much of the production stands behind the yield (v1.108.41), in each place the
+    screen shows a yield: every year of the series, every UF of the latest year, and the
+    national KPI (the latest year). The pair comes from the reader (the production and the
+    area of the mart rows that carry both); a (year, UF) with part of its production in
+    rows without area has a yield over that part only, and the screen names it below 0,9,
+    like the prices' pricedShare. No production, no share."""
+
+    def linha(y, uf, prod, area, prod_par, area_par):
+        return {
+            "reference_year": y,
+            "state_acronym": uf,
+            "state_name": uf,
+            "region": "Sul",
+            "region_abbrev": "S",
+            "production_t": prod,
+            "area_planted_ha": area,
+            "area_harvested_ha": area,
+            "priced_value_yield": prod_par,
+            "priced_qty_yield": area_par,
+        }
+
+    out = _rendimento(
+        pd.DataFrame(
+            [
+                linha(2023, "PR", 300.0, 100.0, 300.0, 100.0),
+                # 400 of PR's 1,000 t are in rows without harvested area.
+                linha(2024, "PR", 1000.0, 200.0, 600.0, 200.0),
+                linha(2024, "SC", 500.0, 100.0, 500.0, 100.0),
+                linha(2024, "RS", None, None, None, None),
+            ]
+        )
+    )
+    # 2024: 1,100 of the 1,500 t produced stand behind the yield.
+    assert [p["yieldShare"] for p in out["series"]] == [
+        pytest.approx(1.0),
+        pytest.approx(1100 / 1500),
+    ]
+    assert out["national"]["yieldShare"] == pytest.approx(1100 / 1500)
+    por_uf = {u["uf"]: u["yieldShare"] for u in out["byUF"]}
+    assert por_uf == {"PR": pytest.approx(0.6), "SC": pytest.approx(1.0), "RS": None}
 
 
 def test_uf_data_emits_per_family_quantities():
@@ -2624,10 +2740,16 @@ def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
     """
     from embrapa_dashboard.webapi import seam_cross
 
+    # The country's production comes from the components (v1.108.41): each code of the
+    # agrupamento in one table, with the quantity of each (UF, year). The two halves: native
+    # extraction (PEVS) and crop (PAM).
+    pa = {"PA": ("Pará", "N")}
+    componentes = [
+        seam_cross._Componente("pevs", "289", {"PA": {2020: 90.0}}, pa),
+        seam_cross._Componente("pam", "5457", {"PA": {2020: 10.0}}, pa),
+    ]
     linhas = seam_cross._export_coef_national(
         [
-            # O formato REAL da linha desde a v1.58.0: a produção vem em duas metades
-            # (extração nativa PEVS + lavoura PAM) e `production` é a soma delas.
             {
                 "uf": "PA",
                 "production": 100.0,
@@ -2635,16 +2757,22 @@ def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
                 "productionCrop": 10.0,
                 "exportV": 25.0,
                 "coefPct": 25.0,
+                "missing": [],
             },
+            # ND is not a UF: the survey does not measure it, so its production is absent.
             {
                 "uf": "ND",
-                "production": 0.0,
-                "productionExtractive": 0.0,
-                "productionCrop": 0.0,
+                "production": None,
+                "productionExtractive": None,
+                "productionCrop": None,
                 "exportV": 116.5,
                 "coefPct": None,
+                "missing": [],
             },
-        ]
+        ],
+        componentes,
+        2020,
+        2020,
     )
     # O nacional soma as duas pontas e só então divide — aí o coeficiente existe.
     assert linhas["production"] == 100.0
@@ -2655,19 +2783,24 @@ def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
     assert linhas["productionExtractive"] == 90.0
     assert linhas["productionCrop"] == 10.0
     assert linhas["productionExtractive"] + linhas["productionCrop"] == linhas["production"]
+    assert linhas["ufs"] == 1
 
     # E sem produção alguma, o nacional também recusa.
     vazio = seam_cross._export_coef_national(
         [
             {
                 "uf": "ND",
-                "production": 0.0,
-                "productionExtractive": 0.0,
-                "productionCrop": 0.0,
+                "production": None,
+                "productionExtractive": None,
+                "productionCrop": None,
                 "exportV": 116.5,
                 "coefPct": None,
+                "missing": [],
             }
-        ]
+        ],
+        [],
+        2020,
+        2020,
     )
     assert vazio["coefPct"] is None
 

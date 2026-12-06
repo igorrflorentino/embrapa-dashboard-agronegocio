@@ -1087,9 +1087,9 @@ def test_export_coefficient_sem_codigos_recusa_sem_consultar_os_totais(monkeypat
     _no_codes_catalog(_base(), monkeypatch)
     monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
     monkeypatch.setattr(
-        _cross(),
-        "_mass_by_year",
-        lambda banco, codes, uf_codes=(): pytest.fail("must not query the unscoped totals"),
+        _cross().gateway,
+        "fetch_production_by_uf_yearly",
+        lambda **kw: pytest.fail("must not query the unscoped totals"),
     )
     out = seam.export_coefficient("manicoba")
     assert out == {
@@ -1318,6 +1318,174 @@ def test_price_spread_le_a_PAM_quando_o_agrupamento_e_de_lavoura(monkeypatch):
 
 # ── export coefficient: o denominador soma as DUAS pesquisas de produção ───────
 
+_UF_NOMES = {
+    "AC": ("Acre", "N"),
+    "CE": ("Ceará", "NE"),
+    "DF": ("Distrito Federal", "CO"),
+    "PA": ("Pará", "N"),
+    "RJ": ("Rio de Janeiro", "SE"),
+    "RO": ("Rondônia", "N"),
+    "SP": ("São Paulo", "SE"),
+}
+
+
+def _settings_padrao(monkeypatch):
+    """The default Settings, no ``.env`` read: the table ids of each survey come from them
+    (``seam_cross._production_tables``), and CI has no ``.env``."""
+    monkeypatch.setattr(
+        _cross(), "get_settings", lambda: Settings(_env_file=None, gcp_project_id="p")
+    )
+
+
+def _catalogo_coef(monkeypatch, *, pevs, pam, comex=("08013100",)):
+    """One mass agrupamento ``x`` with the given codes per banco."""
+    _settings_padrao(monkeypatch)
+    monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
+    monkeypatch.setattr(
+        _base(),
+        "produto_catalog",
+        lambda: {
+            "x": {
+                "name": "X",
+                "pevs": list(pevs),
+                "pam": list(pam),
+                "comex": list(comex),
+                "comtrade": [],
+            }
+        },
+    )
+
+
+def _gold_producao(monkeypatch, linhas):
+    """Fake ``gateway.fetch_production_by_uf_yearly`` over a Gold given as
+    ``{(código, tabela): {uf: {ano: mil t}}}``.
+
+    A (UF, ano) without an entry has NO row, as SIDRA's '...' leaves it; ``None`` is a row
+    without quantity. Returns the reads, each ``(source, códigos, tabela)``.
+    """
+    chamadas = []
+
+    def fake(**kw):
+        codes = tuple(kw["product_codes"])
+        chamadas.append((kw["source"], codes, kw["tabela"]))
+        assert len(codes) == 1, "o coeficiente lê UM código por vez"
+        assert kw["value_column"] == "qty_base"
+        return pd.DataFrame(
+            [
+                {
+                    "state_acronym": uf,
+                    "state_name": _UF_NOMES[uf][0],
+                    "region_abbrev": _UF_NOMES[uf][1],
+                    "reference_year": y,
+                    "total_value": None if q is None else q * 1e3,  # mil t -> t (qty_base)
+                }
+                for uf, anos in linhas.get((codes[0], kw["tabela"]), {}).items()
+                for y, q in anos.items()
+            ]
+        )
+
+    monkeypatch.setattr(_cross().gateway, "fetch_production_by_uf_yearly", fake)
+    return chamadas
+
+
+def _linhas_por_uf(por_uf):
+    """The frame of the exports-by-UF reader for ``{uf: kg | None}``: None is a NULL weight,
+    and a UF outside ``_UF_NOMES`` is a COMEX pseudo-code, with no state name."""
+    return pd.DataFrame(
+        [
+            {
+                "state_acronym": uf,
+                "state_name": _UF_NOMES.get(uf, ("", None))[0],
+                "region_abbrev": _UF_NOMES.get(uf, ("", None))[1],
+                "total_weight_kg": kg,
+            }
+            for uf, kg in (por_uf or {}).items()
+        ],
+        columns=["state_acronym", "state_name", "region_abbrev", "total_weight_kg"],
+    )
+
+
+def _gold_exportacao(monkeypatch, por_ano, por_uf=None):
+    """Fake exports of "Brasil": ``por_ano`` ``{ano: kg}`` for the country's series,
+    ``por_uf`` ``{uf: kg}`` for the cumulative. Returns the windows the cumulative read asked
+    for. A recorte reads its own series too, from the same rows: :func:`_comex`."""
+    janelas = []
+
+    def fake_xyear(metric, codes, uf_codes=()):
+        assert not uf_codes, "a recorte reads its own series: use _comex"
+        return dict(por_ano)
+
+    def fake_uf(**kw):
+        janelas.append((kw["year_start"], kw["year_end"]))
+        # The export coefficient is window-CUMULATIVE — never the snapshot's latest-year
+        # scoping, which would make it a single-year ratio (FINDING #1/#11).
+        assert kw["flow"] == "export" and kw["latest_year_only"] is False
+        # Always the read of "Brasil", which a recorte filters (v1.108.41).
+        assert tuple(kw["uf_codes"]) == ()
+        return _linhas_por_uf(por_uf)
+
+    monkeypatch.setattr(_base(), "_xyear", fake_xyear)
+    monkeypatch.setattr(_cross().gateway, "fetch_comex_by_uf", fake_uf)
+    return janelas
+
+
+def _comex(monkeypatch, por_uf_ano):
+    """Fake COMEX exports from ``{uf: {ano: kg | None}}``: one row per (UF, year), None a NULL
+    weight, summed as BigQuery sums them — NULLs skipped, a sum of NULLs only is NULL.
+
+    Every reader of the coefficient sees the SAME rows (v1.108.41): the series of a scope (the
+    country, no UF; a recorte, its UFs) through the real ``seam_base._xyear``, which drops a
+    NULL year, the rows of that series before it does, and the exports by UF over a window.
+    Returns the reads, in order: ``("serie", ufs)`` for the series reader and ``("por_uf",
+    (y0, y1), ufs)``.
+
+    Every read of one scope's series must be the SAME call, codes and any extra argument
+    included (the key of its cache), or the fake fails: a second read of a scope under another
+    key is a second query in production, not a cache hit. The reads are recorded without the
+    extra arguments, so that one added to the reader (``value_column``, #641) changes no test as
+    long as every caller passes it alike.
+    """
+    leituras = []
+    chaves: dict = {}
+
+    def soma(valores):
+        medidos = [v for v in valores if v is not None]
+        return sum(medidos) if medidos else None
+
+    def fake_serie(metric, codes=(), uf_codes=(), **extra):
+        assert metric == "mdic_comex:exp_weight"
+        ufs, chave = tuple(uf_codes), (tuple(codes), tuple(sorted(extra.items())))
+        assert chaves.setdefault(ufs, chave) == chave, (
+            f"the series of {ufs or 'Brasil'} read under two cache keys: {chaves[ufs]}, {chave}"
+        )
+        leituras.append(("serie", ufs))
+        anos: dict = {}
+        for uf, por_ano in por_uf_ano.items():
+            if not uf_codes or uf in uf_codes:
+                for y, kg in por_ano.items():
+                    anos.setdefault(y, []).append(kg)
+        return pd.DataFrame(
+            [{"reference_year": y, "value": soma(v)} for y, v in sorted(anos.items())],
+            columns=["reference_year", "value"],
+        )
+
+    def fake_por_uf(**kw):
+        assert kw["flow"] == "export" and kw["latest_year_only"] is False
+        y0, y1 = kw["year_start"], kw["year_end"]
+        leituras.append(("por_uf", (y0, y1), tuple(kw["uf_codes"])))
+        return _linhas_por_uf(
+            {
+                uf: soma([kg for y, kg in por_ano.items() if y0 <= y <= y1])
+                for uf, por_ano in por_uf_ano.items()
+                if (not kw["uf_codes"] or uf in kw["uf_codes"])
+                and any(y0 <= y <= y1 for y in por_ano)
+            }
+        )
+
+    monkeypatch.setattr(_cross().gateway, "fetch_cross_series", fake_serie)
+    monkeypatch.setattr(_cross().gateway, "fetch_comex_by_uf", fake_por_uf)
+    return leituras
+
 
 def test_export_coefficient_soma_pevs_e_pam_no_denominador(monkeypatch):
     """O defeito: todas as exportações divididas por uma FRAÇÃO da produção.
@@ -1329,36 +1497,23 @@ def test_export_coefficient_soma_pevs_e_pam_no_denominador(monkeypatch):
     `serving_comex_annual` não tem nenhuma coluna de origem produtiva. Resultado na
     tela: 736,2% nacionais e 1.408.727,8% no Ceará, que planta 409 mil t e extrai ~0.
     """
-    seam = _seam()
-    monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
-    monkeypatch.setattr(
-        _base(),
-        "produto_catalog",
-        lambda: {
-            "caju": {
-                "name": "Caju",
-                "pevs": ["3404"],
-                "pam": ["40143"],
-                "comex": ["08013100"],
-                "comtrade": [],
-            }
-        },
+    _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
+    chamadas = _gold_producao(
+        monkeypatch,
+        {("3404", "289"): {"CE": {2000: 0.204}}, ("40143", "5457"): {"CE": {2000: 5.292}}},
     )
-    vistos = {}
-
-    def fake_mass(banco, codes, uf_codes=()):
-        vistos[banco] = tuple(codes)
-        return {2000: 0.204 if banco == "ibge_pevs" else 5.292}
-
-    monkeypatch.setattr(_cross(), "_mass_by_year", fake_mass)
     # 2,0e6 kg = 2,0 mil t exportadas (o leitor converte kg -> mil t dividindo por 1e6).
-    monkeypatch.setattr(_base(), "_xyear", lambda m, c, uf_codes=(): {2000: 2.0e6})
-    monkeypatch.setattr(_cross(), "_export_coef_by_uf", lambda *a, **k: [])
+    _gold_exportacao(monkeypatch, {2000: 2.0e6}, {"CE": 2.0e6})
 
-    out = seam.export_coefficient("caju")
+    out = _seam().export_coefficient("x")
 
-    # As DUAS pesquisas foram consultadas, cada uma com os códigos do SEU banco.
-    assert vistos == {"ibge_pevs": ("3404",), "ibge_pam": ("40143",)}
+    # BOTH surveys were read, each with the codes of ITS OWN banco, and PEVS in both of its
+    # tables (extração 289, silvicultura 291).
+    assert sorted(chamadas) == [
+        ("ibge_pam", ("40143",), "5457"),
+        ("ibge_pevs", ("3404",), "289"),
+        ("ibge_pevs", ("3404",), "291"),
+    ]
     # E o coeficiente saiu sobre a SOMA (0,204 + 5,292 = 5,496 mil t) → 36,4%.
     # Sobre a PEVS sozinha daria 980,4%: a mesma ordem de grandeza do defeito real.
     assert out["timeseries"] == [{"y": 2000, "v": pytest.approx(100 * 2.0 / 5.496, rel=1e-9)}]
@@ -1372,33 +1527,12 @@ def test_export_coefficient_agrupamento_sem_lado_pam_nao_consulta_a_pam(monkeypa
     PAM assim somaria as 11 lavouras inteiras ao denominador de um produto extrativo —
     trocar um denominador incompleto por um inflado não é conserto.
     """
-    seam = _seam()
-    monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
-    monkeypatch.setattr(
-        _base(),
-        "produto_catalog",
-        lambda: {
-            "carvao": {
-                "name": "Carvão",
-                "pevs": ["3433"],
-                "pam": [],
-                "comex": ["44021000"],
-                "comtrade": [],
-            }
-        },
-    )
-    vistos = {}
+    _catalogo_coef(monkeypatch, pevs=["3433"], pam=[], comex=["44021000"])
+    chamadas = _gold_producao(monkeypatch, {("3433", "289"): {"PA": {2000: 10.0}}})
+    _gold_exportacao(monkeypatch, {2000: 1e6}, {"PA": 1e6})
 
-    def fake_mass(banco, codes, uf_codes=()):
-        vistos[banco] = tuple(codes)
-        return {2000: 10.0} if banco == "ibge_pevs" else {}
-
-    monkeypatch.setattr(_cross(), "_mass_by_year", fake_mass)
-    monkeypatch.setattr(_base(), "_xyear", lambda m, c, uf_codes=(): {2000: 1e6})
-    monkeypatch.setattr(_cross(), "_export_coef_by_uf", lambda *a, **k: [])
-
-    out = seam.export_coefficient("carvao")
-    assert vistos["ibge_pam"] == (), "a PAM foi chamada com códigos — quais?"
+    out = _seam().export_coefficient("x")
+    assert [c for c in chamadas if c[0] == "ibge_pam"] == [], "a PAM foi consultada — como?"
     # 1e6 kg = 1,0 mil t sobre 10,0 mil t → 10%, idêntico ao comportamento anterior.
     assert out["timeseries"] == [{"y": 2000, "v": pytest.approx(10.0)}]
 
@@ -1409,38 +1543,14 @@ def test_export_coef_by_uf_devolve_as_duas_metades_que_somam_o_total(monkeypatch
     Dividir o denominador em duas razões daria "todas as exportações ÷ só a extração"
     e "todas ÷ só a lavoura" — as duas são o próprio defeito, com outro rótulo.
     """
-    seam = _seam()
+    cross = _cross()
+    componentes = [
+        cross._Componente("pevs", "289", {"CE": {2000: 0.043}}, {"CE": ("Ceará", "NE")}),
+        cross._Componente("pam", "5457", {"CE": {2000: 409.055}}, {"CE": ("Ceará", "NE")}),
+    ]
+    _gold_exportacao(monkeypatch, {}, {"CE": 2.0e8})
 
-    def fake_prod(**kw):
-        linhas = {
-            "ibge_pevs": [
-                {
-                    "state_acronym": "CE",
-                    "state_name": "Ceará",
-                    "region_abbrev": "NE",
-                    "total_value": 43.0,
-                }
-            ],
-            "ibge_pam": [
-                {
-                    "state_acronym": "CE",
-                    "state_name": "Ceará",
-                    "region_abbrev": "NE",
-                    "total_value": 409_055.0,
-                }
-            ],
-        }[kw["source"]]
-        return pd.DataFrame(linhas)
-
-    monkeypatch.setattr(seam.gateway, "fetch_production_by_uf", fake_prod)
-    monkeypatch.setattr(
-        seam.gateway,
-        "fetch_comex_by_uf",
-        lambda **k: pd.DataFrame([{"state_acronym": "CE", "total_weight_kg": 2.0e8}]),
-    )
-
-    linhas = seam._export_coef_by_uf(("3404",), ("40143",), ("08013100",), 2000, 2024)
-    (ce,) = linhas
+    (ce,) = cross._export_coef_by_uf(componentes, ("08013100",), 2000, 2000)
     assert ce["productionExtractive"] == pytest.approx(0.043)  # 43 t -> mil t
     assert ce["productionCrop"] == pytest.approx(409.055)
     assert ce["production"] == pytest.approx(ce["productionExtractive"] + ce["productionCrop"])
@@ -1448,6 +1558,7 @@ def test_export_coef_by_uf_devolve_as_duas_metades_que_somam_o_total(monkeypatch
     # 1.408.727,8% que a PEVS sozinha produzia no Ceará.
     assert ce["coefPct"] == pytest.approx(100 * 200.0 / 409.098, rel=1e-6)
     assert ce["coefPct"] < 100.0
+    assert ce["missing"] == []
 
 
 # ── export coefficient: by-UF/national restricted to the common year window ────
@@ -1457,63 +1568,1140 @@ def test_export_coefficient_aligns_by_uf_window_to_common_years(monkeypatch):
     """PEVS starts in 1986 but COMEX in 1997 — the cumulative by-UF/national
     ratios must cover the SAME window the timeseries intersects, or coefPct is
     systematically understated."""
-    seam = _seam()
-    monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
-    monkeypatch.setattr(
-        _base(),
-        "produto_catalog",
-        lambda: {
-            "castanha": {
-                "name": "Castanha",
-                "pevs": ["3405"],
-                "comex": ["08012100"],
-                "comtrade": ["080121"],
+    _catalogo_coef(monkeypatch, pevs=["3405"], pam=[], comex=["08012100"])
+    # The survey publishes EVERY year 1986–2000, as PEVS does: 10 mil t a year in PA.
+    _gold_producao(monkeypatch, {("3405", "289"): {"PA": {y: 10.0 for y in range(1986, 2001)}}})
+    # exp_weight (kg): years 1997/2000/2024; PA exported 2 mil t over the window.
+    janelas = _gold_exportacao(monkeypatch, {1997: 2e9, 2000: 4e9, 2024: 1e9}, {"PA": 2e6})
+
+    out = _seam().export_coefficient("x")
+
+    # The export reader is bounded to the intersection window 1997–2000 (1986 excluded), and
+    # the production is summed over the SAME years: 4 × 10 mil t, not PEVS's 15 years.
+    assert janelas == [(1997, 2000)]
+    assert [d["y"] for d in out["timeseries"]] == [1997, 2000]
+    (pa,) = out["by_uf"]
+    assert pa["production"] == pytest.approx(40.0)
+    assert pa["coefPct"] == pytest.approx(5.0)  # 2 mil t / 40 mil t
+    assert out["national"]["production"] == pytest.approx(40.0)
+
+
+# ── export coefficient: the denominator's two absences (v1.108.41) ────────────
+
+
+def test_export_coefficient_recusa_o_ano_que_uma_pesquisa_com_codigo_nao_publicou(monkeypatch):
+    """O ano mais recente, quando uma pesquisa sai antes da outra.
+
+    ÂNCORA EXTERNA, medida em produção 2026-09-07: a castanha de caju tem 0,20 mi t na PEVS
+    e 5,29 mi t na PAM. Num ano que só a PEVS publicou, somar o que há dividiria toda a
+    exportação pela extração sozinha: o 736% que a v1.58.0 corrigiu, de volta num ano só.
+    """
+    _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3404", "289"): {"CE": {y: 0.2 for y in range(1986, 2027)}},
+            ("40143", "5457"): {"CE": {y: 5.0 for y in range(1988, 2026)}},
+        },
+    )
+    janelas = _gold_exportacao(monkeypatch, {y: 1e6 for y in range(1997, 2027)}, {"CE": 1e6})
+    out = _seam().export_coefficient("x")
+    # What is missing travels as the table id; the screen writes "lavoura plantada (PAM)" from it.
+    assert out["incomplete_years"] == [{"y": 2026, "missing": ["5457"]}]
+    # Without the refusal, 2026 would be 1.0 ÷ 0.2 = 500%. The complete years stay on the sum.
+    assert out["timeseries"][-1] == {"y": 2026, "v": None}
+    assert out["timeseries"][-2] == {"y": 2025, "v": pytest.approx(100 * 1.0 / 5.2)}
+    assert out["window"] == {"y0": 1997, "y1": 2025}
+    assert janelas == [(1997, 2025)]
+
+
+def test_export_coefficient_recusa_os_anos_antes_de_uma_pesquisa_comecar(monkeypatch):
+    """O açaí entrou na PAM em 2015 e está na PEVS desde 1986 (medido em produção
+    2026-12-04). O COMEX só o traz desde 2018, então hoje nada é recusado; se trouxesse
+    antes, os anos até 2014 dividiriam a exportação pela extração sozinha."""
+    _catalogo_coef(monkeypatch, pevs=["3403"], pam=["45982"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3403", "289"): {"PA": {y: 0.2 for y in range(1986, 2026)}},
+            ("45982", "5457"): {"PA": {y: 5.0 for y in range(2015, 2026)}},
+        },
+    )
+    janelas = _gold_exportacao(monkeypatch, {y: 1e6 for y in range(2010, 2026)}, {"PA": 1e6})
+    out = _seam().export_coefficient("x")
+    assert out["incomplete_years"] == [{"y": y, "missing": ["5457"]} for y in range(2010, 2015)]
+    assert [d["v"] for d in out["timeseries"][:5]] == [None] * 5
+    assert out["window"] == {"y0": 2015, "y1": 2025}
+    assert janelas == [(2015, 2025)]
+
+
+def test_export_coefficient_por_codigo_recusa_o_ano_antes_de_um_componente_entrar(monkeypatch):
+    """O critério é por CÓDIGO e por tabela, não por pesquisa (v1.108.41).
+
+    Os dois códigos do carvão vegetal estão na MESMA pesquisa, em tabelas diferentes: o
+    3433 na extração (289), o 3455 na silvicultura (291). Se a silvicultura só trouxesse o
+    carvão a partir de 2005, "a PEVS tem o ano" valeria de 1997 a 2004, e o coeficiente
+    desses anos dividiria a exportação inteira só pela extração. Por código, esses anos
+    faltam ao 3455 e são recusados com o id da tabela, que a tela traduz.
+    """
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44021000"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {"PA": {y: 4.0 for y in range(1997, 2011)}},
+            ("3455", "291"): {"PA": {y: 6.0 for y in range(2005, 2011)}},
+        },
+    )
+    janelas = _gold_exportacao(monkeypatch, {y: 1e6 for y in range(1997, 2011)}, {"PA": 1e6})
+    out = _seam().export_coefficient("x")
+    assert out["incomplete_years"] == [{"y": y, "missing": ["291"]} for y in range(1997, 2005)]
+    # Per survey, 1997–2004 would be 1.0 ÷ 4.0 = 25%; the complete years are 1.0 ÷ 10.0.
+    assert [d["v"] for d in out["timeseries"]] == [None] * 8 + [pytest.approx(10.0)] * 6
+    assert out["window"] == {"y0": 2005, "y1": 2010}
+    assert janelas == [(2005, 2010)]
+
+
+def test_export_coefficient_o_acumulado_para_no_ano_que_falta_mesmo_sem_exportacao(monkeypatch):
+    """Um ano sem exportação ainda põe a produção no denominador do acumulado: sem a
+    pesquisa naquele ano, o acumulado encolheria igual. O ano corta a janela e vira lacuna
+    na série, para a tela dizer por que o acumulado começa depois dele."""
+    _catalogo_coef(monkeypatch, pevs=["3405"], pam=[])
+    anos = [y for y in range(1997, 2006) if y != 2001]
+    _gold_producao(monkeypatch, {("3405", "289"): {"PA": {y: 10.0 for y in anos}}})
+    janelas = _gold_exportacao(monkeypatch, {y: 1e6 for y in anos}, {"PA": 1e6})
+    out = _seam().export_coefficient("x")
+    assert out["incomplete_years"] == [{"y": 2001, "missing": ["289"]}]
+    assert {"y": 2001, "v": None} in out["timeseries"]
+    assert out["window"] == {"y0": 2002, "y1": 2005}
+    assert janelas == [(2002, 2005)]
+
+
+def test_export_coefficient_agrupamento_sem_lado_nao_recusa_ano_nenhum(monkeypatch):
+    """A outra ausência, que não é recusa: o agrupamento sem código numa pesquisa (carvão
+    vegetal não tem PAM) não tem aquele lado, e a pesquisa que tem é o denominador todo."""
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44021000"])
+    chamadas = _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {"PA": {y: 4.0 for y in range(1986, 2026)}},
+            ("3455", "291"): {"PA": {y: 6.0 for y in range(1986, 2026)}},
+        },
+    )
+    janelas = _gold_exportacao(monkeypatch, {y: 1e6 for y in range(1997, 2026)}, {"PA": 1e6})
+    out = _seam().export_coefficient("x")
+    assert out["incomplete_years"] == []
+    assert [d["v"] for d in out["timeseries"]] == [pytest.approx(10.0)] * 29
+    assert out["window"] == {"y0": 1997, "y1": 2025}
+    assert janelas == [(1997, 2025)]
+    assert not [c for c in chamadas if c[0] == "ibge_pam"]
+
+
+def test_export_coefficient_linha_sem_quantidade_no_recorte_e_recusa_nao_zero(monkeypatch):
+    """A pesquisa publicou o ano no país, mas a linha do recorte não traz quantidade.
+    O Gold guarda a linha que tem valor e não tem quantidade; somá-la como zero diria que
+    o estado não produziu, e o coeficiente dele sairia maior.
+
+    Since v1.108.41 (decided 2026-12-05) the recorte keeps the country's window, which the year
+    does not cut (CE has it): the recorte's production over it is incomplete, refused in its row
+    and in its total, as the map of "Brasil" refuses the UF. Until then the window was the
+    recorte's own, cut at the refused year (2002–2002)."""
+    _catalogo_coef(monkeypatch, pevs=["3405"], pam=[])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3405", "289"): {
+                "PA": {2000: 4.0, 2001: None, 2002: 5.0},
+                "CE": {2000: 6.0, 2001: 12.0, 2002: 6.0},
             }
         },
     )
-    monkeypatch.setattr(
-        _cross(),
-        "_mass_by_year",
-        lambda banco, codes, uf_codes=(): {1986: 5.0, 1997: 10.0, 2000: 20.0},
-    )
-    monkeypatch.setattr(  # exp_weight (kg): years 1997/2000/2024
-        _base(), "_xyear", lambda metric, codes, uf_codes=(): {1997: 2e9, 2000: 4e9, 2024: 1e9}
-    )
-    recorded = {}
+    _comex(monkeypatch, {"PA": {2000: 1e6, 2001: 1e6, 2002: 1e6}})
+    out = _seam().export_coefficient("x", ("PA",))
+    assert out["incomplete_years"] == [{"y": 2001, "missing": ["289"]}]
+    assert [d["v"] for d in out["timeseries"]] == [pytest.approx(25.0), None, pytest.approx(20.0)]
+    assert out["window"] == {"y0": 2000, "y1": 2002}
+    (pa,) = out["by_uf"]
+    assert pa["missing"] == [{"tabela": "289", "years": [2001]}]
+    assert pa["production"] is None and pa["coefPct"] is None
+    assert out["national"]["production"] is None and out["national"]["coefPct"] is None
 
-    def fake_prod(**kw):
-        recorded["prod"] = kw
+
+def test_export_coefficient_sem_ano_completo_nao_le_o_acumulado(monkeypatch):
+    """Todo ano recusado: não há janela, e o acumulado nem é lido. A série e a lista de
+    recusados seguem na carga, para a tela dizer por que não há coeficiente. Um código sem
+    linha em tabela nenhuma falta com o nome da pesquisa, o único que se pode dar."""
+    _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
+    _gold_producao(monkeypatch, {("3404", "289"): {"CE": {2026: 0.2}}})
+    janelas = _gold_exportacao(monkeypatch, {2026: 1e6}, {"CE": 1e6})
+    out = _seam().export_coefficient("x")
+    assert out["incomplete_years"] == [{"y": 2026, "missing": ["pam"]}]
+    assert out["timeseries"] == [{"y": 2026, "v": None}]
+    assert out["window"] is None and out["by_uf"] == [] and out["national"] == {}
+    assert janelas == []
+
+
+# ── export coefficient: the per-UF path (v1.108.41) ───────────────────────────
+
+
+def test_export_coefficient_recusa_a_uf_sem_um_componente_e_diz_o_que_falta(monkeypatch):
+    """A regra das metades de uma razão, no tempo, por UF.
+
+    ÂNCORA, medida em produção 2026-12-04: o SIDRA marca '...' (sem dado) a extração da
+    castanha-de-caju no Rio de Janeiro em 2013–2015, e a UF sem linha "produzia ZERO" —
+    18,07% de coeficiente sobre um denominador a que faltavam três anos. Agora a UF sai sem
+    produção e sem coeficiente, e diz o que lhe falta. O país segue somando o que o IBGE
+    publicou: ali o ano não falta, porque outras UFs o têm.
+    """
+    _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3404", "289"): {
+                "CE": {y: 1.0 for y in range(2012, 2017)},
+                "RJ": {2012: 0.01, 2016: 0.01},
+            },
+            ("40143", "5457"): {
+                "CE": {y: 9.0 for y in range(2012, 2017)},
+                "RJ": {y: 0.1 for y in range(2012, 2017)},
+            },
+        },
+    )
+    _gold_exportacao(monkeypatch, {y: 1e6 for y in range(2012, 2017)}, {"CE": 4e6, "RJ": 1e5})
+    out = _seam().export_coefficient("x")
+    assert out["incomplete_years"] == []
+    assert out["window"] == {"y0": 2012, "y1": 2016}
+    ce, rj = out["by_uf"]
+    assert ce["missing"] == [] and ce["production"] == pytest.approx(50.0)
+    assert ce["coefPct"] == pytest.approx(8.0)  # 4 mil t / 50 mil t
+    assert rj["missing"] == [{"tabela": "289", "years": [2013, 2014, 2015]}]
+    assert rj["production"] is None and rj["coefPct"] is None
+    assert rj["productionExtractive"] is None and rj["productionCrop"] is None
+    # The refused UF keeps its exports, and the country sums what IBGE published: CE's rows
+    # (50) and RJ's (0.02 of extraction + 0.5 of crop), each UF counted once.
+    assert rj["exportV"] == pytest.approx(0.1)
+    assert out["national"]["production"] == pytest.approx(50.52)
+    assert out["national"]["exportV"] == pytest.approx(4.1)
+    assert out["national"]["ufs"] == 2
+
+
+def test_export_coefficient_no_recorte_a_uf_e_a_do_mapa_recusada_na_janela_do_pais(monkeypatch):
+    """With the UF chosen, the year it lacks is refused in the series (a gap), and the window
+    stays the country's (decided 2026-12-05): the UF lacks the extração there, so its row is the
+    one the map of "Brasil" shows, refused and named, and so is the recorte's total. Until
+    v1.108.41 the window was the recorte's own, cut at its first refused year (2012–2012), where
+    the UF was complete and "out of the cumulative" was true; it is not true any more."""
+    _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3404", "289"): {"CE": {y: 1.0 for y in range(2012, 2017)}, "RJ": {2012: 0.01}},
+            ("40143", "5457"): {"RJ": {y: 0.1 for y in range(2012, 2017)}},
+        },
+    )
+    leituras = _comex(monkeypatch, {"RJ": {y: 1e5 for y in range(2012, 2017)}})
+    out = _seam().export_coefficient("x", ("RJ",))
+    assert out["incomplete_years"] == [{"y": y, "missing": ["289"]} for y in range(2013, 2017)]
+    assert out["timeseries"][0] == {"y": 2012, "v": pytest.approx(100 * 0.1 / 0.11)}
+    assert out["window"] == {"y0": 2012, "y1": 2016}
+    assert ("por_uf", (2012, 2016), ()) in leituras
+    (rj,) = out["by_uf"]
+    assert rj["missing"] == [{"tabela": "289", "years": [2013, 2014, 2015, 2016]}]
+    assert rj["production"] is None and rj["coefPct"] is None
+    brasil = {u["uf"]: u for u in _seam().export_coefficient("x")["by_uf"]}
+    assert rj == brasil["RJ"]
+    assert out["national"]["production"] is None and out["national"]["coefPct"] is None
+
+
+def _componentes_carvao():
+    """Carvão vegetal, abridged: the extração (289) and the silvicultura (291), PA complete,
+    AC with no silvicultura in either year, RJ with no extração in 2001 (SIDRA '...')."""
+    cross = _cross()
+    nomes = {uf: _UF_NOMES[uf] for uf in ("AC", "PA", "RJ")}
+    return [
+        cross._Componente(
+            "pevs",
+            "289",
+            {"AC": {2000: 1.0, 2001: 1.0}, "PA": {2000: 5.0, 2001: 5.0}, "RJ": {2000: 0.5}},
+            nomes,
+        ),
+        cross._Componente(
+            "pevs", "291", {"PA": {2000: 1.0, 2001: 1.0}, "RJ": {2000: 0.1, 2001: 0.1}}, nomes
+        ),
+    ]
+
+
+def test_export_coef_by_uf_uf_que_nao_exportou_tem_0_exato_com_a_producao_incompleta(
+    monkeypatch,
+):
+    """Decided 2026-12-05 ("manter 0%"): zero over any production is zero.
+
+    ANCHOR, measured on prod 2026-12-05: in carvão vegetal, 12 of the 13 UFs with an
+    incomplete production exported nothing in 1997–2025. Refusing their production refuses no
+    ratio, so their coefficient is 0.0 and only the production is None, named in ``missing``.
+    RJ exported 0,28 t over an incomplete production: that ratio would come out larger than it
+    is, and it stays refused.
+    """
+    cross = _cross()
+    _gold_exportacao(monkeypatch, {}, {"PA": 1.2e6, "RJ": 280.0})
+    ac, pa, rj = cross._export_coef_by_uf(_componentes_carvao(), ("44029000",), 2000, 2001)
+    assert ac == {
+        "uf": "AC",
+        "name": "Acre",
+        "region": "N",
+        "production": None,
+        "productionExtractive": None,
+        "productionCrop": None,
+        "exportV": 0.0,
+        "coefPct": 0.0,
+        "missing": [{"tabela": "291", "years": [2000, 2001]}],
+    }
+    # A 0.0, not a None the screen would paint as "—": the decision is a figure.
+    assert ac["coefPct"] is not None
+    assert pa["missing"] == [] and pa["production"] == pytest.approx(12.0)
+    assert pa["coefPct"] == pytest.approx(10.0)  # 1,2 mil t / 12 mil t
+    assert rj["missing"] == [{"tabela": "289", "years": [2001]}]
+    assert rj["exportV"] == pytest.approx(0.00028)
+    assert rj["production"] is None and rj["coefPct"] is None
+    # The country still sums what IBGE published, the 0% UF's 2 mil t included, and the
+    # exports of every row: nothing about the national figure changed.
+    nacional = cross._export_coef_national([ac, pa, rj], _componentes_carvao(), 2000, 2001)
+    assert nacional["production"] == pytest.approx(2.0 + 12.0 + 0.7)
+    assert nacional["exportV"] == pytest.approx(1.2 + 0.00028)
+    assert nacional["ufs"] == 3
+
+
+def test_export_coef_by_uf_sem_quantidade_publicada_acima_de_zero_o_0_nao_e_exato(monkeypatch):
+    """The 0% needs a production above zero, and the published part is its lower bound: when
+    everything IBGE published for the UF is a zero (SIDRA '-'), the missing quantities may be
+    zeros too, and nothing ÷ nothing is no 0%. Not seen on prod (the smallest published part
+    of the 12 is RO's 8,069 mil t): the guard holds the rule by construction."""
+    cross = _cross()
+    nomes = {uf: _UF_NOMES[uf] for uf in ("AC", "PA")}
+    componentes = [
+        cross._Componente(
+            "pevs", "289", {"AC": {2000: 0.0, 2001: 0.0}, "PA": {2000: 5.0, 2001: 5.0}}, nomes
+        ),
+        cross._Componente("pevs", "291", {"PA": {2000: 1.0, 2001: 1.0}}, nomes),
+    ]
+    _gold_exportacao(monkeypatch, {}, {"PA": 1.2e6})
+    ac, _pa = cross._export_coef_by_uf(componentes, ("44029000",), 2000, 2001)
+    assert ac["missing"] == [{"tabela": "291", "years": [2000, 2001]}]
+    assert ac["coefPct"] is None and ac["production"] is None
+
+
+def test_export_coef_by_uf_peso_nulo_nao_e_exportacao_zero(monkeypatch):
+    """The 0% needs a MEASURED zero. A UF whose export weight the source left NULL is coerced
+    to 0 by the allowlisted ``float(… or 0)`` line, and that 0 is an unknown: no 0% for it, with
+    an incomplete production (AC) or a complete one (PA, since v1.108.41: the rule is one,
+    ``_coeficiente``). Not seen on prod (no export row of the window lacks a weight); the None
+    reaches the reader as BigQuery's NULL would."""
+    cross = _cross()
+    _gold_exportacao(monkeypatch, {}, {"AC": None, "PA": None})
+    ac, pa = cross._export_coef_by_uf(
+        _componentes_carvao(), ("44029000",), 2000, 2001, ("AC", "PA")
+    )
+    assert ac["missing"] == [{"tabela": "291", "years": [2000, 2001]}]
+    assert ac["coefPct"] is None
+    assert pa["missing"] == [] and pa["production"] == pytest.approx(12.0)
+    assert pa["exportV"] == 0.0 and pa["coefPct"] is None
+
+
+def test_export_coefficient_a_uf_com_0_exato_chega_ao_payload(monkeypatch):
+    """Through ``export_coefficient``: the 0% of a UF that exported nothing reaches ``by_uf``,
+    and the window, the series and the country are those of the refusal it replaces."""
+    _catalogo_coef(monkeypatch, pevs=["3433"], pam=[], comex=["44029000"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {"AC": {2000: 1.0, 2001: 1.0}, "PA": {2000: 5.0, 2001: 5.0}},
+            ("3433", "291"): {"PA": {2000: 1.0, 2001: 1.0}},
+        },
+    )
+    _gold_exportacao(monkeypatch, {2000: 6e5, 2001: 6e5}, {"PA": 1.2e6})
+    out = _seam().export_coefficient("x")
+    assert out["window"] == {"y0": 2000, "y1": 2001}
+    assert out["incomplete_years"] == []
+    ac, pa = out["by_uf"]
+    assert ac["coefPct"] == 0.0 and ac["coefPct"] is not None
+    assert ac["production"] is None
+    assert ac["missing"] == [{"tabela": "291", "years": [2000, 2001]}]
+    assert pa["coefPct"] == pytest.approx(10.0)
+    assert out["national"]["production"] == pytest.approx(14.0)
+    assert out["national"]["coefPct"] == pytest.approx(100 * 1.2 / 14.0)
+
+
+def test_export_coef_by_uf_pseudo_uf_nao_tem_producao_nem_falta(monkeypatch):
+    """ND (origem não declarada) exporta sem ser UF: a pesquisa não a mede. A produção dela
+    é ausente, não 0,0, e não lhe falta nada, então a tela não a nomeia. A exportação
+    entra no numerador do país, como sempre."""
+    cross = _cross()
+    componentes = [cross._Componente("pevs", "289", {"PA": {2000: 10.0}}, {"PA": ("Pará", "N")})]
+    _gold_exportacao(monkeypatch, {}, {"PA": 1e6, "ND": 5e6})
+    nd, pa = cross._export_coef_by_uf(componentes, ("08012100",), 2000, 2000)
+    assert nd == {
+        "uf": "ND",
+        "name": "ND",
+        "region": None,
+        "production": None,
+        "productionExtractive": None,
+        "productionCrop": None,
+        "exportV": pytest.approx(5.0),
+        "coefPct": None,
+        "missing": [],
+    }
+    assert pa["production"] == pytest.approx(10.0) and pa["coefPct"] == pytest.approx(10.0)
+    nacional = cross._export_coef_national([nd, pa], componentes, 2000, 2000)
+    assert nacional["exportV"] == pytest.approx(6.0)
+    assert nacional["coefPct"] == pytest.approx(60.0)
+    assert nacional["ufs"] == 1
+
+
+def test_export_coef_national_conta_as_ufs_que_a_producao_soma(monkeypatch):
+    """A contagem ao lado da produção do país conta quem ela soma: a UF recusada com
+    quantidade publicada entra (carvão vegetal: 27, e não as 14 com coeficiente), a que só
+    tem zeros não entra, nem a de fora do recorte."""
+    cross = _cross()
+    n = {"AC": ("Acre", "N"), "PA": ("Pará", "N"), "SP": ("São Paulo", "SE")}
+    componentes = [
+        cross._Componente("pevs", "289", {"AC": {2000: 3.0}, "PA": {2000: 5.0, 2001: 5.0}}, n),
+        cross._Componente("pevs", "291", {"PA": {2000: 1.0, 2001: 1.0}, "SP": {2001: 0.0}}, n),
+    ]
+    assert cross._export_coef_national([], componentes, 2000, 2001)["ufs"] == 2
+    assert cross._export_coef_national([], componentes, 2000, 2001, ("AC",))["ufs"] == 1
+
+
+# ── export coefficient: every UF recorte takes the country's years and window (v1.108.41) ──
+
+
+def _producao_carvao(monkeypatch, ac_289):
+    """Carvão vegetal, abridged: 3433 in the extração (289), 3455 in the silvicultura (291), PA
+    complete in 2000–2001 and AC with ``ac_289`` in the extração and no silvicultura."""
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44029000"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {"AC": ac_289, "PA": {2000: 5.0, 2001: 5.0}},
+            ("3455", "291"): {"PA": {2000: 1.0, 2001: 1.0}},
+        },
+    )
+
+
+def _producao_pa_ce(monkeypatch, pa_289, ce_289=None, extra=None):
+    """One code (3433, extração 289): PA with ``pa_289``, CE with 5 mil t a year in 2000–2002
+    unless ``ce_289`` says otherwise, plus any ``extra`` UF."""
+    _catalogo_coef(monkeypatch, pevs=["3433"], pam=[], comex=["44029000"])
+    ufs = {"PA": pa_289, "CE": ce_289 or {y: 5.0 for y in range(2000, 2003)}, **(extra or {})}
+    _gold_producao(monkeypatch, {("3433", "289"): ufs})
+
+
+@pytest.mark.parametrize(
+    ("exportado", "publicada", "completa", "esperado"),
+    [
+        (2.0, 10.0, True, 20.0),  # the ratio
+        (0.0, 10.0, True, 0.0),  # nothing exported over a production: 0%
+        (0.0, 0.0, True, None),  # 0 ÷ 0
+        (2.0, 0.0, True, None),  # x ÷ 0
+        (0.0, 3.0, False, 0.0),  # nothing over a published part above zero: exact 0%
+        (0.0, 0.0, False, None),  # nothing over a published part of zero: maybe 0 ÷ 0
+        (2.0, 3.0, False, None),  # exports over a lower bound: it would come out larger
+        (None, 10.0, True, None),  # a zero not measured (NULL weight)
+        (None, 3.0, False, None),
+    ],
+)
+def test_coeficiente_uma_regra_para_o_ano_a_linha_e_o_recorte(
+    exportado, publicada, completa, esperado
+):
+    """The one rule the series of a recorte, each UF's row and the recorte's total apply."""
+    assert _cross()._coeficiente(exportado, publicada, completa) == (
+        esperado if esperado is None else pytest.approx(esperado)
+    )
+
+
+def test_export_coefficient_recorte_sem_exportacao_usa_os_anos_do_pais(monkeypatch):
+    """ANCHOR, measured on prod 2026-12-05: 62 of the 324 UF recortes of the 12 mass
+    agrupamentos came out EMPTY — no series, no cumulative figure — because a scope's series
+    had only the years it exported, while "Brasil" showed those UFs at 0%. Açaí in AC is one:
+    the country exports açaí from 2018 on, AC never did.
+
+    The years are the country's: those in which it exported some code of the agrupamento, read
+    with the "Brasil" scope (the same SQL and cache key). AC's production of 2015–2017 is real,
+    but before 2018 the country has no customs row to compare: a missing code, not a zero, out
+    of the series AND of the cumulative figures. Each year AC has no export row is listed in
+    ``no_operation_years``.
+    """
+    _catalogo_coef(monkeypatch, pevs=["3402"], pam=[], comex=["20079921"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3402", "289"): {
+                "AC": {y: 2.0 for y in range(2015, 2020)},
+                "PA": {y: 50.0 for y in range(2015, 2020)},
+            }
+        },
+    )
+    leituras = _comex(monkeypatch, {"PA": {2018: 1e6, 2019: 2e6}})
+    out = _seam().export_coefficient("x", ("AC",))
+    # The country's series, the recorte's, its rows (the same key: a cache hit in production),
+    # and the exports by UF over the window, read with the key of "Brasil".
+    assert leituras == [
+        ("serie", ()),
+        ("serie", ("AC",)),
+        ("serie", ("AC",)),
+        ("por_uf", (2018, 2019), ()),
+    ]
+    assert out == {
+        "unit": "mil t",
+        "by_uf": [
+            {
+                "uf": "AC",
+                "name": "Acre",
+                "region": "N",
+                "production": pytest.approx(4.0),
+                "productionExtractive": pytest.approx(4.0),
+                "productionCrop": 0.0,
+                "exportV": 0.0,
+                "coefPct": 0.0,
+                "missing": [],
+            }
+        ],
+        "national": {
+            "production": pytest.approx(4.0),  # 2018–2019 only, never 2015's
+            "ufs": 1,
+            "productionExtractive": pytest.approx(4.0),
+            "productionCrop": 0.0,
+            "exportV": 0.0,
+            "coefPct": 0.0,
+        },
+        "timeseries": [{"y": 2018, "v": 0.0}, {"y": 2019, "v": 0.0}],
+        "states": ["AC"],
+        "window": {"y0": 2018, "y1": 2019},
+        "incomplete_years": [],
+        "side_tables": {"pevs": ["289"], "pam": []},
+        "no_operation_years": [2018, 2019],
+        # The country's production over the window, the floor's base: AC 4 + PA 100.
+        "country_production": pytest.approx(104.0),
+        "exports_without_production_years": [],
+    }
+
+
+def test_export_coefficient_recorte_zero_dentro_do_intervalo_da_uf(monkeypatch):
+    """A year with no export INSIDE the UF's own span (decided 2026-12-05): PA exported in 2000
+    and 2002, not in 2001, while the country did. 2001 becomes a point at 0% — the source
+    registers every operation, so no row is a measured zero — and enters the cumulative figure
+    with zero exports. Until v1.108.41 the series skipped 2001 (a gap) while the cumulative
+    window, the recorte's own 2000–2002, already held it: the number does not move here."""
+    _producao_pa_ce(monkeypatch, {y: 10.0 for y in range(2000, 2003)})
+    _comex(
+        monkeypatch,
+        {"PA": {2000: 2e6, 2002: 2e6}, "CE": {y: 1e6 for y in range(2000, 2003)}},
+    )
+    out = _seam().export_coefficient("x", ("PA",))
+    assert out["timeseries"] == [
+        {"y": 2000, "v": pytest.approx(20.0)},
+        {"y": 2001, "v": 0.0},
+        {"y": 2002, "v": pytest.approx(20.0)},
+    ]
+    assert out["no_operation_years"] == [2001]
+    assert out["incomplete_years"] == []
+    assert out["window"] == {"y0": 2000, "y1": 2002}
+    (pa,) = out["by_uf"]
+    assert pa["exportV"] == pytest.approx(4.0) and pa["production"] == pytest.approx(30.0)
+    assert pa["coefPct"] == pytest.approx(100 * 4.0 / 30.0)
+    assert out["national"]["coefPct"] == pytest.approx(100 * 4.0 / 30.0)
+
+
+def test_export_coefficient_recorte_zero_antes_e_depois_do_intervalo(monkeypatch):
+    """A year with no export BEFORE and AFTER the UF's own span (decided 2026-12-05): PA
+    exported only in 2001, the country in 2000–2002. Both ends become 0% points and enter the
+    cumulative figure, which is now the map's: 3 mil t over 30, 10%. Until v1.108.41 the window
+    was the recorte's own, 2001–2001, and its 30% (3 over 10) disagreed with the map of "Brasil"
+    — the defect, measured on prod 2026-12-05, of 159 recortes (milho in PB: 44,25% against
+    1,04%)."""
+    _producao_pa_ce(monkeypatch, {y: 10.0 for y in range(2000, 2003)})
+    _comex(monkeypatch, {"PA": {2001: 3e6}, "CE": {y: 1e6 for y in range(2000, 2003)}})
+    out = _seam().export_coefficient("x", ("PA",))
+    assert out["timeseries"] == [
+        {"y": 2000, "v": 0.0},
+        {"y": 2001, "v": pytest.approx(30.0)},
+        {"y": 2002, "v": 0.0},
+    ]
+    assert out["no_operation_years"] == [2000, 2002]
+    assert out["window"] == {"y0": 2000, "y1": 2002}
+    assert out["national"]["production"] == pytest.approx(30.0)
+    assert out["national"]["coefPct"] == pytest.approx(10.0)
+    brasil = {u["uf"]: u for u in _seam().export_coefficient("x")["by_uf"]}
+    assert out["by_uf"] == [brasil["PA"]]
+    assert brasil["PA"]["coefPct"] == pytest.approx(10.0)
+
+
+def test_export_coefficient_recorte_0_dividido_por_0_num_ano_que_vira_zero(monkeypatch):
+    """No export over a complete production of ZERO (SIDRA '-'): 0 ÷ 0 is no coefficient, so
+    the year is a gap. It is no refusal (the production is complete, nothing is named in
+    ``incomplete_years``), and it stays in ``no_operation_years``: there was no operation."""
+    _producao_pa_ce(monkeypatch, {2000: 10.0, 2001: 0.0, 2002: 10.0})
+    _comex(
+        monkeypatch,
+        {"PA": {2000: 2e6, 2002: 2e6}, "CE": {y: 1e6 for y in range(2000, 2003)}},
+    )
+    out = _seam().export_coefficient("x", ("PA",))
+    assert out["timeseries"] == [
+        {"y": 2000, "v": pytest.approx(20.0)},
+        {"y": 2001, "v": None},
+        {"y": 2002, "v": pytest.approx(20.0)},
+    ]
+    assert out["incomplete_years"] == []
+    assert out["no_operation_years"] == [2001]
+    assert out["national"]["production"] == pytest.approx(20.0)
+    assert out["national"]["coefPct"] == pytest.approx(20.0)
+
+
+def test_export_coefficient_recorte_producao_incompleta_num_ano_que_vira_zero(monkeypatch):
+    """No export over a production INCOMPLETE in the recorte (PA has no silvicultura in 2001 and
+    2003). Zero over a published part above zero is an exact 0% (2001); over a published part of
+    zero it may be 0 ÷ 0, refused and named (2003). The production stays refused and named: in
+    PA's row (``missing``, both years) and in the recorte's total, which, with exports above
+    zero over an incomplete production, refuses the coefficient too — the map's PA row."""
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44029000"])
+    anos = range(2000, 2004)
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {
+                "PA": {2000: 4.0, 2001: 4.0, 2002: 4.0, 2003: 0.0},
+                "CE": {y: 2.0 for y in anos},
+            },
+            ("3455", "291"): {"PA": {2000: 1.0, 2002: 1.0}, "CE": {y: 1.0 for y in anos}},
+        },
+    )
+    _comex(monkeypatch, {"PA": {2000: 1e6, 2002: 1e6}, "CE": {y: 5e5 for y in anos}})
+    out = _seam().export_coefficient("x", ("PA",))
+    assert out["timeseries"] == [
+        {"y": 2000, "v": pytest.approx(20.0)},
+        {"y": 2001, "v": 0.0},
+        {"y": 2002, "v": pytest.approx(20.0)},
+        {"y": 2003, "v": None},
+    ]
+    assert out["incomplete_years"] == [{"y": 2003, "missing": ["291"]}]
+    assert out["no_operation_years"] == [2001, 2003]
+    assert out["window"] == {"y0": 2000, "y1": 2003}
+    (pa,) = out["by_uf"]
+    assert pa["missing"] == [{"tabela": "291", "years": [2001, 2003]}]
+    assert pa["production"] is None and pa["coefPct"] is None
+    assert out["national"] == {
+        "production": None,
+        "ufs": 1,
+        "productionExtractive": None,
+        "productionCrop": None,
+        "exportV": pytest.approx(2.0),
+        "coefPct": None,
+    }
+
+
+def test_export_coefficient_recorte_com_peso_nulo_o_ano_e_ausencia_nao_zero(monkeypatch):
+    """The 0% needs a MEASURED zero. AC has no row in 2000 (0%) and, in 2001, a row whose weight
+    the source left NULL: an unknown, so a gap, out of ``no_operation_years``. Over the window
+    its weight is NULL too, and neither its row nor the recorte's total is 0% — refused, the
+    production complete. Not seen on prod (no COMEX row lacks a weight)."""
+    _catalogo_coef(monkeypatch, pevs=["3433"], pam=[], comex=["44029000"])
+    _gold_producao(
+        monkeypatch,
+        {("3433", "289"): {"AC": {2000: 2.0, 2001: 2.0}, "PA": {2000: 5.0, 2001: 5.0}}},
+    )
+    _comex(monkeypatch, {"PA": {2000: 6e5, 2001: 6e5}, "AC": {2001: None}})
+    out = _seam().export_coefficient("x", ("AC",))
+    assert out["timeseries"] == [{"y": 2000, "v": 0.0}, {"y": 2001, "v": None}]
+    assert out["no_operation_years"] == [2000]
+    assert out["incomplete_years"] == []
+    (ac,) = out["by_uf"]
+    assert ac["production"] == pytest.approx(4.0)
+    assert ac["exportV"] == 0.0 and ac["coefPct"] is None
+    assert out["national"]["production"] == pytest.approx(4.0)
+    assert out["national"]["coefPct"] is None
+
+
+def test_export_coefficient_recorte_de_varias_ufs_usa_a_janela_do_pais(monkeypatch):
+    """A recorte of several UFs (the server accepts it; the screen picks one): the country's
+    window, each UF with its row of "Brasil", and the total the sum of the exports over the sum
+    of the productions of its UFs in the window — 4 mil t over 36, not the average of the rows."""
+    _producao_pa_ce(
+        monkeypatch,
+        {y: 10.0 for y in range(2000, 2003)},
+        extra={"AC": {y: 2.0 for y in range(2000, 2003)}},
+    )
+    _comex(
+        monkeypatch,
+        {"PA": {2000: 2e6, 2002: 2e6}, "CE": {y: 1e6 for y in range(2000, 2003)}},
+    )
+    out = _seam().export_coefficient("x", ("AC", "PA"))
+    assert out["timeseries"] == [
+        {"y": 2000, "v": pytest.approx(100 * 2 / 12)},
+        {"y": 2001, "v": 0.0},
+        {"y": 2002, "v": pytest.approx(100 * 2 / 12)},
+    ]
+    assert out["no_operation_years"] == [2001]
+    assert out["window"] == {"y0": 2000, "y1": 2002}
+    brasil = {u["uf"]: u for u in _seam().export_coefficient("x")["by_uf"]}
+    assert out["by_uf"] == [brasil["AC"], brasil["PA"]]
+    assert out["national"]["production"] == pytest.approx(36.0)
+    assert out["national"]["exportV"] == pytest.approx(4.0)
+    assert out["national"]["coefPct"] == pytest.approx(100 * 4.0 / 36.0)
+    assert out["national"]["ufs"] == 2
+
+
+def test_export_coefficient_cada_recorte_de_uf_e_a_linha_do_brasil(monkeypatch):
+    """Every UF recorte is the UF's row of "Brasil" (decided 2026-12-05): the same window, the
+    same row, and a total equal to it. Over every kind of row: complete and exporting (PA, CE),
+    complete with no export (AC), incomplete with no export (RO: 0%), incomplete and exporting
+    (RJ: refused), with a production of zero (DF: no coefficient)."""
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44029000"])
+    anos = range(2000, 2003)
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {
+                "PA": {y: 5.0 for y in anos},
+                "CE": {y: 3.0 for y in anos},
+                "AC": {y: 1.0 for y in anos},
+                "RO": {y: 2.0 for y in anos},
+                "RJ": {2000: 0.5, 2002: 0.5},
+                "DF": {y: 0.0 for y in anos},
+            },
+            ("3455", "291"): {
+                "PA": {y: 1.0 for y in anos},
+                "CE": {y: 1.0 for y in anos},
+                "AC": {y: 0.0 for y in anos},
+                "RJ": {y: 0.1 for y in anos},
+                "DF": {y: 0.0 for y in anos},
+            },
+        },
+    )
+    _comex(
+        monkeypatch,
+        {
+            "PA": {y: 1e6 for y in anos},
+            "CE": {2001: 5e5},
+            "RJ": {2000: 280.0},
+            "ND": {y: 2e6 for y in anos},
+        },
+    )
+    brasil = _seam().export_coefficient("x")
+    linhas = {u["uf"]: u for u in brasil["by_uf"]}
+    assert set(linhas) == {"AC", "CE", "DF", "ND", "PA", "RJ", "RO"}
+    assert linhas["RO"]["coefPct"] == 0.0 and linhas["RJ"]["coefPct"] is None
+    assert linhas["DF"]["coefPct"] is None and linhas["AC"]["coefPct"] == 0.0
+    for uf in ("AC", "CE", "DF", "PA", "RJ", "RO"):
+        out = _seam().export_coefficient("x", (uf,))
+        assert out["window"] == brasil["window"], uf
+        assert out["by_uf"] == [linhas[uf]], uf
+        nacional, linha = out["national"], linhas[uf]
+        for campo in ("coefPct", "production"):
+            if linha[campo] is None:
+                assert nacional[campo] is None, (uf, campo)
+            else:
+                assert nacional[campo] == pytest.approx(linha[campo]), (uf, campo)
+
+
+def test_export_coefficient_recorte_le_so_o_que_o_brasil_le_e_a_propria_serie(monkeypatch):
+    """No read beyond those of "Brasil" (decided 2026-12-05): the recorte reads the country's
+    series and the exports by UF with the same keys, and adds its own series, which it always
+    read, whose rows it reads again with the SAME key — a cache hit in production. Its by-UF read
+    of before, scoped to the UF and to its own window, is gone."""
+    _producao_pa_ce(monkeypatch, {y: 10.0 for y in range(2000, 2003)})
+    leituras = _comex(
+        monkeypatch,
+        {"PA": {2000: 2e6, 2002: 2e6}, "CE": {y: 1e6 for y in range(2000, 2003)}},
+    )
+    _seam().export_coefficient("x")
+    do_brasil = list(leituras)
+    leituras.clear()
+    _seam().export_coefficient("x", ("PA",))
+    assert do_brasil == [("serie", ()), ("por_uf", (2000, 2002), ())]
+    assert set(leituras) - set(do_brasil) == {("serie", ("PA",))}
+    # `_xyear`'s and the rows': the fake fails if the two keys differ.
+    assert leituras.count(("serie", ("PA",))) == 2
+
+
+def test_export_coefficient_recorte_ano_recusado_no_pais_sem_exportacao_fica_fora(monkeypatch):
+    """A national point in which the country exported nothing — a refused year there, no code
+    of the silvicultura in 2001 anywhere — is outside the years the country exported: refused in
+    the recorte too, named with what the recorte lacks, and no 0% even with no row. Not seen on
+    prod (no year of the 12 agrupamentos' series is incomplete in the country)."""
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44029000"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {"PA": {y: 5.0 for y in range(2000, 2003)}},
+            ("3455", "291"): {"PA": {2000: 1.0, 2002: 1.0}},
+        },
+    )
+    _comex(monkeypatch, {"PA": {2000: 1e6, 2002: 1e6}})
+    brasil = _seam().export_coefficient("x")
+    assert brasil["incomplete_years"] == [{"y": 2001, "missing": ["291"]}]
+    out = _seam().export_coefficient("x", ("PA",))
+    assert out["timeseries"][1] == {"y": 2001, "v": None}
+    assert out["incomplete_years"] == [{"y": 2001, "missing": ["291"]}]
+    assert out["no_operation_years"] == []
+    assert out["window"] == brasil["window"] == {"y0": 2002, "y1": 2002}
+
+
+def test_export_coefficient_recorte_sem_exportacao_com_producao_incompleta_fica_em_0(
+    monkeypatch,
+):
+    """ANCHOR, measured on prod 2026-12-05: the 12 carvão vegetal UFs with an incomplete
+    production that "Brasil" shows at 0% (AC: no silvicultura in 1997–2025). Their recorte
+    says the same: each year and the cumulative figure at 0%, the production refused — in the
+    row, named in ``missing``, and in the recorte's total, which the window's missing quantity
+    would leave short."""
+    _producao_carvao(monkeypatch, {2000: 1.0, 2001: 1.0})
+    _comex(monkeypatch, {"PA": {2000: 6e5, 2001: 6e5}})
+    out = _seam().export_coefficient("x", ("AC",))
+    assert out["timeseries"] == [{"y": 2000, "v": 0.0}, {"y": 2001, "v": 0.0}]
+    assert out["window"] == {"y0": 2000, "y1": 2001}
+    assert out["incomplete_years"] == []
+    assert out["no_operation_years"] == [2000, 2001]
+    (ac,) = out["by_uf"]
+    assert ac["coefPct"] == 0.0 and ac["coefPct"] is not None
+    assert ac["production"] is None
+    assert ac["missing"] == [{"tabela": "291", "years": [2000, 2001]}]
+    assert out["national"] == {
+        "production": None,
+        "ufs": 1,
+        "productionExtractive": None,
+        "productionCrop": None,
+        "exportV": 0.0,
+        "coefPct": 0.0,
+    }
+
+
+def test_export_coefficient_recorte_sem_exportacao_recusa_o_ano_em_que_o_publicado_e_zero(
+    monkeypatch,
+):
+    """ANCHOR, measured on prod 2026-12-05: carvão vegetal in DF (1999–2007) and RO
+    (2004–2007), a year with no quantity in one table and a zero in the other. Zero over a
+    production that may be zero is no 0%: that year is refused and named, while the cumulative
+    0% stands on the window's published part, above zero."""
+    _producao_carvao(monkeypatch, {2000: 0.0, 2001: 1.0})
+    _comex(monkeypatch, {"PA": {2000: 6e5, 2001: 6e5}})
+    out = _seam().export_coefficient("x", ("AC",))
+    assert out["timeseries"] == [{"y": 2000, "v": None}, {"y": 2001, "v": 0.0}]
+    assert out["incomplete_years"] == [{"y": 2000, "missing": ["291"]}]
+    assert out["no_operation_years"] == [2000, 2001]
+    # The window is the country's, the refused year inside it.
+    assert out["window"] == {"y0": 2000, "y1": 2001}
+    assert out["national"]["coefPct"] == 0.0
+    assert out["national"]["production"] is None
+
+
+def test_export_coefficient_recorte_sem_exportacao_nem_producao_nao_tem_coeficiente(
+    monkeypatch,
+):
+    """ANCHOR, measured on prod 2026-12-05: 9 recortes (açaí in GO, MG, MS, PI and SE;
+    castanha-de-caju in AC; castanha-do-pará in PB, PI and RN) exported nothing and produced
+    nothing (SIDRA '-', a measured zero) in the covered years. 0 ÷ 0 is no coefficient: each
+    year is a gap and the cumulative figure is None, over a production of 0,0 that IS known."""
+    _catalogo_coef(monkeypatch, pevs=["3433"], pam=[], comex=["44029000"])
+    _gold_producao(
+        monkeypatch,
+        {("3433", "289"): {"AC": {2000: 0.0, 2001: 0.0}, "PA": {2000: 5.0, 2001: 5.0}}},
+    )
+    _comex(monkeypatch, {"PA": {2000: 6e5, 2001: 6e5}})
+    out = _seam().export_coefficient("x", ("AC",))
+    assert out["timeseries"] == [{"y": 2000, "v": None}, {"y": 2001, "v": None}]
+    assert out["incomplete_years"] == []
+    assert out["no_operation_years"] == [2000, 2001]
+    assert out["national"]["production"] == 0.0
+    assert out["national"]["coefPct"] is None
+    (ac,) = out["by_uf"]
+    assert ac["production"] == 0.0 and ac["coefPct"] is None
+
+
+def test_export_coefficient_recorte_que_so_exportou_fora_dos_anos_cobertos_usa_os_do_pais(
+    monkeypatch,
+):
+    """ANCHOR, measured on prod 2026-12-05: GO in açaí and MT in castanha-de-caju exported only
+    in 2026, past the last production year, so they had no year of their own either, and came
+    out empty too. In the covered years they exported nothing: the same 0%."""
+    _producao_carvao(monkeypatch, {2000: 1.0, 2001: 1.0})
+    _comex(monkeypatch, {"PA": {2000: 6e5, 2001: 6e5}, "AC": {2026: 5e5}})
+    out = _seam().export_coefficient("x", ("AC",))
+    assert out["no_operation_years"] == [2000, 2001]
+    assert out["timeseries"] == [{"y": 2000, "v": 0.0}, {"y": 2001, "v": 0.0}]
+    assert out["national"]["coefPct"] == 0.0
+
+
+def test_export_coefficient_recorte_sem_serie_no_pais_segue_vazio(monkeypatch):
+    """With no series in the country there are no years to take: the recorte stays empty, like
+    "Brasil", and its own series is not even read."""
+    _producao_carvao(monkeypatch, {2000: 1.0, 2001: 1.0})
+    leituras = _comex(monkeypatch, {})
+    out = _seam().export_coefficient("x", ("AC",))
+    assert leituras == [("serie", ())]
+    assert out == {
+        "unit": "mil t",
+        "by_uf": [],
+        "national": {},
+        "timeseries": [],
+        "states": ["AC"],
+        "side_tables": {"pevs": ["289", "291"], "pam": []},
+    }
+
+
+def test_export_coefficient_recorte_sem_exportacao_e_sem_ano_completo_no_pais(monkeypatch):
+    """The country's window may not exist (no complete year in its series): the recorte then
+    has the country's years, each refused or not, and no cumulative figure, as "Brasil" has —
+    nor any read of the exports by UF."""
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44029000"])
+    _gold_producao(
+        monkeypatch,
+        {("3433", "289"): {"PA": {2000: 5.0}}, ("3455", "291"): {"PA": {2001: 1.0}}},
+    )
+    leituras = _comex(monkeypatch, {"PA": {2000: 6e5}})
+    out = _seam().export_coefficient("x", ("AC",))
+    assert out["window"] is None
+    assert out["by_uf"] == [] and out["national"] == {}
+    assert out["timeseries"] == [{"y": 2000, "v": None}]
+    assert out["incomplete_years"] == [{"y": 2000, "missing": ["289", "291"]}]
+    assert out["no_operation_years"] == [2000]
+    assert not [r for r in leituras if r[0] == "por_uf"]
+    # No window, no country's production over it: the floor has no base (null, not 0).
+    assert out["country_production"] is None
+
+
+def test_export_coefficient_recorte_nomeia_a_exportacao_sem_producao(monkeypatch):
+    """A year in which the recorte exported over a complete production of ZERO (decided
+    2026-12-05): x ÷ 0 is no coefficient, a gap, and it was a SILENT one — 367 points in 52 UF
+    recortes on prod (2026-12-05), castanha-de-caju in DF among them. The year is listed in
+    ``exports_without_production_years`` for the view to name it.
+
+    Only that gap: a year with no operation over a production of zero (0 ÷ 0, 2003) is named
+    by ``no_operation_years``; one whose rows all lack a weight (2004) is an unknown, not an
+    export; and one whose production is incomplete in the recorte (2005, PA has no row) is
+    refused and named in ``incomplete_years``.
+    """
+    _producao_pa_ce(
+        monkeypatch,
+        {2000: 10.0, 2001: 0.0, 2002: 10.0, 2003: 0.0, 2004: 0.0},
+        {y: 5.0 for y in range(2000, 2006)},
+    )
+    _comex(
+        monkeypatch,
+        {
+            "PA": {2000: 2e6, 2001: 1e6, 2002: 2e6, 2004: None, 2005: 1e6},
+            "CE": {y: 1e6 for y in range(2000, 2006)},
+        },
+    )
+    out = _seam().export_coefficient("x", ("PA",))
+    assert out["timeseries"] == [
+        {"y": 2000, "v": pytest.approx(20.0)},
+        {"y": 2001, "v": None},
+        {"y": 2002, "v": pytest.approx(20.0)},
+        {"y": 2003, "v": None},
+        {"y": 2004, "v": None},
+        {"y": 2005, "v": None},
+    ]
+    assert out["exports_without_production_years"] == [2001]
+    assert out["no_operation_years"] == [2003]
+    assert out["incomplete_years"] == [{"y": 2005, "missing": ["289"]}]
+
+
+def test_export_coefficient_brasil_nomeia_a_exportacao_sem_producao(monkeypatch):
+    """The same gap in "Brasil": the country exported in 2001 over a complete national
+    production of zero. None on prod (2026-12-05), held by construction."""
+    _producao_pa_ce(monkeypatch, {2000: 10.0, 2001: 0.0, 2002: 10.0}, {2000: 5.0, 2001: 0.0})
+    _comex(monkeypatch, {"PA": {y: 1e6 for y in range(2000, 2003)}})
+    out = _seam().export_coefficient("x")
+    assert out["timeseries"][1] == {"y": 2001, "v": None}
+    assert out["exports_without_production_years"] == [2001]
+    assert out["incomplete_years"] == []
+
+
+@pytest.mark.parametrize("ufs", [("PA",), ()], ids=["recorte", "brasil"])
+def test_export_coefficient_nomeia_a_operacao_de_0_kg_sem_producao(monkeypatch, ufs):
+    """An operation that weighs 0 kg over a complete production of zero is named too: the source
+    registered an export of the agrupamento, and 0 ÷ 0 is no coefficient either. 4 of the 367
+    UF-years on prod (2026-12-05: arroz in DF 2023, castanha-do-pará in AL 2025 and in SP 2004,
+    soja in PE 2022); a first version that asked for a weight above zero left them silent. Not
+    a year with no operation: the row is there, and that note would say none was registered."""
+    _producao_pa_ce(monkeypatch, {2000: 10.0, 2001: 0.0, 2002: 10.0}, {2000: 5.0, 2001: 0.0})
+    _comex(monkeypatch, {"PA": {2000: 1e6, 2001: 0.0, 2002: 1e6}})
+    out = _seam().export_coefficient("x", ufs)
+    assert out["timeseries"][1] == {"y": 2001, "v": None}
+    assert out["exports_without_production_years"] == [2001]
+    assert out.get("no_operation_years", []) == []
+    assert out["incomplete_years"] == []
+
+
+def test_export_coefficient_a_base_do_piso_e_a_producao_do_pais(monkeypatch):
+    """Every scope carries the country's production over the window (decided 2026-12-05), the
+    base the view's floor weighs each UF against, as the map does: "Brasil"'s
+    ``national.production``, to the last bit, in a recorte too. A recorte weighed its UFs against
+    its own production and kept them all, its coefficient with them (castanha-do-pará in MG,
+    825,58% over 5 t, 0,0005% of the country's 936,1 mil t, measured on prod 2026-12-05)."""
+    _producao_pa_ce(monkeypatch, {y: 0.001 for y in range(2000, 2003)})
+    _comex(monkeypatch, {"PA": {y: 2e6 for y in range(2000, 2003)}, "CE": {2000: 1e6}})
+    brasil = _seam().export_coefficient("x")
+    out = _seam().export_coefficient("x", ("PA",))
+    assert brasil["country_production"] == brasil["national"]["production"]
+    assert out["country_production"] == brasil["national"]["production"]
+    assert out["national"]["production"] == pytest.approx(0.003)
+    assert out["country_production"] == pytest.approx(15.003)
+
+
+def test_export_coefficient_brasil_nao_traz_anos_sem_operacao(monkeypatch):
+    """ "Brasil" is computed as before: its years are those it exported, and its payload has no
+    ``no_operation_years`` (the serializer sends [])."""
+    _producao_pa_ce(monkeypatch, {y: 10.0 for y in range(2000, 2003)})
+    _comex(monkeypatch, {"PA": {2000: 2e6}, "CE": {y: 1e6 for y in range(2000, 2003)}})
+    out = _seam().export_coefficient("x")
+    assert "no_operation_years" not in out and out["states"] == []
+    assert [d["y"] for d in out["timeseries"]] == [2000, 2001, 2002]
+
+
+def test_code_presence_le_um_codigo_numa_tabela_e_toda_a_historia(monkeypatch):
+    """Uma leitura por (código, tabela), sem janela de anos: a mesma serve o país, o
+    recorte e cada UF, e o que se soma e o que se confere são as mesmas linhas. A linha
+    sem quantidade fica de fora — o pandas a somaria como 0,0 —, e o '-' do SIDRA, um
+    zero MEDIDO, fica."""
+    cross = _cross()
+    chamadas = []
+
+    def fake(**kw):
+        chamadas.append(kw)
         return pd.DataFrame(
             [
                 {
                     "state_acronym": "PA",
                     "state_name": "Pará",
                     "region_abbrev": "N",
-                    "total_value": 10_000,  # qty_base (t)
-                }
+                    "reference_year": 2020,
+                    "total_value": 5e3,
+                },
+                {
+                    "state_acronym": "PA",
+                    "state_name": "Pará",
+                    "region_abbrev": "N",
+                    "reference_year": 2021,
+                    "total_value": float("nan"),
+                },
+                {
+                    "state_acronym": "AC",
+                    "state_name": "Acre",
+                    "region_abbrev": "N",
+                    "reference_year": 2021,
+                    "total_value": 0.0,
+                },
             ]
         )
 
-    def fake_exp(**kw):
-        recorded["exp"] = kw
-        return pd.DataFrame([{"state_acronym": "PA", "total_weight_kg": 2_000_000}])
+    monkeypatch.setattr(cross.gateway, "fetch_production_by_uf_yearly", fake)
+    presenca, nomes = cross._code_presence("ibge_pevs", "3405", "289")
+    assert presenca == {"PA": {2020: 5.0}, "AC": {2021: 0.0}}  # t -> mil t
+    assert nomes == {"PA": ("Pará", "N"), "AC": ("Acre", "N")}
+    assert chamadas == [
+        {
+            "product_codes": ("3405",),
+            "value_column": "qty_base",
+            "source": "ibge_pevs",
+            "tabela": "289",
+        }
+    ]
 
-    monkeypatch.setattr(seam.gateway, "fetch_production_by_uf", fake_prod)
-    monkeypatch.setattr(seam.gateway, "fetch_comex_by_uf", fake_exp)
 
-    out = seam.export_coefficient("castanha")
+def test_componentes_um_por_codigo_e_tabela_com_linha(monkeypatch):
+    """Cada código da PEVS é lido nas duas tabelas e vira um componente por tabela em que
+    tem linha; o código sem linha em tabela nenhuma entra com o nome da pesquisa e sem
+    presença, para faltar em todo ano; a pesquisa sem código não é lida."""
+    cross = _cross()
+    _settings_padrao(monkeypatch)
+    chamadas = _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {"PA": {2000: 1.0}},
+            ("3455", "291"): {"PA": {2000: 2.0}},
+            ("40143", "5457"): {"CE": {2000: 3.0}},
+        },
+    )
+    comps = cross._componentes(
+        {"pevs": ("ibge_pevs", ("3433", "3455", "9999")), "pam": ("ibge_pam", ("40143",))}
+    )
+    assert [(c.lado, c.tabela) for c in comps] == [
+        ("pevs", "289"),
+        ("pevs", "291"),
+        ("pevs", "pevs"),
+        ("pam", "5457"),
+    ]
+    assert comps[2].presenca == {} and comps[1].presenca == {"PA": {2000: 2.0}}
+    assert len(chamadas) == 7  # 3 códigos × 2 tabelas da PEVS + 1 da PAM
+    assert cross._componentes({"pevs": ("ibge_pevs", ()), "pam": ("ibge_pam", ())}) == []
+    assert len(chamadas) == 7
 
-    # Both readers bounded to the intersection window 1997–2000 (1986 excluded).
-    assert recorded["prod"]["year_start"] == 1997 and recorded["prod"]["year_end"] == 2000
-    assert recorded["exp"]["year_start"] == 1997 and recorded["exp"]["year_end"] == 2000
-    assert recorded["exp"]["flow"] == "export"
-    # The export coefficient is window-CUMULATIVE on BOTH sides — never the snapshot's
-    # latest-year scoping (which would make it a single-year ratio and reintroduce the
-    # year-window mismatch). FINDING #1/#11: the by-UF readers opt out of latest-year.
-    assert recorded["prod"]["latest_year_only"] is False
-    assert recorded["exp"]["latest_year_only"] is False
-    assert [d["y"] for d in out["timeseries"]] == [1997, 2000]
-    assert out["by_uf"][0]["coefPct"] == pytest.approx(20.0)  # 2 mil t / 10 mil t
+
+def test_side_tables_lista_as_tabelas_de_cada_lado_sem_repetir():
+    """As tabelas em que cada pesquisa tem código, das quais a tela tira o nome das metades.
+    Dois códigos na mesma tabela contam uma vez; o código sem linha entra com o nome da
+    pesquisa, como em ``missing``; a pesquisa sem código fica com a lista vazia."""
+    cross = _cross()
+    c = cross._Componente
+    componentes = [
+        c("pevs", "291", {}, {}),
+        c("pevs", "289", {}, {}),
+        c("pevs", "289", {}, {}),  # a second code in the same table
+        c("pevs", "pevs", {}, {}),
+        c("pam", "5457", {}, {}),
+    ]
+    assert cross._side_tables(componentes) == {"pevs": ["289", "291", "pevs"], "pam": ["5457"]}
+    assert cross._side_tables([]) == {"pevs": [], "pam": []}
+
+
+@pytest.mark.parametrize(
+    ("pevs", "pam", "linhas", "esperado"),
+    [
+        # Carvão vegetal, measured on prod 2026-12-05: the PEVS side is both of its tables.
+        (
+            ["3433", "3455"],
+            [],
+            {("3433", "289"): {"PA": {2000: 4.0}}, ("3455", "291"): {"PA": {2000: 6.0}}},
+            {"pevs": ["289", "291"], "pam": []},
+        ),
+        # Soja and the other seven PAM-only agrupamentos: no PEVS side at all.
+        (
+            [],
+            ["40124"],
+            {("40124", "5457"): {"SP": {2000: 20.0}}},
+            {"pevs": [], "pam": ["5457"]},
+        ),
+        # Açaí and castanha-de-caju: the native extraction and the crop.
+        (
+            ["3404"],
+            ["40143"],
+            {("3404", "289"): {"CE": {2000: 0.2}}, ("40143", "5457"): {"CE": {2000: 5.3}}},
+            {"pevs": ["289"], "pam": ["5457"]},
+        ),
+    ],
+)
+def test_export_coefficient_diz_as_tabelas_de_cada_lado(monkeypatch, pevs, pam, linhas, esperado):
+    """A tela nomeava a metade PEVS de "extração nativa" em todo agrupamento e desenhava uma
+    metade PEVS onde não há nenhuma: no carvão vegetal ela é a extração E a silvicultura, e
+    nos oito agrupamentos só da PAM o indicador dizia "extração 0,0". O servidor manda as
+    tabelas de cada lado, tiradas dos mesmos componentes que as somas leem (v1.108.41)."""
+    _catalogo_coef(monkeypatch, pevs=pevs, pam=pam)
+    _gold_producao(monkeypatch, linhas)
+    _gold_exportacao(monkeypatch, {2000: 1e6}, {"PA": 1e6})
+    assert _seam().export_coefficient("x")["side_tables"] == esperado
+
+
+def test_export_coefficient_sem_ano_nenhum_ainda_diz_as_tabelas(monkeypatch):
+    """A carga sem ano nenhum (nada exportado com produção) também nomeia as metades: a
+    tela as escreve no indicador e na legenda mesmo sem número."""
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44021000"])
+    _gold_producao(
+        monkeypatch,
+        {("3433", "289"): {"PA": {2000: 4.0}}, ("3455", "291"): {"PA": {2000: 6.0}}},
+    )
+    _gold_exportacao(monkeypatch, {}, {})
+    out = _seam().export_coefficient("x")
+    assert out["timeseries"] == [] and out["by_uf"] == []
+    assert out["side_tables"] == {"pevs": ["289", "291"], "pam": []}
 
 
 # ── value added: set-based (ONE query per level), never one per code ───────────
@@ -2772,43 +3960,7 @@ def test_cross_series_comex_exp_value_scales_to_bi(monkeypatch):
     assert out["unit"] == "US$ bi" and out["points"] == [{"y": 2022, "v": 3.0}]
 
 
-# ── _mass_by_year / _is_mass_basis ────────────────────────────────────────
-
-
-def test_mass_by_year_scales_t_to_mil_t(monkeypatch):
-    seam = _seam()
-    monkeypatch.setattr(
-        seam.gateway,
-        "fetch_product_timeseries",
-        lambda *a, **k: pd.DataFrame(
-            [
-                {"reference_year": 2020, "total_qty_native": 5e3},
-                {"reference_year": 2020, "total_qty_native": 1e3},
-            ]
-        ),
-    )
-    assert seam._mass_by_year("ibge_pevs", ("1",)) == {2020: 6.0}  # (5e3 + 1e3) / 1e3
-
-
-def test_mass_by_year_empty(monkeypatch):
-    seam = _seam()
-    monkeypatch.setattr(seam.gateway, "fetch_product_timeseries", lambda *a, **k: pd.DataFrame())
-    assert seam._mass_by_year("ibge_pevs", ("1",)) == {}
-
-
-def test_mass_by_year_sem_codigos_nao_consulta(monkeypatch):
-    """Lista de códigos vazia = o agrupamento não tem lado neste banco (carvão vegetal
-    não tem PAM). Consultar assim somaria o BANCO INTEIRO ao denominador, porque
-    `codes` vazio significa "sem filtro" lá embaixo."""
-    seam = _seam()
-    chamou = []
-    monkeypatch.setattr(
-        seam.gateway,
-        "fetch_product_timeseries",
-        lambda *a, **k: chamou.append(a) or pd.DataFrame(),
-    )
-    assert seam._mass_by_year("ibge_pam", ()) == {}
-    assert chamou == [], "consultou o banco com filtro vazio — somaria tudo"
+# ── _is_mass_basis ────────────────────────────────────────────────────────
 
 
 def test_is_mass_basis_true_only_for_pure_massa(monkeypatch):
@@ -2935,21 +4087,18 @@ def test_export_coefficient_incompatible_for_volume_basis(monkeypatch):
 def test_export_coefficient_empty_timeseries_when_no_year_overlap(monkeypatch):
     """Mass basis + codes present, but PEVS and COMEX share no year → empty."""
     seam = _seam()
-    monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
-    monkeypatch.setattr(
-        _base(),
-        "produto_catalog",
-        lambda: {"c": {"name": "C", "pevs": ["1"], "comex": ["0801"], "comtrade": ["080121"]}},
-    )
-    monkeypatch.setattr(_cross(), "_mass_by_year", lambda banco, codes, uf_codes=(): {1986: 5.0})
-    monkeypatch.setattr(_base(), "_xyear", lambda metric, codes, uf_codes=(): {2022: 1e6})
-    out = seam.export_coefficient("c")
+    _catalogo_coef(monkeypatch, pevs=["1"], pam=[], comex=["0801"])
+    _gold_producao(monkeypatch, {("1", "289"): {"PA": {1986: 5.0}}})
+    _gold_exportacao(monkeypatch, {2022: 1e6})
+    out = seam.export_coefficient("x")
     assert out == {
         "unit": "mil t",
         "by_uf": [],
         "national": {},
         "timeseries": [],
         "states": [],
+        # The halves are named even with no year (v1.108.41).
+        "side_tables": {"pevs": ["289"], "pam": []},
     }
 
 
@@ -3034,53 +4183,32 @@ def test_export_coefficient_narrows_BOTH_sides_of_the_ratio(monkeypatch):
     """The decisive one: production AND exports must be scoped together. Narrowing
     only the production half would divide the selected states' output by the WHOLE
     country's exports and silently deflate the coefficient — a wrong ratio, not a
-    smaller one."""
+    smaller one.
+
+    Since v1.108.41 the production is read ONCE per (code, table), every UF and every year,
+    and the scope is applied to those rows: the same read serves the country's
+    completeness check, the recorte and each UF. The exports by UF are read with the key of
+    "Brasil" too, and the recorte keeps its UFs' rows (decided 2026-12-05). So the scope is
+    asserted on what is SUMMED: CE's exports and production, both in the reads, never reach
+    PA's figures.
+    """
     seam = _seam()
-    monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
-    monkeypatch.setattr(
-        _base(),
-        "produto_catalog",
-        lambda: {
-            "castanha": {
-                "name": "Castanha",
-                "pevs": ["3405"],
-                "comex": ["08012100"],
-                "comtrade": ["080121"],
-            }
-        },
+    _catalogo_coef(monkeypatch, pevs=["3405"], pam=[], comex=["08012100"])
+    chamadas = _gold_producao(
+        monkeypatch, {("3405", "289"): {"PA": {2000: 10.0}, "CE": {2000: 990.0}}}
     )
-    seen = {}
-
-    def fake_mass(banco, codes, uf_codes=()):
-        seen["pevs_uf"] = tuple(uf_codes)
-        return {2000: 10.0}
-
-    def fake_xyear(metric, codes, uf_codes=()):
-        seen["comex_uf"] = tuple(uf_codes)
-        return {2000: 4e9}
-
-    monkeypatch.setattr(_cross(), "_mass_by_year", fake_mass)
-    monkeypatch.setattr(_base(), "_xyear", fake_xyear)
-
-    def fake_prod(**kw):
-        seen["prod_uf"] = tuple(kw.get("uf_codes") or ())
-        return pd.DataFrame(
-            [{"state_acronym": "PA", "state_name": "Pará", "region_abbrev": "N", "total_value": 1}]
-        )
-
-    def fake_exp(**kw):
-        seen["exp_uf"] = tuple(kw.get("uf_codes") or ())
-        return pd.DataFrame([{"state_acronym": "PA", "total_weight_kg": 1}])
-
-    monkeypatch.setattr(seam.gateway, "fetch_production_by_uf", fake_prod)
-    monkeypatch.setattr(seam.gateway, "fetch_comex_by_uf", fake_exp)
-
-    out = seam.export_coefficient("castanha", ("PA",))
-    # Every one of the four readers behind the ratio carries the same UF scope.
-    assert seen["pevs_uf"] == ("PA",)
-    assert seen["comex_uf"] == ("PA",)
-    assert seen["prod_uf"] == ("PA",)
-    assert seen["exp_uf"] == ("PA",)
+    leituras = _comex(monkeypatch, {"PA": {2000: 4e6}, "CE": {2000: 1e6}})
+    out = seam.export_coefficient("x", ("PA",))
+    assert ("serie", ("PA",)) in leituras
+    assert ("por_uf", (2000, 2000), ()) in leituras
+    # The production read carries no scope...
+    assert chamadas == [("ibge_pevs", ("3405",), "289"), ("ibge_pevs", ("3405",), "291")]
+    # ...and only PA's quantity is summed: 4 ÷ 10 = 40%, never 5 ÷ 1,000 = 0.5%.
+    assert out["timeseries"] == [{"y": 2000, "v": pytest.approx(40.0)}]
+    assert [u["uf"] for u in out["by_uf"]] == ["PA"]
+    assert out["national"]["production"] == pytest.approx(10.0)
+    assert out["national"]["exportV"] == pytest.approx(4.0)
+    assert out["national"]["coefPct"] == pytest.approx(40.0)
     # And the scope is echoed so the view can relabel its "nacional" figures.
     assert out["states"] == ["PA"]
 
