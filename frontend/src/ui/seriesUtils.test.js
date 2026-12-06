@@ -540,3 +540,53 @@ describe('peakOf — the largest year above zero, or why there is none', () => {
     expect(window.peakOf(rows, q)).toEqual({ peak: null, why: 'nenhum ano acima de zero' });
   });
 });
+
+describe('listaComE — names in a sentence', () => {
+  it('joins with commas and a final "e"', () => {
+    expect(window.listaComE([])).toBe('');
+    expect(window.listaComE(['Pará'])).toBe('Pará');
+    expect(window.listaComE(['Pará', 'Amazonas'])).toBe('Pará e Amazonas');
+    expect(window.listaComE(['Pará', 'Amazonas', 'Acre'])).toBe('Pará, Amazonas e Acre');
+  });
+});
+
+// A one-year window read "Nenhum ano de 2024 …", as if 2024 held several years.
+describe('nenhumAnoDe — a sentence about the years of a window, in the form its length asks for', () => {
+  it('over a range: "Nenhum ano de A–B …"', () => {
+    expect(window.nenhumAnoDe(2015, 2024, 'tem dados.', 'não tem dados.')).toBe('Nenhum ano de 2015–2024 tem dados.');
+  });
+
+  it('over a single year: "O ano de A não …"', () => {
+    expect(window.nenhumAnoDe(2024, 2024, 'tem dados.', 'não tem dados.')).toBe('O ano de 2024 não tem dados.');
+  });
+});
+
+// Why the common base year is the window's last one. "é o único ano da série na janela" stood for
+// every cause, and it was false for two of them: Mato Grosso has soja in each of the nine years of
+// 1985–1993, and the base is 1993 because the cruzeiro real starts there (read on the screen).
+describe('baseNoUltimoAno — the cause of a base year in the last year, in its own words', () => {
+  it('a window of one year: the sentence of v1.108.25, which is true there', () => {
+    expect(window.baseNoUltimoAno(2024, { inicio: 2024 })).toBe('é o único ano da série na janela');
+  });
+
+  it('a currency reform in the last year: the one year of the current currency', () => {
+    expect(window.baseNoUltimoAno(1993, { inicio: 1985, era: 1993, nomes: ['Mato Grosso'] }))
+      .toBe('é o único ano da janela na moeda atual');
+  });
+
+  it('places above zero together only in the last year: who, and that it is the last', () => {
+    // Paraíso das Águas (MS) beside Mato Grosso do Sul, PAM, 2005–2013: the município was
+    // installed in 2013 and has no row before it (measured on prod).
+    expect(window.baseNoUltimoAno(2013, { inicio: 2005, nomes: ['Mato Grosso do Sul', 'Paraíso das Águas (MS)'] }))
+      .toBe('é o primeiro ano em que Mato Grosso do Sul e Paraíso das Águas (MS) estão acima de zero ao mesmo tempo, '
+        + 'e o último da janela');
+    expect(window.baseNoUltimoAno(2013, { inicio: 2005, nomes: ['Paraíso das Águas (MS)'] }))
+      .toBe('é o primeiro ano em que Paraíso das Águas (MS) está acima de zero, e o último da janela');
+  });
+
+  it('with a cut before the last year, "primeiro" counts from the cut: the years before it are another currency', () => {
+    expect(window.baseNoUltimoAno(1995, { inicio: 1985, era: 1994, nomes: ['Roraima', 'Mato Grosso'] }))
+      .toBe('é o primeiro ano desde 1994 em que Roraima e Mato Grosso estão acima de zero ao mesmo tempo, '
+        + 'e o último da janela');
+  });
+});

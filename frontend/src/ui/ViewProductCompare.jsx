@@ -80,7 +80,12 @@ function ViewProductCompare({ summary, conventions, database }) {
     // Sem `|| 0`: a AUSÊNCIA de medida tem de sobreviver até fmtSigned/formatValue, que
     // já a renderizam como '—'. Zerar aqui era o que fazia a tabela afirmar "R$ 0" e
     // "+0%" para um ano que a convenção escolhida não cobre.
-    const pT = win[win.length - 1];
+    // The point of the window's LAST year, which the table's "Magnitude (<yearEnd>)" names and
+    // the change runs to. A series has a point only for a year with a row, and the window's last
+    // point stood in for the last year: COMEX's 08052000, retired when the NCM split it in 2017,
+    // read its 2016 exports under "Magnitude (2024)", and Roraima's soja read 1992's R$ 0 under
+    // "Magnitude (1993)", a year with no row. No row in the last year: no magnitude, no change.
+    const pT = win.find(d => d.y === yearEnd) || null;
     return {
       code, prod, win, isStock, mkey, semValor,
       color: COLORS[i % COLORS.length],
@@ -128,23 +133,33 @@ function ViewProductCompare({ summary, conventions, database }) {
   // every year with a quantity in each; codornas × AP, PPM, 0 heads. Like a product with no value,
   // it leaves the chart and the base search and is named under the chart: kept in, it left every
   // other product without its index, its accumulated change and its CAGR.
+  //
+  // A value product with figures in the window and none from the currency cut on has no base
+  // either: Roraima's soja and milho, 1985–1993, have no row in 1993, the one year of the
+  // cruzeiro real in that window. Kept in the search with no year to offer, they left every
+  // product without a base. Out of the chart, the base and the correlation, named under the chart.
   items.forEach((it, i) => {
+    it.semValorNaEra = !it.semValor && eraStart != null && it.mkey === 'v'
+      && !normPontos[i].some(d => Number.isFinite(d.v));
     it.zerado = !it.semValor && normPontos[i].some(d => Number.isFinite(d.v))
       && !normPontos[i].some(d => d.v > 0);
   });
   const zeradoNomes = items.filter(it => it.zerado).map(it => it.label);
-  // The products the chart draws: every one with a year above zero somewhere in the window.
-  const desenhados = comMedida.filter(it => !it.zerado);
-  const baseYear = window.commonBaseYear(normPontos.filter((_, i) => !items[i].semValor && !items[i].zerado));
+  const semValorNaEraNomes = items.filter(it => it.semValorNaEra).map(it => it.label);
+  // Out of the chart, the base search and the correlation, each named under the chart.
+  const fora = (it) => it.semValor || it.zerado || it.semValorNaEra;
+  // The products the chart draws: every one with a year above zero where the base is searched.
+  const desenhados = items.filter(it => !fora(it));
+  const baseYear = window.commonBaseYear(normPontos.filter((_, i) => !fora(items[i])));
   // Products above zero whose years never meet have no common base. COMEX, export (measured on
   // prod): 08052000 has value until 2016 and 08052100 from 2017 on, when the NCM split the code.
   // The chart drew its axes around nothing; a sentence takes its place, and the legend stays, as
   // the list the sentence speaks of.
   const semAnoComum = desenhados.length > 0 && baseYear == null;
   const inicioBase = eraStart != null ? eraStart : yearStart;
-  const fraseSemAnoComum = `Nenhum ano de ${inicioBase === yearEnd ? yearEnd : `${inicioBase}–${yearEnd}`} serve de `
-    + 'base 100: o índice precisa de um ano em que todos os produtos da legenda estejam acima de zero ao mesmo tempo.';
-  const normSeries = items.flatMap((it, i) => (it.semValor || it.zerado ? [] : [{
+  const fraseSemAnoComum = window.nenhumAnoDe(inicioBase, yearEnd, 'serve de base 100: ', 'não serve de base 100: ')
+    + 'o índice precisa de um ano em que todos os produtos da legenda estejam acima de zero ao mesmo tempo.';
+  const normSeries = items.flatMap((it, i) => (fora(it) ? [] : [{
     name: it.label,
     color: it.color,
     data: window.indexTo100(normPontos[i], baseYear),
@@ -169,10 +184,11 @@ function ViewProductCompare({ summary, conventions, database }) {
   // o tratava como um ano cheio. Mesma regra do Visão geral (window.anoParcial): magnitude,
   // variação e CAGR seguem a janela escolhida, e a tela marca o ano e diz por quê.
   const parcial = window.anoParcial(database, yearEnd);
-  // Every drawn product ends in the base year: the window holds one year of the series, and
-  // the two growth columns have no second year to compare. The table says why they are blank.
-  const anoUnico = baseYear != null && desenhados.length > 0
-    && desenhados.every(it => it.pT && it.pT.y === baseYear) ? baseYear : null;
+  // The base year is the last one: the two growth columns have no second year to compare, and
+  // the table says why they are blank, in the words of the cause (window.baseNoUltimoAno).
+  const porqueBaseNoFim = baseYear != null && baseYear === yearEnd
+    ? window.baseNoUltimoAno(baseYear, { inicio: yearStart, era: eraStart, nomes: desenhados.map(it => it.label) })
+    : null;
 
   // Pairwise Pearson correlation on YoY growth, aligned BY YEAR (not array index): a
   // product with an internal year gap would otherwise correlate mismatched years.
@@ -184,7 +200,7 @@ function ViewProductCompare({ summary, conventions, database }) {
   // Na correlação de VALOR, o crescimento que atravessa uma reforma mede a troca de moeda,
   // não a produção: a mesma era do gráfico vale aqui.
   const corrWin = (it) => (corrKey === 'v' ? inEra(it.win) : it.win);
-  const corrMatrix = items.map(a => items.map(b => (a.semValor || b.semValor || a.zerado || b.zerado
+  const corrMatrix = items.map(a => items.map(b => (fora(a) || fora(b)
     ? null : window.pearsonByYear(corrWin(a), corrWin(b), corrKey))));
   const corrColor = window.corrColor;
 
@@ -271,6 +287,16 @@ function ViewProductCompare({ summary, conventions, database }) {
           regra={zeradoNomes.length === 1
             ? 'De zero a zero não há variação a medir, por isso ele fica fora do índice, da variação acumulada, do CAGR e da correlação.'
             : 'De zero a zero não há variação a medir, por isso eles ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
+        {/* The value products with nothing from the currency cut on: out of the chart too. */}
+        {semValorNaEraNomes.length > 0 && (
+          <window.CollapsingNameList
+            titulo={`Sem valor desde ${eraStart}`}
+            itens={semValorNaEraNomes}
+            substantivo="produtos"
+            regra={semValorNaEraNomes.length === 1
+              ? `${window.nenhumAnoDe(eraStart, yearEnd, 'tem valor para ele', 'não tem valor para ele')}, por isso fica fora do índice, da variação acumulada, do CAGR e da correlação, que partem de ${eraStart}.`
+              : `${window.nenhumAnoDe(eraStart, yearEnd, 'tem valor para eles', 'não tem valor para eles')}, por isso ficam fora do índice, da variação acumulada, do CAGR e da correlação, que partem de ${eraStart}.`} />
+        )}
         {eraStart != null && (
           <p className="caption" style={{ margin: '8px 2px 0' }}>
             Sem correção pela inflação, os anos antes de {eraStart} estão em outra moeda e não se
@@ -340,10 +366,10 @@ function ViewProductCompare({ summary, conventions, database }) {
             é direta.
           </p>
         )}
-        {anoUnico != null && (
+        {porqueBaseNoFim && (
           <p className="caption" style={{ margin: '8px 2px 0' }}>
-            <strong>{anoUnico}</strong> é o único ano da série na janela: a variação acumulada e o
-            CAGR medem a mudança entre dois anos, e não há um segundo ano para comparar.
+            <strong>{baseYear}</strong> {porqueBaseNoFim}: a variação acumulada e o CAGR medem a
+            mudança entre dois anos, e não há um segundo ano para comparar.
           </p>
         )}
       </div>

@@ -583,3 +583,112 @@ describe('ViewTerritoryCompare — a place at zero in every year', () => {
       + 'variação a medir, por isso ele fica fora do índice, da variação acumulada, do crescimento médio e da correlação.']);
   });
 });
+
+// ── A place with figures in the window and none since the currency cut ─────────────────────────
+// Roraima beside Mato Grosso, PAM soja, 1985–1993, nominal R$ (read on the screen, 2026-12-06):
+// Roraima has zeros in 1985–1992 and no row in 1993, the one year of the cruzeiro real in that
+// window. It was neither "sem dado no período" (it has zeros) nor at zero (it has nothing since
+// 1993), so it stayed in the base search with no year to offer: Mato Grosso, with soja in each
+// of the nine years, read "—" with no note, and the index's sentence named Roraima among the
+// places that had to be above zero in 1993. Here: a reform in 2021, the last year, and Amazonas
+// with zeros in 2019–2020 and no row in 2021.
+describe('ViewTerritoryCompare — a place with no data since the currency cut', () => {
+  const PA_AM = [{ level: 'uf', code: 'PA' }, { level: 'uf', code: 'AM' }];
+  const frases = (c) => [...c.querySelectorAll('.tc-no-chart')].map((n) => n.textContent);
+  const legend = (c) => c.querySelector('.pc-legend').textContent;
+  const rows = (c) => [...c.querySelectorAll('.pc-table tbody tr')]
+    .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+  const heads = (c) => [...c.querySelectorAll('.pc-table th')].map((t) => t.textContent);
+  const SEGUNDO_ANO = ': a variação acumulada e o crescimento médio ao ano medem a mudança entre dois anos, '
+    + 'e não há um segundo ano para comparar.';
+  // Amazonas's value in each year it has a row; a year left out of `valores` has no row at all.
+  const amazonas = (valores, breaks) => {
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.filter((r) => r.uf !== 'AM' || r.year in valores)
+        .map((r) => (r.uf === 'AM' ? { ...r, value: valores[r.year] } : r)),
+      products: [{ code: 'p0', family: 'mass' }],
+      valueEraBreaks: breaks,
+    }) };
+  };
+
+  it('in Valores, it leaves the base search: the other place gets its base, and the legend says since when', () => {
+    amazonas({ 2019: 0, 2020: 0 }, [2021]);
+    const { container } = render(<Harness initial={{ items: PA_AM }} />);
+    // The values draw every year, the old currency's too: Amazonas's zeros, then the gap.
+    expect(lastChart().series.map((s) => s.data.map((p) => p.v))).toEqual([[100, 200, 300], [0, 0, null]]);
+    expect(legend(container)).toBe('ParáAmazonas · sem dado desde 2021');
+    // The base is 2021, the one year of the current currency, and the header names it.
+    expect(heads(container)).toContain('Variação acumulada (desde 2021)');
+    expect(rows(container)).toEqual([
+      ['Pará', 'estado', 'R$ 300000000', '—', '—', '60%'],
+      ['Amazonas', 'estado', '—', '—', '—', '—'],
+    ]);
+    // Pará's two "—" have their reason, in the words of its cause.
+    expect(notes(container)).toContain(`2021 é o único ano da janela na moeda atual${SEGUNDO_ANO}`);
+  });
+
+  it('in the index, the other place is indexed from the cut, and no sentence blames the place without data', () => {
+    amazonas({ 2019: 0, 2020: 0 }, [2021]);
+    const { container } = render(<Harness initial={{ items: PA_AM, mode: 'index' }} />);
+    expect(overlines(container)).toContain('Índice · base 100 em 2021');
+    expect(frases(container)).toEqual([]);
+    expect(lastChart().series[0].data).toEqual([{ y: 2021, v: 100 }]);    // Pará
+    expect(lastChart().series[1].data).toEqual([{ y: 2021, v: null }]);   // Amazonas: no line
+    expect(legend(container)).toBe('ParáAmazonas · sem dado desde 2021');
+  });
+
+  it('above zero only before the cut: its line stays in Valores, and the other place measures from the cut', () => {
+    amazonas({ 2019: 20 }, [2020]);
+    const { container } = render(<Harness initial={{ items: PA_AM }} />);
+    expect(lastChart().series[1].data.map((p) => p.v)).toEqual([20, null, null]);   // Amazonas
+    expect(legend(container)).toBe('ParáAmazonas · sem dado desde 2020');
+    expect(heads(container)).toContain('Variação acumulada (desde 2020)');
+    expect(rows(container)[0].slice(3, 5)).toEqual(['+50%', '+50,0%']);   // Pará, 200 → 300
+    expect(rows(container)[1].slice(2)).toEqual(['—', '—', '—', '—']);
+    // The base is not the last year: nothing to say about a second year.
+    expect(notes(container).filter((t) => t.includes('segundo ano'))).toEqual([]);
+  });
+
+  it('every place without a base since the cut, in one year: "O ano de 2021", and no place named as if it had one', () => {
+    // Pará at zero in 2021, Amazonas with no row there. The sentence used to name Amazonas alone,
+    // as "um ano em que Amazonas estejam acima de zero ao mesmo tempo", over "Nenhum ano de 2021".
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.filter((r) => !(r.uf === 'AM' && r.year === 2021))
+        .map((r) => (r.uf === 'PA' && r.year === 2021 ? { ...r, value: 0 } : r)),
+      products: [{ code: 'p0', family: 'mass' }],
+      valueEraBreaks: [2021],
+    }) };
+    const { container } = render(<Harness initial={{ items: PA_AM, mode: 'index' }} />);
+    expect(frases(container)).toEqual(['O ano de 2021 não serve de base 100: o índice precisa de um ano acima de zero.']);
+    expect(legend(container)).toBe('Pará · nenhum ano acima de zero desde 2021Amazonas · sem dado desde 2021');
+  });
+
+  it('a base in the last year because the places meet only there: the note says so, never "único ano"', () => {
+    // Paraíso das Águas (MS) beside Mato Grosso do Sul, PAM, 2005–2013 (measured on prod): the
+    // município was installed in 2013, so the base is 2013, the last of a window of nine years.
+    amazonas({ 2021: 40 });
+    const { container } = render(<Harness initial={{ items: PA_AM }} />);
+    expect(heads(container)).toContain('Variação acumulada (desde 2021)');
+    expect(notes(container)).toContain('2021 é o primeiro ano em que Pará e Amazonas estão acima de zero ao mesmo '
+      + `tempo, e o último da janela${SEGUNDO_ANO}`);
+    expect(notes(container).filter((t) => t.includes('único ano'))).toEqual([]);
+  });
+
+  it('a window of one year with no data: "O ano de 2021 não tem dados", never "Nenhum ano de 2021"', () => {
+    stub({ muniRows: [] });
+    window.applyFilters = () => ({ yearStart: 2021, yearEnd: 2021 });
+    const { container } = render(<Harness initial={{ items: [{ level: 'municipio', code: '1501402' }] }} />);
+    expect(frases(container)).toEqual(['O ano de 2021 não tem dados de Belém (PA).']);
+  });
+
+  it('a window of one year with no value in the convention: "O ano de 2021 não tem valor nesta convenção"', () => {
+    window.applyFilters = () => ({ yearStart: 2021, yearEnd: 2021 });
+    window.dataStore = { get: () => ({
+      ufYearly: UF_ROWS.filter((r) => r.year === 2021).map((r) => ({ ...r, value: null })),
+      products: [{ code: 'p0', family: 'mass' }],
+      valueGap: { years: [2021] },
+    }) };
+    const { container } = render(<Harness initial={{ items: PA_AM }} />);
+    expect(frases(container)).toEqual(['O ano de 2021 não tem valor nesta convenção.']);
+  });
+});

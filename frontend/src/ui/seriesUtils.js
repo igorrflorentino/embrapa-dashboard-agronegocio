@@ -352,6 +352,41 @@ window.faixaComValor = (rows, yearKey, valueKey, y0, y1) => {
 // extremos são o mesmo ponto (v1.108.25). Escrita uma vez, porque seis perspectivas a usam.
 window.UNICO_ANO_NA_JANELA = 'único ano da série na janela';
 
+// Names in a sentence: "A", "A e B", "A, B e C".
+window.listaComE = (nomes) => (nomes.length < 2 ? nomes.join('')
+  : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`);
+
+// A sentence about the years [a, b] of a window, in the form its length asks for: "Nenhum ano
+// de 2015–2024 tem dados" over a range, "O ano de 2024 não tem dados" over a single year. A
+// one-year window read "Nenhum ano de 2024 …", as if 2024 held several years. `faixa` and
+// `umAno` are the predicates of the two forms, e.g. 'tem dados.' and 'não tem dados.'.
+window.nenhumAnoDe = (a, b, faixa, umAno) => (a === b
+  ? `O ano de ${a} ${umAno}`
+  : `Nenhum ano de ${a}–${b} ${faixa}`);
+
+// Why a comparison's common base year is also its last year: the clause that follows the year
+// in the note under the table, where the two growth columns have no second year to compare.
+// Three causes, each in its own words:
+//  - a window of one year: "é o único ano da série na janela";
+//  - nominal R$ with a currency reform in the last year, which leaves the current currency a
+//    single year of the window (`era`, window.currentEraStart): "é o único ano da janela na
+//    moeda atual";
+//  - the series compared (`nomes`) are above zero together only in the last year, as with a
+//    município installed in it: "é o primeiro ano em que A e B estão acima de zero ao mesmo
+//    tempo, e o último da janela", counted from the cut when there is one.
+// The first sentence stood for all three, and it was false for the other two: Mato Grosso has
+// soja in each of the nine years of 1985–1993, and the base is 1993 because the cruzeiro real
+// starts there.
+window.baseNoUltimoAno = (ano, { inicio, era = null, nomes = [] }) => {
+  if (ano === inicio) return `é o ${window.UNICO_ANO_NA_JANELA}`;
+  if (era === ano) return 'é o único ano da janela na moeda atual';
+  const desde = era != null ? ` desde ${era}` : '';
+  return nomes.length === 1
+    ? `é o primeiro ano${desde} em que ${nomes[0]} está acima de zero, e o último da janela`
+    : `é o primeiro ano${desde} em que ${window.listaComE(nomes)} estão acima de zero ao mesmo tempo, `
+      + 'e o último da janela';
+};
+
 // A variação entre dois PONTOS, ciente das três razões de recusa: ausência, moeda e o mesmo
 // ano. É o que as views chamam; window.deltaPct continua sendo o primitivo numérico puro.
 // Dois extremos no MESMO ano são um ponto só (uma janela de um ano, ou uma série com um ano

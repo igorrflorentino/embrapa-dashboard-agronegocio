@@ -94,10 +94,20 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
     && inEra(it.points).some((p) => Number.isFinite(p.v))
     && !inEra(it.points).some((p) => p.v > 0);
   const zerados = ready.filter(zerado);
-  const comBase = comDado.filter((it) => !zerado(it));
+  // A place with figures in the window and none from the currency cut on has no base either.
+  // Roraima's soja, 1985–1993: zeros in 1985–1992 and no row in 1993, the one year of the
+  // cruzeiro real in that window. It is not "sem dado no período" (it has zeros) and not at zero
+  // (it has nothing since 1993), so it stayed in the search with no year to offer: Mato Grosso,
+  // with soja in each of the nine years, read "—" with no note, and the index's sentence named
+  // Roraima among the places that had to be above zero in 1993. The legend says since when it
+  // has no data; in values its line keeps the years before the cut.
+  const semDadoNaEra = (it) => eraStart != null && comDado.includes(it)
+    && !inEra(it.points).some((p) => Number.isFinite(p.v));
+  const comBase = comDado.filter((it) => !zerado(it) && !semDadoNaEra(it));
   // The base year is one where every place with a year above zero is above zero. A place with
-  // nothing in the window, or only zeros, leaves the search, as a product does in the product
-  // comparison: kept in, it left every other place without its index and its growth columns.
+  // nothing in the window, nothing since the cut, or only zeros, leaves the search, as a product
+  // does in the product comparison: kept in, it left every other place without its index and
+  // its growth columns.
   const baseYear = window.commonBaseYear(comBase.map((it) => inEra(it.points)));
   const series = ready.map((it) => ({
     name: it.label,
@@ -137,28 +147,33 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
   const todosSemDado = items.length > 0 && ready.length === items.length && comDado.length === 0;
   const semBase = mode === 'index' && comDado.length > 0 && baseYear == null;
   const desenha = comDado.length > 0 && !semBase;
-  const intervalo = (a, b) => (a === b ? String(a) : `${a}–${b}`);
-  const periodo = intervalo(data.yearStart, data.yearEnd);
   // Under a correction that reaches none of the years with rows (PAM under IPCA in 1974–1979)
   // the rows are there and the value is not. The sentence then names the convention, as the
   // note at the top of the screen does (ValueGapNote reads the same gap), never "sem dados".
+  // A window of one year reads "O ano de 2021 não tem …", never "Nenhum ano de 2021" (nenhumAnoDe).
   const gap = metric === 'value' && window.valueGapFor ? window.valueGapFor(database) : null;
   const semValorNaConvencao = !!(gap && gap.years) && data.years.length > 0
     && data.years.every((y) => gap.years.includes(y));
+  const quem = ready.length === 1 ? `de ${ready[0].label}` : 'dos territórios escolhidos';
   const fraseSemDado = semValorNaConvencao
-    ? `Nenhum ano de ${periodo} tem valor nesta convenção.`
-    : `Nenhum ano de ${periodo} tem dados ${ready.length === 1 ? `de ${ready[0].label}` : 'dos territórios escolhidos'}.`;
+    ? window.nenhumAnoDe(data.yearStart, data.yearEnd, 'tem valor nesta convenção.', 'não tem valor nesta convenção.')
+    : window.nenhumAnoDe(data.yearStart, data.yearEnd, `tem dados ${quem}.`, `não tem dados ${quem}.`);
   // The index searches its base from the first year in the current currency (eraStart). Places
   // above zero whose years never meet: the sentence names them, since the places left out of the
   // search are in the legend too. No place above zero: said once every place is known, since a
   // place on its way may bring the year; the years that never meet stay so whatever arrives.
-  const lista = (nomes) => (nomes.length < 2 ? nomes.join('')
-    : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`);
+  // A sentence that needs two places to meet always has two: one place above zero is its own
+  // base, so `comBase` here is empty or holds at least two.
   const fraseSemBase = !semBase ? null
-    : `Nenhum ano de ${intervalo(eraStart != null ? eraStart : data.yearStart, data.yearEnd)} serve de base 100: `
+    : window.nenhumAnoDe(eraStart != null ? eraStart : data.yearStart, data.yearEnd,
+      'serve de base 100: ', 'não serve de base 100: ')
       + (comBase.length > 0
-        ? `o índice precisa de um ano em que ${lista(comBase.map((it) => it.label))} estejam acima de zero ao mesmo tempo.`
+        ? `o índice precisa de um ano em que ${window.listaComE(comBase.map((it) => it.label))} estejam acima de zero ao mesmo tempo.`
         : 'o índice precisa de um ano acima de zero.');
+  // The base year is the last: the note under the table says why, in the words of its cause.
+  const porqueBaseNoFim = baseYear != null && baseYear === lastYear
+    ? window.baseNoUltimoAno(lastYear, { inicio: firstYear, era: eraStart, nomes: comBase.map((it) => it.label) })
+    : null;
   const fraseNoGrafico = todosSemDado ? fraseSemDado
     : semBase && (comBase.length > 0 || ready.length === items.length) ? fraseSemBase : null;
 
@@ -362,6 +377,7 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
                     {zerado(it) && (
                       <small className="caption"> · nenhum ano acima de zero{eraStart != null ? ` desde ${eraStart}` : ''}</small>
                     )}
+                    {semDadoNaEra(it) && <small className="caption"> · sem dado desde {eraStart}</small>}
                   </span>
                 ))}
               </div>
@@ -430,13 +446,13 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
                 territórios cobrem os mesmos meses.
               </p>
             )}
-            {/* The base year is the last: one year of the series in the window, and the two
-                growth columns have no second year to compare (v1.108.25). */}
-            {baseYear != null && baseYear === lastYear && (
+            {/* The base year is the last, and the two growth columns have no second year to
+                compare (v1.108.25). The note names the cause: one year in the window, one year
+                in the current currency, or the first year the places are above zero together. */}
+            {porqueBaseNoFim && (
               <p className="caption tc-note">
-                <strong>{lastYear}</strong> é o único ano da série na janela: a variação acumulada e
-                o crescimento médio ao ano medem a mudança entre dois anos, e não há um segundo ano
-                para comparar.
+                <strong>{lastYear}</strong> {porqueBaseNoFim}: a variação acumulada e o crescimento
+                médio ao ano medem a mudança entre dois anos, e não há um segundo ano para comparar.
               </p>
             )}
             {/* A place at zero in every year has a value and a share in its row, and no change to

@@ -20,7 +20,8 @@ da soja em 1993. Cada um desses anos era desenhado como 0, e um lugar sem linha 
 perspectivas passam a ler a mesma ausência do mesmo jeito. Junto, três achados vizinhos da mesma
 família, cada um medido antes de mudar, e o gráfico vazio que a leitura de tela mostrou, com os
 vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, que tiravam o
-índice dos outros nos dois comparativos.
+índice dos outros nos dois comparativos. Por último, o vizinho que a releitura de 2026-12-06
+mostrou: o lugar ou produto sem dado desde o corte da moeda também tirava o ano-base dos outros.
 
 ### Corrigido
 - **Comparativo entre territórios: o ano sem linha é lacuna.**
@@ -100,6 +101,53 @@ vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, q
     de um ano em que todos os produtos da legenda estejam acima de zero ao mesmo tempo." A legenda
     fica, como a lista de que a frase fala. Os nomes do COMEX são longos e têm vírgulas, por isso a
     frase não os enumera, como faz a do Comparativo entre territórios.
+- **Comparativo entre territórios e Comparativo entre produtos: um lugar ou produto sem dado desde
+  o corte da moeda não tira o ano-base dos outros.**
+  - Lido na tela em 2026-12-06 e medido na produção (só leitura): na soja da PAM, de 1985 a 1993,
+    em reais nominais, a busca do ano-base parte de 1993, o primeiro ano na moeda atual. Roraima
+    tem 0 de 1985 a 1992 e nenhuma linha em 1993. Ele não era lugar sem dado (tem os zeros) nem
+    lugar em zero (não tem ponto desde 1993), e ficava na busca sem ano nenhum a oferecer.
+  - Mato Grosso, com soja nos nove anos, lia "—" na variação e no crescimento, sem nota. No
+    índice, a frase pedia um ano em que Roraima estivesse acima de zero, quando o que falta a
+    Roraima em 1993 é a linha.
+  - No Comparativo entre produtos, com o recorte de Roraima, a soja e o milho fazem o mesmo:
+    nenhum dos dois tem linha em 1993.
+  - Agora ele sai da busca.
+    - No Comparativo entre territórios, a legenda diz "sem dado desde 1993" ao lado do nome. Em
+      Valores, a linha dele segue com os anos de antes do corte.
+    - No Comparativo entre produtos, ele sai do gráfico, da legenda e da correlação, e uma nota
+      abaixo do gráfico o nomeia: "Sem valor desde 1993: Milho (em grão), Soja (em grão). O ano de
+      1993 não tem valor para eles, por isso ficam fora do índice, da variação acumulada, do CAGR e
+      da correlação, que partem de 1993."
+  - Com Roraima fora, a base de Mato Grosso é 1993, que também é o último ano. A coluna passa a
+    dizer "(desde 1993)", a variação segue "—", e a nota abaixo da tabela diz por quê (a entrada
+    seguinte).
+- **Os dois comparativos: a nota do ano-base no último ano diz a causa.**
+  - A nota dizia "é o único ano da série na janela" sempre que o ano-base era o último, e isso só
+    é verdade numa janela de um ano. Mato Grosso tem soja nos nove anos de 1985 a 1993.
+  - Agora são três frases:
+    - numa janela de um ano, a mesma de antes;
+    - com a reforma da moeda no último ano: "1993 é o único ano da janela na moeda atual";
+    - com os lugares ou produtos acima de zero juntos só no último ano: "2013 é o primeiro ano em
+      que Mato Grosso do Sul e Paraíso das Águas (MS) estão acima de zero ao mesmo tempo, e o
+      último da janela". Medido na produção: Paraíso das Águas foi instalado em 2013 e não tem
+      linha da PAM antes. Com um corte de moeda antes do último ano, a frase diz "o primeiro ano
+      desde 1994".
+- **Comparativo entre produtos: a magnitude do último ano é a desse ano.**
+  - A coluna "Magnitude (2024)" lia o último ponto da série na janela, e a série só tem ponto onde
+    há linha.
+  - Lido na tela em 2026-12-06 e medido na produção (só leitura): no COMEX, na exportação, o
+    08052000 (tangerinas), que a NCM desdobrou em 2017, mostrava "US$ 26.405" sob "Magnitude
+    (2024)". É a exportação de 2016, a última linha dele. A variação e o CAGR também mediam até o
+    último ponto, sob colunas que vão até o último ano da janela.
+  - Sem linha no último ano, agora a linha da tabela lê "—" na magnitude, na variação e no CAGR,
+    como no Comparativo entre territórios.
+- **Uma janela de um ano diz "O ano de 2024", e não "Nenhum ano de 2024".** Nos dois comparativos
+  e no Perfil do produto, as frases no lugar de um gráfico vazio diziam "Nenhum ano de 2024 tem
+  dados…" numa janela de um ano, como se 2024 tivesse vários anos. Agora dizem "O ano de 2024 não
+  tem dados de Soja (em grão).", e "O ano de 1993 não serve de base 100: …". Numa faixa de anos,
+  segue "Nenhum ano de 2015–2024 …". Uma regra só (`window.nenhumAnoDe`) escreve as frases das três
+  telas.
 - **Ranking em barras: a ponta da barra não escreve "0" para um valor acima de zero.**
   - Depois das reformas monetárias, o real nominal de antes de 1994 é minúsculo. No ranking de
     UFs da soja (PAM) em reais nominais, as dez pontas liam "0" de 1974 a 1981, ao lado de barras
@@ -130,7 +178,7 @@ vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, q
   como todo outro texto ao passar o mouse.
 
 ### Testes
-- 35 testes novos e 7 alterados de propósito.
+- 58 testes novos e 7 alterados de propósito.
   - `ViewTerritoryCompare.test.jsx`, 7 novos: a frase no lugar do gráfico e da legenda (dois
     lugares, um lugar, no índice e na correção que não alcança o período), o lugar sem dado fora
     do ano-base, a frase do índice sem base e o lugar cuja leitura falhou, sem gráfico e sem
@@ -152,6 +200,14 @@ vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, q
   - `BarChart.test.jsx`, `StackedArea.test.jsx`, `SankeyChart.test.jsx` e
     `MonthYearHeatmap.test.jsx`: a ponta da barra nos dois modos, a camada com todos os anos e o
     número padrão dos dois formatadores. Os alterados fixavam o texto antigo ("0 US$", "2 US$").
+  - `seriesUtils.test.js`, 7 novos, `ViewTerritoryCompare.test.jsx`, 7 novos,
+    `ViewProductCompare.cov.test.jsx`, 5 novos, e `ViewProductProfile.test.jsx`, 4 novos:
+    - o lugar ou produto sem dado desde o corte da moeda, fora do ano-base e nomeado, com o corte
+      no último ano e dentro da janela, e um lugar acima de zero só antes do corte;
+    - a nota do ano-base no último ano, nas três causas;
+    - a magnitude de um produto sem linha no último ano;
+    - a frase de uma janela de um ano, nas três telas, com um controle de onze anos no Perfil do
+      produto. As frases do Perfil com "tem dados de" e "na cesta" não tinham teste de texto.
 - Contraprova: com o código anterior a esta mudança e os testes novos, 21 dos 23 falham. Os 2 que
   passam são guardas do que não muda: a linha com 0 continua 0, e a ponta que lia um número
   diferente de zero lê igual. Na varredura do eixo, o código anterior tem 316 marcas que não
@@ -164,6 +220,15 @@ vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, q
   produtos, 5 leem "sem ano-base comum" e 1 desenha o gráfico vazio. No Comparativo entre
   territórios, 3 ficam sem ano-base, 1 perde o "(desde 2019)" da coluna e 3 mostram a frase
   antiga. Os 58 testes que os dois arquivos já tinham passam.
+- Contraprova dos 23 testes do lugar ou produto sem dado desde o corte, da nota do ano-base, da
+  magnitude e da janela de um ano, com os quatro arquivos de código do commit anterior a esta
+  correção (3fe5ce5): 22 falham.
+  - Nos 7 do `seriesUtils`, as regras não existem.
+  - Nos 15 das telas: 7 ficam sem ano-base ou sem o "sem dado desde" da legenda, 2 dizem "único
+    ano" na nota, 1 mostra a magnitude de 2016 sob a coluna de 2018 e 5 dizem "Nenhum ano de" numa
+    janela de um ano.
+  - O que passa é o controle de onze anos do Perfil do produto, que já lia "Nenhum ano de
+    1950–1960". Os 173 testes que os quatro arquivos de teste já tinham passam.
 
 ### Validação
 - O ranking de UFs da soja (PAM) em reais nominais, de 1974 a 1995, nos dois modos de escala,
@@ -186,8 +251,9 @@ vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, q
   - As capturas de antes e depois estão na pasta de notas das sessões, no computador local.
   - A cena de 2003 a 2012 mudou depois dessa leitura: o gráfico vazio e a legenda dão lugar à
     frase (ver Corrigido). A cena nova foi lida em 2026-12-06 (abaixo).
-- Relido numa prévia local em 2026-12-06, com esta versão inteira (5bb4eac) ao lado do `main`
-  (d98ab12), contra a produção (só leitura) entre 19h15 e 19h40 UTC, sem build no meio. Cada cena
+- Relido numa prévia local em 2026-12-06, com o código desta versão até o 5bb4eac, antes da
+  correção do vizinho de Roraima (abaixo), ao lado do `main` (d98ab12), contra a produção (só
+  leitura) entre 19h15 e 19h40 UTC, sem build no meio. Cada cena
   trazia, escritos antes da leitura, o que se esperava ler nos dois lados e quantas leituras mudam
   (uma por ponto de gráfico, célula de tabela ou texto): as 11 conferiram. O texto inteiro da tela
   e os pontos dos gráficos também foram comparados, e nada mudou fora do que foi contado.
@@ -214,8 +280,11 @@ vizinhos dele: o lugar sem dado e o lugar ou produto em zero em todos os anos, q
     como lugar sem dado nem como lugar em zero, entra na busca, e nenhum ano serve: Mato Grosso,
     com valor em 1993, fica sem índice, e a coluna da variação não diz "desde". No índice, a
     frase diz "Nenhum ano de 1993" numa busca de um ano só, e pede um ano em que Roraima esteja
-    acima de zero, quando o que lhe falta em 1993 é a linha. A correção fica para depois desta
-    leitura, com a releitura das duas cenas.
+    acima de zero, quando o que lhe falta em 1993 é a linha.
+  - A correção está nesta versão (ver Corrigido) e muda três dessas cenas: as duas de Roraima e,
+    na do MDIC COMEX, uma célula. O 08052000 lia "US$ 26.405" sob "Magnitude (2024)", e esse é o
+    valor exportado em 2016, a última linha dele (medido na produção, só leitura); agora lê "—".
+    As três cenas ainda não foram relidas com a correção.
   - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
     computador local.
 

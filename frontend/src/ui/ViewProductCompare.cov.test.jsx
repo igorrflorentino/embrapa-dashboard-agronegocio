@@ -730,3 +730,113 @@ describe('ViewProductCompare — a product at zero in every year', () => {
     expect(nota(c)).toEqual([]);
   });
 });
+
+// ── A value product with figures in the window and none since the currency cut ─────────────────
+// Roraima, PAM, 1985–1993 in nominal R$ (measured on prod, serving_pam_annual): soja is 0 in
+// 1985–1992, milho above zero in most of those years, and neither has a row in 1993, the one year
+// of the cruzeiro real in that window. Both stayed in the base search with no year to offer, so
+// every product lost its base. And the table took the window's last POINT for its last year:
+// "Magnitude (1993)" read 1992's figures, a year earlier than the one it names.
+describe('ViewProductCompare — a product with no value since the currency cut', () => {
+  afterEach(() => { delete window.dataStore; });
+  const renderReal = (fx, breaks = []) => {
+    stubGlobals(fx);
+    Object.assign(window, REAL_GROWTH, { pearsonByYear: REAL_PEARSON });
+    // The real formatter renders absence as '—'; the stand-in would print "val:null".
+    window.formatValue = (v) => (v == null ? '—' : `val:${v}`);
+    window.dataStore = { get: () => ({ valueEraBreaks: breaks }) };
+    return render(<ViewProductCompare summary={{}} conventions={{}} database="ibge_pam" />).container;
+  };
+  const overline = (c) => c.querySelector('.sh-ov').textContent;
+  const legenda = (c) => [...c.querySelectorAll('.pc-legend-item')].map((n) => n.textContent);
+  // [produto, magnitude, variação acumulada, CAGR] of each row of the metrics table.
+  const linhas = (c) => [...c.querySelectorAll('.pc-table tbody tr')]
+    .map((tr) => [...tr.cells].slice(0, 4).map((td) => td.textContent.trim()));
+  const notas = (c) => [...c.querySelectorAll('p.caption')].map((n) => n.textContent.replace(/\s+/g, ' ').trim());
+  const corr = (c) => [...c.querySelectorAll('.pc-corr tbody tr')]
+    .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+  const SOJA = { code: '40124', name: 'Soja (em grão)', family: 'mass' };
+  const MILHO = { code: '40122', name: 'Milho (em grão)', family: 'mass' };
+  const ARROZ = { code: '40102', name: 'Arroz (em casca)', family: 'mass' };
+  const SOJA_RR = [{ y: 1990, v: 0, q: 0 }, { y: 1991, v: 0, q: 0 }, { y: 1992, v: 0, q: 0 }];
+  const MILHO_RR = [{ y: 1990, v: 0, q: 0 }, { y: 1991, v: 12, q: 3 }, { y: 1992, v: 20, q: 4 }];
+  const ARROZ_RR = [{ y: 1990, v: 5, q: 1 }, { y: 1991, v: 8, q: 2 }, { y: 1992, v: 9, q: 2 }, { y: 1993, v: 30, q: 3 }];
+  const cesta = (series, products, yearStart = 1990, yearEnd = 1993) => ({
+    selectedProducts: products.map((p) => p.code),
+    allProductTS: series,
+    products,
+    yearStart,
+    yearEnd,
+  });
+  const SEGUNDO_ANO = ': a variação acumulada e o CAGR medem a mudança entre dois anos, e não há um segundo ano para comparar.';
+
+  it('soja and milho with no row in 1993: out of the chart, named, and no 1992 figure under "Magnitude (1993)"', () => {
+    const c = renderReal(cesta({ 40124: SOJA_RR, 40122: MILHO_RR }, [SOJA, MILHO]), [1993]);
+    expect(overline(c)).toBe('Séries normalizadas · sem ano-base comum');
+    // Nothing to draw, and no sentence blaming two products for a year neither has.
+    expect(multiLineProps).toBeUndefined();
+    expect(c.querySelector('.pc-no-chart')).toBeNull();
+    expect(legenda(c)).toEqual([]);
+    expect(notas(c)).toContain('Sem valor desde 1993: Milho (em grão), Soja (em grão). O ano de 1993 não tem valor '
+      + 'para eles, por isso ficam fora do índice, da variação acumulada, do CAGR e da correlação, que partem de 1993.');
+    expect(linhas(c)).toEqual([
+      ['Milho (em grão)', '—', '—', '—'],
+      ['Soja (em grão)', '—', '—', '—'],
+    ]);
+    expect(corr(c)).toEqual([['—', '—'], ['—', '—']]);
+  });
+
+  it('one product with value since the cut keeps its base, and the note names the cut as the cause', () => {
+    const c = renderReal(cesta({ 40124: SOJA_RR, 40102: ARROZ_RR }, [SOJA, ARROZ]), [1993]);
+    expect(overline(c)).toBe('Séries normalizadas · base 100 em 1993');
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Arroz (em casca)']);
+    expect(multiLineProps.series[0].data).toEqual([{ y: 1993, v: 100 }]);
+    expect(legenda(c)).toEqual(['Arroz (em casca)']);
+    expect(notas(c)).toContain('Sem valor desde 1993: Soja (em grão). O ano de 1993 não tem valor para ele, por isso '
+      + 'fica fora do índice, da variação acumulada, do CAGR e da correlação, que partem de 1993.');
+    expect(linhas(c)).toEqual([
+      ['Arroz (em casca)', 'val:30000000', '—', '—'],
+      ['Soja (em grão)', '—', '—', '—'],
+    ]);
+    expect(notas(c)).toContain(`1993 é o único ano da janela na moeda atual${SEGUNDO_ANO}`);
+  });
+
+  it('a cut inside the window: the range form, and the other product measures from the cut', () => {
+    // Soja above zero only before the cut, in the old currency; no row since.
+    const soja = [{ y: 1990, v: 4, q: 1 }, { y: 1991, v: 6, q: 1 }];
+    const c = renderReal(cesta({ 40124: soja, 40102: ARROZ_RR }, [SOJA, ARROZ]), [1992]);
+    expect(overline(c)).toBe('Séries normalizadas · base 100 em 1992');
+    expect(notas(c)).toContain('Sem valor desde 1992: Soja (em grão). Nenhum ano de 1992–1993 tem valor para ele, por '
+      + 'isso fica fora do índice, da variação acumulada, do CAGR e da correlação, que partem de 1992.');
+    expect(linhas(c)[0]).toEqual(['Arroz (em casca)', 'val:30000000', '+233%', '+233,3%']);   // 9 → 30
+    expect(notas(c).filter((t) => t.includes('segundo ano'))).toEqual([]);
+  });
+
+  it('a product with no row in the last year has no magnitude there, never an earlier year’s', () => {
+    // COMEX, export: 08052000 has value until 2016, when the NCM split the code (measured on prod).
+    const c = renderReal(cesta({
+      '08052000': [{ y: 2015, v: 30, q: 3 }, { y: 2016, v: 35, q: 3 }],
+      '08052100': [{ y: 2015, v: 10, q: 1 }, { y: 2016, v: 20, q: 2 }, { y: 2017, v: 40, q: 4 }, { y: 2018, v: 45, q: 4 }],
+    }, [
+      { code: '08052000', name: 'Tangerinas, mandarinas e satsumas', family: 'mass' },
+      { code: '08052100', name: 'Mandarinas', family: 'mass' },
+    ], 2015, 2018));
+    expect(overline(c)).toBe('Séries normalizadas · base 100 em 2015');
+    expect(linhas(c)).toEqual([
+      ['Mandarinas', 'val:45000000', '+350%', '+65,1%'],
+      // Its last row is 2016's: "+17%" measured 2015 → 2016 under a column that runs to 2018.
+      ['Tangerinas, mandarinas e satsumas', '—', '—', '—'],
+    ]);
+  });
+
+  it('a base in the last year because the products meet only there: the note says so, never "único ano"', () => {
+    const c = renderReal(cesta({
+      40122: [{ y: 2015, v: 10, q: 1 }, { y: 2016, v: 12, q: 1 }, { y: 2017, v: 15, q: 2 }],
+      40124: [{ y: 2017, v: 7, q: 1 }],
+    }, [MILHO, SOJA], 2015, 2017));
+    expect(overline(c)).toBe('Séries normalizadas · base 100 em 2017');
+    expect(notas(c)).toContain('2017 é o primeiro ano em que Milho (em grão) e Soja (em grão) estão acima de zero ao '
+      + `mesmo tempo, e o último da janela${SEGUNDO_ANO}`);
+    expect(notas(c).filter((t) => t.includes('único ano'))).toEqual([]);
+  });
+});
