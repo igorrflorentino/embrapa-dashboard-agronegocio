@@ -56,7 +56,7 @@ describe('resource ensure() retry cap', () => {
 });
 
 // get() is null in flight AND after a response that is null; isPending tells them apart
-// (v1.108.40). The Cruzamento read the in-flight null as "no year has a value".
+// (v1.108.42). The Cruzamento read the in-flight null as "no year has a value".
 describe('isPending() — a read on its way is not an answer, and a null answer is not on its way', () => {
   beforeEach(() => {
     ['p', 'pn', 'pe'].forEach((k) => resource.invalidate(k));

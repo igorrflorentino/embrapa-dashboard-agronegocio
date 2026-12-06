@@ -36,7 +36,7 @@ FLOOR_FIELD = {
 def _js_cobertura_years() -> dict[str, str]:
     """{banco_id: cobertura.years} as declared in the SPA registry.
 
-    The cross metrics declare no year range (v1.108.40), so the quoted form only ever
+    The cross metrics declare no year range (v1.108.42), so the quoted form only ever
     appears in a cobertura block — that is what makes this regex unambiguous.
     """
     src = BANCOS_JS.read_text(encoding="utf-8")
@@ -93,5 +93,5 @@ def test_spa_and_backend_registries_declare_the_same_coverage() -> None:
 
 
 # The metric ranges one level down (`exp_value`/`imp_value` said 1989 under a cobertura that
-# said 2000) are gone since v1.108.40: no cross metric declares a year window any more, in
+# said 2000) are gone since v1.108.42: no cross metric declares a year window any more, in
 # either registry — tests/test_cross_metric_registry_parity.py holds both files to that.

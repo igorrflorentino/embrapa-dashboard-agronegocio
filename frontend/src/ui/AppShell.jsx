@@ -254,7 +254,7 @@ function AppShell({
   // view ('cross_source') is described by the chosen series.
   const isPickerCite = activeView2?.id === 'cross_source';
   // What the Cruzamento draws, read through the SAME call the view draws with
-  // (window.crossReading, v1.108.40): the same series requests, so the same cached responses.
+  // (window.crossReading, v1.108.42): the same series requests, so the same cached responses.
   // Until then this reference wrote the active banco's period ("1986–2025" over a 1997–2025
   // comparison) and the global convention ("BRL · Nominal · t · m³") over a PEVS series the
   // BFF always serves corrected by the IPCA, beside trade series in declared dollars and in

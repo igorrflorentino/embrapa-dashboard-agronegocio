@@ -858,15 +858,15 @@ describe('an empty basket asks nothing, and answers measured-empty (v1.108.31)',
   });
 });
 
-// ── The Cruzamento's window is the SERVED coverage (v1.108.40) ───────────────────────────────
-// Until v1.108.40 crossCommonWindow intersected a literal `years` pair per metric in bancos.js,
+// ── The Cruzamento's window is the SERVED coverage (v1.108.42) ───────────────────────────────
+// Until v1.108.42 crossCommonWindow intersected a literal `years` pair per metric in bancos.js,
 // and the literals froze where they were typed: COMEX closed at 2024 with 2025 complete in Gold,
 // so the landing pair (PEVS × COMEX) lost a whole year, and the BFF's own copy disagreed
 // (COMTRADE 1989–2024 there, 2000–2025 here). The window now comes from /api/source-meta.
 // FROZEN is exactly the pairs main's bancos.js carried (the 1989 lived only in the BFF's copy,
 // which test_webapi_seam.py covers), kept on the stub so the tests fail on main's code for the
 // right reason: it reads these literals instead of what the source serves.
-describe('crossCommonWindow reads the served coverage (v1.108.40)', () => {
+describe('crossCommonWindow reads the served coverage (v1.108.42)', () => {
   const FROZEN = {
     ibge_pevs: [1986, 2025], mdic_comex: [1997, 2024], un_comtrade: [2000, 2025], sefaz_nf: [2010, 2024],
   };
@@ -957,11 +957,11 @@ describe('crossCommonWindow reads the served coverage (v1.108.40)', () => {
   });
 });
 
-// ── A series on its way is not a series without data (v1.108.40) ─────────────────────────────
+// ── A series on its way is not a series without data (v1.108.42) ─────────────────────────────
 // The cache's get() is null in flight AND after the BFF answers null (a banco with no served
 // span). The view took the in-flight shell for data: "Não há ano em que todas as séries tenham
 // medida", and a ratio panel "em [unidade vazia]". The shell now says which it is.
-describe('crossSeries tells a read on its way from an answer (v1.108.40)', () => {
+describe('crossSeries tells a read on its way from an answer (v1.108.42)', () => {
   it('in flight: loading, no error, nothing to read off it', async () => {
     const w = await loadAll(vi.fn(() => new Promise(() => {})));
     expect(w.crossSeries('ibge_pevs', 'prod_value', {}))

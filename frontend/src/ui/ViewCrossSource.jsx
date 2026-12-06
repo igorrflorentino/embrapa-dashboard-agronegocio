@@ -56,7 +56,7 @@ const CS_COLORS = ['var(--viz-1)', 'var(--viz-3)', 'var(--viz-9)', 'var(--viz-10
 const CS_MAX = window.CROSS_SERIES_MAX;
 
 // What the Cruzamento reads for a selection, computed in ONE place for the two readers that must
-// agree (v1.108.40): the view draws it, and the citation (AppShell) describes it. Both ask
+// agree (v1.108.42): the view draws it, and the citation (AppShell) describes it. Both ask
 // window.crossSeries with the same arguments, so they read the same cached responses, one key per
 // series, and the reference names the window, the UF and the convention of the series on screen.
 // Until then the reference wrote the active banco's period and the global convention.
@@ -78,7 +78,7 @@ window.crossReading = function crossReading(cs) {
     ? validas
     : window.DEFAULT_CROSS_STATE.series.filter((r) => !window.crossRefProblem(r.b, r.m));
   // Common comparable window: the intersection of the bancos' SERVED coverage
-  // (/api/source-meta), plus their union. Until v1.108.40 it came from a literal year pair per
+  // (/api/source-meta), plus their union. Until v1.108.42 it came from a literal year pair per
   // metric, which froze where it was typed (the landing pair closed at 2024 with 2025 complete).
   // Unknown while that read is on its way (`pending`): the screen waits, never guesses.
   const common = window.crossCommonWindow(refs.map((r) => ({ banco: r.b, metric: r.m })));
@@ -99,7 +99,7 @@ function ViewCrossSource({ value, onChange }) {
 
   // Per-UF scoping (the cross views have no global filter bar). '' = Brasil (national). Only the
   // UF-capable series (IBGE PEVS, MDIC COMEX) honour it; a COMTRADE series stays national (noted
-  // near the chart). Part of the selection since v1.108.40, like the series, the mode and the
+  // near the chart). Part of the selection since v1.108.42, like the series, the mode and the
   // window: each series is asked for in it, and the citation and the link carry it. Until then
   // it was the view's own state, and a Cruzamento cut to one UF was cited as national.
   const uf = leitura.uf;
@@ -158,7 +158,7 @@ function ViewCrossSource({ value, onChange }) {
   // instead of plotting an empty line as legitimate "sem sobreposição".
   const anyLoadError = seriesResults.some((s) => s.loadError);
   // A series still on its way has no points and no unit yet, and nothing is read off it until
-  // it lands (v1.108.40). Read as data, its shell wrote "Não há ano em que todas as séries
+  // it lands (v1.108.42). Read as data, its shell wrote "Não há ano em que todas as séries
   // tenham medida", and two of them matched units ('' === '') into a ratio "em [vazio]".
   const lendoSeries = seriesResults.some((s) => s.loading);
 
@@ -221,7 +221,7 @@ function ViewCrossSource({ value, onChange }) {
   const corrColor = window.corrColor;
 
   // ── Ratio panel: only when exactly 2 series share an identical unit ───
-  // A unit the series ANSWERED: two shells on their way both carry '' (v1.108.40).
+  // A unit the series ANSWERED: two shells on their way both carry '' (v1.108.42).
   const ratioEligible = items.length === 2 && !lendoSeries && !!items[0].unit
     && items[0].unit === items[1].unit;
   // Pair the two series BY YEAR (not array index): align on the years both cover,
@@ -244,7 +244,7 @@ function ViewCrossSource({ value, onChange }) {
   // perspectiva inteira. Ambos passam por pctBR/numBR, que já renderizam '—'.
   const ratioMean = ratioSeries ? window.meanPresent(ratioSeries.map(d => d.v)) : null;
 
-  // ── The caveats each series' own convention calls for (v1.108.40) ──────
+  // ── The caveats each series' own convention calls for (v1.108.42) ──────
   // A series corrected by a Brazilian index (the column its response names) whose first value on
   // screen is 1994 or before gets the main screens' HighInflationNote; the Cruzamento returned
   // before it.
@@ -371,7 +371,7 @@ function ViewCrossSource({ value, onChange }) {
                   const blocked = !bancoHasData;        // no data yet → not pickable
                   const dis = atCap || blocked;
                   // What the value is, from the response the unit below already reads: the
-                  // legend's phrase (v1.108.40; the month alone since v1.105.0). A quantity, or
+                  // legend's phrase (v1.108.42; the month alone since v1.105.0). A quantity, or
                   // a series still on its way, gets none.
                   const serie = blocked ? null : window.crossSeries(b.id, m.id, {});
                   const corr = serie && window.correcaoDaSerie ? window.correcaoDaSerie(serie) : null;
@@ -447,7 +447,7 @@ function ViewCrossSource({ value, onChange }) {
         ) : (
         <>
         {/* The series on their way: the screen says it is reading, as it does for the years
-            above, and draws nothing until they land (v1.108.40). */}
+            above, and draws nothing until they land (v1.108.42). */}
         {lendoSeries ? (
           <p className="caption" style={{ padding: '24px 4px', textAlign: 'center' }}>Lendo as séries…</p>
         ) : (
@@ -479,7 +479,7 @@ function ViewCrossSource({ value, onChange }) {
               <strong>{it.label}</strong>
               <span className="xs-legend-src">
                 {/* What the value is, from the series' own response: the index and the month of
-                    a corrected series, "valores nominais" for declared money (v1.108.40). "R$ bi
+                    a corrected series, "valores nominais" for declared money (v1.108.42). "R$ bi
                     · a preços de outubro de 2026" (v1.105.0) did not say by which index, and the
                     trade series did not say they are not corrected at all. */}
                 {[it.bancoShort, it.loading ? '…' : it.unit,
@@ -489,14 +489,14 @@ function ViewCrossSource({ value, onChange }) {
             </span>
           ))}
         </div>
-        {/* The two caveats of the other screens, for the series that need them (v1.108.40):
+        {/* The two caveats of the other screens, for the series that need them (v1.108.42):
             corrected values of years up to 1994 are indicative, and a nominal dollar series
             compares years in dollars of different years. */}
         {inflacaoAlta && window.HighInflationNote && (
           <window.HighInflationNote conventions={inflacaoAlta.conv} start={inflacaoAlta.inicio} />
         )}
         {temDolarNominal && window.NominalSeriesNote && <window.NominalSeriesNote />}
-        {/* The partial last year, named with its months (v1.108.40), as the Visão geral does. */}
+        {/* The partial last year, named with its months (v1.108.42), as the Visão geral does. */}
         {mesesParciais.length > 0 && (
           <p className="caption" style={{ padding: '8px 4px 0' }}>
             <strong>{effY1} (parcial):</strong> o ano cobre apenas {mesesParciais.join(' e ')}.

@@ -1047,14 +1047,14 @@ describe('AppShell — the banco level on a cross-source picker', () => {
   });
 });
 
-// ── The Cruzamento's detailed reference describes what the screen draws (v1.108.40) ─────────
+// ── The Cruzamento's detailed reference describes what the screen draws (v1.108.42) ─────────
 // It wrote the ACTIVE banco's period (another screen's summary) and the global convention
 // ("BRL · IPCA (…) · t · m³") over series the BFF serves in conventions of their own: the PEVS
 // value always corrected by the IPCA, the trade in declared dollars and thousands of tonnes.
 // And it named no UF, so a Cruzamento of Pará was cited as national. It now reads
 // window.crossReading, the same call the view draws with, so the reference names the window on
 // screen, the UF, and what each series is, from each series' own response.
-describe('AppShell — the Cruzamento reference reads what the screen draws (v1.108.40)', () => {
+describe('AppShell — the Cruzamento reference reads what the screen draws (v1.108.42)', () => {
   const PEVS = {
     banco: 'ibge_pevs', label: 'Valor da extração vegetal', unit: 'R$ bi', bancoMeta: { short: 'IBGE PEVS' },
     loading: false, valueColumn: 'val_real_ipca_brl',

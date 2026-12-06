@@ -51,6 +51,20 @@ function _anos(years) {
   return _lista(ys.map(String));
 }
 
+// "1997–2001, 2005 e 2010–2016": the runs of consecutive years. `_anos` spells out every year
+// of a broken run, which suits a few discrete events (the currency reforms of ValueVolume) and
+// turns a UF's missing years over a 29-year window into a wall of numbers (v1.108.41).
+function _faixas(years) {
+  const ys = [...new Set(years)].sort((a, b) => a - b);
+  const faixas = [];
+  ys.forEach((y) => {
+    const ultima = faixas[faixas.length - 1];
+    if (ultima && y === ultima[1] + 1) ultima[1] = y;
+    else faixas.push([y, y]);
+  });
+  return _lista(faixas.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)));
+}
+
 // A partial year, with its missing months when the server named them: "2026 (agosto)".
 function _anoParcial(y, months) {
   const ms = months && months[String(y)];
@@ -85,9 +99,9 @@ window.cambioDe = (pb) => {
   return d ? `ao câmbio de ${d[3]}/${d[2]}/${d[1]}` : 'ao câmbio mais recente';
 };
 
-// ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.40) ──────────────────────
+// ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.42) ──────────────────────
 // O Cruzamento não segue a convenção da faixa: o servidor fixa a de cada série (o valor do
-// PEVS em R$ corrigidos pelo IPCA; o do comércio nos US$ declarados). Até a v1.108.40 a
+// PEVS em R$ corrigidos pelo IPCA; o do comércio nos US$ declarados). Até a v1.108.42 a
 // referência escrevia a convenção global, "Nominal", sobre a série corrigida. Estas frases
 // saem da PRÓPRIA resposta da série: `valueColumn`, a coluna que o servidor leu, e o mês do
 // `priceBase`. Um `priceBase` nulo sozinho NÃO quer dizer nominal: é também o de uma série
@@ -322,6 +336,7 @@ function NominalSeriesNote() {
 
 // The year list in pt-BR, shared so no screen writes its own ("1986, 1989 e 1994").
 window.listaAnosBR = _anos;
+window.faixasAnosBR = _faixas;
 window.ValueGapNote = ValueGapNote;
 window.NominalSeriesNote = NominalSeriesNote;
 window.HighInflationNote = HighInflationNote;

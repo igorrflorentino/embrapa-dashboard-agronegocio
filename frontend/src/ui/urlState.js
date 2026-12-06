@@ -23,7 +23,7 @@ window.URL_STATE_KEYS = [
   // 414-safe counterpart to the POST /api/municipio-yearly query path).
   'me', 'mc', 'it', 'im', 'mn',
   // Cruzamento entre fontes: the series (xs), the mode (xm), the window (xy0/xy1) and, since
-  // v1.108.40, the UF the series are cut to (xu).
+  // v1.108.42, the UF the series are cut to (xu).
   'xs', 'xm', 'xy0', 'xy1', 'xu',
   // Comparativo entre territórios (v1.94.0): the places (tc), the metric (tm) and the
   // scale (tx). Written only on that view, so no other view's URL carries them.
@@ -140,7 +140,7 @@ window.buildUrlState = ({ view, database, infoPage, conventions, summary, crossS
     xm: isCross ? crossState?.mode || '' : '',
     xy0: isCross && crossState?.y0 ? crossState.y0 : '',
     xy1: isCross && crossState?.y1 ? crossState.y1 : '',
-    // The UF cut (v1.108.40): the citation names it, so its "Disponível em" must reopen it.
+    // The UF cut (v1.108.42): the citation names it, so its "Disponível em" must reopen it.
     xu: isCross && crossState?.uf ? crossState.uf : '',
     ...(() => {
       const onTc = view === 'territory_compare' && territoryCompare && window.territoryCompare;
@@ -258,7 +258,7 @@ window.readStateFromURL = (search = location.search) => {
   };
   let crossState = window.DEFAULT_CROSS_STATE;
   const xs = q.get('xs');
-  // Any of the five opens the link's comparison, not only `xs`: until v1.108.40 the mode and the
+  // Any of the five opens the link's comparison, not only `xs`: until v1.108.42 the mode and the
   // window were read only beside the series, and `?xm=dual&xy0=2010` alone opened the default
   // in base 100 over the whole window. With no `xs` the default series are drawn, and nothing
   // was left out of a list the link never gave, so there is no `ignored` to name.

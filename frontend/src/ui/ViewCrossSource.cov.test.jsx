@@ -385,7 +385,7 @@ describe('ViewCrossSource — dual-axis incompatibility (>2 unit families)', () 
   });
 
   it('shows the COMTRADE "UF não se aplica" note when a UF scope is set with a Comtrade series', () => {
-    // The UF is part of the selection since v1.108.40 (it was the view's own state).
+    // The UF is part of the selection since v1.108.42 (it was the view's own state).
     const { container } = render(
       <ViewCrossSource value={{ ...threeUnitState(), mode: 'base100', uf: 'PA' }} onChange={vi.fn()} />);
     expect(container.textContent).toContain('UN Comtrade');
@@ -420,7 +420,7 @@ describe('ViewCrossSource — ratio panel (same-unit pair)', () => {
   });
 });
 
-// The UF is part of the selection since v1.108.40, like the series, the mode and the window.
+// The UF is part of the selection since v1.108.42, like the series, the mode and the window.
 // It was the view's own useState: the citation and the link never saw it, and a Cruzamento cut
 // to Pará was cited, and shared, as national.
 describe('ViewCrossSource — per-UF scope', () => {
@@ -492,10 +492,10 @@ describe('ViewCrossSource — extremo ausente', () => {
   });
 });
 
-// O mês-base de uma série corrigida (v1.105.0), e desde a v1.108.40 o índice. "R$ bi" sozinho
+// O mês-base de uma série corrigida (v1.105.0), e desde a v1.108.42 o índice. "R$ bi" sozinho
 // não diz de que reais: a legenda e a dica do botão completam com o índice e o mês que a série
 // traz do servidor. Uma série que não diz a coluna nem a base (quantidade, ou servidor anterior
-// à v1.108.40) não ganha frase nenhuma — nem o texto genérico.
+// à v1.108.42) não ganha frase nenhuma — nem o texto genérico.
 describe('ViewCrossSource — o mês a cujos preços está a série corrigida', () => {
   beforeEach(async () => { await import('./MonetaryNotes.jsx'); });
 
@@ -534,13 +534,13 @@ describe('ViewCrossSource — o mês a cujos preços está a série corrigida', 
   });
 });
 
-// ── What each series is, from its own response (v1.108.40) ──────────────────────────────────
+// ── What each series is, from its own response (v1.108.42) ──────────────────────────────────
 // The Cruzamento does not follow the strip's convention: the server fixes each series' own (the
 // PEVS value in R$ corrected by the IPCA, the trade in declared dollars). The screen said so of
 // neither, and the reference wrote the GLOBAL convention over both — "Nominal" over a corrected
 // series. `valueColumn` is the column the server read; a null `priceBase` alone cannot tell a
 // nominal series from a corrected one whose tables lack the base columns.
-describe('ViewCrossSource — what each series is (v1.108.40)', () => {
+describe('ViewCrossSource — what each series is (v1.108.42)', () => {
   beforeEach(async () => { await import('./MonetaryNotes.jsx'); });
 
   const legenda = (c, rotulo) => [...c.querySelectorAll('.xs-legend-item')]
@@ -648,7 +648,7 @@ describe('ViewCrossSource — what each series is (v1.108.40)', () => {
   });
 });
 
-// ── One reading for the view and the citation (v1.108.40) ───────────────────────────────────
+// ── One reading for the view and the citation (v1.108.42) ───────────────────────────────────
 // The reference describes what the screen draws because both call window.crossReading: the same
 // crossSeries arguments, so the same cache keys — no second fetch, and the same price month.
 describe('ViewCrossSource — window.crossReading is what the view reads', () => {
@@ -715,13 +715,13 @@ describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
   });
 });
 
-// ── The window is the served coverage: it waits for it, and marks a partial year (v1.108.40) ──
+// ── The window is the served coverage: it waits for it, and marks a partial year (v1.108.42) ──
 // crossCommonWindow now reads /api/source-meta instead of a literal year pair per metric, so
 // for a moment after the screen opens the window is not known. The screen waits — a guessed
 // window would draw the wrong years and read every series twice. And COMEX publishes month by
 // month: a window reaching its current year keeps it (the numbers follow the period chosen)
 // and MARKS it, with the Visão geral's rule (window.anoParcial, real here).
-describe('ViewCrossSource — the served window (v1.108.40)', () => {
+describe('ViewCrossSource — the served window (v1.108.42)', () => {
   afterEach(() => { delete window.dataStore; });
   const kpi = (c, campo) => c.querySelector(`.kpi[data-label="Janela comparável"] .kpi-${campo}`).textContent;
 
@@ -786,14 +786,14 @@ describe('ViewCrossSource — the served window (v1.108.40)', () => {
   });
 });
 
-// ── With the window known, the series themselves are still on their way (v1.108.40) ──────────
+// ── With the window known, the series themselves are still on their way (v1.108.42) ──────────
 // The years arrive first (/api/source-meta), then each series (/api/cross/series). In between,
 // window.crossSeries returns a shell with no points and no unit, and the view read it as data:
 // "Não há ano em que todas as séries tenham medida", and two shells matched units ('' === '')
 // into "Razão média (par)" and a ratio panel "Ambas as séries estão em ,". Reproduced with the
 // real producer before the fix (a probe that left every series request pending). The shell
-// below is the real producer's in flight: `loading: true`, since v1.108.40.
-describe('ViewCrossSource — the series on their way (v1.108.40)', () => {
+// below is the real producer's in flight: `loading: true`, since v1.108.42.
+describe('ViewCrossSource — the series on their way (v1.108.42)', () => {
   const emVoo = (b, m) => ({
     banco: b, metric: m, key: `${b}:${m}`, bancoMeta: { short: b === 'ibge_pevs' ? 'IBGE' : 'MDIC' },
     label: SERIES[`${b}:${m}`].label, unit: '', family: SERIES[`${b}:${m}`].family,

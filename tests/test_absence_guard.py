@@ -87,29 +87,15 @@ PERMITIDOS: list[tuple[str, str]] = [
         "então a soma das flags dele é positiva por construção. Contagem, não medida: "
         "zero linhas seria zero de verdade, e nem esse caso chega aqui.",
     ),
-    (
-        'return row["production"] if row else 0.0',
-        "seam_cross._uf_mass: uma UF SEM linha produziu zero daquele produto — as DUAS "
-        "pesquisas de produção do IBGE (PEVS extração + PAM lavoura) cobrem as 27 UFs, "
-        "então a ausência de linha é um zero MEDIDO, não um dado que falta. A recusa "
-        "continua onde deve: pct_present devolve None quando a soma dos dois lados não é "
-        "positiva, e é o COEFICIENTE que não existe para quem exporta sem produzir.",
-    ),
     # ── Os `float(x or 0)` que são TOTAIS, não pontos nem razões ────────────────
     (
-        '"production": float(r.total_value or 0) / 1e3,',
-        "seam_cross._production_by_uf: massa produzida por UF, somada no BigQuery. É o "
-        "mesmo zero MEDIDO de _uf_mass logo abaixo: a pesquisa cobre as 27 UFs e o Gold "
-        "descarta a célula em branco (o '...' do SIDRA) antes de somar, então uma soma NULL "
-        "não chega aqui. O coeficiente continua recusado por pct_present quando a produção "
-        "somada não é positiva.",
-    ),
-    (
-        "exp_by_uf = {r.state_acronym: float(r.total_weight_kg or 0) / 1e6",
+        "r.state_acronym: float(measures.present(r.total_weight_kg) or 0) / 1e6 for r in exp",
         "seam_cross._export_coef_by_uf: peso exportado por UF, um TOTAL que entra no "
         "numerador do coeficiente. O COMEX não tem linha com peso NULL (0 em toda a história, "
-        "medido na auditoria de 2026-09-24), e uma UF sem exportação exportou zero de fato. "
-        "A razão continua passando por pct_present.",
+        "medido na auditoria de 2026-09-24). Se tiver, a UF entra em _ufs_sem_peso, e toda "
+        "afirmação de 0% que a lê recusa (_coeficiente, v1.108.41). O measures.present faz o "
+        "NaN, que é como o BigQuery devolve o NULL, virar 0 neste total em vez de NaN no "
+        "exportV. A razão continua passando por pct_present.",
     ),
     (
         "agg[key] = agg.get(key, 0.0) + float(r.value_usd or 0)",

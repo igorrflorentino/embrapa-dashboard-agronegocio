@@ -916,7 +916,13 @@ def serialize_productivity(payload: dict | None) -> dict | None:
         # number, not a smaller one). Each one is None until the rows give it: an empty frame
         # has no totals, and one year has no growth rate. The 0.0 defaults that stood here
         # put "CAGR +0,0%" beside a one-year window (v1.108.25).
-        "national": {"yieldKgHa": None, "areaHa": None, "prodT": None, "yieldCagr": None},
+        "national": {
+            "yieldKgHa": None,
+            "areaHa": None,
+            "prodT": None,
+            "yieldCagr": None,
+            "yieldShare": None,
+        },
         "states": payload.get("states", []),
         "byUF": [],
     }
@@ -972,6 +978,12 @@ def serialize_productivity(payload: dict | None) -> dict | None:
             "yieldKgHa": _yield(r.yield_prod_t, r.yield_area_ha),
             "areaHa": _measure(r.area_harvested_ha),
             "prodT": _measure(r.production_t),
+            # How much of the production stands behind the yield (v1.108.41): the rows that
+            # also carry a harvested area, over all of it. Named on screen below
+            # window.PRICED_SHARE_MIN, like the prices' pricedShare. Exactly 1 in every point
+            # of the 14 crops on prod 2026-12-04 (every one of the 15.943 year × UF cells), so
+            # the note guards by construction what the data happens to spare.
+            "yieldShare": measures.ratio_present(r.yield_prod_t, r.production_t),
         }
         for r in nat.itertuples()
     ]
@@ -985,6 +997,7 @@ def serialize_productivity(payload: dict | None) -> dict | None:
             yieldKgHa=latest_nat["yieldKgHa"],
             areaHa=latest_nat["areaHa"],
             prodT=latest_nat["prodT"],
+            yieldShare=latest_nat["yieldShare"],
         )
 
     # Yield CAGR over the covered span (first → last national yield).
@@ -1009,6 +1022,7 @@ def serialize_productivity(payload: dict | None) -> dict | None:
             "yieldKgHa": _yield(r.yield_prod_t, r.yield_area_ha),
             "areaHa": _measure(r.area_harvested_ha),
             "prodT": _measure(r.production_t),
+            "yieldShare": measures.ratio_present(r.yield_prod_t, r.production_t),
         }
         for r in latest.itertuples()
     ]
@@ -1067,6 +1081,27 @@ def serialize_export_coef(d: dict) -> dict:
         "national": d.get("national", {}),
         "timeseries": d.get("timeseries", []),
         "states": d.get("states", []),
+        # The span of the cumulative figures and the years refused because a production code
+        # of the agrupamento has no quantity in them, in one of its tables
+        # (seam_cross.export_coefficient, v1.108.41). The view names both; None/[] when
+        # there is nothing to name.
+        "window": d.get("window"),
+        "incompleteYears": d.get("incomplete_years", []),
+        # The SIDRA tables each production survey of the agrupamento has a code in,
+        # {'pevs': [...], 'pam': [...]}, from which the view names the halves (v1.108.41).
+        # None when the payload has no production side to name (a refusal).
+        "sideTables": d.get("side_tables"),
+        # The years of a UF recorte's series in which it has no export row, a measured zero
+        # (seam_cross._export_coef_recorte, v1.108.41): the view says why each is 0%, or a gap
+        # where the production is zero too. [] in "Brasil", whose years are those it exported.
+        "noOperationYears": d.get("no_operation_years", []),
+        # The country's production over `window` (mil t), "Brasil"'s `national.production` in
+        # every scope: the base the ranking's floor weighs each UF against, in a recorte too
+        # (v1.108.41, decided 2026-12-05). None with no window, or from a server before it.
+        "countryProduction": d.get("country_production"),
+        # The years of the series in which the scope exported over a complete production of
+        # zero: x ÷ 0 is no coefficient, a gap the view names (v1.108.41, decided 2026-12-05).
+        "exportsWithoutProductionYears": d.get("exports_without_production_years", []),
     }
     if d.get("incompatible"):
         out["incompatible"] = True
