@@ -62,12 +62,19 @@ _LEITORES = {
 }
 
 
+# The window `product_timeseries` ranks the year's family with (sql._FAMILY_RANK).
+_RANKING_DA_FAMILIA = re.compile(r"sum\(source_rows\) over \([^)]*\) as family_rows")
+
+
 @pytest.mark.parametrize("nome", sorted(_LEITORES))
 def test_each_reader_counts_only_when_asked(nome):
     montar, expressao = _LEITORES[nome]
     sem, params_sem = montar(value_column="val_real_ipca_brl")
-    # Off by default: every caller that does not ask builds the SQL it built before.
-    assert "source_rows" not in sem
+    # Off by default: no caller that does not ask gets the count back. The per-product series
+    # reads the column all the same, to rank the year's family by Gold rows (v1.108.35), and
+    # that window is the one place it may appear.
+    fora_do_ranking = _RANKING_DA_FAMILIA.sub("", " ".join(sem.split()))
+    assert "source_rows" not in fora_do_ranking
     assert montar(value_column="val_real_ipca_brl", rows=False) == (sem, params_sem)
 
     com, params_com = montar(value_column="val_real_ipca_brl", rows=True)

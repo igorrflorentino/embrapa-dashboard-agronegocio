@@ -203,20 +203,218 @@ def _exp_price_cross_points(y0: int, y1: int, uf_codes: tuple = ()) -> list[dict
     ]
 
 
-def _mass_by_year(banco: str, codes: tuple, uf_codes: tuple = ()) -> dict:
-    """Produced mass (mil t) per year for ONE production banco. Empty ``codes`` means
-    the agrupamento has no side in this banco (carvão vegetal has no PAM half), and
-    the reader is skipped — an empty code list means "no filter" downstream, which
-    would silently sum the WHOLE banco into the denominator."""
-    if not codes:
-        return {}
-    pts = gateway.fetch_product_timeseries(
-        banco, codes=codes, value_column="val_real_ipca_brl", uf_codes=uf_codes
+class _Componente(NamedTuple):
+    """One production code of the agrupamento in one SIDRA table, as the export coefficient
+    reads it (v1.108.41) — the product identity of the project, (banco, tabela, código).
+
+    ``lado`` is the survey ('pevs'/'pam') whose half of the composition it adds to.
+    ``tabela`` is the table id, from which the screen derives the name of what is missing
+    ('289' extração nativa, '291' silvicultura, '5457' lavoura): the PEVS half of an
+    agrupamento can hold both of its tables (carvão vegetal: 3433 in the 289, 3455 in the
+    291), so the survey alone cannot name it. ``presenca`` is ``{uf: {year: mil t}}``, every
+    (UF, year) with a quantity; ``nomes`` is ``{uf: (state name, region)}``.
+    """
+
+    lado: str
+    tabela: str
+    presenca: dict
+    nomes: dict
+
+
+def _production_tables(lado: str) -> tuple[str, ...]:
+    """The SIDRA tables of a production survey, from Settings — the same source as the dbt
+    vars, never retyped: PEVS spans the extração (289) and the silvicultura (291)."""
+    s = get_settings()
+    return (s.ibge_table_id, s.silvicultura_table_id) if lado == "pevs" else (s.pam_table_id,)
+
+
+def _code_presence(banco: str, code: str, tabela: str) -> tuple[dict, dict]:
+    """``({uf: {year: mil t}}, {uf: (name, region)})`` for ONE code in ONE table, over its
+    whole history (v1.108.41).
+
+    A (UF, year) the source did not publish has NO row here: SIDRA's '...' is NULL in Silver
+    and the Gold ``HAVING`` drops the cell, while its '-' stays a row with 0.0. Measured on
+    2026-12-04 against SIDRA itself, at the UF: every UF-year missing inside the
+    coefficient's window for the 15 codes of the 12 mass agrupamentos is '...' there — RJ
+    2013–2015 and DF 1997–2016 in the extração (t289); 115 cells of the carvão vegetal in 11
+    UFs in the silvicultura (t291) — and every '-' among those UFs' cells is a row. So a
+    missing (UF, year) is an ABSENCE, never a zero.
+
+    One memoized read per (code, table) serves the three scopes the coefficient computes
+    (the country, the recorte, each UF) and their sums: what is summed and what is checked
+    for completeness are the same rows, by construction.
+    """
+    df = gateway.fetch_production_by_uf_yearly(
+        product_codes=(code,), value_column="qty_base", source=banco, tabela=tabela
     )
-    if pts is None or pts.empty:
-        return {}
-    g = pts.groupby("reference_year")["total_qty_native"].sum()
-    return {int(y): float(v) / 1e3 for y, v in g.items()}  # t -> mil t
+    presenca: dict = {}
+    nomes: dict = {}
+    if df is None or df.empty:
+        return presenca, nomes
+    for r in df.itertuples():
+        q = measures.scale_present(r.total_value, 1e3)  # qty_base (t) -> mil t
+        if q is None:
+            continue
+        presenca.setdefault(r.state_acronym, {})[int(r.reference_year)] = q
+        nomes[r.state_acronym] = (r.state_name, r.region_abbrev)
+    return presenca, nomes
+
+
+def _componentes(sides: dict) -> list[_Componente]:
+    """Every (code, table) of the agrupamento with rows, one :class:`_Componente` each.
+
+    A survey with NO code in the agrupamento contributes none: it has no half to sum, and
+    nothing of it can be missing (carvão vegetal has no PAM side). And nothing is read for
+    it — an empty code list means "no filter" to the readers. A code with rows in no table
+    (no quantity at all) still enters, under its survey's token and with nothing present:
+    every year then lacks it, which is what it is.
+    """
+    out: list[_Componente] = []
+    for lado, (banco, codes) in sides.items():
+        for code in codes:
+            achados = [
+                _Componente(lado, t, *_code_presence(banco, code, t))
+                for t in _production_tables(lado)
+            ]
+            com_linha = [c for c in achados if c.presenca]
+            out.extend(com_linha or [_Componente(lado, lado, {}, {})])
+    return out
+
+
+def _side_tables(componentes: list[_Componente]) -> dict[str, list[str]]:
+    """``{'pevs': [tabela, ...], 'pam': [...]}``: the SIDRA tables in which each production
+    survey of the agrupamento has a code with rows (v1.108.41).
+
+    The screen names the halves of the production from it, so that a name is never assumed:
+    the PEVS side of carvão vegetal is the extração (289) AND the silvicultura (291), and soja
+    has no PEVS side at all — while the screen called the PEVS half "extração nativa" for every
+    agrupamento and drew a PEVS half where there is none. A survey with no code in the
+    agrupamento has an empty list. A code with rows in no table appears under its survey's
+    token ('pevs'/'pam'), as it does in ``missing``.
+    """
+    out: dict[str, list[str]] = {"pevs": [], "pam": []}
+    for c in componentes:
+        if c.tabela not in out[c.lado]:
+            out[c.lado].append(c.tabela)
+    return {lado: sorted(tabelas) for lado, tabelas in out.items()}
+
+
+def _tem(presenca: dict, y: int, ufs: tuple) -> bool:
+    """True iff the component has a quantity for ``y`` in the scope: in EVERY selected UF,
+    or, with none selected, in the country (some UF — the survey's national figure)."""
+    if ufs:
+        return all(y in presenca.get(uf, {}) for uf in ufs)
+    return any(y in anos for anos in presenca.values())
+
+
+def _faltam(y: int, componentes: list, ufs: tuple = ()) -> list[str]:
+    """The tables of the components with no quantity for ``y`` in the scope, each once.
+    Empty means the year's production is complete there."""
+    return sorted({c.tabela for c in componentes if not _tem(c.presenca, y, ufs)})
+
+
+def _producao(y: int, componentes: list, ufs: tuple = (), lado: str | None = None) -> float:
+    """The scope's production in ``y`` (mil t): its UFs' quantities, summed over the
+    components (only one survey's, with ``lado``).
+
+    On a complete year (:func:`_faltam` empty) it is the production. In a recorte every
+    selected UF then has the year for every component, so nothing is read as zero. In the
+    country the sum is what the survey published for the year: a UF it did not publish (SIDRA
+    '...') is out of it, and that UF is refused in ``by_uf`` and named on screen. On a year
+    incomplete in the scope it is only what was published, a LOWER BOUND of the production
+    (:func:`_coeficiente`).
+    """
+    total = 0.0
+    for c in componentes:
+        if lado is not None and c.lado != lado:
+            continue
+        for uf, anos in c.presenca.items():
+            if (not ufs or uf in ufs) and y in anos:
+                total += anos[y]
+    return total
+
+
+def _complete_window(complete: list[int], componentes: list) -> dict | None:
+    """The window of the cumulative figures (by UF, national, composition, ranking): the
+    country's, which every UF recorte takes too (v1.108.41, decided 2026-12-05).
+
+    It ends at the last complete year of the series and walks back while EVERY calendar
+    year is complete, the years with no export included: their production enters the
+    cumulative denominator too, so one unpublished year inside the window would shrink it
+    as much as a refused year of the series. It never starts before the series' first
+    complete year, the bound the window always had (PEVS starts in 1986, COMEX in 1997).
+    """
+    if not complete:
+        return None
+    y0 = y1 = complete[-1]
+    while y0 - 1 >= complete[0] and not _faltam(y0 - 1, componentes):
+        y0 -= 1
+    return {"y0": y0, "y1": y1}
+
+
+def _anos_da_serie(exp_mass: dict, componentes: list) -> set[int]:
+    """The years of the coefficient's series (empty: there is no series): the country's,
+    which every UF recorte takes too (v1.108.41, decided 2026-12-05).
+
+    Those the country exported with a production row, as always, plus the exported years that
+    lack a component, inside the span the surveys cover (up to the latest year when one survey
+    ends before the other). And every refused year INSIDE the series, exported or not, becomes
+    a point with no value, listed in ``incomplete_years``: the cumulative figures stop at it
+    (:func:`_complete_window`), and without the point the screen would not say why they start
+    where they do. (The line breaks there either way: the chart turns a year the series skips
+    into a gap, ``withMissingYears`` in ``isolatedPoints.js``.)
+    """
+    com_linha = {y for c in componentes for anos in c.presenca.values() for y in anos}
+    periodo = range(min(com_linha), max(com_linha) + 1) if com_linha else range(0)
+    years = {y for y in exp_mass if y in com_linha or (y in periodo and _faltam(y, componentes))}
+    if years:
+        years |= {y for y in range(min(years), max(years) + 1) if _faltam(y, componentes)}
+    return years
+
+
+class _SeriePais(NamedTuple):
+    """The country's side of the coefficient, which a UF recorte takes as it is (v1.108.41).
+
+    ``exportado`` is ``{year: mil t}`` the country exported (the "Brasil" read: same SQL and
+    cache key), ``anos`` the years of the series (:func:`_anos_da_serie`), sorted, ``completos``
+    those whose production is complete in the country, and ``window`` the cumulative window
+    (:func:`_complete_window`), None when no year is complete.
+    """
+
+    exportado: dict
+    anos: list
+    completos: list
+    window: dict | None
+
+
+def _serie_do_pais(componentes: list, ncms: tuple) -> _SeriePais:
+    """The country's export series, years and window (:class:`_SeriePais`)."""
+    exportado = {y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, ()).items()}
+    anos = sorted(_anos_da_serie(exportado, componentes))
+    completos = [y for y in anos if not _faltam(y, componentes)]
+    return _SeriePais(exportado, anos, completos, _complete_window(completos, componentes))
+
+
+def _coeficiente(exportado: float | None, publicada: float, completa: bool) -> float | None:
+    """The export coefficient (%) of a scope over a span: a year, or the window (v1.108.41).
+
+    One rule for the three places that compute it — each year of a recorte's series, each UF's
+    row and the recorte's cumulative figure — so that they cannot disagree.
+
+    ``exportado`` is what the scope exported (mil t). None is a zero NOT measured: the source
+    left the weight NULL, and an unknown is not a zero. ``publicada`` is what the surveys
+    published for the scope over the span. With ``completa``, every component has its quantity
+    there and ``publicada`` is the production: the ratio, None over a production of zero (0 ÷ 0,
+    x ÷ 0). Without it, ``publicada`` is a lower bound of the production: nothing exported over a
+    lower bound above zero is an exact 0% (decided 2026-12-05), and anything else is refused —
+    exports above zero would come out as a larger share than they are, and a lower bound of zero
+    may hide a 0 ÷ 0.
+    """
+    if exportado is None:
+        return None
+    if completa:
+        return measures.pct_present(exportado, publicada)
+    return 0.0 if exportado == 0 and publicada > 0 else None
 
 
 # The two IBGE surveys that measure PRODUCTION, and the crosswalk `source` value of
@@ -431,6 +629,32 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     exports and silently deflate the coefficient. ``states`` is echoed back so the
     view relabels its "nacional" figures — a coefficient over a subset is a
     different ratio, not a smaller one.
+
+    ``window`` is the span of the cumulative figures (``by_uf``, ``national``), which the
+    view names; it is no longer derivable from ``timeseries`` once a year is refused.
+    ``incomplete_years`` lists the refused years, each with the SIDRA tables that lack it
+    (``missing``: '289'/'291'/'5457', ids, not sentences: the view writes the pt-BR). Each
+    ``by_uf`` row carries the same in ``missing`` (``[{tabela, years}]``) when a code of the
+    agrupamento has no quantity for the UF in some year of the window: that UF's production
+    and coefficient are then refused (None), and the view names it (v1.108.41) — unless the
+    UF exported nothing, whose coefficient is an exact 0% (:func:`_export_coef_by_uf`).
+    ``side_tables`` (:func:`_side_tables`) lists the tables each survey has a code in, from
+    which the view names the halves.
+
+    A UF recorte takes the country's years and window, and each of its UFs the row it has in
+    "Brasil" (:func:`_export_coef_recorte`, decided 2026-12-05); ``no_operation_years`` lists
+    the years in which it has no export row. "Brasil" is computed exactly as before.
+
+    Two fields every scope carries (decided 2026-12-05, after the recorte took the country's
+    window). ``country_production`` is the country's production over the window, "Brasil"'s
+    ``national.production`` (:func:`_producao_na_janela`): the ranking's floor weighs each UF
+    against it, in a recorte too, so that the floor drops there the UFs it drops on the map,
+    and the recorte's own coefficient with them (castanha-do-pará in MG, 825,58% over 5 t).
+    ``exports_without_production_years`` lists the years of the series in which the scope
+    exported over a complete production of zero: x ÷ 0 is no coefficient, a gap the view names
+    instead of leaving it silent (367 points in 52 UF recortes on prod, none in "Brasil"). An
+    export is a registered operation with a known weight, 0 kg included: 4 of the 367 weigh
+    0 kg, and asking for a weight above zero left them silent.
     """
     if not _is_mass_basis(agrupamento_id):
         # Volume commodity (m³) or mixed basket: exported-kg ÷ produced-m³ is not a
@@ -462,73 +686,182 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     # construção — coleta de mata nativa × lavoura plantada — então somá-las não
     # duplica nada. Um agrupamento sem lado PAM (carvão vegetal, castanha-do-pará)
     # tem codes vazio e o somatório fica idêntico ao de antes.
-    mass_extractive = _mass_by_year("ibge_pevs", pevs_codes, uf_codes)
-    mass_crop = _mass_by_year("ibge_pam", pam_codes, uf_codes)
-    prod_mass = {
-        y: mass_extractive.get(y, 0.0) + mass_crop.get(y, 0.0)
-        for y in set(mass_extractive) | set(mass_crop)
-    }
-    exp_mass = {
-        y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, uf_codes).items()
-    }
-    ts = sorted(set(prod_mass) & set(exp_mass))
-    # A SÉRIE do coeficiente, pelo mesmo motivo do valor por UF: um ano sem produção
-    # não exporta "0% do que produziu" — o coeficiente não existe naquele ano, e o
-    # gráfico deve mostrar lacuna, não um ponto colado no eixo.
-    timeseries = [{"y": y, "v": measures.pct_present(exp_mass[y], prod_mass[y])} for y in ts]
-    if not ts:
-        return _empty_export_coef(uf_codes)
+    sides = {"pevs": ("ibge_pevs", pevs_codes), "pam": ("ibge_pam", pam_codes)}
+    # TWO ABSENCES, and only one is a refusal (v1.108.41). An agrupamento with NO code in a
+    # survey has no side there, and the other survey alone is the right denominator: it adds
+    # nothing to `componentes`. A code of the agrupamento with no quantity in a year leaves
+    # the denominator INCOMPLETE: summing the rest shrinks the production and inflates the
+    # coefficient. That year is refused and named (`incomplete_years`), and the cumulative
+    # figures leave it out. Per CODE and table, not per survey: "some code has the year"
+    # would let through the component that entered the survey later. Nationally, measured
+    # on prod 2026-12-04, no year of the 12 mass agrupamentos' series is incomplete by
+    # either criterion; the rule holds by construction.
+    componentes = _componentes(sides)
+    # Which tables each half holds, for the screen to name it (the composition's series, its
+    # title and legend, the KPI's "só …"): from the same components the sums read.
+    lados = _side_tables(componentes)
+    pais = _serie_do_pais(componentes, ncms)
+    if not pais.anos:
+        return {**_empty_export_coef(uf_codes), "side_tables": lados}
+    if uf_codes:
+        # Every UF recorte takes the country's years and window (decided 2026-12-05).
+        return _export_coef_recorte(componentes, ncms, uf_codes, lados, pais)
+    timeseries, incomplete, sem_producao = [], [], []
+    for y in pais.anos:
+        faltam = _faltam(y, componentes)
+        if faltam:
+            incomplete.append({"y": y, "missing": faltam})
+            timeseries.append({"y": y, "v": None})
+            continue
+        # A SÉRIE do coeficiente, pelo mesmo motivo do valor por UF: um ano sem produção
+        # não exporta "0% do que produziu" — o coeficiente não existe naquele ano, e o
+        # gráfico deve mostrar lacuna, não um ponto colado no eixo.
+        producao = _producao(y, componentes)
+        v = measures.pct_present(pais.exportado[y], producao)
+        if v is None:
+            # Exported (a registered operation, 0 kg included: a year here always has one)
+            # over a complete production of zero, the recorte's rule.
+            sem_producao.append(y)
+        timeseries.append({"y": y, "v": v})
     # The by-UF/national ratios must compare the SAME window on both sides:
     # PEVS starts in 1986 but COMEX only in 1997, so unbounded cumulative sums
     # would systematically understate coefPct (and disagree with the timeseries,
-    # which already intersects the two sources' years).
-    by_uf = _export_coef_by_uf(pevs_codes, pam_codes, ncms, ts[0], ts[-1], uf_codes)
+    # which already intersects the two sources' years). And every year inside it must be
+    # complete (:func:`_complete_window`).
+    by_uf, national = _acumulado(componentes, ncms, pais.window)
     return {
         "unit": "mil t",
         "by_uf": by_uf,
-        "national": _export_coef_national(by_uf),
+        "national": national,
+        "timeseries": timeseries,
+        "states": [],
+        "window": pais.window,
+        "incomplete_years": incomplete,
+        "side_tables": lados,
+        "country_production": _producao_na_janela(componentes, pais.window),
+        "exports_without_production_years": sem_producao,
+    }
+
+
+def _export_coef_recorte(
+    componentes: list, ncms: tuple, uf_codes: tuple, lados: dict, pais: _SeriePais
+) -> dict:
+    """A UF recorte: the country's years and window, each UF with its row of "Brasil"
+    (v1.108.41, decided 2026-12-05).
+
+    A scope's series used to have only the years it exported, and its window ended inside
+    them. A recorte whose UFs exported nothing came out empty while "Brasil" showed them at 0%
+    (62 of the 324 UF recortes of the 12 mass agrupamentos, measured on prod 2026-12-05), and
+    one that exported in part of the years left the others out of its cumulative figure, which
+    then disagreed with the UF's row in "Brasil" (159 of the 262 others: milho in PB, 44,25%
+    in the recorte against 1,04% on the map).
+
+    The years are the country's (:class:`_SeriePais`): those in which it exported some code of
+    the agrupamento. Before the first of them a year has no customs row in the country, a
+    missing code rather than a zero, and stays out of the series and of the cumulative figures
+    (açaí: from 2018). Inside them, a year in which the recorte has NO export row is a measured
+    zero — the source registers every operation — and a point of the series like any other,
+    listed in ``no_operation_years``: 0% over a published production above zero, inside the
+    recorte's own span or before or after it. The window is the country's too, and the rows
+    of ``by_uf`` are those of "Brasil", from the same read (:func:`_acumulado`): each recorte of
+    one UF has, on screen, the coefficient the map of "Brasil" gives it.
+
+    Each year follows the rule of the rows (:func:`_coeficiente`): a production incomplete in
+    the recorte is refused and named in ``incomplete_years`` unless the recorte exported nothing
+    over a published part above zero (then 0%), and a complete production of zero gives no
+    coefficient (0 ÷ 0). A year whose rows all lack a weight is an unknown, not a zero: a gap,
+    out of ``no_operation_years``. Its rows are read from the cache of :func:`seam_base._xyear`'s
+    read, the same SQL and key. None today (no COMEX row lacks a weight): immunity by data, held
+    here by construction. A national point in which the country exported nothing (a refused
+    year there, its production incomplete) is refused here too. A year in which the recorte
+    exported over a complete production of zero (x ÷ 0) is a gap too, and it is listed in
+    ``exports_without_production_years`` for the view to name it (decided 2026-12-05) — an
+    operation of 0 kg as well: the source registered it, and it is not a year with no operation.
+
+    ``country_production`` is "Brasil"'s production over the window (:func:`_producao_na_janela`),
+    the base of the ranking's floor: the view weighs each UF of the recorte, and the recorte's own
+    coefficient, against the country's production, as the map does (decided 2026-12-05).
+
+    No read beyond those of "Brasil" (the national series and the exports by UF over the
+    window, same SQL and cache keys) and the recorte's own series, which it always read. The
+    country's production comes from the components already in memory.
+    """
+    exportado = {
+        y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, uf_codes).items()
+    }
+    # The recorte's rows, a NULL weight included: the read `_xyear` just made, from the cache.
+    linhas = gateway.fetch_cross_series("mdic_comex:exp_weight", codes=ncms, uf_codes=uf_codes)
+    com_linha = {int(r.reference_year) for r in linhas.itertuples()}
+    timeseries, incomplete, sem_operacao, sem_producao = [], [], [], []
+    for y in pais.anos:
+        faltam = _faltam(y, componentes, uf_codes)
+        operou = False  # an operation registered, with a known weight (0 kg included)
+        if y not in pais.exportado:
+            e = None  # a refused national point in which the country exported nothing
+        elif y in exportado:
+            e, operou = exportado[y], True
+        elif y in com_linha:
+            e = None  # rows with no weight: an unknown, not a zero
+        else:
+            e = 0.0  # no operation registered: a measured zero
+            sem_operacao.append(y)
+        v = _coeficiente(e, _producao(y, componentes, uf_codes), not faltam)
+        if faltam and v is None:
+            incomplete.append({"y": y, "missing": faltam})
+        elif v is None and operou:
+            # Exported over a complete production of zero. The weight is not asked: an
+            # operation of 0 kg is an export the source registered too (4 UF-years on prod).
+            sem_producao.append(y)
+        timeseries.append({"y": y, "v": v})
+    by_uf, national = _acumulado(componentes, ncms, pais.window, uf_codes)
+    return {
+        "unit": "mil t",
+        "by_uf": by_uf,
+        "national": national,
         "timeseries": timeseries,
         "states": list(uf_codes),
+        "window": pais.window,
+        "incomplete_years": incomplete,
+        "side_tables": lados,
+        "no_operation_years": sem_operacao,
+        "country_production": _producao_na_janela(componentes, pais.window),
+        "exports_without_production_years": sem_producao,
     }
 
 
-def _production_by_uf(banco: str, codes: tuple, y0: int, y1: int, uf_codes: tuple) -> dict:
-    """uf -> {name, region, production (mil t)} for ONE production banco over the
-    window. Empty ``codes`` (the agrupamento has no side in this banco) returns {}
-    WITHOUT querying: an empty code list means "no filter" downstream, so it would
-    sum the whole banco into the denominator instead of nothing."""
-    if not codes:
-        return {}
-    df = gateway.fetch_production_by_uf(
-        year_start=y0,
-        year_end=y1,
-        value_column="qty_base",
-        product_codes=codes,
-        uf_codes=uf_codes,
-        source=banco,
-        latest_year_only=False,
-    )
-    return {
-        r.state_acronym: {
-            "name": r.state_name,
-            "region": r.region_abbrev,
-            "production": float(r.total_value or 0) / 1e3,  # qty_base (t) -> mil t
-        }
-        for r in df.itertuples()
-    }
+def _producao_na_janela(componentes: list, window: dict | None) -> float | None:
+    """The country's production over ``window`` (mil t), None with no window (v1.108.41).
 
-
-def _uf_mass(rows: dict, uf: str) -> float:
-    """Massa produzida por uma UF em UM banco de produção, em mil t.
-
-    Uma UF sem linha produziu ZERO daquele produto: as duas pesquisas do IBGE cobrem
-    as 27 UFs, então a ausência de linha é um zero MEDIDO, não um dado que falta. A
-    recusa continua existindo onde deve — ``pct_present`` devolve None quando o
-    denominador somado não é positivo, e é o coeficiente, não a massa, que não existe
-    para quem exporta sem produzir.
+    It is "Brasil"'s ``national.production`` (:func:`_export_coef_national`): the same terms
+    summed in the same order, so the figure is the same to the last bit. Every scope carries it
+    (``country_production``) because the ranking's floor weighs each UF against the COUNTRY's
+    production (decided 2026-12-05): a recorte that weighed its UFs against its own production
+    kept every one of them, and its coefficient with them, where the map leaves them out
+    (castanha-do-pará in MG: 825,58% over 5 t, 0,0005% of the country's 936,1 mil t).
     """
-    row = rows.get(uf)
-    return row["production"] if row else 0.0
+    if not window:
+        return None
+    return sum((_producao(y, componentes) for y in range(window["y0"], window["y1"] + 1)), 0.0)
+
+
+def _acumulado(
+    componentes: list, ncms: tuple, window: dict | None, uf_codes: tuple = ()
+) -> tuple[list[dict], dict]:
+    """``(by_uf, national)`` over the window, from ONE read of the exports by UF (v1.108.41).
+
+    The read is always "Brasil"'s (:func:`_exportacao_por_uf`), and a recorte keeps its UFs'
+    rows: they are, by construction, the rows the map of "Brasil" shows. ``([], {})`` with no
+    window.
+    """
+    if not window:
+        return [], {}
+    y0, y1 = window["y0"], window["y1"]
+    exp = _exportacao_por_uf(ncms, y0, y1)
+    by_uf = _export_coef_by_uf(componentes, ncms, y0, y1, uf_codes, exp=exp)
+    escopo = set(uf_codes) if uf_codes else {r.state_acronym for r in exp}
+    medido = not (_ufs_sem_peso(exp) & escopo)
+    national = _export_coef_national(by_uf, componentes, y0, y1, uf_codes, medido=medido)
+    return by_uf, national
 
 
 def _incompatible_export_coef(reason: str, uf_codes: tuple = ()) -> dict:
@@ -548,54 +881,150 @@ def _incompatible_export_coef(reason: str, uf_codes: tuple = ()) -> dict:
     }
 
 
+def _uf_side_mass(componentes: list, uf: str, anos: range, lado: str) -> float:
+    """The mass (mil t) a UF produced over ``anos`` of one survey's components. Call it only on
+    a UF with every component in every one of those years (:func:`_export_coef_by_uf`): there
+    is then no missing row to be read as zero."""
+    return sum((c.presenca[uf][y] for c in componentes if c.lado == lado for y in anos), 0.0)
+
+
+def _uf_known_mass(componentes: list, uf: str, anos: range) -> float:
+    """The mass (mil t) the surveys PUBLISHED for a UF over ``anos``, whatever is missing: a
+    LOWER BOUND of its production, never the production itself (v1.108.41). Above zero, the
+    production is above zero too, so nothing exported over it is an exact 0%; at zero, the
+    missing quantities may be zero as well, and the coefficient may be 0 ÷ 0."""
+    return sum(
+        (q for c in componentes for y, q in c.presenca.get(uf, {}).items() if y in anos), 0.0
+    )
+
+
+def _exportacao_por_uf(ncms: tuple, y0: int, y1: int) -> tuple:
+    """The export rows by UF over ``[y0, y1]``, every UF: the read of "Brasil", same SQL and
+    cache key, which a recorte filters instead of reading its own (v1.108.41). The rows of a
+    UF are its own sums whatever else the query reads, so the filtered rows are the map's."""
+    return tuple(
+        gateway.fetch_comex_by_uf(
+            year_start=y0,
+            year_end=y1,
+            ncm_codes=ncms,
+            uf_codes=(),
+            flow="export",
+            latest_year_only=False,
+        ).itertuples()
+    )
+
+
+def _ufs_sem_peso(exp: tuple) -> set:
+    """The UFs whose export weight over the window the source left NULL: a zero there is an
+    absence coerced, not a measurement. None today (no COMEX row lacks a weight), which is
+    immunity by DATA; the 0% claims read it, so that each holds by construction."""
+    return {r.state_acronym for r in exp if measures.present(r.total_weight_kg) is None}
+
+
 def _export_coef_by_uf(
-    pevs_codes: tuple, pam_codes: tuple, ncms: tuple, y0: int, y1: int, uf_codes: tuple = ()
+    componentes: list,
+    ncms: tuple,
+    y0: int,
+    y1: int,
+    uf_codes: tuple = (),
+    *,
+    exp: tuple | None = None,
 ) -> list[dict]:
     """Per-UF production (mil t) vs exported weight (mil t) and their coefficient.
 
-    Production is the SUM of the two IBGE surveys — ``productionExtractive`` (PEVS,
-    coleta de mata nativa) + ``productionCrop`` (PAM, lavoura plantada) — because the
-    export side cannot tell the two apart (see ``export_coefficient``). Both halves
-    travel to the UI: the composition is separable and worth showing, the RATIO is not
-    (all exports ÷ half the production is the very defect this fixes).
+    Production is the SUM of the two IBGE surveys — ``productionExtractive`` (PEVS) +
+    ``productionCrop`` (PAM) — because the export side cannot tell the two apart (see
+    ``export_coefficient``). Both halves travel to the UI: the composition is separable
+    and worth showing, the RATIO is not (all exports ÷ half the production is the very
+    defect that sum fixed).
 
-    Every reader is window-CUMULATIVE (``latest_year_only=False``): the coefficient
-    is exported-over-window ÷ produced-over-window across the SAME ``[y0, y1]``
-    common-year intersection, NOT a single latest-year ratio (that is the snapshot
-    choropleth's job). A single-year ratio would also reintroduce the year-window
-    mismatch the cumulative sums were built to avoid.
+    Both sides are window-CUMULATIVE: exported-over-window ÷ produced-over-window across
+    the SAME ``[y0, y1]``, NOT a single latest-year ratio (that is the snapshot
+    choropleth's job).
+
+    A UF without a component's quantity in some year of the window has an INCOMPLETE
+    production (v1.108.41): summing what it has would shrink the denominator and inflate
+    the coefficient — the rule of a ratio's halves, in time. Its production, halves and
+    coefficient are None, and ``missing`` (``[{tabela, years}]``) says what lacks, for the
+    view to name it. Until then a UF with no row "produced ZERO", a claim the Gold
+    contradicts: the source marks each of those cells '...' (:func:`_code_presence`).
+    Measured on prod 2026-12-04: DF and RJ in castanha-de-caju and castanha-do-pará, and
+    13 UFs in carvão vegetal, 12 of which export nothing in the window.
+
+    Those 12 have a coefficient all the same (decided 2026-12-05): a UF that exported NOTHING
+    in the window is at exactly 0%, since zero over any production is zero, so refusing the
+    production refuses no ratio. Its coefficient is 0.0 and its production stays None, named
+    in ``missing``. Two conditions keep that 0 exact: the export weight is a measurement (a
+    NULL weight is an unknown, not a zero), and the quantity the surveys did publish for the
+    UF is above zero (:func:`_uf_known_mass`; below it the coefficient may be 0 ÷ 0). Measured
+    on prod 2026-12-05: the smallest published part among the 12 is 8,069 mil t (RO), and no
+    export row of the window lacks a weight. A UF that exported something with an incomplete
+    production (RJ in carvão vegetal, 0,28 t) is refused in both, as before. The rule lives in
+    :func:`_coeficiente`, shared with the recorte's series and cumulative figure; a NULL weight
+    refuses the 0% of a complete production too (no case on prod).
+
+    The rows are always "Brasil"'s (:func:`_exportacao_por_uf`, or ``exp``, already read), and
+    ``uf_codes`` only keeps its UFs: a recorte's rows ARE the map's (v1.108.41).
     """
-    extractive = _production_by_uf("ibge_pevs", pevs_codes, y0, y1, uf_codes)
-    crop = _production_by_uf("ibge_pam", pam_codes, y0, y1, uf_codes)
-    exp = gateway.fetch_comex_by_uf(
-        year_start=y0,
-        year_end=y1,
-        ncm_codes=ncms,
-        uf_codes=uf_codes,
-        flow="export",
-        latest_year_only=False,
-    )
-    exp_by_uf = {r.state_acronym: float(r.total_weight_kg or 0) / 1e6 for r in exp.itertuples()}
-    prod_by_uf = {**crop, **extractive}  # só para nome/região; a massa vem somada abaixo
-    # Union the UF universe (FINDING #3): a UF that EXPORTS but has no PEVS
-    # production row (port/warehousing states shipping goods grown elsewhere) must
-    # NOT be dropped — otherwise its exports vanish from the choropleth AND from the
-    # national aggregate, making the national KPI disagree with the (all-UF)
-    # timeseries. Export-only UFs carry production=0; the view filters production>0
-    # for the ranking, so the ranking stays clean while the national totals and the
-    # map become complete and consistent with the timeseries.
+    anos = range(y0, y1 + 1)
+    exp = _exportacao_por_uf(ncms, y0, y1) if exp is None else exp
+    # A NULL weight is a 0 in this TOTAL, an absence coerced, not a measurement: BigQuery
+    # returns it as NaN, which the bare `float(x or 0)` let through as NaN into `exportV` and the
+    # national sum. `_ufs_sem_peso` lists those UFs, and every 0% claim that reads them refuses.
+    exp_by_uf = {
+        r.state_acronym: float(measures.present(r.total_weight_kg) or 0) / 1e6 for r in exp
+    }
+    peso_ausente = _ufs_sem_peso(exp)
+    # Name and region of every REAL UF: from the production rows (any year, any table), or
+    # from the export rows' UF lookup, empty for the COMEX pseudo-codes (ND, ZN, EX…) — the
+    # rule `_is_real_uf` and gold_source_metadata.ufs_total apply.
+    nomes: dict = {}
+    for c in componentes:
+        nomes.update(c.nomes)
+    for r in exp:
+        if isinstance(r.state_name, str) and r.state_name.strip():
+            nomes.setdefault(r.state_acronym, (r.state_name, r.region_abbrev))
+    # Union the UF universe (FINDING #3): a UF that EXPORTS without producing in the window
+    # (port/warehousing states, the undeclared origins) must NOT be dropped — otherwise its
+    # exports vanish from the choropleth AND from the national aggregate, making the national
+    # KPI disagree with the (all-UF) timeseries.
+    ufs = set(exp_by_uf) | {
+        uf for c in componentes for uf, a in c.presenca.items() if any(y in a for y in anos)
+    }
+    if uf_codes:
+        ufs &= set(uf_codes)
     by_uf = []
-    for uf in sorted(set(prod_by_uf) | set(exp_by_uf)):
-        pr = prod_by_uf.get(uf)
-        pe = _uf_mass(extractive, uf)
-        pc = _uf_mass(crop, uf)
-        p = pe + pc
+    for uf in sorted(ufs):
+        faltam: dict = {}
+        for c in componentes:
+            ausentes = [y for y in anos if y not in c.presenca.get(uf, {})]
+            if ausentes:
+                faltam.setdefault(c.tabela, set()).update(ausentes)
+        # A pseudo-code is no UF the surveys measure: it has no production to lack, and the
+        # screen does not name it. A real UF lacking a component is refused, and named.
+        missing = (
+            [{"tabela": t, "years": sorted(ys)} for t, ys in sorted(faltam.items())]
+            if uf in nomes
+            else []
+        )
+        # A pseudo-code has no production, and a real UF lacking a component has an incomplete
+        # one: both are None. Written through measures.present, whose None the derivation of
+        # the contract's nullable fields reads off the tree (tests/test_absence_contract_fields
+        # .py), so the frontend's sweep knows these three keys can be null.
+        completa = uf in nomes and not missing
+        pe = measures.present(_uf_side_mass(componentes, uf, anos, "pevs")) if completa else None
+        pc = measures.present(_uf_side_mass(componentes, uf, anos, "pam")) if completa else None
+        p = measures.present(pe + pc) if completa else None
         e = exp_by_uf.get(uf, 0.0)
+        # What the coefficient divides by: the production, or, incomplete, the part the surveys
+        # published, a lower bound (nothing for a pseudo-code).
+        publicada = p if completa else _uf_known_mass(componentes, uf, anos)
+        nome, regiao = nomes.get(uf, (uf, None))
         by_uf.append(
             {
                 "uf": uf,
-                "name": pr["name"] if pr else uf,
-                "region": pr["region"] if pr else None,
+                "name": nome,
+                "region": regiao,
                 "production": p,
                 "productionExtractive": pe,
                 "productionCrop": pc,
@@ -604,25 +1033,70 @@ def _export_coef_by_uf(
                 # o coeficiente NÃO EXISTE para ela. E quem cai aqui é justamente quem
                 # exporta sem produzir (origem não declarada, entreposto), então o 0
                 # dizia o oposto da verdade. O KPI nacional na SPA já tratava null; a
-                # tabela filtra production > 0; o mapa pinta não-positivo como "sem dado".
-                "coefPct": measures.pct_present(e, p),
+                # tabela filtra production > 0; o mapa escreve "—" no null e 0 no zero.
+                # The one exception is nothing exported over a published part above zero,
+                # where 0.0 is exact (`_coeficiente`).
+                "coefPct": _coeficiente(None if uf in peso_ausente else e, publicada, completa),
+                "missing": missing,
             }
         )
     return by_uf
 
 
-def _export_coef_national(by_uf: list[dict]) -> dict:
-    """Aggregate the per-UF rows into the national production/export/coefficient."""
-    tp = sum(d["production"] for d in by_uf)
+def _export_coef_national(
+    by_uf: list[dict],
+    componentes: list,
+    y0: int,
+    y1: int,
+    uf_codes: tuple = (),
+    *,
+    medido: bool = True,
+) -> dict:
+    """The country's (or the recorte's) production, exports and coefficient over the window.
+
+    Production is the window's sum of :func:`_producao`, the figure the series divides by
+    each year, every one of them complete in the country (:func:`_complete_window`). It is no
+    longer the sum of the ``by_uf`` rows (v1.108.41): a refused UF has no production there,
+    and dropping it while its exports stay would pair two populations. Exports are every
+    ``by_uf`` row's, the undeclared origins included, as before.
+
+    A recorte takes the country's window (decided 2026-12-05), where a UF of it may lack a
+    component in some year. Its production is then a lower bound: it is refused (None, the
+    halves too), and the coefficient follows the rule of a UF's row (:func:`_coeficiente`) —
+    the sum of the exports over the sum of the productions, 0% when nothing was exported over a
+    published part above zero, refused otherwise. ``medido`` False: some UF of the scope has a
+    NULL weight in the window (:func:`_ufs_sem_peso`), so a total of zero is no measured zero.
+
+    ``ufs`` counts the UFs that production sums, the refused ones with a quantity included:
+    the screen writes the count beside it, and counting the ``by_uf`` rows with production
+    would leave the refused out (carvão vegetal: 14 of the 27 the figure sums).
+    """
+    anos = range(y0, y1 + 1)
+
+    def soma(lado: str | None = None) -> float:
+        return sum((_producao(y, componentes, uf_codes, lado) for y in anos), 0.0)
+
+    tp = soma()
     te = sum(d["exportV"] for d in by_uf)
+    ufs = {
+        uf
+        for c in componentes
+        for uf, a in c.presenca.items()
+        if (not uf_codes or uf in uf_codes) and any(a[y] > 0 for y in anos if y in a)
+    }
+    # Always True in the country, whose window is complete by construction.
+    completa = not any(_faltam(y, componentes, uf_codes) for y in anos)
+    # A total of zero is a figure only when measured; above zero it is no 0% claim.
+    exportado = te if te or medido else None
     return {
-        "production": tp,
+        "production": tp if completa else None,
+        "ufs": len(ufs),
         # As duas metades do denominador, para a tela poder mostrar a COMPOSIÇÃO da
         # produção (que é separável) sem publicar duas razões (que não são).
-        "productionExtractive": sum(d["productionExtractive"] for d in by_uf),
-        "productionCrop": sum(d["productionCrop"] for d in by_uf),
+        "productionExtractive": soma("pevs") if completa else None,
+        "productionCrop": soma("pam") if completa else None,
         "exportV": te,
-        "coefPct": measures.pct_present(te, tp),
+        "coefPct": _coeficiente(exportado, tp, completa),
     }
 
 
@@ -725,6 +1199,71 @@ def _gate_price_by_year(
     return out
 
 
+# The materiality floor of the FOB price in a UF scope (v1.108.35), in kg, the unit of the
+# weight behind the price. A UF's FOB price divides what the UF exported by what it weighed,
+# and over a few kilos that is a sample, not a price: soja in Pernambuco, 2021, was 2 kg for
+# US$ 276, US$ 138/kg against US$ 0,37/kg at the farm gate, a multiplier of 372.
+#
+# Measured on prod 2026-12-04 over the 4,118 UF-years with a FOB price in the 12 agrupamentos
+# the view offers, taking the distance to Brazil's FOB in the same agrupamento-year as the
+# noise. Beyond 5× of it: 48.6% of the prices over 1–10 kg, 22.7% over 100 kg–1 t, 8.1% over
+# 10–100 t, 3.7% over 100 t–1 mil t, 0.4% over 1–10 mil t, none above. The noise falls with
+# the base and has no knee, so the absolute half takes the bar the partner price already
+# uses for the same question (serializers._PARTNER_PRICE_FLOOR, 100 t); above it the largest
+# distance is 8.4×, against 301.6× below.
+#
+# The relative half keeps a UF that is small in kilos but large in its agrupamento's export:
+# Brazil exports a median 74 t of açaí a year, and 100 t alone would empty the view for it.
+# Below 100 t, the share beyond 5× falls from 27.2% (under 0.01% of Brazil's weight) and
+# 12.9% (0.01–0.03%) to 5.4% (0.03–0.1%) and settles from 0.1% on, at 2.5–6.4% in every band
+# up to 100%: what remains there are steady levels of another product mix (açaí from Amapá at
+# US$ 0.75–1.60/kg for six years), not small bases. Hence 0.1%.
+#
+# Effect, same measurement: of the 3,265 UF-years with both prices, 882 leave the series; in
+# 50 of the 223 agrupamento × UF scopes every year does. Multipliers above 20× go from 109 to
+# 19, and the largest left (44×, limão, RN, 2001) comes from the farm-gate side. On the
+# national scope nothing changes: Brazil is 100% of itself.
+_FOB_PRICE_FLOOR = {"min_abs": 1e5, "min_share": 1e-3}
+
+
+def _fob_floor(
+    ncms: tuple, uf_codes: tuple, fob: dict[int, seam_base.PricedYear], years: list[int]
+) -> tuple[list[int], list[dict]]:
+    """``years`` split by the materiality floor of the FOB price (:data:`_FOB_PRICE_FLOOR`):
+    the years whose price stands on a material export base, and the ones left out, each
+    with the weight behind its price and its share of Brazil's export of the year, for the
+    screen to name (``belowFloor``). The national read is the same memoized query the view
+    makes on the Brasil scope.
+    """
+    if not uf_codes:
+        # Brazil is the whole: its share of itself is 100%, so the relative test passes every
+        # year by definition. Said here instead of left to the data: no read, nothing to name.
+        return years, []
+    national = _fob_price_by_year(ncms)
+    # Every year here has a FOB price (`_fob_price_by_year` keeps only those), so a positive
+    # weight stands behind each. Shipments weighed at 0 kg add their zero to it, as they add
+    # their value to the price (v1.108.13: a weight under half a kilo, not an absent one).
+    rows = [
+        {
+            "y": y,
+            "weightKg": fob[y].priced_qty,
+            "nationalKg": national[y].priced_qty if y in national else None,
+        }
+        for y in years
+    ]
+    kept, dropped = measures.materiality_floor_against_whole(
+        rows, "weightKg", "nationalKg", **_FOB_PRICE_FLOOR
+    )
+    return [r["y"] for r in kept], [
+        {
+            "y": r["y"],
+            "weightKg": r["weightKg"],
+            "share": measures.ratio_present(r["weightKg"], r["nationalKg"]),
+        }
+        for r in dropped
+    ]
+
+
 def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
     """Farm-gate implied price (IBGE, US$/kg) vs FOB export price (COMEX, US$/kg).
 
@@ -733,7 +1272,9 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
     exportação.
 
     ``uf_codes`` optionally narrows BOTH sides to the same origin UF(s) — the
-    porteira-vs-FOB spread for a single state (cross-source per-UF scoping)."""
+    porteira-vs-FOB spread for a single state (cross-source per-UF scoping). There a year
+    whose FOB price stands on a trickle of exports leaves the series and is returned in
+    ``belowFloor`` (:data:`_FOB_PRICE_FLOOR`)."""
     if not _is_mass_basis(agrupamento_id):
         # Gate price = produção em valor ÷ produção em massa; para um agrupamento de
         # volume isso é US$/m³, não o US$/kg do preço FOB — o spread seria inválido.
@@ -755,6 +1296,7 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
         return {"unit": "US$/kg", "series": []}
     fob = _fob_price_by_year(ncms, uf_codes)
     gate = _gate_price_by_year(pevs_codes, pam_codes, uf_codes)
+    years, below_floor = _fob_floor(ncms, uf_codes, fob, sorted(set(fob) & set(gate)))
     series = [
         {
             "y": y,
@@ -774,9 +1316,9 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
             "fobPricedShare": measures.ratio_present(fob[y].priced_value, fob[y].total_value),
             "gatePricedShare": measures.ratio_present(gate[y].priced_value, gate[y].total_value),
         }
-        for y in sorted(set(fob) & set(gate))
+        for y in years
     ]
-    return {"unit": "US$/kg", "series": series}
+    return {"unit": "US$/kg", "series": series, "belowFloor": below_floor}
 
 
 def trade_mirror(agrupamento_id: str | None) -> dict:

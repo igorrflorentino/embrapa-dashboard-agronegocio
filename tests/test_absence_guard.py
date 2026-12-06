@@ -41,6 +41,29 @@ _TOTAL_MASCARADO = re.compile(r"^\s*\w+ = [^\n]*\bor\s+1(?:\.0)?\b")
 # ano sem dado virava 0% (seam_base._xyear, v1.92.3). Aceita uma chamada aninhada
 # (`float(getattr(r, "v", None) or 0)`). `int(... or 0)` fica de fora: é contagem.
 _ZERO_COERCION = re.compile(r"\bfloat\(\s*(?:[^()\n]|\([^()\n]*\))*?\bor\s+0(?:\.0)?\s*\)")
+# `d.get(chave, 0)` — a ausência vira zero na LEITURA de um mapa. Foi a forma do pivô do
+# Valor agregado até a v1.108.35 (`r["levels"].get(lvl, {}).get(metric, 0)`): um nível sem
+# exportação num ano ganhava preço de US$ 0/kg, e a linha do preço caía ao chão em 4.172
+# nível-anos dos recortes da tela. O `d.get("premium", 0.0)` ao lado tinha a mesma forma sem
+# o mesmo efeito: o seam sempre manda a chave, e o zero só valeria para um payload sem ela.
+# Duas formas ficam de fora em `_le_zero_de_mapa`: a parcela de uma soma
+# (`acc.get(k, 0.0) + x`), onde o zero é o elemento neutro e não uma afirmação, e a
+# contagem dentro de `int(...)`, a mesma exceção de `_ZERO_COERCION`.
+_GET_ZERO = re.compile(r"\.get\(\s*[^()\n]*,\s*0(?:\.0)?\s*\)")
+_PARCELA_ANTES = re.compile(r"[+-]\s*[\w.\[\]\"']*$")
+_CONTAGEM_ANTES = re.compile(r"\bint\(\s*[\w.\[\]\"']*$")
+
+
+def _le_zero_de_mapa(linha: str) -> bool:
+    for m in _GET_ZERO.finditer(linha):
+        antes, depois = linha[: m.start()], linha[m.end() :]
+        if re.match(r"\s*[+-]", depois) or _PARCELA_ANTES.search(antes):
+            continue
+        if _CONTAGEM_ANTES.search(antes):
+            continue
+        return True
+    return False
+
 
 # Cada permissão precisa do trecho literal E de uma razão. Uma razão só vale se o zero for
 # MEDIDO (uma contagem de verdade) ou se não houver divisão por medida ausente.
@@ -64,29 +87,15 @@ PERMITIDOS: list[tuple[str, str]] = [
         "então a soma das flags dele é positiva por construção. Contagem, não medida: "
         "zero linhas seria zero de verdade, e nem esse caso chega aqui.",
     ),
-    (
-        'return row["production"] if row else 0.0',
-        "seam_cross._uf_mass: uma UF SEM linha produziu zero daquele produto — as DUAS "
-        "pesquisas de produção do IBGE (PEVS extração + PAM lavoura) cobrem as 27 UFs, "
-        "então a ausência de linha é um zero MEDIDO, não um dado que falta. A recusa "
-        "continua onde deve: pct_present devolve None quando a soma dos dois lados não é "
-        "positiva, e é o COEFICIENTE que não existe para quem exporta sem produzir.",
-    ),
     # ── Os `float(x or 0)` que são TOTAIS, não pontos nem razões ────────────────
     (
-        '"production": float(r.total_value or 0) / 1e3,',
-        "seam_cross._production_by_uf: massa produzida por UF, somada no BigQuery. É o "
-        "mesmo zero MEDIDO de _uf_mass logo abaixo: a pesquisa cobre as 27 UFs e o Gold "
-        "descarta a célula em branco (o '...' do SIDRA) antes de somar, então uma soma NULL "
-        "não chega aqui. O coeficiente continua recusado por pct_present quando a produção "
-        "somada não é positiva.",
-    ),
-    (
-        "exp_by_uf = {r.state_acronym: float(r.total_weight_kg or 0) / 1e6",
+        "r.state_acronym: float(measures.present(r.total_weight_kg) or 0) / 1e6 for r in exp",
         "seam_cross._export_coef_by_uf: peso exportado por UF, um TOTAL que entra no "
         "numerador do coeficiente. O COMEX não tem linha com peso NULL (0 em toda a história, "
-        "medido na auditoria de 2026-09-24), e uma UF sem exportação exportou zero de fato. "
-        "A razão continua passando por pct_present.",
+        "medido na auditoria de 2026-09-24). Se tiver, a UF entra em _ufs_sem_peso, e toda "
+        "afirmação de 0% que a lê recusa (_coeficiente, v1.108.41). O measures.present faz o "
+        "NaN, que é como o BigQuery devolve o NULL, virar 0 neste total em vez de NaN no "
+        "exportV. A razão continua passando por pct_present.",
     ),
     (
         "agg[key] = agg.get(key, 0.0) + float(r.value_usd or 0)",
@@ -113,6 +122,33 @@ PERMITIDOS: list[tuple[str, str]] = [
         "docstring logo acima explica que o filtro é `is not None` justamente para NÃO "
         "descartar meses de zero medido. O fallback só dispara para um mês sem nenhuma "
         "observação em ano nenhum — caso em que o gráfico já não tem o que desenhar.",
+    ),
+    # ── Os `.get(chave, 0)` cujo zero é MEDIDO (v1.108.35) ─────────────────────────
+    (
+        'row[flag] = slot["counts"].get(flag, 0.0) / total',
+        "serializers._quality_by_product: a fração de cada etiqueta é CONTAGEM de linhas ÷ "
+        "contagem de linhas do produto. Uma etiqueta sem linha no produto tem zero linhas, "
+        "contadas; e o total, como diz a permissão do `or 1.0` acima, nunca chega a zero.",
+    ),
+    (
+        '"nCodes": d.get("n_codes", 0),',
+        "serializers.serialize_value_added: quantos códigos do COMEX estão classificados nos "
+        "níveis presentes. É uma contagem, e zero códigos é a resposta medida de uma seleção "
+        "sem código classificado; a tela diz isso com o aviso de seleção vazia.",
+    ),
+    (
+        "e = exp_by_uf.get(uf, 0.0)",
+        "seam_cross._export_coef_by_uf: uma UF com produção e sem linha de exportação "
+        "exportou 0 kg. O COMEX registra toda exportação, então a falta de linha é um zero "
+        "medido, e o coeficiente dela é 0%, que é a resposta certa para quem não exportou.",
+    ),
+    (
+        'series = [{"y": y, **{m: acc[y].get(m, 0.0) for m in markets}} for y in years]',
+        "seam_attribute_engineering.market_nature: eixo Tipo de mercado CONGELADO (PRs "
+        "#168/#169) e sem dado, com zero valores distintos em serving_comtrade_annual."
+        "market_nature, então a série sai vazia na produção. Se um mercado sem linha no ano "
+        "é zero medido ou ausência depende da classificação (regime × fluxo); decidir isso "
+        "faz parte de descongelar o eixo, e esta permissão cai junto.",
     ),
 ]
 
@@ -150,6 +186,25 @@ def test_a_regex_do_or_zero_pega_as_formas_conhecidas(linha: str, pega: bool) ->
     assert bool(_ZERO_COERCION.search(linha)) is pega
 
 
+@pytest.mark.parametrize(
+    ("linha", "pega"),
+    [
+        # A forma do pivô do Valor agregado até a v1.108.35, e o prêmio ao lado dela.
+        ('lvl: [{"y": r["y"], "v": r["levels"].get(lvl, {}).get(metric, 0)} for r in s]', True),
+        ('"premium": d.get("premium", 0.0),', True),
+        ("series = [{m: acc[y].get(m, 0.0) for m in markets}]", True),
+        ("agg[key] = agg.get(key, 0.0) + float(v)", False),  # parcela de uma soma
+        ("y: a.get(y, 0.0) + b.get(y, 0.0)", False),  # as duas parcelas
+        ('self.rows_total += int(ev.get("rows", 0) or 0)', False),  # contagem
+        ('"total": int(worklist.get("total", 0)),', False),
+        ('"premium": d.get("premium"),', False),
+        ('"v": cell["price"] if cell else None,', False),
+    ],
+)
+def test_a_regex_do_get_zero_pega_as_formas_conhecidas(linha: str, pega: bool) -> None:
+    assert _le_zero_de_mapa(linha) is pega
+
+
 def test_nenhum_call_site_responde_zero_a_uma_razao_indefinida() -> None:
     achados: list[str] = []
     for caminho in _fontes():
@@ -162,6 +217,7 @@ def test_nenhum_call_site_responde_zero_a_uma_razao_indefinida() -> None:
                 or _DENOMINADOR_MASCARADO.search(linha)
                 or _TOTAL_MASCARADO.search(linha)
                 or _ZERO_COERCION.search(linha)
+                or _le_zero_de_mapa(linha)
             ):
                 continue
             if any(trecho in linha for trecho, _ in PERMITIDOS):

@@ -51,6 +51,20 @@ function _anos(years) {
   return _lista(ys.map(String));
 }
 
+// "1997–2001, 2005 e 2010–2016": the runs of consecutive years. `_anos` spells out every year
+// of a broken run, which suits a few discrete events (the currency reforms of ValueVolume) and
+// turns a UF's missing years over a 29-year window into a wall of numbers (v1.108.41).
+function _faixas(years) {
+  const ys = [...new Set(years)].sort((a, b) => a - b);
+  const faixas = [];
+  ys.forEach((y) => {
+    const ultima = faixas[faixas.length - 1];
+    if (ultima && y === ultima[1] + 1) ultima[1] = y;
+    else faixas.push([y, y]);
+  });
+  return _lista(faixas.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)));
+}
+
 // A partial year, with its missing months when the server named them: "2026 (agosto)".
 function _anoParcial(y, months) {
   const ms = months && months[String(y)];
@@ -286,6 +300,7 @@ function NominalSeriesNote() {
 
 // The year list in pt-BR, shared so no screen writes its own ("1986, 1989 e 1994").
 window.listaAnosBR = _anos;
+window.faixasAnosBR = _faixas;
 window.ValueGapNote = ValueGapNote;
 window.NominalSeriesNote = NominalSeriesNote;
 window.HighInflationNote = HighInflationNote;
