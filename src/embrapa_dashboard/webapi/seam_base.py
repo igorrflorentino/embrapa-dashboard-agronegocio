@@ -40,7 +40,7 @@ def banco_coverage(banco_id: str) -> list[int] | None:
 
     The window of every cross-source series starts here, and the SPA reads the SAME row
     through ``/api/source-meta`` to choose the window the Cruzamento de fontes opens on, so
-    the two sides cannot disagree. Until v1.108.39 each cross metric carried a literal
+    the two sides cannot disagree. Until v1.108.42 each cross metric carried a literal
     ``years`` pair in both registries instead, and the literals froze at the year someone
     wrote them: COMEX stopped at 2024 with 2025 complete in Gold, COMTRADE read 1989–2024
     here and 2000–2025 in the SPA, and the world exports read 2022–2023.
@@ -165,7 +165,7 @@ class PricedYear(NamedTuple):
     which no row carries both measures has no price, never a price of 0.
 
     ``priced_qty`` is the base of the price in the reader's own unit (kg for COMEX): what a
-    materiality floor measures (v1.108.35). ``total_qty`` is the year's whole quantity, over
+    materiality floor measures (v1.108.40). ``total_qty`` is the year's whole quantity, over
     its own rows: a total to show beside the value, never a half of the price. Both are
     filled by the export reader; the farm-gate side, which needs neither, leaves them None.
     """

@@ -115,7 +115,13 @@ window.peakOf = (rows, valueOf) => {
 // leaves rows out for another reason (the export coefficient's refused UFs, v1.108.41) still
 // asks how much each one weighs in the WHOLE recorte, the base its note names. Absent or not
 // positive, the base is the sum, as always.
-window.materialityFloor = (rows, key, { minShare = 0, minAbs = 0, base = null } = {}) => {
+// `allowEmpty` lets the floor leave nobody (v1.108.41). A UF recorte of the export coefficient
+// weighs its UFs against the COUNTRY's production (decided 2026-12-05), and its verdict must
+// be the map's, where the floor never takes every UF: with the fallback, a recorte of one UF
+// below the floor kept it, and its coefficient with it (castanha-do-pará in MG, 825,58%).
+window.materialityFloor = (rows, key, {
+  minShare = 0, minAbs = 0, base = null, allowEmpty = false,
+} = {}) => {
   const list = Array.isArray(rows) ? rows : [];
   const total = Number.isFinite(base) && base > 0
     ? base
@@ -131,7 +137,7 @@ window.materialityFloor = (rows, key, { minShare = 0, minAbs = 0, base = null } 
   if (!provas.length) return { kept: list, dropped: [], total, shareOf };
   const kept = [], dropped = [];
   list.forEach((r) => { (provas.some((f) => f(r)) ? kept : dropped).push(r); });
-  if (!kept.length) return { kept: list, dropped: [], total, shareOf };
+  if (!kept.length && !allowEmpty) return { kept: list, dropped: [], total, shareOf };
   return { kept, dropped, total, shareOf };
 };
 

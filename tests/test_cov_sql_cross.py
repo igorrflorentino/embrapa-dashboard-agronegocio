@@ -92,7 +92,7 @@ def test_cross_series_none_when_the_banco_serves_no_coverage(monkeypatch):
     seam_cross = _cross()
     # A metric that IS in CROSS_DISPLAY_UNIT, on a live banco, but gold_source_metadata has
     # no row for it (an empty source emits none) → cross_series refuses: no fabricated
-    # window, and no data read made with a guessed one (v1.108.39).
+    # window, and no data read made with a guessed one (v1.108.42).
     monkeypatch.setattr(
         seam_cross.gateway, "fetch_source_metadata", lambda source=None: pd.DataFrame()
     )

@@ -89,7 +89,7 @@ _LITERAL_POR_DESENHO = {
 
 # Chamadas SEM coluna, de propósito: o leitor devolve valor, mas quem chama não o lê.
 _SEM_COLUNA_POR_DESENHO = {
-    ("seam_cross.py", "_export_coef_by_uf", "fetch_comex_by_uf"): (
+    ("seam_cross.py", "_exportacao_por_uf", "fetch_comex_by_uf"): (
         "Só lê `total_weight_kg`: o coeficiente de exportação é peso ÷ massa, sem moeda."
     ),
 }

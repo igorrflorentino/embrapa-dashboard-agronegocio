@@ -181,13 +181,39 @@ function semSegundaUF({ uf, nUfs, umNoRanking, fora, abaixo }) {
     : `nenhuma UF no ranking · todas ${motivo}`;
 }
 
+// "UF mais exportadora" with nobody in the ranking (v1.108.41). A UF recorte weighs its UFs
+// against the country's production (decided 2026-12-05), so the floor may leave none there, and
+// the sub says why, as "UF mais interna" does. With nobody below the floor, a dash as before.
+function semPrimeiraUF({ uf, fora, abaixo }) {
+  if (!abaixo) return '—';
+  const motivo = [fora && 'com a produção incompleta', 'com produção pequena demais']
+    .filter(Boolean).join(' ou ');
+  return uf ? `UF ${motivo}` : `nenhuma UF no ranking · todas ${motivo}`;
+}
+
+// The floor note's last sentence when the recorte's own coefficient falls below the floor too
+// (decided 2026-12-05): [one UF, several].
+const PISO_NO_RECORTE = [
+  'O coeficiente desta UF também fica sem número no indicador, como no mapa do recorte Brasil.',
+  'O coeficiente do recorte também fica sem número: a produção somada das UFs fica abaixo do '
+    + 'mesmo piso.',
+];
+
 // The years out of the coefficient (v1.108.41). A code of the agrupamento brought no quantity
 // for the year, and summing the rest would shrink the production: the coefficient would come
-// out larger than it is. The server refuses the year (a gap in the series) and ends the
-// cumulative figures before it; this note says which years and what each one lacks, because
-// nothing disappears silently. An agrupamento with NO code in a survey (carvão vegetal has no
-// PAM) does not show here: it lacks nothing.
-function AnosForaDoCoeficiente({ anos, janela, nome }) {
+// out larger than it is. The server refuses the year (a gap in the series); this note says
+// which years and what each one lacks, because nothing disappears silently. An agrupamento
+// with NO code in a survey (carvão vegetal has no PAM) does not show here: it lacks nothing.
+//
+// In "Brasil" the cumulative figures end before such a year. A UF recorte takes the country's
+// window (decided 2026-12-05), so its refused years may sit inside it, and "out of the
+// cumulative" is not true of them: there the UF's own row is named, below, with its missing
+// years. And a recorte refuses a year for one of two reasons, which `semOperacao` (the
+// recorte's `noOperationYears`) tells apart. Where it exported, the coefficient would come out
+// larger than it is. Where it has no operation registered, nothing exported over a published
+// part above zero would be an exact 0%, so the year is refused only when what IBGE published
+// sums to zero: the coefficient could be 0 ÷ 0.
+function AnosForaDoCoeficiente({ anos, janela, nome, semOperacao, recorte }) {
   if (!anos || !anos.length) return null;
   const porTabela = new Map();
   anos.forEach(({ y, missing }) => (missing || []).forEach((t) => {
@@ -196,15 +222,140 @@ function AnosForaDoCoeficiente({ anos, janela, nome }) {
   const partes = [...porTabela].map(([t, ys]) =>
     `${window.faixasAnosBR(ys)}, sem ${quantidadeDa(nome(t))}`);
   const um = anos.length === 1;
+  const ficam = um ? 'Esse ano fica' : 'Esses anos ficam';
+  const sem = new Set(semOperacao || []);
+  const zeroDiv = recorte ? anos.map(({ y }) => y).filter((y) => sem.has(y)) : [];
+  const maior = anos.map(({ y }) => y).filter((y) => !zeroDiv.includes(y));
+  const MAIOR = 'o coeficiente sairia maior do que o real';
+  const ZERO_DIV = 'o que o IBGE publicou soma zero, e o coeficiente pode ser 0 ÷ 0';
+  let motivo;
+  if (!zeroDiv.length) motivo = `, e ${MAIOR}.`;
+  else if (!maior.length) motivo = `, ${ZERO_DIV}.`;
+  else {
+    motivo = `: em ${window.faixasAnosBR(maior)}, ${MAIOR}; em `
+      + `${window.faixasAnosBR(zeroDiv)}, sem operação registrada, ${ZERO_DIV}.`;
+  }
+  let fim = '.';
+  if (!recorte) {
+    fim = janela ? ` e fora do acumulado (${janela.y0}–${janela.y1}).`
+      : ', e sem ano completo não há acumulado.';
+  }
   return (
     <p className="caption coef-anos-fora" style={{ padding: '10px 4px 2px' }}>
       <strong>{um ? 'Ano fora do coeficiente' : 'Anos fora do coeficiente'}:</strong>{' '}
       {partes.join('; ')}. Sem uma das quantidades que medem este agrupamento, a produção do
-      ano fica incompleta, e o coeficiente sairia maior do que o real.{' '}
-      {um ? 'Esse ano fica' : 'Esses anos ficam'} como lacuna no gráfico
-      {janela
-        ? ` e fora do acumulado (${janela.y0}–${janela.y1}).`
-        : ', e sem ano completo não há acumulado.'}
+      ano fica incompleta{motivo} {ficam} como lacuna no gráfico{fim}
+    </p>
+  );
+}
+
+// Every UF recorte takes the country's years and window (v1.108.41, decided 2026-12-05): the
+// series covers the years in which the country exported some code of the agrupamento, and each
+// UF has the row it has in "Brasil". Before the first of those years a year has no customs row
+// in the country, a missing code rather than a zero, and stays out of the series and of the
+// cumulative figures (açaí: from 2018). One sentence says so, so that a series that starts in
+// 2018 is read for what it is, and the recorte's figure is not taken for another than the
+// map's. With no production over the window there is no coefficient, and it says that too.
+function AnosDoPais({ serie, janela, nacional, plural }) {
+  if (!serie || !serie.length) return null;
+  const a = serie[0].y;
+  const b = serie[serie.length - 1].y;
+  const anos = 'os anos em que o país exportou algum código do agrupamento';
+  const mesmo = plural
+    ? 'cada UF do recorte tem aqui o mesmo coeficiente que no recorte Brasil'
+    : 'o coeficiente desta UF é o mesmo que ela tem no recorte Brasil';
+  let cobre;
+  if (!janela) {
+    cobre = `A série cobre ${anos}, de ${a} a ${b}, e sem ano completo no país não há acumulado.`;
+  } else if (janela.y0 === a && janela.y1 === b) {
+    cobre = `A série e o acumulado cobrem ${anos}, de ${a} a ${b}: ${mesmo}.`;
+  } else {
+    cobre = `A série cobre ${anos}, de ${a} a ${b}, e o acumulado, os anos completos no país `
+      + `(${janela.y0}–${janela.y1}): ${mesmo}.`;
+  }
+  let semProducao = null;
+  if (nacional.production === 0) {
+    const exportou = nacional.exportV > 0;
+    if (plural) {
+      semProducao = exportou
+        ? 'Nesse período as UFs do recorte exportaram, mas não produziram nada: sobre uma '
+          + 'produção zero não há coeficiente.'
+        : 'Nesse período as UFs do recorte não produziram nem exportaram nada: não há '
+          + 'coeficiente.';
+    } else {
+      semProducao = exportou
+        ? 'Nesse período esta UF exportou, mas não produziu nada: sobre uma produção zero '
+          + 'não há coeficiente.'
+        : 'Nesse período esta UF não produziu nem exportou nada: não há coeficiente.';
+    }
+  }
+  return (
+    <p className="caption coef-anos-pais" style={{ padding: '10px 4px 2px' }}>
+      {cobre}{semProducao ? ` ${semProducao}` : ''}
+    </p>
+  );
+}
+
+// The years in which the recorte has no export row (v1.108.41, decided 2026-12-05): the
+// source registers every operation, so the export is a measured zero, and the year is a point
+// of the series like any other, inside the recorte's own span or before or after it. The
+// phrase is the one the COMEX views use for a year with no row ("Nenhuma operação registrada
+// em …"). Each year is 0% over a production above zero, a gap over a production of zero
+// (0 ÷ 0), and refused where the production is incomplete and what IBGE published sums to
+// zero, which `AnosForaDoCoeficiente` names. The server decides each point; this note reads
+// `timeseries` and never re-derives it.
+function AnosSemOperacao({ anos, serie, recusados, plural }) {
+  if (!anos || !anos.length) return null;
+  const v = new Map((serie || []).map((p) => [p.y, p.v]));
+  const fora = new Set((recusados || []).map((p) => p.y));
+  const zero = anos.filter((y) => v.get(y) === 0);
+  const lacuna = anos.filter((y) => v.get(y) == null && !fora.has(y));
+  const um = anos.length === 1;
+  const quem = plural ? 'as UFs do recorte não exportaram' : 'esta UF não exportou';
+  const partes = [];
+  if (zero.length) {
+    let quais = `em ${window.faixasAnosBR(zero)}`;
+    if (zero.length === anos.length) quais = um ? 'desse ano' : 'desses anos';
+    partes.push(`Zero dividido por uma produção acima de zero é zero: o coeficiente ${quais} `
+      + 'é 0%.');
+  }
+  if (lacuna.length) {
+    let quando = `Em ${window.faixasAnosBR(lacuna)}`;
+    if (lacuna.length === anos.length) quando = um ? 'Nesse ano' : 'Nesses anos';
+    const ficam = lacuna.length === 1 ? 'esse ano fica' : 'esses anos ficam';
+    partes.push(`${quando} a produção também é zero, e 0 ÷ 0 não é coeficiente: ${ficam} como `
+      + 'lacuna no gráfico.');
+  }
+  return (
+    <p className="caption coef-sem-operacao" style={{ padding: '10px 4px 2px' }}>
+      <strong>Nenhuma operação registrada em {window.faixasAnosBR(anos)}</strong>:{' '}
+      {um ? 'nesse ano' : 'nesses anos'} {quem} nenhum código do agrupamento, e a exportação é
+      zero.{partes.length ? ` ${partes.join(' ')}` : ''}
+    </p>
+  );
+}
+
+// The years in which the scope exported over a complete production of zero (v1.108.41,
+// decided 2026-12-05). x ÷ 0 is no coefficient, so the year is a gap in the chart, and a gap is
+// never silent: the note names the years. The server lists them
+// (`exportsWithoutProductionYears`, 367 points in 52 UF recortes on prod, 4 of them operations
+// of 0 kg); the view does not
+// re-derive them.
+function AnosExportacaoSemProducao({ anos, recorte, plural }) {
+  if (!anos || !anos.length) return null;
+  const um = anos.length === 1;
+  let quem = 'o país exportou';
+  let para = 'para ele';
+  if (recorte) {
+    quem = plural ? 'as UFs do recorte exportaram' : 'esta UF exportou';
+    para = plural ? 'para elas' : 'para ela';
+  }
+  return (
+    <p className="caption coef-sem-producao" style={{ padding: '10px 4px 2px' }}>
+      <strong>Exportação sem produção em {window.faixasAnosBR(anos)}</strong>:{' '}
+      {um ? 'nesse ano' : 'nesses anos'} {quem} algum código do agrupamento, mas a produção que
+      o IBGE publicou {para} é zero. Exportação dividida por produção zero não é coeficiente:{' '}
+      {um ? 'esse ano fica' : 'esses anos ficam'} como lacuna no gráfico.
     </p>
   );
 }
@@ -235,7 +386,10 @@ const regraZero = (janela) => (
     dado, não zero), e a soma do resto não seria a produção dela. Por isso essas UFs ficam fora
     do ranking e da composição.</>
 );
-function UFsForaDoCoeficiente({ byUf, nome, janela }) {
+// `recorte`: the country's sum, which closes the last list, is no figure of a recorte. A UF
+// recorte takes the country's window (decided 2026-12-05), so its UFs show here with the rows
+// they have in "Brasil", and the recorte's production is refused when one of them is listed.
+function UFsForaDoCoeficiente({ byUf, nome, janela, recorte }) {
   const grupos = new Map();
   (byUf || []).forEach((u) => (u.missing || []).forEach(({ tabela, years }) => {
     const tipo = u.coefPct === 0 ? 'zero' : 'fora';
@@ -259,7 +413,7 @@ function UFsForaDoCoeficiente({ byUf, nome, janela }) {
         itens={g.itens}
         substantivo="UFs"
         regra={ultimoDoTipo
-          ? <>{regra}{i === lista.length - 1
+          ? <>{regra}{i === lista.length - 1 && !recorte
             ? <> A produção do país soma o que o IBGE publicou em cada ano.</> : null}</>
           : null} />
     );
@@ -287,16 +441,35 @@ function ViewExportCoef() {
   const data = window.exportCoefficient(effProduct, uf ? [uf] : undefined);
   const comProducao = data.byUf.filter(u => u.production > 0);
   const nat = data.national || {};
+  // The UFs of the payload's scope, which the server echoes (the selection while it has none).
+  const estados = (data.states || []).length ? data.states : (uf ? [uf] : []);
   // Piso de materialidade sobre a produção (window.materialityFloor, mesma regra do
   // ranking de produtividade — a calibração é que difere, e o porquê está em
   // PRODUCAO_FLOOR). "UF mais exportadora" pergunta quanto do que o estado produz sai
   // do país, e sobre 5 t de produção essa fração não é uma medida: Minas aparecia no
   // topo da castanha-do-pará com 786,0% e 5 t, à frente do Pará com 52,0% e 208 mil t.
-  // The base is the whole scope's production (v1.108.41), not the sum of the rows: a UF out
-  // of the coefficient has no production in its row, and without it the base would shrink
-  // (1,89% in carvão vegetal).
-  const floor = window.materialityFloor(comProducao, 'production',
-    { ...window.PRODUCAO_FLOOR, base: nat.production });
+  // The base is the COUNTRY's production over the window (v1.108.41), not the sum of the rows:
+  // a UF out of the coefficient has no production in its row, and without it the base would
+  // shrink (1,89% in carvão vegetal). The server sends it in every scope (`countryProduction`,
+  // "Brasil"'s `national.production`), because a UF recorte weighed its UFs against its own
+  // production and kept every one, its coefficient with them, where the map leaves them out
+  // (decided 2026-12-05: castanha-do-pará in MG, 825,58% over 5 t). The floor may then leave
+  // nobody in a recorte (`allowEmpty`): its verdict is the map's. Without the field (a server
+  // before it) the base is the scope's own production, as before.
+  const temBaseDoPais = Number.isFinite(data.countryProduction);
+  const piso = {
+    ...window.PRODUCAO_FLOOR,
+    base: temBaseDoPais ? data.countryProduction : nat.production,
+    allowEmpty: temBaseDoPais && estados.length > 0,
+  };
+  const floor = window.materialityFloor(comProducao, 'production', piso);
+  // The recorte's own coefficient is weighed the same way: below the floor it reads "—" with
+  // the reason, as its UF does on the map of "Brasil". A 0% stays, as on the map: zero over any
+  // base is zero, and the floor exists for a non-zero ratio over a small base.
+  const recorteAbaixoDoPiso = estados.length > 0 && temBaseDoPais
+    && Number.isFinite(nat.coefPct) && nat.coefPct !== 0
+    && window.materialityFloor([{ production: nat.production }], 'production', piso)
+      .dropped.length > 0;
   const ranked = floor.kept.slice().sort((a, b) => b.coefPct - a.coefPct);
   const comparavel = new Set(floor.kept.map(u => u.uf));
   const top = ranked[0], bottom = ranked[ranked.length - 1];
@@ -321,11 +494,15 @@ function ViewExportCoef() {
   // Two spans, never hardcoded ("1997–2024"). The chart covers the series; the KPI, the map,
   // the composition and the ranking are CUMULATIVE over `data.window`, which the server
   // chooses (v1.108.41): it stops before a year in which a production code of the
-  // agrupamento has no quantity, so it is no longer derivable from the series once a year is
-  // refused.
+  // agrupamento has no quantity in the country, so it is no longer derivable from the series
+  // once a year is refused. A UF recorte takes the country's series and window (decided
+  // 2026-12-05).
   const coefYears = (data.timeseries || []).map(d => d.y);
   const serieSpan = coefYears.length ? `${coefYears[0]}–${coefYears[coefYears.length - 1]}` : '—';
   const coefWindow = data.window ? `${data.window.y0}–${data.window.y1}` : '—';
+  // The sentence of the country's years speaks only of a payload that carries
+  // `noOperationYears`: a server that has it applies the country's window to every recorte.
+  const paisNoRecorte = estados.length > 0 && Array.isArray(data.noOperationYears);
 
   // O seam recusa com incompatible:true por DOIS motivos distintos, e o pesquisador
   // precisa saber qual: 'familia' (kg ÷ m³ não é fração) e 'sem-ncm' (o agrupamento não
@@ -366,8 +543,18 @@ function ViewExportCoef() {
       <window.LoadErrorNote error={data.loadError} />
 
       <div className="kpi-row">
-        <window.KpiCardSpark label={uf ? `Coeficiente · ${uf}` : 'Coeficiente nacional'} value={data.national.coefPct == null ? '—' : msPct(data.national.coefPct)} sub={`acumulado ${coefWindow} · do produzido vai p/ exportação`} />
-        <window.KpiCardSpark label="UF mais exportadora" value={top?.uf || '—'} sub={top ? `${msPct(top.coefPct)} da produção` : '—'} />
+        <window.KpiCardSpark label={uf ? `Coeficiente · ${uf}` : 'Coeficiente nacional'}
+          value={data.national.coefPct == null || recorteAbaixoDoPiso ? '—' : msPct(data.national.coefPct)}
+          sub={recorteAbaixoDoPiso
+            ? `acumulado ${coefWindow} · produção pequena demais para a fração representar `
+              + (estados.length > 1 ? 'o recorte' : 'a UF')
+            : `acumulado ${coefWindow} · do produzido vai p/ exportação`} />
+        <window.KpiCardSpark label="UF mais exportadora" value={top?.uf || '—'}
+          sub={top ? `${msPct(top.coefPct)} da produção` : semPrimeiraUF({
+            uf,
+            fora: data.byUf.filter((u) => (u.missing || []).length).length,
+            abaixo: floor.dropped.length,
+          })} />
         {ranked.length > 1
           ? <window.KpiCardSpark label="UF mais interna" value={bottom?.uf || '—'} sub={bottom?.coefPct == null ? '—' : `${msPct(bottom.coefPct)} exportado`} />
           : <window.KpiCardSpark label="UF mais interna" value="—"
@@ -379,14 +566,27 @@ function ViewExportCoef() {
         {/* As DUAS metades do denominador. A composição é separável e é o que o
             pesquisador quer ver; a RAZÃO não é — dividir todas as exportações por só
             uma das metades é exatamente o defeito que esta versão corrige. */}
+        {/* A production the server refuses (null: a recorte with an incomplete year in the
+            window, which is the country's; its UF is named below) is a dash, never "— mil t",
+            and the sub says why. */}
         <window.KpiCardSpark
           label="Produção considerada"
-          value={msNum(nat.production) + ' mil t'}
-          sub={subProducao} />
+          value={msUnit(nat.production, '', ' mil t', 0)}
+          sub={nat.production === null ? 'incompleta · falta uma das quantidades' : subProducao} />
       </div>
 
-      <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} nome={nome} />
-      <UFsForaDoCoeficiente byUf={data.byUf} nome={nome} janela={data.window} />
+      {paisNoRecorte && (
+        <AnosDoPais serie={data.timeseries} janela={data.window} nacional={nat}
+          plural={estados.length > 1} />
+      )}
+      <AnosSemOperacao anos={data.noOperationYears} serie={data.timeseries}
+        recusados={data.incompleteYears} plural={estados.length > 1} />
+      <AnosExportacaoSemProducao anos={data.exportsWithoutProductionYears}
+        recorte={estados.length > 0} plural={estados.length > 1} />
+      <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} nome={nome}
+        semOperacao={data.noOperationYears} recorte={estados.length > 0} />
+      <UFsForaDoCoeficiente byUf={data.byUf} nome={nome} janela={data.window}
+        recorte={estados.length > 0} />
 
       <window.MaterialityFloorNote
         dropped={floor.dropped}
@@ -396,13 +596,14 @@ function ViewExportCoef() {
         floorRel={Number.isFinite(floor.total) ? floor.total * window.PRODUCAO_FLOOR.minShare : null}
         titulo="Fora do ranking por produção"
         substantivo="UFs"
-        base="da produção do recorte"
+        base={piso.allowEmpty ? 'da produção do país' : 'da produção do recorte'}
         porque="produção pequena demais para a fração exportada representar o estado"
-        segue={floor.dropped.some((u) => u.coefPct === 0)
+        segue={(floor.dropped.some((u) => u.coefPct === 0)
           ? 'Seguem no mapa em cinza, sem cor de intensidade. As que não exportaram nada '
             + 'aparecem com 0, porque zero dividido por qualquer produção é zero; as outras, '
             + 'sem número.'
-          : 'Seguem no mapa em cinza, sem cor de intensidade.'} />
+          : 'Seguem no mapa em cinza, sem cor de intensidade.')
+          + (recorteAbaixoDoPiso ? ` ${PISO_NO_RECORTE[estados.length > 1 ? 1 : 0]}` : '')} />
 
       <div className="card">
         <window.SectionHeader overline="Orientação exportadora · por UF" title="Quanto da produção de cada estado vai para fora"
@@ -568,7 +769,7 @@ function ViewPriceSpread() {
     return lados.length ? [`${d.y} (${lados.join(' · ')})`] : [];
   });
   // The years a UF's FOB price left the series because it stood on a trickle of exports
-  // (v1.108.35, window.PRICE_SPREAD_FLOOR): the server cuts them and names them here. The
+  // (v1.108.40, window.PRICE_SPREAD_FLOOR): the server cuts them and names them here. The
   // weight is TRUNCATED to one decimal of a tonne: rounding would print 99.959 kg as "100 t"
   // beside the rule that says "below 100 t".
   const fmtPeso = (kg) => {

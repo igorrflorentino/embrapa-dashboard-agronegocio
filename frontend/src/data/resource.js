@@ -59,7 +59,7 @@ export function errorOf(key) {
  *  BFF answers null for a cross series whose banco serves no span, a measurement, while a read
  *  in flight is no answer yet. Reading the in-flight null as data, the Cruzamento wrote "Não há
  *  ano em que todas as séries tenham medida" and offered a ratio "em [unidade vazia]" while its
- *  series loaded (v1.108.39). A producer whose endpoint never answers null can keep inferring
+ *  series loaded (v1.108.42). A producer whose endpoint never answers null can keep inferring
  *  loading from `!errorOf(key)`, as the others do. */
 export function isPending(key) {
   const e = cache.get(key);

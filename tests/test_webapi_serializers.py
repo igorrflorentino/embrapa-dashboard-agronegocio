@@ -544,6 +544,51 @@ def test_serialize_export_coef_leva_a_janela_e_os_anos_recusados():
     vazio = s.serialize_export_coef({"unit": "mil t", "by_uf": [], "timeseries": []})
     assert vazio["window"] is None and vazio["incompleteYears"] == []
     assert vazio["sideTables"] is None
+    # Only a UF recorte has years with no export row (v1.108.41): [] in "Brasil" and empty.
+    assert ec["noOperationYears"] == [] and vazio["noOperationYears"] == []
+    assert "noExports" not in ec
+
+
+def test_serialize_export_coef_leva_os_anos_sem_operacao_do_recorte():
+    """A UF recorte takes the country's years (v1.108.41, decided 2026-12-05): the years in
+    which it has no export row travel, so the view can say why each is 0% (or a gap)."""
+    ec = s.serialize_export_coef(
+        {
+            "unit": "mil t",
+            "by_uf": [],
+            "national": {"production": 4.0, "exportV": 0.0, "coefPct": 0.0},
+            "timeseries": [{"y": 2018, "v": 0.0}, {"y": 2019, "v": 12.5}],
+            "states": ["AC"],
+            "window": {"y0": 2018, "y1": 2019},
+            "incomplete_years": [],
+            "side_tables": {"pevs": ["289"], "pam": []},
+            "no_operation_years": [2018],
+        }
+    )
+    assert ec["noOperationYears"] == [2018]
+    assert ec["timeseries"] == [{"y": 2018, "v": 0.0}, {"y": 2019, "v": 12.5}]
+
+
+def test_serialize_export_coef_leva_a_base_do_piso_e_a_exportacao_sem_producao():
+    """The country's production over the window, the floor's base in every scope, and the years
+    exported over a production of zero travel to the view (v1.108.41, decided 2026-12-05).
+    Absent (a payload with nothing to weigh or name), null and [] — never 0."""
+    ec = s.serialize_export_coef(
+        {
+            "unit": "mil t",
+            "by_uf": [],
+            "national": {"production": 0.005, "exportV": 0.04, "coefPct": 825.58},
+            "timeseries": [{"y": 2022, "v": None}],
+            "states": ["MG"],
+            "window": {"y0": 1997, "y1": 2025},
+            "country_production": 936.1,
+            "exports_without_production_years": [2022, 2023],
+        }
+    )
+    assert ec["countryProduction"] == 936.1
+    assert ec["exportsWithoutProductionYears"] == [2022, 2023]
+    vazio = s.serialize_export_coef({"unit": "mil t", "by_uf": [], "timeseries": []})
+    assert vazio["countryProduction"] is None and vazio["exportsWithoutProductionYears"] == []
 
 
 def test_serialize_value_added_pivots_per_level():
@@ -577,7 +622,7 @@ def test_serialize_value_added_pivots_per_level():
     assert out["byLevel"]["commodity_pura"] == [{"y": 2020, "v": 2.0}]
     assert out["byLevel"]["manufaturado_industrial"] == [{"y": 2020, "v": 3.0}]
     # volume (mil t) + unit price (US$/kg) pivoted alongside, the price with the share of the
-    # level's value behind it (v1.108.35): the screen names it below 90%
+    # level's value behind it (v1.108.40): the screen names it below 90%
     assert out["byLevelWeight"]["commodity_pura"] == [{"y": 2020, "v": 8.0}]
     assert out["byLevelPrice"]["manufaturado_industrial"] == [
         {"y": 2020, "v": 1.5, "pricedShare": 0.8}
@@ -589,7 +634,7 @@ def test_serialize_value_added_pivots_per_level():
 def test_serialize_value_added_zero_fills_absent_level_year():
     """A level present overall but absent in a given year → value and weight 0 in that
     year's slot, so the stacked-area series stays continuous: COMEX records every export, so
-    no row is a measured zero. The PRICE is absent, not 0 (v1.108.35): nothing was sold, and
+    no row is a measured zero. The PRICE is absent, not 0 (v1.108.40): nothing was sold, and
     US$ 0/kg drew a fall of the price line to the floor that never happened."""
     out = s.serialize_value_added(
         {
@@ -841,7 +886,7 @@ def test_serialize_market_nature_empty_is_safe():
 
 
 def _par_do_rendimento(rows: pd.DataFrame) -> pd.DataFrame:
-    """The two halves of the yield, as ``sql.productivity`` returns them since v1.108.35: the
+    """The two halves of the yield, as ``sql.productivity`` returns them since v1.108.40: the
     production and the harvested area of the rows that carry BOTH (``sql._priced_pair``). Each
     fixture row stands for one mart row, so the condition applies to it as the SQL applies it
     to a mart row; ``production_t`` and ``area_harvested_ha`` stay the totals."""

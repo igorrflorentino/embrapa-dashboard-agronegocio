@@ -1,4 +1,4 @@
-// ViewValueAdded.test.jsx — o preço por nível de industrialização (v1.108.35).
+// ViewValueAdded.test.jsx — o preço por nível de industrialização (v1.108.40).
 //
 // O preço de cada nível divide o valor e o peso dos MESMOS embarques, e a parte do valor que o
 // sustenta (`pricedShare`) viaja com o ponto. Abaixo de window.PRICED_SHARE_MIN a tela nomeia o
@@ -120,7 +120,7 @@ describe('ViewValueAdded · o preço por nível', () => {
         { y: 2020, v: 0.11, pricedShare: 1 },
         { y: 2021, v: 0.12, pricedShare: 0.99 },
       ],
-      // Um payload de antes da v1.108.35 não traz a parcela: `undefined < 0.9` não é "baixa".
+      // Um payload de antes da v1.108.40 não traz a parcela: `undefined < 0.9` não é "baixa".
       manufaturado_industrial: [
         { y: 2019, v: 0.3 }, { y: 2020, v: 0.36 }, { y: 2021, v: 0.4 },
       ],

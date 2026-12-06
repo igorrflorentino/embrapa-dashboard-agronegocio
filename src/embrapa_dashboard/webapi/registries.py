@@ -151,7 +151,7 @@ class Banco:
 # Cross-source comparable-metric catalogs (per banco). No metric carries a year window: the
 # window is the banco's SERVED coverage, ``gold_source_metadata`` read by
 # ``seam_base.banco_coverage`` here and by ``/api/source-meta`` in the SPA, and the cross view
-# intersects those across the selected series. Until v1.108.39 each metric carried a literal
+# intersects those across the selected series. Until v1.108.42 each metric carried a literal
 # ``years`` pair, in this file and in ``frontend/src/ui/bancos.js``, and the literals froze at
 # the year they were typed and disagreed with each other: COMEX stopped at 2024 with 2025
 # complete in Gold, COMTRADE read 1989–2024 here and 2000–2025 there, the world exports

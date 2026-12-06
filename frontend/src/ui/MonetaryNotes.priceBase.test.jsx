@@ -135,7 +135,7 @@ describe('PriceBaseSkewNote — duas leituras, dois meses', () => {
   });
 });
 
-// ── O que é o valor de uma série do Cruzamento (v1.108.39) ──────────────────────────────────
+// ── O que é o valor de uma série do Cruzamento (v1.108.42) ──────────────────────────────────
 // O Cruzamento não segue a faixa: o servidor fixa a convenção de cada série e diz a coluna que
 // leu (`valueColumn`). As frases saem dela, e de mais nada: um `priceBase` nulo sozinho é tanto o
 // de uma série nominal quanto o de uma corrigida cujas tabelas ainda não têm as colunas de mês.

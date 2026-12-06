@@ -57,7 +57,7 @@ function ViewValueAdded() {
   // in its line), never US$ 0/kg: the 0 drew a fall to the floor that never happened.
   const priceSeries = mkSeries(data.byLevelPrice);
 
-  // Each level's price divides the value and the weight of the SAME shipments (v1.108.35), so
+  // Each level's price divides the value and the weight of the SAME shipments (v1.108.40), so
   // a level-year whose shipments with both measures hold too little of its value says so, as
   // Preço: porteira vs. FOB does (window.PRICED_SHARE_MIN). None does today: no COMEX
   // shipment has a value without a weight.

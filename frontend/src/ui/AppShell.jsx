@@ -254,7 +254,7 @@ function AppShell({
   // view ('cross_source') is described by the chosen series.
   const isPickerCite = activeView2?.id === 'cross_source';
   // What the Cruzamento draws, read through the SAME call the view draws with
-  // (window.crossReading, v1.108.39): the same series requests, so the same cached responses.
+  // (window.crossReading, v1.108.42): the same series requests, so the same cached responses.
   // Until then this reference wrote the active banco's period ("1986–2025" over a 1997–2025
   // comparison) and the global convention ("BRL · Nominal · t · m³") over a PEVS series the
   // BFF always serves corrected by the IPCA, beside trade series in declared dollars and in
@@ -357,7 +357,9 @@ function AppShell({
   if (_comparados) {
     if (_comparados.length) scopeBits.push(`Territórios comparados: ${_comparados.join(', ')}`);
   } else if (summary?.geoApplies && summary?.geo) {
-    scopeBits.push(`Território: ${summary.geo}`);
+    // The chip counts past two names. The reference leaves the screen alone, so a recorte
+    // below the UF goes in full: `geoLonga`, published beside the chip (v1.108.39).
+    scopeBits.push(`Território: ${summary.geoLonga || summary.geo}`);
   }
   if (summary?.flags && summary.flags.length && summary.quality) scopeBits.push(`Qualidade: ${summary.quality}`);
   const scopeStr = scopeBits.length ? `${scopeBits.join('. ')}. ` : '';

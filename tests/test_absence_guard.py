@@ -42,7 +42,7 @@ _TOTAL_MASCARADO = re.compile(r"^\s*\w+ = [^\n]*\bor\s+1(?:\.0)?\b")
 # (`float(getattr(r, "v", None) or 0)`). `int(... or 0)` fica de fora: é contagem.
 _ZERO_COERCION = re.compile(r"\bfloat\(\s*(?:[^()\n]|\([^()\n]*\))*?\bor\s+0(?:\.0)?\s*\)")
 # `d.get(chave, 0)` — a ausência vira zero na LEITURA de um mapa. Foi a forma do pivô do
-# Valor agregado até a v1.108.35 (`r["levels"].get(lvl, {}).get(metric, 0)`): um nível sem
+# Valor agregado até a v1.108.40 (`r["levels"].get(lvl, {}).get(metric, 0)`): um nível sem
 # exportação num ano ganhava preço de US$ 0/kg, e a linha do preço caía ao chão em 4.172
 # nível-anos dos recortes da tela. O `d.get("premium", 0.0)` ao lado tinha a mesma forma sem
 # o mesmo efeito: o seam sempre manda a chave, e o zero só valeria para um payload sem ela.
@@ -89,11 +89,13 @@ PERMITIDOS: list[tuple[str, str]] = [
     ),
     # ── Os `float(x or 0)` que são TOTAIS, não pontos nem razões ────────────────
     (
-        "exp_by_uf = {r.state_acronym: float(r.total_weight_kg or 0) / 1e6",
+        "r.state_acronym: float(measures.present(r.total_weight_kg) or 0) / 1e6 for r in exp",
         "seam_cross._export_coef_by_uf: peso exportado por UF, um TOTAL que entra no "
         "numerador do coeficiente. O COMEX não tem linha com peso NULL (0 em toda a história, "
-        "medido na auditoria de 2026-09-24), e uma UF sem exportação exportou zero de fato. "
-        "A razão continua passando por pct_present.",
+        "medido na auditoria de 2026-09-24). Se tiver, a UF entra em _ufs_sem_peso, e toda "
+        "afirmação de 0% que a lê recusa (_coeficiente, v1.108.41). O measures.present faz o "
+        "NaN, que é como o BigQuery devolve o NULL, virar 0 neste total em vez de NaN no "
+        "exportV. A razão continua passando por pct_present.",
     ),
     (
         "agg[key] = agg.get(key, 0.0) + float(r.value_usd or 0)",
@@ -121,7 +123,7 @@ PERMITIDOS: list[tuple[str, str]] = [
         "descartar meses de zero medido. O fallback só dispara para um mês sem nenhuma "
         "observação em ano nenhum — caso em que o gráfico já não tem o que desenhar.",
     ),
-    # ── Os `.get(chave, 0)` cujo zero é MEDIDO (v1.108.35) ─────────────────────────
+    # ── Os `.get(chave, 0)` cujo zero é MEDIDO (v1.108.40) ─────────────────────────
     (
         'row[flag] = slot["counts"].get(flag, 0.0) / total',
         "serializers._quality_by_product: a fração de cada etiqueta é CONTAGEM de linhas ÷ "
@@ -187,7 +189,7 @@ def test_a_regex_do_or_zero_pega_as_formas_conhecidas(linha: str, pega: bool) ->
 @pytest.mark.parametrize(
     ("linha", "pega"),
     [
-        # A forma do pivô do Valor agregado até a v1.108.35, e o prêmio ao lado dela.
+        # A forma do pivô do Valor agregado até a v1.108.40, e o prêmio ao lado dela.
         ('lvl: [{"y": r["y"], "v": r["levels"].get(lvl, {}).get(metric, 0)} for r in s]', True),
         ('"premium": d.get("premium", 0.0),', True),
         ("series = [{m: acc[y].get(m, 0.0) for m in markets}]", True),

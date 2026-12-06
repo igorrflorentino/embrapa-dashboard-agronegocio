@@ -131,7 +131,7 @@ def materiality_floor_against_whole(
     years of ONE scope, each measured against the whole it is part of.
 
     The same two tests, and passing ONE is enough; an unconfigured test is NON-EXISTENT. The
-    first use is the FOB price of a UF in Preço: porteira vs. FOB (v1.108.35): a row is a
+    first use is the FOB price of a UF in Preço: porteira vs. FOB (v1.108.40): a row is a
     year, ``key`` the weight behind the UF's price and ``whole_key`` what Brazil exported of
     the same agrupamento that year. Two differences from the ranking floor, both deliberate:
 

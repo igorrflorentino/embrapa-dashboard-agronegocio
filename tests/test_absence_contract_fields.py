@@ -30,10 +30,12 @@ _WEBAPI = _RAIZ / "src" / "embrapa_dashboard" / "webapi"
 _JS = _RAIZ / "frontend" / "src" / "ui" / "absenceGuard.test.js"
 
 # As funções que preservam a ausência devolvendo None. Uma chave cujo valor sai de qualquer
-# uma delas pode chegar ao JS como `null`. `present` e `scale_present` entraram na v1.108.35,
+# uma delas pode chegar ao JS como `null`. `present` e `scale_present` entraram na v1.108.40,
 # quando o peso por nível do Valor agregado (`w`) passou a sair de `scale_present`: até então
-# nenhuma chave de contrato saía delas, e a lista não fazia falta.
-_FUNCOES = frozenset({"_measure", "_measure_scaled", "_yield"})
+# nenhuma chave de contrato saía delas, e a lista não fazia falta. `_coeficiente` entrou na
+# v1.108.41: é a regra única do coeficiente de exportação (seam_cross), por onde o `coefPct` da
+# linha por UF e do total passou a sair, e devolve None onde não há coeficiente.
+_FUNCOES = frozenset({"_measure", "_measure_scaled", "_yield", "_coeficiente"})
 _METODOS = frozenset(
     {
         ("measures", "ratio_present"),

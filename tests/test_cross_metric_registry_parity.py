@@ -1,7 +1,7 @@
 """The cross metrics: the same in both registries, and no year window in either.
 
 "Cruzamento de fontes" draws its chips from ``frontend/src/ui/bancos.js``, and the BFF serves
-the series from ``webapi/registries.py``. Until v1.108.39 every metric in both files carried a
+the series from ``webapi/registries.py``. Until v1.108.42 every metric in both files carried a
 literal ``years`` pair, and the comparable window intersected them. The literals froze where
 they were typed, and drifted apart. Measured on prod 2026-11-29 against what Gold serves:
 
