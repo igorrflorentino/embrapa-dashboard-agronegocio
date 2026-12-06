@@ -114,6 +114,56 @@ sempre". O comércio do COMEX e do COMTRADE passa a vir em US$ corrigidos pelo C
   varredura do seam, agora com as metades declaradas e as corrigidas). `npm run lint`, `npm run
   build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
 
+### Validação
+- **Lido na tela, em 2026-12-06, de 20:53 a 21:01 UTC**, numa prévia local contra a produção (só
+  leitura), com o mesmo método das leituras do #628: o painel da base `bf75782` e o desta versão
+  (84e2d0b) servidos lado a lado, cada um montado da sua árvore e com o seu servidor; cada leitura
+  é o texto que a tela desenha, lido até duas leituras seguidas saírem iguais. Cinco cenas do
+  Cruzamento entre fontes, uma leitura de cada lado, 10 leituras. `bf75782` é uma árvore, não um
+  commit: a que `git merge-tree --write-tree 91ecab9 3984686` escreve, a ponta do #628 (já com o
+  #636 em 22129e7) mesclada com a ponta nova do #636. O código é a mesclagem automática, e o único
+  conflito, no CHANGELOG, ficou com os marcadores, que nenhuma tela lida mostra.
+- **O que muda foi listado antes da leitura, célula a célula: 111 células e 245 pontos do
+  gráfico.** A leitura achou exatamente esses, com os valores listados, e nenhum outro. A lista e a
+  expectativa de cada lado saíram do mesmo painel montado num navegador simulado (`jsdom`, com o
+  Plotly substituído), contra a mesma base. As 10 leituras batem com a expectativa em todas as
+  células e pontos, também nos que não mudam (de 128 a 144 células e de 58 a 90 pontos por
+  leitura). Os pedidos de cada lado foram só ao servidor dele, e nenhum falhou.
+
+  | cena | base `bf75782` (US$ declarados) | esta versão (CPI, a preços de outubro de 2026) |
+  |---|---|---|
+  | a abertura, `?v=cross_source`: valor exportado (COMEX), 1997–2025 | 7,49 → 66,6 US$ bi, +788%, +8,1% ao ano, 888,46 na base 100 em 2025 | 15,8 → 69,7 US$ bi, +342%, +5,5% ao ano, 442,39 |
+  | preço de exportação (COMEX), 1997–2025 | 0,32 → 0,37 US$/kg, +13%, +0,4% ao ano, 112,89 | 0,68 → 0,38 US$/kg, −44%, −2,0% ao ano, 56,21 |
+  | valor exportado do COMEX e do COMTRADE (BR) e exportação mundial, 2000–2025 | +995%, +996% e +273% | +486%, +486% e +99% |
+  | Pará, 1997–2025: valor exportado e preço de exportação | +758% e −14% | +328% e −57% |
+  | COMEX até 2026: preço de exportação e valor exportado | +24% e +775% | −40% e +321% |
+
+  Em todas as cenas:
+  - a legenda das séries do comércio troca "valores nominais" por "corrigido pelo CPI, a preços de
+    outubro de 2026" ("MDIC COMEX · US$ bi · corrigido pelo CPI, a preços de outubro de 2026"), e a
+    nota dos valores nominais sai;
+  - as seis dicas do comércio no seletor de séries também: "Soma do valor FOB das exportações,
+    corrigido pelo CPI, a preços de outubro de 2026 · valor monetário", onde se lia "Soma do valor
+    FOB das exportações, valores nominais · valor monetário";
+  - o valor da extração vegetal (PEVS) não muda: na abertura, −29%, −1,2% ao ano e 71,11 na base
+    100 em 2025; no Pará, −26%;
+  - a nota da lacuna do CPI não aparece, como previsto: nenhum ano tem lacuna hoje.
+
+  A citação da abertura troca "Valor exportado (FOB) (MDIC COMEX) em US$ bi, valores nominais." por
+  "Valor exportado (FOB) (MDIC COMEX) em US$ bi, corrigido pelo CPI, a preços de outubro de 2026.",
+  e o "Recorte: 1997–2025." e a convenção do PEVS ficam. Em "COMEX até 2026", o ano de 2026 segue
+  marcado "(parcial)" nos dois lados.
+
+  Cada número da tela é o arredondamento do que o leitor do servidor mediu (a tabela de
+  "Mudado"): a tabela de métricas escreve a variação sem casas e o CAGR com uma (+342% e +5,5% ao
+  ano, de 342,4% e 5,45%), e o gráfico, a base 100 com duas (442,39, de 442,4).
+- **Estas leituras valem para a árvore com o #636 inteiro.** Depois de 3984686, o #636 ganhou cinco
+  commits, até 9ddcf4c. Eles mexem só no coeficiente de exportação: no servidor, em
+  `export_coefficient`, nas funções que só ele chama e em `serialize_export_coef`; no painel, em
+  `ViewExportCoef`, no tipo `ExportCoefficient` do contrato e em `materialityFloor`, que ganha a
+  opção `allowEmpty`, desligada por padrão, e que o Cruzamento não chama. `cross_series` só
+  alcança, no mesmo arquivo, funções que eles não mudam.
+
 ### Custo (BigQuery)
 - **Cada leitura do COMTRADE no Cruzamento lê mais colunas**: a corrigida, a declarada (a cobertura)
   e o mês-base, onde lia uma. Pela simulação gratuita (`dry run`): Valor exportado (BR) 62,9 → 97,5
@@ -123,6 +173,9 @@ sempre". O comércio do COMEX e do COMTRADE passa a vir em US$ corrigidos pelo C
 - O trabalho desta versão faturou 535,0 MB: a medição de antes, 167,0 MB em 17 consultas (algumas
   acharam o cache do BigQuery), e a de depois, 368,0 MB em 18. As consultas que mediram esse custo
   faturaram 0,0 MB, e a simulação não fatura. Os testes unitários não leem a base.
+- **As leituras de tela (Validação) faturaram 0,0 MB**: elas e as do #628, de 20:52 a 21:02 UTC de
+  2026-12-06, fizeram 545 consultas, todas achadas no cache do BigQuery. O custo de prepará-las,
+  para as duas versões, está na entrada do #628.
 
 ### Notas
 - Vem empilhada sobre a v1.108.39 (#628) e a v1.108.41 (#636), que ainda não estão no `main`: a
