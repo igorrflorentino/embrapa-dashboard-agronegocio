@@ -940,7 +940,7 @@ def _export_price_halves(rows):
     """A stand-in for ``seam_base._export_price_halves``: the frame the SQL returns, one row
     per year — the value of every shipment and the two halves of the price, which exist
     together or not at all (``sql._priced_pair``), and the weight of every shipment
-    (``total_qty``, v1.108.35). A row of four takes the priced weight for that total, as when
+    (``total_qty``, v1.108.40). A row of four takes the priced weight for that total, as when
     every weighed shipment also has a value."""
     cols = ["reference_year", "total_value", "priced_value", "priced_qty", "total_qty"]
     df = pd.DataFrame([r if len(r) == 5 else (*r, r[3]) for r in rows], columns=cols)
@@ -1544,7 +1544,7 @@ def test_value_added_batches_codes_per_level(monkeypatch):
     out = seam.value_added()
 
     # ONE read per present level — flat in the number of codes — that brings the value, the
-    # weight and the two halves of the price together (v1.108.35; it was two series).
+    # weight and the two halves of the price together (v1.108.40; it was two series).
     assert calls == [("A", "B"), ("C",)]
     assert out["n_codes"] == 3
     assert out["levels"] == ["commodity_pura", "manufaturado_industrial"]  # ordinal order

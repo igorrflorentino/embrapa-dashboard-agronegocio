@@ -1247,7 +1247,7 @@ def test_products_ranks_units_in_a_total_order(table, code_col, name_col, flags)
     ]
     # The candidates ARE the distinct units: the group that counts unit_rows is the struct.
     assert f"group by {code_col}, family, base_unit, unit_native" in query
-    # It counts rows of the analytical base, not of the mart (v1.108.35): since v1.108.33 one
+    # It counts rows of the analytical base, not of the mart (v1.108.40): since v1.108.33 one
     # Gold group can fold into two mart rows (absent_measures), and count(*) added one for it.
     assert "sum(source_rows)         as unit_rows" in query
     assert "count(*)" not in query
@@ -1276,7 +1276,7 @@ def test_product_timeseries_ranks_the_years_family_by_the_products_rule():
     family_rank = ["(family is null or family = 'desconhecida')", "family_rows desc", "family"]
     assert series_rank == family_rank
     assert products_rank[:3] == family_rank
-    # The window counts Gold rows, as products does (v1.108.35), never the mart's rows.
+    # The window counts Gold rows, as products does (v1.108.40), never the mart's rows.
     plain = " ".join(query.split())
     window = (
         "sum(source_rows) over ( partition by cmd_code, reference_year, family ) as family_rows"

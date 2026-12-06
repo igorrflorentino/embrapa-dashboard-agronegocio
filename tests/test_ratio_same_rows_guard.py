@@ -32,10 +32,10 @@ O lado Python desta regra não é textual e mora em ``tests/test_gate_price_pair
 lá duas somas LENIENTES independentes (``sumPresent`` soma os presentes de propósito, e
 está certo num total) viravam as metades de uma razão.
 
-A terceira parte deste arquivo (v1.108.35) lê o servidor: nenhuma função lê as duas metades
+A terceira parte deste arquivo (v1.108.40) lê o servidor: nenhuma função lê as duas metades
 de um preço como duas séries cruzadas (``<banco>:<fluxo>_value`` e ``<banco>:<fluxo>_weight``),
 cada uma somando as próprias linhas. Era assim que o Valor agregado dividia o valor exportado
-de cada nível de industrialização pelo peso até a v1.108.35.
+de cada nível de industrialização pelo peso até a v1.108.40.
 """
 
 from __future__ import annotations
@@ -345,7 +345,7 @@ _GERADO = {
         )[0]
     ],
     # O rendimento (kg/ha) é um preço de outra coisa: produção ÷ área colhida, desde a
-    # v1.108.35 sob a mesma condição na linha da tabela pré-agregada.
+    # v1.108.40 sob a mesma condição na linha da tabela pré-agregada.
     "productivity": [
         sql.productivity("p.d.t", product_code="40124")[0],
         sql.productivity(
@@ -426,7 +426,7 @@ def test_a_varredura_de_pares_APROVA_o_par_escrito_a_mao():
     assert par_coerente(lados["value"], lados["qty"])
 
 
-# ── As metades lidas como DUAS séries: a forma do Valor agregado até a v1.108.35 ─────────
+# ── As metades lidas como DUAS séries: a forma do Valor agregado até a v1.108.40 ─────────
 
 _WEBAPI = _RAIZ / "src" / "embrapa_dashboard" / "webapi"
 # Uma série cruzada se chama "<banco>:<métrica>" (``gateway._CROSS_METRICS``). O valor e o
@@ -482,7 +482,7 @@ def test_a_varredura_de_series_enxerga_as_leituras_do_servidor():
 
 
 def test_a_varredura_de_series_REPROVA_a_forma_do_valor_agregado():
-    """A forma de ``_value_added_accumulate`` até a v1.108.35, como estava no main."""
+    """A forma de ``_value_added_accumulate`` até a v1.108.40, como estava no main."""
     antes = """
 def _value_added_accumulate(by_level, uf_codes=()):
     for lvl in CUR_LEVELS:

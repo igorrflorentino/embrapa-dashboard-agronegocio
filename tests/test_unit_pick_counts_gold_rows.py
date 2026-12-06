@@ -1,8 +1,8 @@
-"""The unit and the family of a product are picked by rows of the analytical base (v1.108.35).
+"""The unit and the family of a product are picked by rows of the analytical base (v1.108.40).
 
 ``products`` names a code's unit, and ``product_timeseries`` each year's family, by the rule
 ``sql._FAMILY_RANK``: a known family first, then the one with the most rows, then the unit with
-the most rows inside it. Until v1.108.35 "rows" were the MART's rows (``count(*)``). A mart row
+the most rows inside it. Until v1.108.40 "rows" were the MART's rows (``count(*)``). A mart row
 folds many Gold rows, and since v1.108.33 one Gold group can fold into two mart rows (the
 ``absent_measures`` column splits the rows that disagree on which measures they have), so a
 split added one to its unit's count. Now the count is ``sum(source_rows)``, the Gold rows.

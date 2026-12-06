@@ -129,7 +129,7 @@ class PricedYear(NamedTuple):
     which no row carries both measures has no price, never a price of 0.
 
     ``priced_qty`` is the base of the price in the reader's own unit (kg for COMEX): what a
-    materiality floor measures (v1.108.35). ``total_qty`` is the year's whole quantity, over
+    materiality floor measures (v1.108.40). ``total_qty`` is the year's whole quantity, over
     its own rows: a total to show beside the value, never a half of the price. Both are
     filled by the export reader; the farm-gate side, which needs neither, leaves them None.
     """

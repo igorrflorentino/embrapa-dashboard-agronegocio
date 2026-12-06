@@ -1,4 +1,4 @@
-"""Em "Preço: porteira vs. FOB", o preço FOB de uma UF só entra sobre uma base (v1.108.35).
+"""Em "Preço: porteira vs. FOB", o preço FOB de uma UF só entra sobre uma base (v1.108.40).
 
 O preço FOB de uma UF divide o que ela exportou pelo que pesou, e sobre poucos quilos isso é
 uma amostra, não um preço: a soja de Pernambuco em 2021 foi 2 kg por US$ 276, US$ 138/kg contra

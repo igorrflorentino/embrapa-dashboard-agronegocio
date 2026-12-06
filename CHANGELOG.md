@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.35] - 2026-12-04
+## [1.108.40] - 2026-12-06
 
 **Os últimos preços que dividiam somas independentes passam a dividir as metades das mesmas linhas,
 e o preço FOB de uma UF só entra na comparação sobre uma base de exportação.** Fecha o segundo e o

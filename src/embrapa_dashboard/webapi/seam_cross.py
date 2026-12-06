@@ -725,7 +725,7 @@ def _gate_price_by_year(
     return out
 
 
-# The materiality floor of the FOB price in a UF scope (v1.108.35), in kg, the unit of the
+# The materiality floor of the FOB price in a UF scope (v1.108.40), in kg, the unit of the
 # weight behind the price. A UF's FOB price divides what the UF exported by what it weighed,
 # and over a few kilos that is a sample, not a price: soja in Pernambuco, 2021, was 2 kg for
 # US$ 276, US$ 138/kg against US$ 0,37/kg at the farm gate, a multiplier of 372.

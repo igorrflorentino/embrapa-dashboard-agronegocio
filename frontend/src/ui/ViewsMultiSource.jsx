@@ -333,7 +333,7 @@ function ViewPriceSpread() {
     return lados.length ? [`${d.y} (${lados.join(' · ')})`] : [];
   });
   // The years a UF's FOB price left the series because it stood on a trickle of exports
-  // (v1.108.35, window.PRICE_SPREAD_FLOOR): the server cuts them and names them here. The
+  // (v1.108.40, window.PRICE_SPREAD_FLOOR): the server cuts them and names them here. The
   // weight is TRUNCATED to one decimal of a tonne: rounding would print 99.959 kg as "100 t"
   // beside the rule that says "below 100 t".
   const fmtPeso = (kg) => {
