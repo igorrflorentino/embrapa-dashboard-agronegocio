@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.40] - 2026-12-06
+## [1.108.43] - 2026-12-06
 
 **Comparativo entre territórios: um ano sem registro é lacuna, não zero.** A perspectiva
 desenhava 0 num ano em que o lugar não tem linha nenhuma, por uma decisão escrita no código (o
@@ -287,9 +287,27 @@ mostrou: o lugar ou produto sem dado desde o corte da moeda também tirava o ano
   - A correção está nesta versão (ver Corrigido) e muda três dessas cenas: as duas de Roraima e,
     na do MDIC COMEX, uma célula. O 08052000 lia "US$ 26.405" sob "Magnitude (2024)", e esse é o
     valor exportado em 2016, a última linha dele (medido na produção, só leitura); agora lê "—".
-    As três cenas ainda não foram relidas com a correção.
+    As três foram relidas com a correção (abaixo).
   - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
     computador local.
+- Relido em 2026-12-06, entre 23h27 e 23h31 UTC, com o código desta versão completo, que traz a
+  correção do vizinho de Roraima e o `main` b13fa15 por merge, ao lado do `main` b13fa15, numa
+  prévia local, contra a produção (só leitura), sem build no meio. São 12 cenas: as 11 de antes e
+  uma nova, Roraima no Comparativo entre produtos. Cada uma trazia, escrito antes da leitura, o que
+  se esperava ler nos dois lados: as 24 leituras conferiram, e em cada uma das 12 telas desta
+  versão mudou exatamente o número de leituras previsto.
+  - Em oito cenas, a diferença entre os dois lados, no texto inteiro da tela e nos pontos dos
+    gráficos, é idêntica à da releitura das 19h15.
+  - As outras quatro são as três que a correção muda e a nova:
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | soja (PAM), Roraima e Mato Grosso, de 1985 a 1993, em Valores | Roraima em 0 em 1993, ano sem linha; na tabela, "R$ 0" e "0%"; Mato Grosso com "—" na variação, sem nota | lacuna em 1993; a legenda diz "Roraima · sem dado desde 1993", e a coluna, "Variação acumulada (desde 1993)"; na tabela, "—" nas duas células de Roraima; Mato Grosso segue com "—", e a nota abaixo da tabela diz por quê: "1993 é o único ano da janela na moeda atual: …" | 6 |
+  | o mesmo par, no índice | "Índice · sem ano-base comum" e os eixos sem linha nenhuma; na tabela, "R$ 0" e "0%" | "Índice · base 100 em 1993" e Mato Grosso em 100, um ponto só, com o marcador de ponto isolado; a legenda, a coluna, a nota e a tabela como em Valores | 9 |
+  | MDIC COMEX, exportação, 08052000 e 08052100, de 2010 a 2024 | os eixos sem linha nenhuma, com o rótulo "índice (—=100)"; o 08052000 com "US$ 26.405" sob "Magnitude (2024)" | "Nenhum ano de 2010–2024 serve de base 100: …" no lugar do gráfico; o 08052000 com "—" | 6 |
+  | Comparativo entre produtos, PAM, Roraima, soja e milho, de 1985 a 1993, em R$ nominais | os eixos sem linha nenhuma, com o rótulo "índice (—=100)"; sob "Magnitude (1993)", "R$ 277" no milho e "R$ 0" na soja, os valores de 1992 | nenhum gráfico, e a lista "Sem valor desde 1993: Soja (em grão), Milho (em grão). …" nomeia os dois; sob "Magnitude (1993)", "—" nos dois | 8 |
+
+  - As leituras dos dois lados estão na pasta de notas das sessões, no computador local.
 
 ### Notas
 - O comentário do `presentes`, no Perfil do produto, foi reescrito. Dizia que o minigráfico
