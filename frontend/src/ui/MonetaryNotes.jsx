@@ -85,9 +85,9 @@ window.cambioDe = (pb) => {
   return d ? `ao câmbio de ${d[3]}/${d[2]}/${d[1]}` : 'ao câmbio mais recente';
 };
 
-// ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.39) ──────────────────────
+// ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.40) ──────────────────────
 // O Cruzamento não segue a convenção da faixa: o servidor fixa a de cada série (o valor do
-// PEVS em R$ corrigidos pelo IPCA; o do comércio nos US$ declarados). Até a v1.108.39 a
+// PEVS em R$ corrigidos pelo IPCA; o do comércio nos US$ declarados). Até a v1.108.40 a
 // referência escrevia a convenção global, "Nominal", sobre a série corrigida. Estas frases
 // saem da PRÓPRIA resposta da série: `valueColumn`, a coluna que o servidor leu, e o mês do
 // `priceBase`. Um `priceBase` nulo sozinho NÃO quer dizer nominal: é também o de uma série

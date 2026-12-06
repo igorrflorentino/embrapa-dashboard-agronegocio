@@ -1570,7 +1570,7 @@ def cross_value_column(metric: str) -> str | None:
 
     The cross series payload names it, so the screen can say what the number is even where
     no price base dates it: a null ``priceBase`` reads the same for a nominal series and for
-    a corrected one whose tables lack the base columns (v1.108.39).
+    a corrected one whose tables lack the base columns (v1.108.40).
     """
     spec = _CROSS_METRICS.get(metric)
     if spec is None:

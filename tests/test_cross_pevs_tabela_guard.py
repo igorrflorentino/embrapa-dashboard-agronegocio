@@ -143,7 +143,7 @@ _PRODUCT_TS = pd.DataFrame(
     ]
 )
 # The banco's served span (gold_source_metadata), which windows every cross series since
-# v1.108.39. It is PROVENANCE — one row per source, a banco has no table to pin — so the sweep
+# v1.108.40. It is PROVENANCE — one row per source, a banco has no table to pin — so the sweep
 # records it and exempts it by name, and every other read still has to carry the metric's table.
 _SOURCE_META = pd.DataFrame([{"source": "ibge_pevs", "year_start": 1986, "year_end": 2025}])
 _PROVENANCE_READS = {"fetch_source_metadata"}

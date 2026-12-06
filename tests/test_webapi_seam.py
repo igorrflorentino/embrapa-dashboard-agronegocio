@@ -2703,7 +2703,7 @@ def test_cross_series_none_for_unknown_metric():
     assert seam.cross_series("sefaz_nfe", "exp_value") is None
 
 
-# The window of a cross series is its banco's SERVED span, gold_source_metadata (v1.108.39).
+# The window of a cross series is its banco's SERVED span, gold_source_metadata (v1.108.40).
 # These are the spans prod served on 2026-11-29; the literals they replace said COMEX 1997–2024,
 # COMTRADE 1989–2024 and the world total 2022–2023.
 _SERVED = {"ibge_pevs": (1986, 2025), "mdic_comex": (1997, 2026), "un_comtrade": (2000, 2025)}
@@ -2852,7 +2852,7 @@ def test_cross_series_comex_exp_value_scales_to_bi(monkeypatch):
     assert out["unit"] == "US$ bi" and out["points"] == [{"y": 2022, "v": 3.0}]
 
 
-# ── valueColumn: what a cross series' value IS (v1.108.39) ─────────────────────────────────
+# ── valueColumn: what a cross series' value IS (v1.108.40) ─────────────────────────────────
 # The Cruzamento does not follow the strip's convention: each series is read in a convention the
 # BFF fixes (the PEVS value corrected by the IPCA, the trade in declared dollars). `priceBase`
 # alone cannot tell the screen which: it is null for a nominal series AND for a corrected one

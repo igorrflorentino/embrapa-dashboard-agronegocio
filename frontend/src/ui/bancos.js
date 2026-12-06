@@ -130,7 +130,7 @@ window.BANCOS = [
     // dimension (currency / mass / volume / ratio) so the cross view knows
     // which series can share an axis or form a ratio. No metric carries a year
     // window: the cross view intersects the SERVED coverage of the selected series'
-    // bancos (/api/source-meta, see window.crossCommonWindow). Until v1.108.39 each
+    // bancos (/api/source-meta, see window.crossCommonWindow). Until v1.108.40 each
     // metric carried a literal `years` pair here and in registries.py, and the literals
     // froze where they were typed (COMEX ended in 2024 with 2025 complete in Gold);
     // tests/test_cross_metric_registry_parity.py keeps both registries free of them.
@@ -334,7 +334,7 @@ window.BANCOS = [
     // (docs/comtrade_world_backfill.md). Its reporter count is uneven, though — 166
     // exporting reporters at the most, 91 in 2017, 143 in 2024, 126 in 2025 (measured
     // 2026-11-29) — and the cross window does not hide those years. The metrics below
-    // carry no year window (v1.108.39): the Python registry kept world_exp at
+    // carry no year window (v1.108.40): the Python registry kept world_exp at
     // [2022, 2023] long after the backfill, and Brazil's own series at 1989–2024 while
     // this file said 2000–2025.
     // Country → country flows. Product (HS6), flow, partner, quality.

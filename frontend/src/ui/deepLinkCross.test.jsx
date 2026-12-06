@@ -13,7 +13,7 @@
 // The registry (bancos.js), the menu (views.js), the decoder (urlState.js), the view and its rule
 // (ViewCrossSource.jsx), the producer (data/producers.js, over the real resource cache) and the
 // provenance store (data/dataStore.js, whose /api/source-meta read gives the comparable window
-// since v1.108.39) are all the REAL modules. Only the network (fetch) and the drawing atoms are
+// since v1.108.40) are all the REAL modules. Only the network (fetch) and the drawing atoms are
 // stubbed.
 
 import * as React from 'react';
@@ -125,7 +125,7 @@ describe('?xm= — the mode is one of the three the view draws', () => {
   });
 });
 
-// Until v1.108.39 the mode and the window were read only beside `?xs=`: a link carrying them
+// Until v1.108.40 the mode and the window were read only beside `?xs=`: a link carrying them
 // alone opened the default comparison in base 100 over the whole window, whatever it asked.
 describe('?xm=, ?xy0= and ?xy1= without ?xs= still open what they ask', () => {
   it('the mode alone: the default series, in that mode, with nothing named as left out', () => {
@@ -151,7 +151,7 @@ describe('?xm=, ?xy0= and ?xy1= without ?xs= still open what they ask', () => {
   });
 });
 
-// The UF the series are cut to travels as `?xu=` since v1.108.39. It was the view's own state:
+// The UF the series are cut to travels as `?xu=` since v1.108.40. It was the view's own state:
 // the reference left it out, and its "Disponível em" reopened a Cruzamento of Pará as national.
 // Now the reference names it ("Território: Pará (PA)"), and the link must reopen it.
 describe('?xu= — the UF the series are cut to', () => {
@@ -223,7 +223,7 @@ const API_SERIES = {
   },
 };
 
-// …and what /api/source-meta answers: since v1.108.39 the comparable window is the span each
+// …and what /api/source-meta answers: since v1.108.40 the comparable window is the span each
 // selected banco serves (gold_source_metadata), not a year pair written in the registry. The
 // spans match the coverage of the series above.
 const SOURCE_META = {
@@ -324,7 +324,7 @@ describe('the Cruzamento opened from the reported link', () => {
     expect(multiLineProps, 'no chart was drawn').toBeTruthy();
   });
 
-  it('a link cut to a UF asks every series in it (v1.108.39)', async () => {
+  it('a link cut to a UF asks every series in it (v1.108.40)', async () => {
     const { container } = abre('?v=cross_source&xs=ibge_pevs:prod_value|mdic_comex:exp_price&xu=PA');
     await carregou(container);
     const series = requests.filter((r) => r.startsWith('/api/cross/series?') && r.includes('y0='));

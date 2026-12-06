@@ -463,9 +463,9 @@ window.crossSeries = function crossSeries(bancoId, metricId, opts = {}) {
     family: (metricMeta && metricMeta.family) || '',
     preview: false, // real data, just loading — not a demo (no PreviewBanner)
     // On its way (in flight, or a failure being retried): the view says it is reading, and
-    // reads nothing off this shell (v1.108.39). Not `!loadError`, as the other shells infer it:
+    // reads nothing off this shell (v1.108.40). Not `!loadError`, as the other shells infer it:
     // the BFF ANSWERS null for a banco with no served span, a measurement that must not read
-    // as loading forever. Until v1.108.39 the view took the in-flight shell for data: "Não há
+    // as loading forever. Until v1.108.40 the view took the in-flight shell for data: "Não há
     // ano em que todas as séries tenham medida", and a ratio panel "em [unidade vazia]".
     loading: isPending(key),
     loadError: errorOf(key), // a settled fetch failure → the view shows LoadErrorNote, not "no overlap"
@@ -485,7 +485,7 @@ function servedCoverage(bancoId) {
 }
 
 // Comparable window = intersection of the SERVED coverage of the selected series' bancos.
-// Until v1.108.39 it intersected a literal `years` pair per metric in bancos.js, and the
+// Until v1.108.40 it intersected a literal `years` pair per metric in bancos.js, and the
 // literals froze where they were typed: the default landing (PEVS × COMEX) closed at 2024
 // with 2025 complete on both sides, and the BFF's own copy disagreed (COMTRADE 1989–2024
 // there, 2000–2025 here). Both sides now read gold_source_metadata, so the window moves

@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.39] - 2026-12-06
+## [1.108.40] - 2026-12-06
 
 **O Cruzamento entre fontes usa os anos que cada fonte publica, e diz o que cada série é.** Fecha o
 achado das Notas da v1.108.13. A janela comparável era a interseção de um par de anos escrito à mão

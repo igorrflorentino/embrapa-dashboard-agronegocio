@@ -72,7 +72,7 @@ def _cross_value_column(banco_id: str, metric_id: str) -> str | None:
 
     ``priceBase`` alone cannot say it: it is null both for a nominal series and for a
     corrected one whose tables lack the base columns, so the screen would have to guess
-    between "valores nominais" and "corrigido" (v1.108.39). The PEVS value series are read
+    between "valores nominais" and "corrigido" (v1.108.40). The PEVS value series are read
     corrected by the IPCA (:func:`_pevs_cross_points`); the trade series in the declared
     dollars, and the export price divides those dollars by the weight of the same shipments.
     """
@@ -103,7 +103,7 @@ def cross_series(
     if unit is None or metric is None or banco_id not in _LIVE_SOURCES:
         return None
     # The window is the banco's SERVED coverage (gold_source_metadata), never a year written
-    # in the registry: those froze where they were typed (v1.108.39). No row, no series —
+    # in the registry: those froze where they were typed (v1.108.40). No row, no series —
     # never a fabricated default window.
     cov = seam_base.banco_coverage(banco_id)
     if not cov:
@@ -125,7 +125,7 @@ def cross_series(
         # declared US$). The metric's own text says "Valor real (IPCA)", and the screen
         # completes it with this month (v1.105.0).
         "priceBase": base,
-        # What the value IS, known even when no base dates it (v1.108.39): the legend and the
+        # What the value IS, known even when no base dates it (v1.108.40): the legend and the
         # citation of the Cruzamento name the index, or say the dollars are nominal.
         "valueColumn": _cross_value_column(banco_id, metric_id),
     }

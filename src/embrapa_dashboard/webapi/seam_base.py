@@ -40,7 +40,7 @@ def banco_coverage(banco_id: str) -> list[int] | None:
 
     The window of every cross-source series starts here, and the SPA reads the SAME row
     through ``/api/source-meta`` to choose the window the Cruzamento de fontes opens on, so
-    the two sides cannot disagree. Until v1.108.39 each cross metric carried a literal
+    the two sides cannot disagree. Until v1.108.40 each cross metric carried a literal
     ``years`` pair in both registries instead, and the literals froze at the year someone
     wrote them: COMEX stopped at 2024 with 2025 complete in Gold, COMTRADE read 1989–2024
     here and 2000–2025 in the SPA, and the world exports read 2022–2023.
