@@ -86,9 +86,9 @@ linha nenhuma saía com o valor em lacuna e a quantidade em 0.
     | PEVS, açaí + madeira, Mojuí dos Campos (PA), 1986–2012 | valor em lacuna, massa e volume 0 | os três em lacuna |
 
   - A Geografia foi lida pelo componente real, sobre as UFs que o `applyFilters` de cada código
-    montou com o snapshot real; a leitura numa prévia local, no navegador, ainda não foi feita. Os
-    roteiros e as respostas estão na pasta de notas das sessões, no computador local
-    (`num_quantidades/`).
+    montou com o snapshot real, e depois numa prévia local, no navegador, em 2026-12-06 (ver
+    Validação). Os roteiros e as respostas estão na pasta de notas das sessões, no computador
+    local (`num_quantidades/`).
 - O dbt não muda: o merge publica o painel e o servidor, sem reconstruir a base analítica.
 
 ### Testes
@@ -131,6 +131,30 @@ linha nenhuma saía com o valor em lacuna e a quantidade em 0.
   no Linux), 11 a mais que no `main`, com cobertura de 99,33% e o `serializers.py` e o `seam.py` em
   100%. `npm run lint`, `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check`
   passam.
+
+### Validação
+- Lido numa prévia local em 2026-12-06, com o código deste branch (075b553) ao lado do `main`
+  (d98ab12), cada um com o seu servidor, contra a produção (só leitura) entre 19h15 e 19h40 UTC,
+  sem build no meio. Cada cena trazia, escritos antes da leitura, o que se esperava ler nos dois
+  lados e quantas leituras mudam: as quatro conferiram. O texto inteiro da tela e os pontos dos
+  gráficos também foram comparados, e nada mudou fora do que foi contado. Os dois arquivos CSV
+  foram comparados célula a célula.
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | Geografia do COMEX, Nordeste, volume, 2026 (parcial) | "Quantidade zero em 2026 (parcial): MA, PB, PI, SE. A fonte as registra com quantidade zero, por isso não entram no ranking." | "Nenhuma operação registrada em 2026 (parcial): MA, PB, PI, SE. A fonte registra toda operação, e nenhuma operação delas nesse ano é de produto medido em volume. A quantidade é zero, por isso não entram no ranking."; as barras (CE, AL, BA, PE, RN), iguais | 1 |
+  | Geografia do COMEX, Centro-Oeste, volume, 2026 (parcial) | "Quantidade zero em 2026 (parcial): DF. A fonte a registra com quantidade zero, por isso não entra no ranking." | "Nenhuma operação registrada em 2026 (parcial): DF. A fonte registra toda operação, e nenhuma operação dela nesse ano é de produto medido em volume. A quantidade é zero, por isso não entra no ranking."; as barras (MT, MS, GO), iguais | 1 |
+  | Visão geral da PAM, de 1974 a 2025, CSV da série agregada | `qtd_volume_m3` com 0 nas 52 linhas | vazia nas 52; as outras colunas e a tela, iguais | 52 células |
+  | Visão geral do PEVS, DF, açaí e madeira em tora, de 1986 a 2025, CSV da série agregada | `qtd_massa_t` com 0 nas 40 linhas | vazia de 1986 a 2016 (31 linhas); de 2017 em diante, o 0 que a fonte escreveu; as outras colunas e a tela, iguais | 31 células |
+
+  - As duas cenas da Geografia foram lidas primeiro com o endereço só com a região (`rg=`), sem
+    os estados (`st=`). Assim a tela mostra a região no caminho de navegação, mas os números são
+    os do Brasil: o ranking lia SC, RS, PR, MT, PA, SP, RO, AM, MS e ES, e a lista, "DF, MA, PB,
+    PI, SE", nas duas regiões. A frase mudou do mesmo jeito. Ao escolher uma região, o painel
+    escreve os dois (`enterRegion`, em `geoDrill.js`), e as duas cenas foram relidas assim: são
+    as da tabela. O endereço só com a região fica para um PR pequeno, fora desta mudança.
+  - As leituras dos dois lados, uma por cena e lado, e os quatro arquivos CSV estão na pasta de
+    notas das sessões, no computador local.
 
 ### Notas
 - **A regra do zero é só do COMEX.** No UN COMTRADE um registro pode trazer o valor sem a
