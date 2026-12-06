@@ -36,8 +36,8 @@ FLOOR_FIELD = {
 def _js_cobertura_years() -> dict[str, str]:
     """{banco_id: cobertura.years} as declared in the SPA registry.
 
-    The metric ranges use `years: [a, b]`, so the quoted form only ever appears in a
-    cobertura block — that is what makes this regex unambiguous.
+    The cross metrics declare no year range (v1.108.42), so the quoted form only ever
+    appears in a cobertura block — that is what makes this regex unambiguous.
     """
     src = BANCOS_JS.read_text(encoding="utf-8")
     out: dict[str, str] = {}
@@ -92,18 +92,6 @@ def test_spa_and_backend_registries_declare_the_same_coverage() -> None:
     assert divergent == []
 
 
-def test_no_metric_claims_data_older_than_its_banco_coverage() -> None:
-    """A metric range wider than the banco's own coverage is the same claim, one level down —
-    `exp_value`/`imp_value` both said 1989 under a cobertura that (correctly) said 2000."""
-    src = BANCOS_JS.read_text(encoding="utf-8")
-    offenders = []
-    for block in re.split(r"\n  \{\n    id:     '", src)[1:]:
-        banco_id = block.split("'")[0]
-        cob = re.search(r"years:\s*'(\d{4})", block)
-        if not cob:
-            continue
-        start = int(cob.group(1))
-        for m in re.finditer(r"\{ id: '([^']+)'.*?years: \[(\d{4}), (\d{4})\]", block):
-            if int(m.group(2)) < start:
-                offenders.append(f"{banco_id}.{m.group(1)} starts {m.group(2)} < cobertura {start}")
-    assert offenders == []
+# The metric ranges one level down (`exp_value`/`imp_value` said 1989 under a cobertura that
+# said 2000) are gone since v1.108.42: no cross metric declares a year window any more, in
+# either registry — tests/test_cross_metric_registry_parity.py holds both files to that.

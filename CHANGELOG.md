@@ -7,6 +7,374 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.42] - 2026-12-06
+
+**O Cruzamento entre fontes usa os anos que cada fonte publica, e diz o que cada série é.** Fecha o
+achado das Notas da v1.108.13. A janela comparável era a interseção de um par de anos escrito à mão
+em cada métrica, em duas cópias: `webapi/registries.py`, de onde o servidor serve as séries, e
+`frontend/src/ui/bancos.js`, de onde o painel calcula a janela. Os pares pararam no ano em que foram
+escritos e divergiam entre si. O do COMEX terminava em 2024 nas duas cópias, com 2025 completo na
+base analítica, e por isso a abertura da perspectiva (valor da extração vegetal × valor exportado)
+perdia 2025 inteiro. O do COMTRADE dizia 1989–2024 no servidor e 2000–2025 no painel; o da
+exportação mundial, 2022–2023 no servidor. Agora a janela vem do que a base analítica publica: a
+linha de `gold_source_metadata` que a ficha de cada banco já lê (`/api/source-meta`).
+
+Três achados da mesma perspectiva entram nesta versão. A citação descrevia outra coisa que a tela: o
+período do banco ativo e a convenção global do link, que o Cruzamento não segue. Um link sem `xs`
+ignorava o modo e a janela que pedia. E, enquanto as séries chegavam, a tela dizia que não havia ano
+com medida.
+
+### Corrigido
+- **A janela é a cobertura publicada de cada banco.** O painel cruza os anos que `/api/source-meta`
+  dá para os bancos da seleção (`crossCommonWindow`), e o servidor janela cada série pela mesma
+  linha (`seam_base.banco_coverage`, lida em `cross_series`). Nenhuma métrica dos dois registros
+  escreve um ano. Quando um banco publica um ano novo, a janela anda sem mudança no código.
+- **Um ano parcial fica na janela e é marcado.** O COMEX publica mês a mês: em produção, 2026 tem 10
+  meses. Uma janela que chega a esse ano o mantém, porque os números seguem o período escolhido, e o
+  marca com a regra da Visão geral (`window.anoParcial`):
+  - "(parcial)" no indicador da janela, no título e nas colunas da tabela de métricas e nos
+    seletores de ano;
+  - abaixo do gráfico, "2026 (parcial): o ano cobre apenas 10 meses no MDIC COMEX. Os valores de
+    2026, a variação acumulada e o CAGR refletem esse ano parcial, conforme o período selecionado —
+    a comparação com os anos completos não é direta."
+- **Enquanto a cobertura não chega, a perspectiva espera.** A janela agora depende de uma leitura.
+  Até ela chegar, o indicador da janela diz "…" ("lendo os anos de cada fonte"), o gráfico diz
+  "Lendo os anos cobertos por cada fonte…", e nenhuma série é pedida: uma janela adivinhada
+  desenharia os anos errados e pediria cada série duas vezes. O painel já pede essa leitura para
+  todos os bancos visíveis ao abrir, então a espera é a de uma consulta que já estava a caminho. Se
+  ela falhar para todos os bancos da seleção, o indicador diz "—" e o gráfico diz por quê.
+- **O servidor deixa de declarar outra cobertura.** Sem janela pedida, `/api/cross/series` usava o
+  par do registro: o COMEX parava em 2024, o COMTRADE começava em 1989 e a exportação mundial lia só
+  2022–2023. Isso não chegava à tela, porque a perspectiva sempre pede a janela, mas o campo
+  `coverage` de cada resposta dizia esses anos, e uma leitura sem janela (a do seletor de séries,
+  que busca a unidade e o mês-base) os usava. Agora usa a cobertura publicada. Um banco sem linha em
+  `gold_source_metadata` não recebe série nenhuma, em vez de uma janela inventada.
+
+  As janelas, pela cobertura medida em produção em 2026-12-04 (PEVS 1986–2025, COMEX 1997–2026 com
+  10 meses em 2026, COMTRADE 2000–2025):
+
+  | seleção | antes | agora |
+  |---|---|---|
+  | Valor da extração vegetal (PEVS) × Valor exportado (COMEX), a abertura | 1997–2024 · "fontes cobrem 1986–2025" | 1997–2025 · "fontes cobrem 1986–2026" |
+  | Valor exportado × Valor importado, os dois do COMEX | 1997–2024 | 1997–2026, com 2026 marcado parcial (10 meses) |
+  | Valor exportado (COMEX) × Exportação mundial (COMTRADE) | 2000–2024 | 2000–2025 |
+  | Valor exportado (BR, COMTRADE) × Valor da extração vegetal (PEVS) | 2000–2025 | 2000–2025, sem mudança: o par do painel já estava certo |
+  | `/api/cross/series` sem janela, COMEX | 1997–2024 | 1997–2026 |
+  | `/api/cross/series` sem janela, COMTRADE (BR) | 1989–2024 | 2000–2025 |
+  | `/api/cross/series` sem janela, exportação mundial | 2022–2023 | 2000–2025 |
+- **A legenda, a dica do seletor e a citação dizem o que cada série é.** O Cruzamento não segue a
+  faixa de convenções, que nem aparece nesta perspectiva: o servidor fixa a convenção de cada série.
+  O valor do PEVS vem em R$ corrigidos pelo IPCA, e o do comércio nos US$ declarados, sem correção.
+  A legenda dizia "R$ bi · a preços de outubro de 2026", sem nomear o índice, e das séries do
+  comércio não dizia que não são corrigidas. A citação ("Consulta detalhada") escrevia a convenção
+  global do link sobre as duas, com unidades que nenhuma delas tem: "BRL · Nominal · t · m³" na
+  abertura, que é em Nominal. Agora a resposta de cada série diz a coluna que o servidor somou
+  (`valueColumn`), e as três escrevem a partir dela (`window.correcaoDaSerie`):
+  - "IBGE PEVS · R$ bi · corrigido pelo IPCA, a preços de outubro de 2026";
+  - "MDIC COMEX · US$ bi · valores nominais";
+  - uma quantidade não ganha frase.
+
+  O `priceBase` sozinho não bastava: ele é nulo numa série nominal e também numa corrigida servida
+  por tabelas ainda sem as colunas de mês-base, e chamar a segunda de nominal seria o mesmo erro ao
+  contrário. Sem o mês, a frase nomeia o índice e diz "a preços do mês mais recente do índice".
+
+  O que estava em jogo, medido em produção (2026-12-04, só leitura), na abertura (extração vegetal
+  × valor exportado, 1997–2025): corrigida pelo IPCA, como a tela desenha, a extração cai 28,9%; em
+  R$ nominais, como a citação a descrevia, ela sobe 267,6%. A convenção inverte o sinal da
+  tendência.
+- **A citação descreve a janela e o território da tela.** O "Recorte" escrevia o período do banco
+  ativo (o dos filtros de outra perspectiva, ou a cobertura inteira do banco), nunca a janela do
+  Cruzamento. Agora é a janela desenhada, com "(parcial)" quando ela chega ao ano em curso do COMEX.
+  E o recorte por UF não aparecia: um Cruzamento do Pará era citado como nacional. Agora a citação
+  diz "Território: Pará (PA)", e acrescenta "exceto as séries do UN Comtrade, que são nacionais"
+  quando houver uma. A perspectiva e a citação leem as séries pela mesma função
+  (`window.crossReading`), com os mesmos argumentos: as mesmas respostas, sem leitura a mais, no
+  mesmo mês-base.
+- **A UF faz parte da seleção, e o link a leva (`?xu=`).** Ela era estado da própria perspectiva: a
+  citação não a via, e o "Disponível em" da citação reabria a versão nacional. Agora vive com as
+  séries, o modo e a janela. Cada série é pedida nela, e o link a leva em `?xu=`, que aceita só uma
+  UF que o seletor oferece (`window.UF_DATA`); outra abre o Brasil. Como as séries, o modo e a
+  janela, a UF agora sobrevive a uma ida e volta à perspectiva.
+- **As notas das outras perspectivas aparecem no Cruzamento.** Uma série corrigida por um índice
+  brasileiro cujo primeiro valor na tela é de 1994 ou antes ganha a nota de inflação alta ("Valores
+  corrigidos de anos até 1994 são indicativos."), que o Cruzamento pulava: o PEVS sozinho abre em
+  1986–2025. E uma série em US$ declarados ganha a nota dos valores nominais, a das perspectivas
+  Multi-fonte.
+- **Enquanto as séries chegam, a tela diz que está lendo.** Conhecida a janela, cada série ainda é
+  uma leitura. Até ela chegar, o produtor devolvia uma casca sem pontos e sem unidade, e a
+  perspectiva a lia como dado. Reproduzido com os módulos reais, em PEVS × COMEX:
+  - a nota da base 100 dizia "Não há ano em que todas as séries tenham medida…";
+  - as duas cascas tinham a mesma unidade, a vazia, e por isso abriam o painel "Razão entre séries"
+    ("Ambas as séries estão em ,") e trocavam a correlação pela "Razão média (par)", com uma série
+    em R$ e outra em US$.
+
+  Agora o produtor marca a leitura a caminho (`loading`, de `resource.isPending`), e a tela diz
+  "Lendo as séries…", não divide nem correlaciona nada, e mostra "…" na legenda, nos indicadores e
+  na tabela. `isPending` separa "a caminho" de "respondeu nada": o servidor responde `null` a um
+  banco sem cobertura publicada, e isso é uma medida, não uma espera.
+- **Um link sem `xs` abre o modo e a janela que pede.** `?v=cross_source&xm=dual&xy0=2010`, sem
+  `xs`, abria a comparação padrão em base 100 sobre a janela inteira, porque o decodificador só lia
+  `xm`, `xy0` e `xy1` ao lado das séries. Agora qualquer um deles abre a comparação do link, com as
+  séries padrão quando falta `xs`. O modo passa pelo mesmo limite aos três que a perspectiva
+  desenha, e nada é dado como deixado de fora: um link sem `xs` não descartou nenhuma série.
+
+### Testes
+- vitest, a janela (12 testes novos):
+  - `producers.test.js` (8): a abertura chega a 2025, o último ano que as duas fontes publicam; um
+    banco escolhido duas vezes mantém toda a cobertura, com o ano parcial; a janela anda com o dado,
+    sem mudança no código; um banco cuja cobertura não chegou deixa a janela pendente, e só a
+    leitura dele é pedida; um banco sem cobertura fica de fora, e sem nenhuma não há janela;
+    coberturas que não se cruzam caem na união, como antes; a série, antes de a leitura chegar, já
+    leva a cobertura publicada; e o controle, COMTRADE × PEVS em 2000–2025, onde o par do painel já
+    estava certo.
+  - `ViewCrossSource.cov.test.jsx` (4): com a cobertura a caminho, "…", sem seletores de ano, sem
+    tabela e sem leitura de série; sem cobertura nenhuma, "—" e o motivo; uma janela que chega a um
+    ano parcial o marca em todo lugar onde ele é escrito e nomeia o banco e os meses; e o controle,
+    a mesma seleção terminando no último ano completo, sem marca nem nota.
+- vitest, as séries a caminho e o link sem `xs` (17 testes novos, 2 deles controles):
+  - `resource.test.js` (4): `isPending()` é verdadeiro para uma leitura em voo e para uma falha que
+    ainda será repetida. É falso para uma chave que ninguém pediu, para uma falha que esgotou as
+    tentativas e para uma resposta que É `null`, em que `get()` também devolve `null`: `get()`
+    sozinho não separava "a caminho" de "respondeu nada".
+  - `producers.test.js` (4): `crossSeries` marca `loading` com a leitura em voo e enquanto uma
+    falha é repetida, e `error` quando as tentativas acabam. Respondida, não marca nenhum dos dois,
+    nem quando a resposta é `null` (um banco sem cobertura publicada).
+  - `ViewCrossSource.cov.test.jsx` (5): com as séries a caminho, a tela diz "Lendo as séries…",
+    nunca que não há ano com medida, e não desenha, não divide nem correlaciona nada; duas cascas
+    sem unidade não formam um par de mesma unidade; o eixo duplo não nomeia uma unidade que ainda
+    não chegou; com uma série pronta e outra a caminho, a pronta mostra os números e a outra
+    espera; e o controle, uma série que RESPONDEU sem pontos, que é uma medida e é tratada como tal.
+  - `deepLinkCross.test.jsx` (4): o modo sozinho abre as séries padrão naquele modo, sem nada dado
+    como deixado de fora; a janela sozinha abre as séries padrão naqueles anos; o modo passa pelo
+    mesmo limite de quando vem ao lado das séries; e o controle, um link sem nenhum dos quatro, que
+    abre a comparação padrão.
+- vitest, o que cada série é (41 testes novos, 13 deles controles):
+  - `ViewCrossSource.cov.test.jsx` (18, 7 controles):
+    - a legenda diz "valores nominais" de uma série em US$ declarados, o preço de exportação
+      incluído, e a tela acrescenta a nota dos valores nominais;
+    - uma série corrigida servida sem o mês nomeia o índice, nunca um mês adivinhado;
+    - uma série corrigida por um índice brasileiro a partir de 1990 ganha a nota de inflação alta;
+    - `window.crossReading` faz as mesmas chamadas da perspectiva, com os mesmos argumentos, na
+      janela padrão, nos anos do pesquisador (limitados à janela) e numa UF; sem janela conhecida,
+      não lê nada e diz isso;
+    - a UF entra na seleção: escolhê-la a pede ali, com o resto da seleção mantido; uma seleção
+      cortada numa UF lê cada série nela, e o seletor a mostra; voltar ao Brasil a tira;
+    - os controles: uma série corrigida sozinha não ganha a nota dos valores nominais; uma
+      quantidade não ganha frase; uma série a caminho não afirma nada ("…" na unidade, sem frase,
+      sem nota); sem UF, não há a nota do COMTRADE; e a nota de inflação alta não aparece de 1995
+      em diante, conta o primeiro valor na tela e não o primeiro ano pedido, e não vale para uma
+      série nominal, cuja regra é a das reformas monetárias.
+  - `deepLinkCross.test.jsx` (10, 5 controles): `?xu=` sozinho abre a comparação padrão naquela UF;
+    cada uma das 27 UFs do seletor abre a si mesma; ida e volta pelo `buildUrlState`; `xu` é uma
+    das chaves do link, vazia no Brasil e em outra perspectiva; e, de ponta a ponta, um link
+    cortado numa UF pede cada série nela. Os controles: cinco valores que o seletor não oferece
+    (`XX`, `pa`, `BR`, vazio e `PA,RS`) abrem o Brasil.
+  - `MonetaryNotes.priceBase.test.jsx` (7): `convencaoDaColuna` volta à convenção de cada uma das
+    15 colunas corrigidas que a faixa pode pedir, e o que não é coluna corrigida não vira
+    convenção. `correcaoDaSerie` e `serieNominal` escrevem a frase a partir da coluna que o
+    servidor leu: o índice e o mês; sem o mês, o índice, nunca um mês adivinhado; "valores
+    nominais" só quando o servidor diz a coluna; de um servidor anterior à coluna, a base, quando
+    há, ainda diz o índice; e nenhuma frase para uma quantidade, uma série a caminho ou nada.
+  - `AppShell.cov.test.jsx` (6, 1 controle): a citação do Cruzamento escreve a janela da tela e o
+    que cada série é, não o período do banco ativo nem a convenção global; marca o ano parcial;
+    nomeia a UF e as séries do COMTRADE, que seguem nacionais; uma série a caminho não afirma nada,
+    e sem nenhuma que tenha chegado as convenções ficam de fora; sem janela conhecida, diz
+    "Recorte: —", nunca o período de outra perspectiva. O controle: com a citação fechada, nada é
+    lido.
+- pytest, a janela (10 casos novos):
+  - `test_cross_metric_registry_parity.py` (5, arquivo novo): os dois registros declaram as mesmas
+    métricas, campo a campo, nos três bancos do Cruzamento; nenhuma métrica escreve um ano, sob
+    nenhuma chave, em nenhum dos dois (o SEFAZ incluído); e a guarda do instrumento, que reprova se
+    a leitura do `bancos.js` deixar de ver alguma métrica.
+  - `test_webapi_seam.py` (5): sem janela pedida, a série usa a cobertura publicada do próprio
+    banco (COMEX 1997–2026; COMTRADE e exportação mundial 2000–2025), e uma janela pedida
+    prevalece; um banco sem cobertura publicada não recebe série nem leitura de dados;
+    `banco_coverage` só lê bancos em produção e recusa anos nulos.
+- pytest, o que cada série é (2 casos novos, no `test_webapi_seam.py`): cada par de
+  `CROSS_DISPLAY_UNIT` passa pelo caminho real até o construtor do SQL, e o `valueColumn` da
+  resposta é a coluna que o leitor somou; havendo `priceBase`, a coluna dele é a mesma. E
+  `gateway.cross_value_column` nomeia a coluna de dinheiro que a métrica soma, e nenhuma para uma
+  quantidade. Uma sonda de mutação, descartada depois, desviou o par de quatro maneiras, e o teste
+  reprovou cada uma pela série certa: o valor do PEVS numa coluna do IGP-DI; só a coluna do
+  `priceBase`, que apenas a invariante enxerga; o preço de exportação no CPI-U; e uma quantidade
+  chamada de dinheiro.
+- Testes existentes ajustados em 5 arquivos, cada um por uma mudança de propósito:
+  - `test_banco_coverage_claims.py`: sai o teste que conferia os pares do painel contra o rótulo
+    da cobertura. Ele nunca lia os do servidor, e por isso o 1989 do COMTRADE sobreviveu lá. A
+    paridade nova o substitui.
+  - `test_cov_sql_cross.py`: o caso da métrica sem janela declarada virou o do banco sem cobertura
+    publicada, e agora exige também que nenhuma leitura seja feita.
+  - `test_cross_pevs_tabela_guard.py`: a varredura que exige a tabela do PEVS em toda leitura deixa
+    de fora a leitura da cobertura, uma linha por banco, sem tabela a fixar. Toda outra leitura
+    continua tendo de levar a tabela. A métrica recusada deixou de declarar anos.
+  - `test_webapi_seam.py`: cinco casos do Cruzamento passaram a fornecer a cobertura publicada, que
+    a série agora lê.
+  - `ViewCrossSource.cov.test.jsx`: as métricas do cenário deixaram de declarar anos. E quatro
+    testes passaram a esperar o comportamento novo: a legenda e a dica do botão nomeiam o índice
+    junto do mês; a nota do COMTRADE é pedida com a UF na seleção; e o teste que escolhia a UF no
+    estado da perspectiva agora a escolhe na seleção.
+- Contraprova da janela, com o código do `main` na v1.108.36 (os testes desta versão sobre o
+  código de lá):
+  - pytest: 9 de 34 casos reprovam, pelo motivo esperado. Os dois registros divergem no COMTRADE
+    (1989 × 2000); a varredura lista 29 anos escritos, 13 no `registries.py` e 16 no `bancos.js`;
+    sem janela pedida, a série usa o par do registro (COMEX `[1997, 2024]` em vez de
+    `[1997, 2026]`, COMTRADE `[1989, 2024]` em vez de `[2000, 2025]`, exportação mundial
+    `[2022, 2023]` em vez de `[2000, 2025]`); um banco sem cobertura publicada ainda recebe série;
+    `banco_coverage` não existe; e a métrica do PEVS sem tabela nem chega à guarda, porque sem anos
+    escritos o `main` desiste antes. Os 25 que passam são a guarda do instrumento, a paridade do
+    PEVS e do COMEX (que já concordavam) e os casos existentes dos dois arquivos de guarda.
+  - vitest: 10 dos 12 novos reprovam. A abertura e o COMEX escolhido duas vezes terminam em 2024,
+    a série do COMEX leva `[1997, 2024]`, o SEFAZ planejado entra com os anos escritos
+    (2010–2024), e a tela do `main` não conhece a janela pendente ou ausente que o produtor novo
+    devolve: quebra com ela (`Cannot read properties of null`). Os 2 que passam são os controles,
+    COMTRADE × PEVS e a janela que termina num ano completo. O cenário reproduz os pares que o
+    `bancos.js` do `main` tinha.
+- Contraprova das séries a caminho e do link sem `xs`, com o código de antes deles (348844c): 15
+  dos 17 reprovam. `isPending` não existe; a série a caminho não diz `loading`; a tela diz que não
+  há ano com medida e abre a "Razão entre séries" entre as duas cascas; e o link sem `xs` abre a
+  comparação padrão, em base 100. Os 2 que passam são os controles.
+- Contraprova do que cada série é, com o código de antes dele (8a2f6c3):
+  - vitest: 28 dos 41 novos reprovam, cada um pelo seu motivo. As funções novas não existem; o
+    `xu` é ignorado; a legenda escreve o mês sem o índice e nada diz de uma série nominal; e a
+    citação, com a perspectiva em PEVS × COMEX, escreve o período do banco ativo e a convenção
+    global do cenário: "Recorte: 2010–2024. Convenções métricas: BRL · IPCA · t · m³". Os 13 que
+    passam são os controles. Os 4 testes ajustados também reprovam, porque esperam a frase e a
+    seleção novas, e os outros 283 dos quatro arquivos passam.
+  - pytest: os 2 novos reprovam (a resposta não tem `valueColumn`; o `gateway` não tem
+    `cross_value_column`), e os outros 165 casos do `test_webapi_seam.py` passam.
+- Medição sem a tela, na base de produção, só leitura (2026-12-04):
+  - `/api/cross/series` sem janela, pelo cliente de teste do Flask, com o código do `main` na
+    v1.108.36 e com o desta versão: COMEX `[1997, 2024]` → `[1997, 2026]`, com valor em 2025 e
+    em 2026; COMTRADE do Brasil `[1989, 2024]`, com valores só a partir de 2000 → `[2000, 2025]`;
+    exportação mundial `[2022, 2023]`, com 2 pontos → `[2000, 2025]`, com 26; PEVS `[1986, 2025]`
+    nos dois. `/api/source-meta` manda os anos como números inteiros e, para o COMEX, 10 meses em
+    2026.
+  - Os módulos reais do painel (`bancos.js`, `seriesUtils.js`, `dataStore.js` e `producers.js`),
+    com essa resposta de `/api/source-meta`: no `main`, as quatro seleções da tabela acima dão
+    1997–2024, 1997–2024, 2000–2024 e 2000–2025, e não mudam quando a cobertura chega. Nesta
+    versão a primeira leitura fica pendente, e com a cobertura elas dão 1997–2025, 1997–2026,
+    2000–2025 e 2000–2025. `anoParcial` marca o 2026 do COMEX (10 meses) e nenhum outro ano, e
+    cada banco tem uma só leitura de `/api/source-meta`.
+  - O que a legenda e a citação descreviam, pelo leitor do servidor: de 1997 a 2025, o valor da
+    extração vegetal (PEVS, tabela 289) cai 28,9% corrigido pelo IPCA, como a tela desenha, e sobe
+    267,6% em R$ nominais; pelo IGP-DI, cai 55,9%. O valor exportado do COMEX sobe 788,5% nos US$
+    declarados e 342,4% corrigido pelo CPI-U.
+- vitest: 2.724 passando em 116 arquivos (os 70 novos sobre os 2.654 do `main`, na v1.108.37), com
+  a cobertura acima dos mínimos (90,85% das instruções, 82,8% dos ramos, 89,48% das funções,
+  93,2% das linhas), numa rodada só. pytest: 2.696 passando (15 pulados no Windows, que só rodam
+  no Linux), cobertura de 99,33% (o piso é 98%): os 12 casos novos e 1 removido sobre os 2.685 do
+  `main` (a v1.108.37 não mexe no Python). `npm run lint`, `npm run build`, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
+
+### Validação
+- **Lido na tela, em 2026-12-06, de 20:53 a 21:01 UTC**, numa prévia local contra a produção (só
+  leitura): o painel do `main` na v1.108.37 (d98ab12) e o desta versão (8ee9854) servidos lado a
+  lado, cada um montado do seu commit e com o seu servidor. Sete cenas do Cruzamento entre fontes,
+  uma leitura de cada lado, 14 leituras. Cada leitura é o texto que a tela desenha, lido até duas
+  leituras seguidas saírem iguais: os indicadores, os seletores de ano, a legenda e as dicas do
+  seletor de séries, as notas, os pontos que o gráfico recebe, a tabela de métricas, a correlação
+  e, em três cenas, a citação. Os pedidos de cada lado foram só ao servidor dele, e nenhum falhou.
+- **O que muda foi listado antes da leitura, célula a célula: 233 células e 155 pontos do
+  gráfico.** A leitura achou exatamente esses, com os valores listados, e nenhum outro. A lista e a
+  expectativa de cada lado saíram do mesmo painel montado num navegador simulado (`jsdom`, com o
+  Plotly substituído), contra a mesma base. As 14 leituras batem com a expectativa em todas as
+  células e pontos, também nos que não mudam (de 112 a 146 células e de 32 a 90 pontos por
+  leitura).
+
+  | cena | `main` (v1.108.37) | esta versão |
+  |---|---|---|
+  | a abertura, `?v=cross_source`: extração vegetal (PEVS) × valor exportado (COMEX) | "Janela comparável" 1997–2024 e "fontes cobrem 1986–2025"; o gráfico e a tabela vão até 2024: a extração vegetal −21%, o valor exportado +800% | 1997–2025 e "fontes cobrem 1986–2026"; até 2025, a extração vegetal −29% (−1,2% ao ano) e o valor exportado +788% (+8,1% ao ano) |
+  | valor exportado × valor importado, os dois do COMEX | 1997–2024 | 1997–2026, com 2026 "(parcial)" no texto do indicador ("fontes cobrem 1997–2026 · 2026 (parcial)"), no título e na coluna da tabela e nos dois seletores de ano; abaixo do gráfico, "2026 (parcial): o ano cobre apenas 10 meses no MDIC COMEX. …" |
+  | valor exportado (COMEX) × exportação mundial (COMTRADE) | 2000–2024 | 2000–2025 |
+  | o controle: valor exportado (BR, COMTRADE) × extração vegetal | 2000–2025 | 2000–2025, igual |
+  | a extração vegetal sozinha, 1986–2025 | sem nota | a nota de inflação alta, "Valores corrigidos de anos até 1994 são indicativos. …" |
+  | `?v=cross_source&xm=dual&xy0=2010`, um link sem `xs` | o modo e o ano ignorados: base 100, 1997–2024 | eixo duplo, 2010–2025, R$ bi à esquerda e US$ bi à direita |
+  | `?v=cross_source&xu=PA` | a UF ignorada: o Brasil | o Pará, 1997–2025: a extração vegetal −26%, o valor exportado +758% |
+
+  Em todas as cenas, a legenda e a dica do seletor dizem o que cada série é:
+  - "IBGE PEVS · R$ bi · a preços de outubro de 2026" passa a "IBGE PEVS · R$ bi · corrigido pelo
+    IPCA, a preços de outubro de 2026", e "MDIC COMEX · US$ bi", a "MDIC COMEX · US$ bi · valores
+    nominais" (o mesmo no UN COMTRADE);
+  - as oito dicas do seletor de séries ganham a convenção, como "Soma do valor FOB das exportações,
+    valores nominais · valor monetário", onde se lia "Soma do valor FOB das exportações · valor
+    monetário";
+  - onde há uma série do comércio, a nota dos valores nominais aparece abaixo do gráfico.
+
+  A citação, nas três cenas em que foi lida:
+  - na abertura, "Recorte: 1986–2025. Convenções métricas: BRL · Nominal · t · m³." passa a
+    "Recorte: 1997–2025. Convenções métricas: Valor da extração vegetal (IBGE PEVS) em R$ bi,
+    corrigido pelo IPCA, a preços de outubro de 2026; Valor exportado (FOB) (MDIC COMEX) em US$ bi,
+    valores nominais.";
+  - nos dois do COMEX, "Recorte: 1997–2026 (parcial).";
+  - no Pará, "Território: Pará (PA)." e o "Disponível em" terminado em `&xu=PA`, onde o `main`
+    citava a versão nacional.
+- **A espera.** Nas sete cenas desta versão, a tela passou por "…" e "Lendo os anos cobertos por
+  cada fonte…" (de 0,3 a 0,7 s depois de abrir), depois por "Lendo as séries…", quando a janela
+  chegou (de 5,6 a 15,5 s), e desenhou o gráfico quando as séries chegaram (de 6,8 a 22,6 s). Em
+  nenhuma leitura apareceu "Não há ano em que…". No `main`, a janela escrita à mão aparecia de 0,3 a
+  0,5 s depois de abrir.
+- **Ficaram sem leitura na tela**, cobertos pelos testes: a cobertura que falha em todos os bancos
+  ("—" e o motivo), o "…" na legenda e na tabela enquanto as séries chegam, e a ressalva "exceto as
+  séries do UN Comtrade, que são nacionais" na citação de uma UF.
+- **A ponta andou depois da leitura.** 12382270 traz o `main` da v1.108.38 e da v1.108.39 (#626 e
+  #634) e a renumeração desta versão. O `main` dessas duas versões mexe em partes que toda
+  perspectiva usa (`main.jsx`, e `AppShell.jsx`, onde mora a citação), e por isso a diferença foi
+  medida, não deduzida: no navegador simulado, as sete cenas escrevem, no `main` de agora
+  (b13fa158) e em 12382270, as mesmas células e os mesmos pontos das leituras acima.
+
+### Custo (BigQuery)
+- **Leituras do painel: nenhuma consulta nova.** O servidor lê a cobertura pela mesma chamada
+  memorizada de `/api/source-meta` (`fetch_source_metadata(source=…)`), que o painel já faz para
+  cada banco visível ao abrir. Numa instância fria, a primeira das duas leituras paga a consulta, e
+  a outra a encontra pronta. A consulta custa de 13 a 41 MB por banco (`--dry_run`). A citação do
+  Cruzamento lê as séries pela mesma função da perspectiva, com os mesmos argumentos, e encontra
+  as respostas que a tela já tem; o `valueColumn` sai do registro de métricas do servidor, sem
+  consulta.
+- O trabalho desta versão faturou 699,4 MB:
+  - a medição das tabelas pré-agregadas em 2026-11-29, 181,4 MB;
+  - a leitura de `gold_source_metadata` e dos meses do COMEX em 2026-12-04, 302,0 MB;
+  - a medição sem a tela, também em 2026-12-04, 142,6 MB. Quase todas as consultas dela acharam o
+    resultado no cache do BigQuery; só as séries sem janela do COMEX e do COMTRADE desta versão,
+    que pedem anos novos, foram lidas. A consulta que mediu esse custo faturou mais 21,0 MB.
+  - a medição do que a legenda e a citação descreviam, também em 2026-12-04, 52,4 MB: o valor do
+    PEVS nas três convenções, 41,9 MB em 7 consultas (3 acharam o cache), e o COMEX corrigido pelo
+    CPI-U, 10,5 MB em 2 (1 achou o cache). As consultas que mediram esse custo faturaram 0,0 MB.
+- **As leituras de tela (Validação) faturaram 0,0 MB**: de 20:52 a 21:02 UTC de 2026-12-06, 545
+  consultas, todas achadas no cache do BigQuery (contadas por usuário: incluem qualquer outra
+  sessão no intervalo). Prepará-las, para esta versão e para a do #641, faturou 1.391,5 MB, todos
+  em 2026-12-06 e quase todos nas duas primeiras rodadas, com o cache vazio (511,7 e 816,8 MB). As
+  três consultas que mediram esses custos faturaram 21,0 MB cada, 62,9 MB.
+
+  Os testes unitários não leem a base.
+
+### Notas
+- **A exportação mundial tem cobertura desigual de países, e a janela não esconde isso.** A base
+  tem de 2000 a 2025, mas o número de países que declaram exportações varia: 166 no máximo, 91 em
+  2017, 143 em 2024 e 126 em 2025 (medido em 2026-11-29). Num ano com menos países, o total
+  mundial é menor, e a série do Cruzamento o desenha como está. A Participação de mercado já para
+  no último ano com ao menos 90% dos países (`_world_latest_complete_year`). Marcar esses anos
+  também no Cruzamento é trabalho de outra versão: o aviso precisa de um campo novo na resposta da
+  série, a contagem de países de cada ano.
+- A janela é do banco, não da métrica. As duas metades do PEVS (extração e silvicultura) cobrem
+  1986–2025, e as métricas do COMEX, os mesmos anos. Se uma metade passar a terminar um ano antes,
+  a série dela mostra o último ano como lacuna ("—"), nunca como zero.
+- **O que o Cruzamento compara não muda nesta versão; só passa a ser dito.** O PEVS segue corrigido
+  pelo IPCA, e o comércio, nos US$ declarados: na abertura, uma série corrigida contra uma nominal.
+  Deflacionar sempre (o comércio pelo CPI-U, a única coluna real em dólar que não passa por câmbio)
+  ou seguir a convenção escolhida nas outras perspectivas é uma decisão de produto, em aberto. O
+  que ela decide, de 1997 a 2025: o valor exportado do COMEX sobe 788,5% nos US$ declarados e
+  342,4% pelo CPI-U; a extração vegetal cai 28,9% pelo IPCA e sobe 267,6% em R$ nominais. Os
+  rótulos desta versão leem a coluna que o servidor somou, e por isso seguem verdadeiros em
+  qualquer das escolhas.
+- No `seam_cross.py` muda só `cross_series`: a linha que lê a cobertura (e o comentário dela) e o
+  `valueColumn` da resposta (`_cross_value_column`). `export_coefficient`, `_production_by_uf`,
+  `_uf_mass` e o piso da diferença de preço, no mesmo arquivo, não mudam. No `gateway.py` entra
+  `cross_value_column`, e dois comentários deixam de dizer que o preço de exportação é derivado na
+  tela: desde a v1.108.13, o servidor o serve como um par de preço sobre as mesmas linhas. No
+  `contracts.js`, o `SeriesResult` ganha duas linhas (`valueColumn` e `loading`).
+- O merge muda o painel e o servidor (com tag, pela política de release). O dbt não muda, então
+  o merge não dispara um build de produção.
+
 ## [1.108.41] - 2026-12-06
 
 **O coeficiente de exportação deixa de dividir pela produção de um ano ou de uma UF que o IBGE não

@@ -35,6 +35,34 @@ logger = logging.getLogger(__name__)
 _LIVE_SOURCES = {"ibge_pevs", "ibge_pam", "ibge_ppm", "mdic_comex", "un_comtrade"}
 
 
+def banco_coverage(banco_id: str) -> list[int] | None:
+    """The banco's served year span, ``[first, last]``, as ``gold_source_metadata`` states it.
+
+    The window of every cross-source series starts here, and the SPA reads the SAME row
+    through ``/api/source-meta`` to choose the window the Cruzamento de fontes opens on, so
+    the two sides cannot disagree. Until v1.108.42 each cross metric carried a literal
+    ``years`` pair in both registries instead, and the literals froze at the year someone
+    wrote them: COMEX stopped at 2024 with 2025 complete in Gold, COMTRADE read 1989–2024
+    here and 2000–2025 in the SPA, and the world exports read 2022–2023.
+
+    The last year may be PARTIAL (COMEX publishes month by month): it stays in the span, and
+    the screen marks it from the same ``/api/source-meta`` completeness fields. ``None`` when
+    the banco is not live or has no metadata row (an empty source emits none), so a caller
+    refuses instead of inventing a window. The memoized read is the one ``seam.source_meta``
+    makes, so a screen that already loaded the banco's provenance pays no extra query.
+    """
+    if banco_id not in _LIVE_SOURCES:
+        return None
+    df = gateway.fetch_source_metadata(source=banco_id)
+    if df is None or df.empty:
+        return None
+    row = df.iloc[0]
+    try:
+        return [int(row["year_start"]), int(row["year_end"])]
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 @cache.memoize()
 def _crosswalk_df() -> pd.DataFrame:
     # F7 visibility gate: exclude commodities a researcher marked "indisponível" so the

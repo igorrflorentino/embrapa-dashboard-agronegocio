@@ -3893,8 +3893,87 @@ def test_cross_series_none_for_unknown_metric():
     assert seam.cross_series("sefaz_nfe", "exp_value") is None
 
 
+# The window of a cross series is its banco's SERVED span, gold_source_metadata (v1.108.42).
+# These are the spans prod served on 2026-11-29; the literals they replace said COMEX 1997–2024,
+# COMTRADE 1989–2024 and the world total 2022–2023.
+_SERVED = {"ibge_pevs": (1986, 2025), "mdic_comex": (1997, 2026), "un_comtrade": (2000, 2025)}
+
+
+def _served_coverage(monkeypatch, seam, spans=_SERVED) -> list:
+    """Serve ``spans`` from gold_source_metadata; returns the sources asked for."""
+    asked: list = []
+
+    def fetch(source=None):
+        asked.append(source)
+        if source not in spans:
+            return pd.DataFrame()
+        y0, y1 = spans[source]
+        return pd.DataFrame([{"source": source, "year_start": y0, "year_end": y1}])
+
+    monkeypatch.setattr(seam.gateway, "fetch_source_metadata", fetch)
+    return asked
+
+
+@pytest.mark.parametrize(
+    ("banco", "metric", "span"),
+    [
+        ("mdic_comex", "exp_value", [1997, 2026]),  # the literal stopped at 2024
+        ("un_comtrade", "exp_value", [2000, 2025]),  # the literal said 1989–2024
+        ("un_comtrade", "world_exp", [2000, 2025]),  # the literal said 2022–2023
+    ],
+)
+def test_cross_series_window_is_the_banco_served_span(monkeypatch, banco, metric, span):
+    """No window asked (the picker's own read): the series reads, and reports, exactly what
+    the banco serves — the partial current year of COMEX included, which the screen marks."""
+    seam = _seam()
+    asked = _served_coverage(monkeypatch, seam)
+    seen = {}
+    monkeypatch.setattr(
+        seam.gateway,
+        "fetch_cross_series",
+        lambda m, **k: seen.update(k) or pd.DataFrame([{"reference_year": span[1], "value": 1e9}]),
+    )
+    out = seam.cross_series(banco, metric)
+    assert out["coverage"] == span
+    assert (seen["year_start"], seen["year_end"]) == tuple(span)
+    assert asked == [banco]
+    # An explicit window still wins inside the span.
+    out = seam.cross_series(banco, metric, 2010, 2020)
+    assert (seen["year_start"], seen["year_end"]) == (2010, 2020)
+    assert out["coverage"] == span
+
+
+def test_cross_series_refuses_a_banco_that_serves_no_span(monkeypatch):
+    """No metadata row (an empty source emits none): no series, and no data read made with a
+    guessed window."""
+    seam = _seam()
+    _served_coverage(monkeypatch, seam, spans={})
+    lidos = []
+    vazio = pd.DataFrame(columns=["reference_year", "value"])
+    monkeypatch.setattr(
+        seam.gateway, "fetch_cross_series", lambda *a, **k: lidos.append(k) or vazio
+    )
+    assert seam.cross_series("mdic_comex", "exp_value") is None
+    assert lidos == []
+
+
+def test_banco_coverage_reads_only_live_bancos_and_refuses_null_years(monkeypatch):
+    base = _base()
+    asked = _served_coverage(monkeypatch, base, spans={"mdic_comex": (1997, 2026)})
+    assert base.banco_coverage("sefaz_nf") is None
+    assert asked == []  # a banco with no Gold table is not even asked
+    assert base.banco_coverage("mdic_comex") == [1997, 2026]
+    monkeypatch.setattr(
+        base.gateway,
+        "fetch_source_metadata",
+        lambda source=None: pd.DataFrame([{"year_start": None, "year_end": None}]),
+    )
+    assert base.banco_coverage("mdic_comex") is None
+
+
 def test_cross_series_pevs_prod_value_scales_to_bi(monkeypatch):
     seam = _seam()
+    _served_coverage(monkeypatch, seam)
     seen = {}
     monkeypatch.setattr(
         seam.gateway,
@@ -3911,6 +3990,7 @@ def test_cross_series_pevs_prod_value_scales_to_bi(monkeypatch):
 
 def test_cross_series_pevs_silv_value_reads_the_planted_half(monkeypatch):
     seam = _seam()
+    _served_coverage(monkeypatch, seam)
     seen = {}
     monkeypatch.setattr(
         seam.gateway,
@@ -3927,6 +4007,7 @@ def test_cross_series_pevs_silv_value_reads_the_planted_half(monkeypatch):
 
 def test_cross_series_pevs_prod_mass_filters_family_and_scales(monkeypatch):
     seam = _seam()
+    _served_coverage(monkeypatch, seam)
     seen = {}
     monkeypatch.setattr(
         seam.gateway,
@@ -3949,6 +4030,7 @@ def test_cross_series_pevs_prod_mass_filters_family_and_scales(monkeypatch):
 
 def test_cross_series_comex_exp_value_scales_to_bi(monkeypatch):
     seam = _seam()
+    _served_coverage(monkeypatch, seam)
     monkeypatch.setattr(
         seam.gateway,
         "fetch_cross_series",
@@ -3958,6 +4040,119 @@ def test_cross_series_comex_exp_value_scales_to_bi(monkeypatch):
     )
     out = seam.cross_series("mdic_comex", "exp_value", 2022, 2022)
     assert out["unit"] == "US$ bi" and out["points"] == [{"y": 2022, "v": 3.0}]
+
+
+# ── valueColumn: what a cross series' value IS (v1.108.42) ─────────────────────────────────
+# The Cruzamento does not follow the strip's convention: each series is read in a convention the
+# BFF fixes (the PEVS value corrected by the IPCA, the trade in declared dollars). `priceBase`
+# alone cannot tell the screen which: it is null for a nominal series AND for a corrected one
+# whose tables lack the base columns. `valueColumn` names the column read, and the screen's
+# "corrigido pelo IPCA" / "valores nominais" come from it, so it must BE the column read — not a
+# second copy of it that can drift. This drives every series the picker offers through its real
+# reader path down to the SQL builder, and compares.
+
+
+def test_cross_series_value_column_is_the_column_its_reader_sums(monkeypatch):
+    seam, base, cross = _seam(), _base(), _cross()
+    _served_coverage(monkeypatch, seam)
+    lido: dict = {}
+
+    # PEVS value: the overview reader is told the column to sum, and dates it (the base columns
+    # a mart built since v1.105.0 carries), so the payload's `priceBase` names a column too.
+    def overview(**k):
+        lido["coluna"] = k["value_column"]
+        return pd.DataFrame(
+            [
+                {
+                    "reference_year": 2020,
+                    "total_value": 1e9,
+                    "price_base_month": "2026-10-01",
+                    "price_base_fx_date": None,
+                }
+            ]
+        )
+
+    # PEVS quantity: what is drawn is `total_qty_native`, whatever value column rides along.
+    def timeseries(*a, **k):
+        lido["coluna"] = None
+        return pd.DataFrame(
+            [
+                {"reference_year": 2020, "total_qty_native": 1e3, "family": f}
+                for f in ("massa", "volume")
+            ]
+        )
+
+    # Trade: the gateway's own SQL builder, through the uncached reader, says what it sums.
+    def cross_annual(table, *, measure_column, **k):
+        lido["coluna"] = measure_column if measure_column.startswith("val_") else None
+        return "select 1", {}
+
+    # The export price: the value half of the price, through its uncached reader.
+    def cross_price_annual(table, *, value_column, **k):
+        lido["coluna"] = value_column
+        return "select 1", {}
+
+    vazio = pd.DataFrame(
+        columns=["reference_year", "value", "total_value", "priced_value", "priced_qty"]
+    )
+    settings = Settings(gcp_project_id="p")
+    monkeypatch.setattr(seam.gateway, "fetch_production_overview", overview)
+    monkeypatch.setattr(seam.gateway, "fetch_product_timeseries", timeseries)
+    monkeypatch.setattr(
+        seam.gateway, "_fetch_cross_series_cached", seam.gateway._fetch_cross_series_cached.uncached
+    )
+    monkeypatch.setattr(seam.gateway.sqlbuild, "cross_annual", cross_annual)
+    monkeypatch.setattr(seam.gateway.sqlbuild, "cross_price_annual", cross_price_annual)
+    monkeypatch.setattr(seam.gateway, "run_query", lambda sql, params: vazio)
+    monkeypatch.setattr(seam.gateway, "get_settings", lambda: settings)
+    monkeypatch.setattr(base, "_export_price_halves", base._export_price_halves.uncached)
+    monkeypatch.setattr(base, "get_settings", lambda: settings)
+
+    vistos, datadas = {}, []
+    for key in cross.CROSS_DISPLAY_UNIT:
+        banco, metric = key.split(":")
+        lido.clear()
+        out = seam.cross_series(banco, metric, 2020, 2020)
+        assert "coluna" in lido, f"{key}: no reader was reached"
+        assert out["valueColumn"] == lido["coluna"], key
+        vistos[key] = out["valueColumn"]
+        # A base dates the column the value was read from: the PEVS reader writes the column
+        # by hand twice (the read and the payload) and `_cross_value_column` once more, three
+        # copies of one fact that this keeps in step.
+        if out["priceBase"] is not None:
+            assert out["priceBase"]["column"] == out["valueColumn"], key
+            datadas.append(key)
+
+    # The invariant is not vacuous: the two corrected series carried a base.
+    assert datadas == ["ibge_pevs:prod_value", "ibge_pevs:silv_value"]
+
+    # And what that is, today: the PEVS value corrected by the IPCA, every trade value and the
+    # export price in declared dollars, the quantities none.
+    assert vistos == {
+        "ibge_pevs:prod_value": "val_real_ipca_brl",
+        "ibge_pevs:prod_mass": None,
+        "ibge_pevs:prod_volume": None,
+        "ibge_pevs:silv_value": "val_real_ipca_brl",
+        "ibge_pevs:silv_mass": None,
+        "ibge_pevs:silv_volume": None,
+        "mdic_comex:exp_value": "val_yearfx_usd",
+        "mdic_comex:imp_value": "val_yearfx_usd",
+        "mdic_comex:exp_weight": None,
+        "mdic_comex:exp_price": "val_yearfx_usd",
+        "un_comtrade:exp_value": "val_yearfx_usd",
+        "un_comtrade:imp_value": "val_yearfx_usd",
+        "un_comtrade:world_exp": "val_yearfx_usd",
+    }
+
+
+def test_gateway_cross_value_column_names_the_summed_money_column():
+    gateway = _seam().gateway
+    for metric, spec in gateway._CROSS_METRICS.items():
+        esperado = spec[1] if spec[1].startswith("val_") else None
+        assert gateway.cross_value_column(metric) == esperado, metric
+    assert gateway.cross_value_column("mdic_comex:exp_weight") is None  # a weight is no money
+    assert gateway.cross_value_column("mdic_comex:exp_price") is None  # not served here
+    assert gateway.cross_value_column("not:a_metric") is None
 
 
 # ── _is_mass_basis ────────────────────────────────────────────────────────
@@ -4537,6 +4732,7 @@ def test_record_code_level_forwards_headers_to_writer(monkeypatch):
 def test_cross_series_threads_uf_to_uf_capable_readers(monkeypatch):
     """cross_series passes uf_codes to the PEVS production + COMEX cross readers."""
     seam = _seam()
+    _served_coverage(monkeypatch, seam)
     rec = {}
     monkeypatch.setattr(
         seam.gateway,

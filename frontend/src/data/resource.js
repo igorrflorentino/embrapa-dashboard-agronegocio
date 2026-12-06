@@ -53,6 +53,21 @@ export function errorOf(key) {
     : null;
 }
 
+/** Whether a key's fetch is still on its way: in flight, or a transient failure that ensure()
+ *  will retry (the complement of errorOf's MAX_ATTEMPTS gate). get() is null both while a
+ *  fetch is in flight and after one that ANSWERED null, and the two need different words: the
+ *  BFF answers null for a cross series whose banco serves no span, a measurement, while a read
+ *  in flight is no answer yet. Reading the in-flight null as data, the Cruzamento wrote "Não há
+ *  ano em que todas as séries tenham medida" and offered a ratio "em [unidade vazia]" while its
+ *  series loaded (v1.108.42). A producer whose endpoint never answers null can keep inferring
+ *  loading from `!errorOf(key)`, as the others do. */
+export function isPending(key) {
+  const e = cache.get(key);
+  if (!e) return false;
+  if (e.state === 'pending') return true;
+  return e.state === 'error' && (e.attempts || 0) < MAX_ATTEMPTS;
+}
+
 /** Kick off a fetch for key (idempotent — no-op if already pending/ready).
  *  urlFactory is a function so the URL is only built when actually fetching. It
  *  returns either a URL string (GET) or a `[url, init]` tuple (e.g. a POST whose

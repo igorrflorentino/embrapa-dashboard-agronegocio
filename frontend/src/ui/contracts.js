@@ -163,6 +163,8 @@
 // @property {[number,number]} coverage
 // @property {{y:number,v:(number|null),pricedShare?:(number|null)}[]} points  `pricedShare` only on `mdic_comex:exp_price` (v1.108.13): the price divides the value and the weight of the SAME export rows, and this is how much of the year's value they hold (null when the year has no price). v is null for a year with no row carrying both.
 // @property {(PriceBase|null)} [priceBase]  Only a corrected series has one (today the two PEVS value series, `prod_value` and `silv_value`, in IPCA); the legend and the picker's hint name its month.
+// @property {(string|null)} [valueColumn]  The column the value is read from (v1.108.42): 'val_real_ipca_brl' for the PEVS value series, 'val_yearfx_usd' for the trade ones and the export price, null for a quantity. It says what the number IS where `priceBase` cannot: a null base reads the same for a nominal series and for a corrected one whose tables lack the base columns. Absent on the shell while the read is on its way.
+// @property {boolean} loading            The read is on its way, in flight or a failure being retried (v1.108.42): the view reads nothing off the shell until it lands. Not `!loadError`, as other shells infer it: the BFF ANSWERS null for a banco with no served span, a measurement.
 //
 // ── Cross analytics (src/data/producers.js) ──────────────────────────────
 //
