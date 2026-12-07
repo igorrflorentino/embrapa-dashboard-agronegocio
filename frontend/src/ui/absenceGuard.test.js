@@ -16,6 +16,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { parse } from '@babel/parser';
 import { describe, expect, it } from 'vitest';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
@@ -58,12 +59,6 @@ const PERMITIDOS = [
     razao: 'LorenzCurve: `total` normaliza o eixo acumulado da CURVA. Um conjunto vazio ' +
            'desenha a diagonal, que é a leitura correta de "sem desigualdade medida"; a ' +
            'afirmação numérica ao lado é o Gini, que recusa com "n/d" por conta própria.',
-  },
-  {
-    trecho: 'const total = ufSorted.reduce((s, u) => s + u.value, 0) || 1;',
-    razao: 'ViewConcentration: esta divisão vive DENTRO do .map sobre ufSorted, que é ' +
-           'filtrado a value > 0 — com a lista vazia o corpo não roda, e com um elemento ' +
-           'o total já é positivo. A guarda é código morto; o `|| 1` nunca decide nada.',
   },
   {
     trecho: "v >= 1000 ? _nf(v / 1000, 1) + ' bi'",
@@ -571,6 +566,139 @@ describe('varredura: a cor de uma variação ausente não pode ser verde', () =>
   it('cada permissão declara uma razão de verdade e ainda corresponde a código', () => {
     const todo = arquivos.map((c) => readFileSync(c, 'utf-8')).join('\n');
     for (const p of PERMITIDOS_COR) {
+      expect(p.razao.length, `sem razão: ${p.trecho}`).toBeGreaterThan(60);
+      expect(p.razao).not.toMatch(/não deu problema|por enquanto|TODO/i);
+      expect(todo, `permissão obsoleta, remova: ${p.trecho}`).toContain(p.trecho);
+    }
+  });
+});
+
+// ── THE SEVENTH FAMILY: the raw sum ──────────────────────────────────────────────
+//
+// `s + u.q_mass` does not divide, multiply or round, and has no `|| 0`, so it went past every
+// family above. In JS `0 + null === 0`. With SOME terms absent the sum skips them by accident
+// (null adds nothing), which is why the shape survives a reading: it is wrong only when EVERY
+// term is absent, and then it answers 0 where the answer is "no data". The regions of Geografia
+// had this shape twice, in the value (v1.108.25) and in the quantities (v1.108.45), and both
+// were found on screen, not by a sweep.
+//
+// This family reads the code's TREE (the same @babel/parser as editorialGuard), not its lines:
+// `+` also joins text, and a reduce can break its sum across lines. It flags every `+` and `+=`
+// with a nullable field read directly as a term (`u.q_mass`, `p?.v`, `(d.value)`). Joining the
+// field to text is flagged too, since `'R$ ' + null` writes "null" on screen. A field read by
+// index (`r[k]`) or through a local name (`const v = r.v`) is not seen, the same boundary as
+// the regex families; a guard on the SAME line (`!= null`, `Number.isFinite`) exempts, as there.
+const PERMITIDOS_SOMA = [
+  {
+    trecho: '? filteredFlags.reduce((s, f) => s + f.share, 0)',
+    razao: 'dataFilters.flagShare: este `share` é a fração de LINHAS de uma marca de ' +
+           'qualidade, que o serializer emite por _num (nunca nula; só o nome coincide com ' +
+           'a participação anulável de outros contratos). E a soma vazia TEM de dar 0: ' +
+           'nenhuma marca selecionada é nenhuma linha, um zero contado; sumPresent daria null.',
+  },
+];
+
+const CAMPOS_SET = new Set(CAMPOS_ANULAVEIS);
+
+// A term that reads a nullable field directly. Babel keeps `(d.value)` as the same node with a
+// `parenthesized` flag, so the parentheses need no case of their own. Not `r[k]` (computed), not
+// `x.v.length` (the term's own property is `length`).
+const leCampoAnulavel = (no) => (no.type === 'MemberExpression' || no.type === 'OptionalMemberExpression')
+  && !no.computed && no.property.type === 'Identifier' && CAMPOS_SET.has(no.property.name);
+
+// The lines of `codigo` holding a `+` or `+=` with a nullable field as a term, and how many sums
+// the tree had at all (the sweep's own guard: a walker that saw none would pass empty). The parse
+// is strict on purpose: a file the parser cannot read fails the sweep instead of leaving it.
+function somasCruas(codigo) {
+  const ast = parse(codigo, { sourceType: 'module', plugins: ['jsx'] });
+  const linhas = new Set();
+  let somas = 0;
+  const visitar = (no) => {
+    if (!no || typeof no.type !== 'string') return;
+    if ((no.type === 'BinaryExpression' && no.operator === '+')
+        || (no.type === 'AssignmentExpression' && no.operator === '+=')) {
+      somas += 1;
+      const termo = [no.left, no.right].find(leCampoAnulavel);
+      if (termo) linhas.add(termo.loc.start.line);
+    }
+    for (const chave of Object.keys(no)) {
+      if (chave === 'loc' || chave.endsWith('Comments')) continue;
+      const filho = no[chave];
+      if (Array.isArray(filho)) filho.forEach(visitar);
+      else if (filho && typeof filho.type === 'string') visitar(filho);
+    }
+  };
+  visitar(ast.program);
+  return { linhas: [...linhas].sort((a, b) => a - b), somas };
+}
+
+describe('varredura: a soma crua sobre um campo anulável', () => {
+  const arquivos = [...fontes(join(SRC, 'ui')), ...fontes(join(SRC, 'charts')), ...fontes(join(SRC, 'data'))];
+  // Every file is parsed once, while the suite is collected, as editorialGuard builds its TEXTO:
+  // the tree walk is the slow step here (0.2 s alone, 12.6 s under four parallel suites), and a
+  // per-test timeout would measure the machine's load, not the code. A file the parser cannot
+  // read is kept with its error, and the test below fails on it.
+  const lidas = arquivos.map((caminho) => {
+    const codigo = readFileSync(caminho, 'utf-8');
+    try {
+      return { caminho, codigo, ...somasCruas(codigo) };
+    } catch (erro) {
+      return { caminho, codigo, erro: erro.message, linhas: [], somas: 0 };
+    }
+  });
+
+  it.each([
+    ['const t = rows.reduce((s, u) => s + u.q_mass, 0);', 1],
+    ['total += d.v;', 1],
+    ['acc.value += x;', 1],
+    ['const v = (a.value) + 1;', 1],
+    ['const v = p?.v + 1;', 1],
+    ["const r = 'US$ ' + d.v;", 1],                  // writes "null" on screen
+    ['const t = rows.reduce(\n  (s, u) =>\n    s +\n    u.share,\n  0,\n);', 1],   // across lines
+    ['const t = window.sumPresent(rows.map((u) => u.q_mass));', 0],
+    ['const n = rows.length + 1;', 0],
+    ['const k = d.vNominal + 1;', 0],                // the exact name, not a prefix
+    ['const t = x.v.length + 1;', 0],                // the term is the length, not the field
+    ["const t = '1 + d.v';", 0],                     // inside a text
+    ['// s + u.value', 0],                           // inside a comment
+    ["const z = r['v'] + 1;", 0],                    // by index: out of reach, declared above
+  ])('a árvore reconhece %j → %i', (codigo, n) => {
+    // A walker that matches nothing lets the sweep pass empty, with nobody noticing.
+    expect(somasCruas(codigo).linhas.length).toBe(n);
+  });
+
+  it('o parser lê todos os arquivos varridos (um arquivo não lido ficaria fora da varredura)', () => {
+    expect(lidas.filter((l) => l.erro).map((l) => `${relative(SRC, l.caminho)}: ${l.erro}`)).toEqual([]);
+  });
+
+  it('nenhuma soma crua sobre um campo anulável', () => {
+    const achados = [];
+    for (const { caminho, codigo, linhas: achadas } of lidas) {
+      const linhas = codigo.split('\n');
+      for (const n of achadas) {
+        const linha = linhas[n - 1];
+        // A guard on the SAME line refuses the absence before the sum happens.
+        if (/Number\.isFinite|== *null|!= *null/.test(linha)) continue;
+        if (PERMITIDOS_SOMA.some((p) => linha.includes(p.trecho))) continue;
+        achados.push(`${relative(SRC, caminho)}:${n}\n      ${linha.trim()}`);
+      }
+    }
+    // The sweep's own guard: the swept code holds hundreds of sums, and a tree that saw none
+    // would pass empty.
+    expect(lidas.reduce((s, l) => s + l.somas, 0)).toBeGreaterThan(100);
+    expect(achados, [
+      'Soma crua sobre um campo que o serializer pode emitir NULO. Em JS `0 + null === 0`:',
+      'quando toda parcela falta, a soma devolve 0, e a tela mostra uma medida onde devia',
+      "dizer que não há dado. Use sumPresent / addPresent, que devolvem null e chegam à tela",
+      "como '—'. Se o campo aqui não puder ser nulo, ou se a soma vazia tiver de ser um zero",
+      'contado, registre em PERMITIDOS_SOMA com a razão.',
+      '', ...achados,
+    ].join('\n')).toEqual([]);
+  });
+
+  it('cada permissão declara uma razão de verdade e ainda corresponde a código', () => {
+    const todo = lidas.map((l) => l.codigo).join('\n');
+    for (const p of PERMITIDOS_SOMA) {
       expect(p.razao.length, `sem razão: ${p.trecho}`).toBeGreaterThan(60);
       expect(p.razao).not.toMatch(/não deu problema|por enquanto|TODO/i);
       expect(todo, `permissão obsoleta, remova: ${p.trecho}`).toContain(p.trecho);

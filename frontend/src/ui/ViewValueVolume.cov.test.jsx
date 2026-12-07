@@ -486,3 +486,130 @@ describe('ViewValueVolume — anos sem barra por troca de moeda', () => {
     expect(container.textContent).not.toContain('Sem barra');
   });
 });
+
+// ── O cartão do recorte, e um banco que só tem dados por UF (v1.108.49) ──────────────────
+// Measured on prod 2026-12-07 (COMEX, Marajó + Breves): the município read answers nothing on a
+// banco whose finest grain is the UF, so every series was empty. The screen said the CONVENTION
+// had no value for the window and that "as quantidades abaixo seguem completas", over two empty
+// quantity charts, and why it withheld a composition. It was also the one screen of the recorte's
+// that never named it. Now the card names it on every banco, with the rule of what is below.
+describe('ViewValueVolume — the recorte’s card, and a banco with UF data only', () => {
+  const FORMAS = {
+    curta: 'Marajó (PA) · 1 município',
+    longa: 'Marajó (PA) · Breves (PA)',
+    nomes: ['Marajó', 'Breves (PA)'],
+  };
+  const CARTAO = 'Recorte territorial ativo: Marajó (PA) · Breves (PA).';
+  const SERIE = 'As séries abaixo somam apenas os municípios desse recorte.';
+  const SO_UF = 'Este banco só tem dados por UF';
+  // What applyFilters hands for COMEX under a recorte: every year, no value, no quantity.
+  const COMEX_RECORTE = {
+    ts: [2018, 2019, 2020].map((y) => ({ y, v: null, q_mass: null, q_vol: null,
+      q_count_stock: null, q_count_flow: null })),
+    productTS: {},
+    recorteFormas: FORMAS,
+    recorteSemMunicipio: true,
+    subUfRequested: true,
+  };
+  const renderWith = (extra, database = 'ibge_pevs') => {
+    stubGlobals(valueFixture(extra));
+    window.NotApplicableNote = ({ note }) => {
+      const msgs = note ? Object.values(note).filter(Boolean) : [];
+      return msgs.length ? <div className="na-note">{msgs.join(' ')}</div> : null;
+    };
+    return render(
+      <ViewValueVolume families={['mass', 'volume']} summary={{}} database={database}
+                       conventions={{ currency: 'USD', correction: 'Nominal', autoScale: false }} />,
+    ).container;
+  };
+  const texto = (c) => c.textContent.replace(/\s+/g, ' ');
+  afterEach(() => { delete window.NotApplicableNote; });
+
+  it('COMEX under a recorte: the card says why nothing is shown, and nothing else is said or drawn', () => {
+    const c = renderWith({ ...COMEX_RECORTE, subUfLoaded: true }, 'mdic_comex');
+    expect(texto(c)).toContain(CARTAO);
+    expect(texto(c)).toContain(SO_UF);
+    expect(c.textContent).not.toContain('não alcançam esta janela'); // the convention is not why
+    expect(c.textContent).not.toContain('seguem completas');
+    expect(c.textContent).not.toContain('Nenhum ano do período');    // the card already says it
+    expect(lineChartCalls).toHaveLength(0);
+    expect(yoyProps).toBeUndefined();
+    expect(stackedCalls).toHaveLength(0);
+    expect(c.querySelector('.na-note')).toBeNull();
+  });
+
+  it('…and while that read is on its way, no "assim que os municípios carregam"', () => {
+    const c = renderWith({ ...COMEX_RECORTE, subUfLoading: true, geoComboPending: true }, 'mdic_comex');
+    expect(texto(c)).toContain(SO_UF);
+    expect(c.textContent).not.toMatch(/Carregando|Cruzando/);
+    expect(c.querySelector('.na-note')).toBeNull();
+  });
+
+  it('an IBGE recorte, resolved: the card names it, and its rule is the series below', () => {
+    const c = renderWith({ recorteFormas: FORMAS, subUfRequested: true, subUfLoaded: true });
+    expect(texto(c)).toContain(`${CARTAO} ${SERIE}`);
+    expect(c.textContent).not.toContain('por UF abaixo'); // no UF breakdown on this screen
+    expect(c.textContent).not.toContain(SO_UF);
+    expect(lineChartCalls.length).toBeGreaterThanOrEqual(3); // value, mass, volume: the recorte's
+    expect(c.querySelector('.na-note').textContent)
+      .toContain('A composição histórica por produto não aparece com um recorte territorial');
+  });
+
+  it('…and while it loads: the card, beside the loading note it had', () => {
+    const c = renderWith({ recorteFormas: FORMAS, subUfRequested: true, subUfLoading: true,
+      geoComboPending: true });
+    expect(texto(c)).toContain(SERIE);
+    expect(c.textContent).toContain('Carregando o recorte territorial… os totais de valor e quantidade');
+  });
+
+  it('no recorte: no card', () => {
+    const c = renderWith({});
+    expect(c.textContent).not.toContain('Recorte territorial ativo');
+  });
+});
+
+// ── Nada produzido não é lacuna de convenção (v1.108.49) ─────────────────────────────────
+// Measured on prod 2026-12-07: PAM's açaí × RS has 11 rows, 2015–2025, every one 0 (SIDRA's "-").
+// The screen said "Não é produção zero: as quantidades abaixo seguem completas" over a quantity
+// chart of zeros. The convention's note needs a quantity above zero to be true.
+describe('ViewValueVolume — a selection that produced nothing says so, and blames no convention', () => {
+  const NADA = 'Nenhum ano do período tem valor ou quantidade acima de zero neste recorte.';
+  const CONVENCAO = 'não alcançam esta janela';
+  const renderWith = (extra) => {
+    stubGlobals(valueFixture({
+      products: [{ code: 'P1', name: 'Açaí' }],
+      selectedProducts: ['P1'],
+      productTS: {},
+      ...extra,
+    }));
+    return render(
+      <ViewValueVolume families={['mass']} summary={{}} database="ibge_pam"
+                       conventions={{ currency: 'BRL', correction: 'Nominal', autoScale: false }} />,
+    ).container;
+  };
+
+  it('every row zero: nothing above zero, never "Não é produção zero"', () => {
+    const c = renderWith({ ts: [2015, 2016].map((y) => ({ y, v: 0, q_mass: 0, q_vol: null })) });
+    expect(c.textContent).toContain(NADA);
+    expect(c.textContent).not.toContain(CONVENCAO);
+    expect(c.textContent).not.toContain('Não é produção zero');
+  });
+
+  it('no row at all, every point absent: the same', () => {
+    const c = renderWith({ ts: [2015, 2016].map((y) => ({ y, v: null, q_mass: null, q_vol: null })) });
+    expect(c.textContent).toContain(NADA);
+    expect(c.textContent).not.toContain(CONVENCAO);
+  });
+
+  it('a quantity above zero with no value: still the convention’s gap, as before', () => {
+    const c = renderWith({ ts: [{ y: 1995, v: null, q_mass: 150, q_vol: null }] });
+    expect(c.textContent).toContain(CONVENCAO);
+    expect(c.textContent).not.toContain(NADA);
+  });
+
+  it('held while the selection loads: the series then is not the selection’s', () => {
+    const c = renderWith({ ts: [2015, 2016].map((y) => ({ y, v: null, q_mass: null })),
+      geoComboPending: true });
+    expect(c.textContent).not.toContain(NADA);
+  });
+});

@@ -415,6 +415,13 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
     : `${ufsCovered} ${_ufsWord(ufsCovered)} com valor ou quantidade acima de zero em algum ano do período.`;
   // Denominator: the banco's real UFs over its whole history, capped at the canonical 27.
   const ufsTotalReal = (_f && Number.isFinite(_f.ufsTotal)) ? _f.ufsTotal : 27;
+  // A banco with no Brazilian geography has no UF to count: UN Comtrade records trade between
+  // countries (`geoLevel: null`). Its count was a zero over the canonical 27, "0 / 27" with or
+  // without a sub-UF recorte, which read as "this selection covers no state" (v1.108.49). The row
+  // stays and says the count does not apply, as Visão geral's quality card drops its coverage
+  // line for such a banco. The registry's word decides; the hero is drawn only for a live banco of
+  // the registry (BANCO_PROV above), so there is no unknown id to guard here.
+  const semUf = !!window.geoLevelFor && window.geoLevelFor(database) == null;
   // Approximate selection counts from current filters. basket == null means
   // "no filter" (all); an explicit (possibly empty) basket counts literally —
   // zero selected products must read 0, never fall back to the total.
@@ -573,7 +580,11 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
             </div>
             <div className="meta-row">
               <span className="meta-label">UFs cobertas</span>
-              <span className="meta-val tnum" title={ufsCoveredTitle}>{ufsCoveredLabel} / {ufsTotalReal}</span>
+              {semUf ? (
+                <span className="meta-val" title="Este banco não tem dados por UF.">não se aplica</span>
+              ) : (
+                <span className="meta-val tnum" title={ufsCoveredTitle}>{ufsCoveredLabel} / {ufsTotalReal}</span>
+              )}
             </div>
             <div className="meta-row">
               <span className="meta-label">Anos cobertos</span>

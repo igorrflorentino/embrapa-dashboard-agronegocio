@@ -175,7 +175,7 @@ function ViewConcentration({ summary, conventions, database }) {
   const topNShare = (sorted, n) => {
     const total = window.sumPresent(sorted.map(x => x.value));
     if (!total || total <= 0) return null;
-    return sorted.slice(0, n).reduce((s, x) => s + x.value, 0) / total;
+    return window.ratioPresent(window.sumPresent(sorted.slice(0, n).map(x => x.value)), total);
   };
 
   const ufGini = gini(ufValues);
@@ -347,12 +347,15 @@ function ViewConcentration({ summary, conventions, database }) {
             // "#9 CE 0,0% · #10 ES 0,0%"), and the running total "100,0%" from #9 on, with six UFs
             // still to add. fmtPctSig keeps a digit of the share; fmtPctCum keeps the running total
             // below 100% until the last UF; and the cut at ten is said, with what the rest adds.
-            const total = ufSorted.reduce((s, u) => s + u.value, 0) || 1;
+            // sumPresent / addPresent, not a raw `+`: ufSorted holds only UFs above zero, so these
+            // are the same numbers, and an absent value could never come back as a measured 0.
+            // The old `|| 1` was dead code: with no UF the rows below never run.
+            const total = window.sumPresent(ufSorted.map(u => u.value));
             const LIMITE = 10;
             let somado = 0;
             const linhas = ufSorted.slice(0, LIMITE).map((u, i) => {
               const share = u.value / total;
-              somado += u.value;
+              somado = window.addPresent(somado, u.value);
               // The sum over the total, not a running sum of shares: the same values added in the
               // same order as `total`, so the complete list ends on exactly 1.
               const acc = somado / total;
@@ -367,7 +370,7 @@ function ViewConcentration({ summary, conventions, database }) {
               );
             });
             const fora = ufSorted.length - LIMITE;
-            const resto = (total - somado) / total;
+            const resto = window.ratioPresent(total - somado, total);
             return (
               <div className="conc-list">
                 {linhas}

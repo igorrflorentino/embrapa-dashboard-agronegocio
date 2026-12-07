@@ -306,3 +306,38 @@ describe('RecorteNote — on a banco with no município grain, says why nothing 
     expect(render(<window.RecorteNote recorte={null} semMunicipio />).container.textContent).toBe('');
   });
 });
+
+// Valor e volume draws series summed over the recorte, not values by UF (v1.108.49). Until then it
+// mounted no card at all, and the card's one rule named "os valores por UF abaixo", a breakdown
+// that screen does not draw. The series rule names no state: a recorte can span several UFs, and
+// its sum is none of theirs.
+describe('RecorteNote — alvo="serie": the rule names the series the screen sums', () => {
+  afterEach(cleanup);
+  const FORMAS = {
+    curta: 'Marajó (PA) · 1 município',
+    longa: 'Marajó (PA) · Breves (PA)',
+    nomes: ['Marajó', 'Breves (PA)'],
+  };
+  const SERIE = 'As séries abaixo somam apenas os municípios desse recorte.';
+
+  it('names the series, and neither a UF breakdown nor a state', () => {
+    const c = render(<window.RecorteNote recorte={FORMAS} alvo="serie" />).container;
+    expect(c.textContent.replace(/\s+/g, ' ').trim())
+      .toBe(`Recorte territorial ativo: Marajó (PA) · Breves (PA). ${SERIE}`);
+    expect([...c.querySelectorAll('strong')].map((s) => s.textContent))
+      .toEqual(['Marajó (PA) · Breves (PA)', 'apenas']);
+    expect(c.textContent).not.toMatch(/por UF|estado/);
+  });
+
+  it('on a banco with UF data only, the reason nothing is shown wins over it', () => {
+    const c = render(<window.RecorteNote recorte={FORMAS} semMunicipio alvo="serie" />).container;
+    expect(c.textContent.replace(/\s+/g, ' ')).toContain('Este banco só tem dados por UF');
+    expect(c.textContent).not.toContain('séries');
+  });
+
+  it('the default is still the values by UF', () => {
+    const c = render(<window.RecorteNote recorte={FORMAS} />).container;
+    expect(c.textContent.replace(/\s+/g, ' ')).toContain(REGRA);
+    expect(c.textContent).not.toContain('séries');
+  });
+});
