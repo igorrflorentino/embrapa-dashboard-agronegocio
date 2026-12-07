@@ -280,6 +280,13 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     ['Corrigido pela inflação do Brasil (IPCA) e convertido pelo câmbio de hoje. ', 'câmbio de hoje'],
     ['As colunas val_real_* trazem os valores a preços de hoje, para comparar anos diferentes.', 'de hoje (moeda)'],
     ['Os valores foram trazidos a valor presente pelo IPCA', 'valor presente'],
+    // Os textos que a v1.108.51 trocou, congelados: o jargão da cópia bruta e o "grão" do modelo
+    // de dados, que neste painel é palavra de produto ("Soja (em grão)").
+    ['Cópia fiel do IBGE/SIDRA (PEVS), append-only, todas as colunas como texto.', 'append-only'],
+    ['Este banco tem grão geográfico apenas por UF, então não há raio-x municipal aqui.', 'grão (dados)'],
+    ['Principais municípios (quando o banco tem grão municipal)', 'grão (dados)'],
+    ['O Brasil declara hoje apenas no regime de totais C00, mas a coluna faz parte do grão.', 'grão (dados)'],
+    ['Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva Sazonalidade.', 'grão (dados)'],
   ])('reprova: “%s”', (texto, termo) => {
     const vs = violacoesDeVocabulario(linha(texto));
     expect(vs.map((v) => v.regra.split(' → ')[0])).toContain(termo);
@@ -301,6 +308,12 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     'Mensal, de 1997 ao presente.',
     'Níveis presentes',
     'Corrigido pela inflação do Brasil (IPCA), a preços de outubro de 2026.',
+    // "Grão" de produto passa: o nome no catálogo, a lavoura e o capítulo do Sistema Harmonizado.
+    'Soja (em grão)',
+    'Milho (em grão) e Café (em grão), de 1974 a 2024',
+    'Lavoura temporária de grão; produção medida em casca (antes do beneficiamento).',
+    'Sementes e frutos oleaginosos; grãos e plantas industriais',
+    'Este banco só tem dados por UF, então não há raio-x municipal aqui.',
   ])('aprova: “%s”', (texto) => {
     expect(relatorio(violacoesDeVocabulario(linha(texto)))).toEqual([]);
   });

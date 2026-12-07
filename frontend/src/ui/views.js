@@ -76,7 +76,7 @@ window.VIEW_GROUPS = [
       // THIS one" — same data, opposite question.
       { id: 'territory_profile', label: 'Perfil do território', status: 'live', readsBasket: true, exportable: false, requires: ['geo'],
         desc: 'Raio-x de um território: o que uma UF ou um município produz, a trajetória do lugar, sua composição por produto, seu peso no país e a qualidade do dado ali.',
-        planned: ['Composição por produto do território', 'Trajetória histórica do lugar', 'Peso e posição no ranking nacional', 'Principais municípios (quando o banco tem grão municipal)'] },
+        planned: ['Composição por produto do território', 'Trajetória histórica do lugar', 'Peso e posição no ranking nacional', 'Principais municípios (quando o banco tem dados por município)'] },
       // The pair of 'product_compare': that one compares produtos over a fixed place, this
       // one compares PLACES over a fixed set of produtos, at any mix of levels.
       { id: 'territory_compare', label: 'Comparativo entre territórios', status: 'live', readsBasket: true, exportable: true, requires: ['geo'],

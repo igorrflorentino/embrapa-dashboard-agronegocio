@@ -167,6 +167,13 @@ def test_permitidos_tem_razao_e_nao_estao_obsoletos() -> None:
         ("Valor real (IPCA · inflação do Brasil, ao câmbio de hoje) — US$", "câmbio de hoje"),
         ("Valor real (IPCA), em reais de hoje", "de hoje (moeda)"),
         ("Valores trazidos a valor presente pela inflação", "valor presente"),
+        # As descrições da "Estrutura de dados" até a v1.108.50, congeladas: o jargão da cópia
+        # bruta e o "grão" do modelo de dados, que neste painel é palavra de produto.
+        (
+            "Cópia fiel do IBGE/SIDRA (PAM), append-only, todas as colunas como texto.",
+            "append-only",
+        ),
+        ("Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva", "grão (dados)"),
     ],
 )
 def test_reprova(texto: str, termo: str) -> None:
@@ -184,6 +191,11 @@ def test_reprova(texto: str, termo: str) -> None:
         "Anual, de 1989 ao presente.",
         "Valor real (IPCA · inflação do Brasil, ao câmbio de 14/11/2026) — US$",
         "Valor real (IPCA) — R$ · a preços de outubro de 2026",
+        # "Grão" de produto passa, e o texto que substituiu os dois acima também.
+        "Soja (em grão) e Milho (em grão), de 1974 a 2024",
+        "Cada extração só acrescenta linhas, com a data de coleta; um valor que a fonte revisa "
+        "entra ao lado do anterior.",
+        "Derivada — agregado mensal (ano × mês × NCM × UF × fluxo) da perspectiva",
     ],
 )
 def test_aprova(texto: str) -> None:
