@@ -7,6 +7,137 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.55] - 2026-12-07
+
+Reúne num PR só os cinco PRs que o Dependabot abriu entre 30/11 e 07/12 (#621, #638, #642, #645 e
+#652), e entram todos, mais o `cross-spawn` 7.1.1, que não tem PR do Dependabot. Com isso fecham os
+33 alertas abertos: os três do `cross-spawn` (#74, crítico; #75 e #76, altos) e os trinta do
+`filelock` (#77 a #106). No lock do Python, 11 pacotes sobem e nenhum desce, entra ou sai. No do
+painel, chegam ao navegador o maplibre 6.19 → 6.21 (os dois mapas da Geografia), o plotly.js 4.3.0 →
+4.3.1 (todos os gráficos) e o código que o vite 8.4.1 e o rolldown 1.3.4 geram; o resto é ferramenta
+de build e de teste. O que roda em produção foi conferido pelo que faz, não pelo CI: a sonda de
+execução nos dois locks, o dbt comparado com a produção, e os mapas e os gráficos lidos na tela
+contra o build do `main`.
+
+### Alterado
+- **Python** (`uv.lock`):
+  - `dbt-core` 1.12.7 → 1.12.8 e `dbt-bigquery` 1.12.4 → 1.12.5 (#645), que constroem o Silver, o
+    Gold e as tabelas pré-agregadas;
+  - `google-auth` 2.63.1 → 2.63.3, `google-cloud-bigquery` 3.47.0 → 3.47.1 e `google-cloud-storage`
+    3.17.2 → 3.17.3 (#645), o acesso do painel e da ingestão ao GCP;
+  - `pandas` 3.1.1 → 3.1.2, `pydantic-settings` 2.16.3 → 2.16.4 e `typer` 0.29.2 → 0.29.3 (#645);
+  - ferramentas: `sqlfluff` e `sqlfluff-templater-dbt` 4.5.0 → 4.6.0 (#645), e o `filelock` 4.2.1 →
+    4.3.0 (#638), que só chega pelo `virtualenv` do `pre-commit`, do grupo de desenvolvimento (os
+    alertas o marcam como de execução).
+- **Painel** (`frontend/`):
+  - `maplibre-gl` 6.19.0 → 6.21.0 (#642), os dois mapas da Geografia. Sobem com ele o `@maplibre/mlt`
+    1.3.0 → 1.4.0, o `@maplibre/geojson-vt` 6.3.1 → 7.0.1 e o `pbf` 5.1.2 → 5.2.1 (sai o
+    `resolve-protobuf-schema`, que o `pbf` deixou de usar), e entra uma cópia aninhada do
+    `@maplibre/maplibre-gl-style-spec` 27.1.0, porque o 6.21 pede a 27; a do topo sobe de 26.8.0 para
+    26.11.0.
+  - `plotly.js` 4.3.0 → 4.3.1 (#642), todos os gráficos, com o `d3-color` 3.1.1 e o `d3-interpolate`
+    3.0.2. O plotly 4.3.1 fixa o `maplibre-gl` em exatamente 6.20.0, e por isso a cópia que ele aninha
+    sobe de 6.11.2 para 6.20.0 e continua no lock. Dela o painel só leva a folha de estilos: o
+    `registry.js` do plotly importa o CSS, e o código de mapa do plotly fica em `plots/map`, que
+    nenhum dos quatro traços do painel (dispersão, barras, mapa de calor e Sankey) carrega.
+  - build: `vite` 8.3.8 → 8.4.1 e `@vitejs/plugin-react` 6.3.0 → 6.3.1 (#642), com o `rolldown`
+    1.2.19 → 1.3.4 e os 15 binários dele. Entra o `napi-windows-process-start-time` 0.1.0,
+    dependência opcional do vite que só se instala no Windows (nem o CI nem a imagem de produção a
+    recebem); saem o `@emnapi/core`, o `@emnapi/runtime`, o `@emnapi/wasi-threads`, o
+    `@napi-rs/wasm-runtime` e o `@tybys/wasm-util`, que o binário wasm do rolldown 1.2 trazia.
+  - testes: `vitest` e `@vitest/coverage-v8` 5.1.1 → 5.1.2 (#621, no mesmo grupo, porque um exige a
+    versão exata do outro), `@babel/parser` 8.1.3 → 8.1.5 e `globals` 17.14.0 → 17.15.0 (#642).
+  - `cross-spawn` 7.0.6 → 7.1.1, sem PR do Dependabot: é só de desenvolvimento e chega pelo ESLint.
+    Os três alertas apontam a 7.1.1 como a primeira versão corrigida; a 7.1.2, publicada 4 h 47 min
+    depois com as mesmas dependências, fica de fora.
+- **CI** (`.github/workflows/`, #652): `astral-sh/setup-uv` 10.4.0 → 10.4.2 nos seis usos (`ci.yml`
+  três vezes, `dbt-build-prod.yml`, `dbt-source-freshness.yml` e `release.yml`) e `actions/setup-node`
+  7.1.0 → 7.2.0 nos dois (`ci.yml` e `release.yml`), fixados pelo SHA do commit da tag (`36300bab` e
+  `8fccf151`), cada um conferido na API do GitHub.
+
+### Validação (antes do merge)
+- **Os locks** são exatamente a união dos cinco PRs mais o `cross-spawn`, pacote a pacote e nos dois
+  sentidos: cada PR conta pelo que ele mesmo muda contra a própria base, e nada fora da união muda.
+  - As cabeças conferidas são as de 07/12 depois das 14:23 UTC, quando o Dependabot reempurrou quatro
+    dos cinco sobre o `main` d0aaa526: #621 `8f430f55`, #638 `1e0dcf59`, #642 `c639ef89`, #645
+    `351671bf` e #652 `b154cdea`. Só a do #642 mudou de conteúdo (o maplibre passou de 6.20.0 para
+    6.21.0), e a união foi refeita a partir dela, com todas as validações do painel abaixo; as outras
+    três mudaram só de base.
+  - Python: 11 sobem; nenhum desce, entra ou sai.
+  - Painel: 46 sobem, 2 entram e 6 saem; nenhum desce.
+  - `uv lock --check` sem divergência, `npm install --package-lock-only` sem mudar entrada nenhuma e
+    `npm ci` limpo. Os quatro workflows são idênticos, byte a byte, aos da cabeça do #652.
+- **Auditorias, do `main` para este PR:** `npm audit`, 1 vulnerabilidade crítica (`cross-spawn`) → 0
+  (só produção: 0 → 0); `pip-audit` nos 145 pacotes do lock, 30 (todas do `filelock` 4.2.1) → 0.
+- **Python.** A sonda de execução nos dois locks (receita em `docs/testing.md`), com saídas idênticas:
+  - as 70 rotas da API, pelo próprio app, contra os dados de produção: o mesmo corpo, byte a byte, e
+    status 200 em todas;
+  - a trilha do Bronze bruto do BCB no GCS (câmbio e inflação), o Parquet do `land_raw` ida e volta, a
+    carga de um Bronze de teste pelo `load_dataframe` num dataset de dev, as configurações (`.env` e
+    variáveis de ambiente), a autenticação e a CLI;
+  - o pytest dá o mesmo resultado nos dois locks, com os mesmos 3 avisos distintos.
+- **dbt 1.12.8 e dbt-bigquery 1.12.5:**
+  - a compilação no alvo de produção com as duas versões: 415 de 416 arquivos idênticos (o outro
+    difere só no `invocation_id`, que a impressão digital do build neutraliza) e os 432 nós do
+    manifesto iguais, sem nenhum byte faturado;
+  - um build de dev de quatro relações (`serving_pevs_annual`, `dim_produto_visibility`,
+    `historical_currency_factors` e `silver_bcb_inflation`; 27 passos sem erro), comparado com a
+    produção: os mesmos metadados e as mesmas linhas (9.891, 3 e 8); no `silver_bcb_inflation`, das
+    1.646 linhas, 67 diferem só no `ingestion_timestamp`, porque o Bronze tem ingestões mais novas que
+    as do último build de produção, e os valores são os mesmos;
+  - sqlfluff 4.6: 0 violações nos 33 modelos, como no 4.5.
+- **vitest 5.1.2.** A suíte do painel inteira nas duas árvores, com os mesmos testes: 3.048 em 123
+  arquivos, todos passando. A cobertura é a mesma (6.952 de 7.426 linhas, 9.972 de 11.889 ramos); só
+  oscila uma função do `csvExport.js`, o temporizador de 1 s que libera a URL do download, que oscilou
+  do mesmo jeito nas duas árvores.
+- **O build** (vite 8.4.1 e rolldown 1.3.4), arquivo a arquivo contra o do `main`: 60 dos 69 arquivos
+  iguais byte a byte; o deste PR tem 68.
+  - **A folha de estilos do maplibre.** O `main` carrega duas: a do plotly (82.962 B, as regras do
+    maplibre 6.11.2), ligada no `index.html`, e a do mapa (6.19, 71.339 B), baixada quando a Geografia
+    abre. Este PR carrega uma, a do 6.21, igual byte a byte à do 6.20 que o plotly importa e à do 6.19
+    do `main`, e por isso o build emite um arquivo só, ligado no `index.html`. O CSS da abertura fica
+    11.623 B menor, e abrir o mapa não baixa mais folha nenhuma.
+  - O código do mapa vai de 1.102.084 para 1.120.752 B, e o *worker* dele, de 550.684 para 524.240 B.
+  - O resto é código gerado: o arquivo principal (737.308 → 737.067 B, com o `package.json` que ele
+    embute), o do React (218.966 → 218.447 B), o do rolldown (911 → 964 B), o do plotly (1.251.509 →
+    1.252.500 B, com o 4.3.1) e o `index.html`, que muda só no nome da folha.
+- **Na tela, maplibre 6.21 e plotly 4.3.1.** Um kit de leituras pôs o build do `main` e o deste PR
+  lado a lado, servidos pelo mesmo Flask contra os dados de produção (só leitura), numa moldura de
+  1366 × 900, e um Chrome sem janela fez as leituras com eventos de mouse de verdade: nove cenas,
+  cada uma antes e depois.
+  - **Os dois mapas da Geografia (IBGE PAM).** O enquadramento inicial (zoom 2,264671, o mesmo do
+    #598), os pixels do mapa (o mesmo resumo e 35.220 pixels pintados), os 12 pontos de teste e o
+    estado que cada um acerta, a legenda, os controles, e o texto, a posição e o estilo da caixa do
+    mouse. Depois, o clique em Pernambuco, que entra no Nordeste e reenquadra o mapa (zoom 3,561683,
+    o mesmo do #598), o clique no espaço vazio, que volta ao Brasil, e o mapa por município de
+    Pernambuco (185 municípios, zoom 5,586204, a caixa de Petrolina).
+  - **Os gráficos (Plotly).** O mapa de calor ano × região, as barras por região (o único gráfico do
+    painel com o mouse em `x unified` sobre eixo de categorias, o que o 4.3.1 alterou), o mapa de
+    calor mês × ano da Sazonalidade (COMEX) e os painéis empilhados do Cruzamento entre fontes (eixos
+    casados): o SVG, os dados e o rótulo do mouse, e um zoom arrastando no primeiro painel.
+  - Tudo idêntico, com o console sem erro nem aviso nas duas versões. A única diferença é a
+    esperada: as folhas de estilos com regras do maplibre, duas no `main` e uma aqui.
+  - Como no #598, ficou medido o estado em que cada animação termina (o enquadramento depois do
+    `fitBounds`), não a animação quadro a quadro.
+- **Verificações completas neste PR:** `ruff` limpo; 2.827 testes Python passando, com os mesmos 15 pulados de antes; ESLint limpo; 3.048 testes do painel
+  passando; `npm run build` sem erro.
+
+### Notas
+- O merge publica o painel e o Job de ingestão (os gatilhos de publicação olham `frontend/**` e
+  `uv.lock`) e **dispara um build de produção do dbt**: o `dbt-build-prod.yml` está entre os arquivos
+  alterados, e a impressão digital do build (v1.97.0) conta o próprio workflow, então este push não é
+  pulado. O dbt e o adaptador mudam de versão de correção (1.12.8 e 1.12.5), validados acima.
+- A folha de estilos do maplibre só é uma porque a do 6.20, que o plotly fixa, e a do 6.21 são iguais
+  byte a byte. Quando um maplibre futuro mudar o CSS sem que o plotly o acompanhe, o painel volta a
+  carregar duas folhas, como no `main`; nada quebra, só pesa mais.
+- A validação faturou 4.598 MiB no BigQuery (cerca de 4,5 GiB), quase tudo na primeira rodada da sonda
+  de execução (3.794 MiB, as leituras frias das rotas da API; a segunda saiu do cache). O resto: o
+  build de dev (509 MiB), as comparações com a produção (90 MiB) e a primeira leitura do kit
+  (205 MiB; a segunda saiu do cache). Ficam no dev as tabelas do build (`dbt_dev_*`) e
+  `dbt_dev_silver.zz_probe_dep55_{old,new}`, que expiram em 7 dias.
+
+---
+
 ## [1.108.51] - 2026-12-07
 
 **O `CLAUDE.md` ganha três registros que o Igor aprovou em 2026-12-07 ("Aceito todas").** Uma
