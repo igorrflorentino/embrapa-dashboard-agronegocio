@@ -83,19 +83,21 @@ agrupamentos de massa cada pesquisa tem uma tabela só, e a composição não mu
       igual ao desenho das metades, menos o nome interno da série;
     - o recorte com a produção recusada;
   - `proseListGuard.test.jsx`, 1: o título por tabela passa por `window.listaComE`.
-- Contraprovas com o código de antes (o do #647, 2d7aebe), trocando um arquivo de código de cada
-  vez e rodando os testes desta versão:
+- Contraprovas com o código do `main` (5da9563), trocando um arquivo de código de cada vez na
+  árvore mesclada e rodando os testes desta versão. Antes do merge, com o código do #647
+  (2d7aebe), deram o mesmo:
   - com o `seam_cross.py` de antes, 8 reprovam: os 2 testes novos do servidor e o nacional do
     serializador, por falta da chave, e os 5 ajustados, porque a linha não a traz. O teste novo
     do serializador passa nos dois: o serializador não muda, e o teste trava a passagem do campo;
   - com o `ViewsMultiSource.jsx` de antes, reprovam exatamente os 8 testes novos, e os 87 antigos
     dos dois arquivos passam.
-- pytest: 2.830 passando (15 pulados no Windows, que só rodam no Linux), os 2.827 do #647 mais os
-  3 novos. A cobertura total fica em 99,35% (mínimo 98%), e as 10 linhas alteradas de
-  `seam_cross.py` que a cobertura mede estão todas cobertas. vitest: 3.002 passando em 122
-  arquivos, os 2.994 do #647 mais os 8 novos, contados por arquivo (9 → 10 e 78 → 85). A
-  cobertura fica acima dos mínimos (91,38% das instruções, 83,83% dos ramos, 90,22% das funções,
-  93,6% das linhas), e as 19 linhas alteradas que a cobertura mede estão todas cobertas.
+- Na árvore mesclada com o `main` (5da9563): pytest, 2.830 passando (15 pulados no Windows, que
+  só rodam no Linux), os 2.827 do `main` mais os 3 novos. A cobertura total fica em 99,35% (mínimo
+  98%), e as 10 linhas alteradas de `seam_cross.py` que a cobertura mede estão todas cobertas.
+  vitest, 3.056 passando em 123 arquivos, os 3.048 do `main` mais os 8 novos, contados por
+  arquivo (9 → 10 e 78 → 85). A cobertura fica acima dos mínimos (91,41% das instruções, 83,89%
+  dos ramos, 90,27% das funções, 93,62% das linhas), e as 19 linhas alteradas que a cobertura
+  mede estão todas cobertas.
   `npm run lint`, `npm run build`, `ruff check`, `ruff format --check` e `uv lock --check`
   passam, e as duas varreduras editoriais (`editorialGuard.test.js` e
   `tests/test_editorial_guard.py`) também.
@@ -126,10 +128,26 @@ agrupamentos de massa cada pesquisa tem uma tabela só, e a composição não mu
   `exportable` no registro (`views.js`), e o botão "Exportar CSV" não aparece nela
   (`window.canExportView`). Esta versão não toca o registro, o `AppShell.jsx` nem o
   `csvExport.js`.
-- **Leitura de tela**, pendente: seis cenas, com o `main` ao lado deste ramo, cada um com o seu
-  servidor, contra a produção. São o carvão no Brasil (uma série vira duas e mudam três textos),
-  em MG e no AP; a castanha-de-caju e a soja no Brasil, onde nada muda; e a castanha-de-caju no
-  CE, a da parcela pequena.
+- **O Coeficiente de exportação inteiro**, montado em jsdom pelo componente real de cada código
+  sobre as cargas do seu servidor, nas seis cenas da leitura de tela. Cada leitura reúne
+  indicadores, notas, títulos, a tabela, o mapa, os pontos dos gráficos e o texto de cada barra
+  ao passar o mouse: de 34 a 63 leituras por cena. O que muda de um lado para o outro é o que esta
+  versão anuncia, item por item, e nada mais (o gerador das cenas recusa qualquer diferença não
+  anunciada):
+  - no carvão, no Brasil, em MG e no AP, mudam 12 leituras em cada cena: a linha de baixo do
+    indicador; a lista de títulos; o título da composição, que leva junto o sobretítulo e a
+    unidade do cartão, iguais; e a série da PEVS, que sai, com as duas tabelas no lugar, cada uma
+    com o seu texto ao passar o mouse. Em cada UF, a barra que sai é a soma das duas que entram;
+  - na castanha-de-caju em GO mudam 2: o total, de "0 mil t" para "0,02 mil t", e a linha de
+    baixo, de "extração 0,0 · lavoura 0,0 mil t" para "extração 0,02 · lavoura 0,0 mil t";
+  - na castanha-de-caju e na soja no Brasil, nenhuma.
+
+  As 41 afirmações das cenas, com as frases que esta entrada cita, conferem nos dois lados, e em
+  nenhuma cena aparece o botão "Exportar CSV".
+- **Leitura de tela**, pendente: as mesmas seis cenas, com o `main` ao lado deste ramo, cada um
+  com o seu servidor, contra a produção. São o carvão no Brasil (uma série vira duas e mudam três
+  textos), em MG e no AP; a castanha-de-caju e a soja no Brasil, onde nada muda; e a
+  castanha-de-caju em GO, a da parcela pequena.
 
 ### Custo (BigQuery)
 - A medida do plano faturou 10 MiB, numa consulta. A busca das cargas faturou 480,0 MiB do lado
