@@ -1932,15 +1932,15 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "gold_comtrade_flows",
             "bq_gold_dataset",
             "Fluxos COMTRADE",
-            "Tabela principal — fluxos (ano, HS, declarante, parceiro, fluxo).",
+            "Tabela principal — fluxos (ano, HS, país declarante, parceiro, fluxo).",
             "gold",
         ),
         (
             "serving_comtrade_annual",
             "bq_serving_dataset",
             "Tabela anual pré-agregada",
-            "Derivada — agregado anual (ano × HS × declarante × parceiro × fluxo). Cada linha "
-            "vem de uma só linha da base analítica.",
+            "Derivada — agregado anual (ano × HS × país declarante × parceiro × fluxo). Cada "
+            "linha vem de uma só linha da base analítica.",
             "serving",
         ),
     ],
@@ -2225,7 +2225,7 @@ _SEED_CATALOG: list[tuple[str, str, bool, str]] = [
         "comtrade_country",
         "Áreas/países (COMTRADE)",
         False,
-        "Dimensão de área M49 da ONU → ISO-3 + nome (reporter e parceiro).",
+        "Dimensão de área M49 da ONU → ISO-3 + nome (país declarante e parceiro).",
     ),
     (
         "comtrade_unit",

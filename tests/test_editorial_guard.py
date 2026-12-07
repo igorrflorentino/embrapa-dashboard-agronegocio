@@ -174,6 +174,9 @@ def test_permitidos_tem_razao_e_nao_estao_obsoletos() -> None:
             "append-only",
         ),
         ("Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva", "grão (dados)"),
+        # E o país do UN COMTRADE, que até a v1.108.50 tinha dois nomes na tela.
+        ("Dimensão de área M49 da ONU → ISO-3 + nome (reporter e parceiro).", "reporter"),
+        ("Total mundial do produto (todos reporters)", "reporter"),
     ],
 )
 def test_reprova(texto: str, termo: str) -> None:
@@ -196,6 +199,9 @@ def test_reprova(texto: str, termo: str) -> None:
         "Cada extração só acrescenta linhas, com a data de coleta; um valor que a fonte revisa "
         "entra ao lado do anterior.",
         "Derivada — agregado mensal (ano × mês × NCM × UF × fluxo) da perspectiva",
+        "Dimensão de área M49 da ONU → ISO-3 + nome (país declarante e parceiro).",
+        # O nome de coluna é dado: a fronteira de palavra deixa reporter_iso de fora.
+        "As colunas reporter_iso e partner_iso da base analítica dizem o país de cada lado",
     ],
 )
 def test_aprova(texto: str) -> None:

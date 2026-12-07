@@ -687,6 +687,50 @@ describe('FilterMenu — Aplicar sem mudanças devolve a mesma geografia', () =>
   });
 });
 
+// ── País declarante (v1.108.51) ──────────────────────────────────────────────────────────
+// The UN COMTRADE country filter said "País reporter" and counted "2 reporters" until
+// v1.108.51, when Igor chose "país declarante", one term everywhere. The count is a template
+// literal with no Portuguese marker, which the editorial sweep's extraction skips: this
+// group is what keeps it in Portuguese.
+describe('FilterMenu — o país declarante do UN COMTRADE', () => {
+  const PAISES = [
+    { code: '76', iso: 'BRA', name: 'Brasil' },
+    { code: '32', iso: 'ARG', name: 'Argentina' },
+    { code: '156', iso: 'CHN', name: 'China' },
+  ];
+  beforeEach(() => {
+    window.hasCountryFilters = (b) => b === 'un_comtrade';
+    window.comtradeCountries = () => ({ reporters: PAISES, partners: PAISES });
+  });
+  afterEach(() => {
+    delete window.hasCountryFilters;
+    delete window.comtradeCountries;
+  });
+
+  const secaoPaises = (value) => {
+    const r = render(<FilterMenu open banco="un_comtrade" value={value} onClose={() => {}} onApply={() => {}} />);
+    return [...r.container.querySelectorAll('.fm-section')]
+      .find((s) => s.querySelector('.fm-section-label')?.textContent === 'Países');
+  };
+
+  it.each([
+    [{ reporters: ['BRA', 'ARG'] }, '2 países declarantes · todos os parceiros'],
+    [{ reporters: ['ARG'] }, '1 país declarante · todos os parceiros'],
+    // Controle: o mundo inteiro já se dizia "mundo".
+    [{ reporters: '__all__' }, 'mundo · todos os parceiros'],
+  ])('conta o que foi escolhido: %j → “%s”', (value, meta) => {
+    expect(secaoPaises(value).querySelector('.fm-section-meta').textContent).toBe(meta);
+  });
+
+  it('a dica e a lista dizem "país declarante", e nada na seção diz "reporter"', () => {
+    const s = secaoPaises({});
+    expect(s.querySelector('.fm-cascade-hint').textContent)
+      .toBe('País declarante = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)');
+    expect(s.textContent).toContain('País declarante');
+    expect(s.textContent).not.toMatch(/reporter/i);
+  });
+});
+
 // ── A malha do IBGE em três estados (v1.108.1) ───────────────────────────────────────────
 // Until v1.108.1 the mesh came back null both in flight and after it failed, so the sub-UF
 // columns said "Carregando malha do IBGE…" for good after a failure, and the section header

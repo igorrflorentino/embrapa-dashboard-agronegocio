@@ -287,6 +287,11 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     ['Principais municípios (quando o banco tem grão municipal)', 'grão (dados)'],
     ['O Brasil declara hoje apenas no regime de totais C00, mas a coluna faz parte do grão.', 'grão (dados)'],
     ['Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva Sazonalidade.', 'grão (dados)'],
+    // E o filtro do UN COMTRADE até a v1.108.50: o conceito tinha dois nomes na tela.
+    ['País reporter', 'reporter'],
+    ['Reporter = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)', 'reporter'],
+    ['Nenhum reporter selecionado — o padrão (Brasil) será aplicado.', 'reporter'],
+    ['Total mundial do produto (todos reporters)', 'reporter'],
   ])('reprova: “%s”', (texto, termo) => {
     const vs = violacoesDeVocabulario(linha(texto));
     expect(vs.map((v) => v.regra.split(' → ')[0])).toContain(termo);
@@ -314,6 +319,9 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     'Lavoura temporária de grão; produção medida em casca (antes do beneficiamento).',
     'Sementes e frutos oleaginosos; grãos e plantas industriais',
     'Este banco só tem dados por UF, então não há raio-x municipal aqui.',
+    // O nome de coluna é dado: a fronteira de palavra deixa reporter_iso de fora.
+    'País declarante = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)',
+    'As colunas reporter_iso e partner_iso da base analítica dizem o país de cada lado',
   ])('aprova: “%s”', (texto) => {
     expect(relatorio(violacoesDeVocabulario(linha(texto)))).toEqual([]);
   });
