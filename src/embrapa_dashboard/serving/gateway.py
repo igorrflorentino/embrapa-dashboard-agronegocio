@@ -1516,7 +1516,9 @@ def fetch_source_metadata(source: str | None = None):
 #   * partner_exp → partner_iso_a3 = Brazil on IMPORT rows (every OTHER country's
 #     declaration of what it imported FROM Brazil — the trade-mirror's third line);
 #   * world_exp → no Brazil filter (sum over all reporters).
-# exp_price is NOT here — the UI derives it as exp_value / exp_weight.
+# exp_price is NOT here: since v1.108.13 the BFF serves it as one price pair, the value and the
+# weight of the SAME export rows (seam_cross._exp_price_cross_points over
+# sql.cross_price_annual). It is never derived on screen from the two series below.
 _CROSS_METRICS = {
     "mdic_comex:exp_value": ("serving_comex_annual", "val_yearfx_usd", "export", "ncm_code", None),
     "mdic_comex:imp_value": ("serving_comex_annual", "val_yearfx_usd", "import", "ncm_code", None),
@@ -1561,6 +1563,22 @@ def _cross_metric(metric: str) -> tuple[str, str, str, str, str | None]:
         ) from None
 
 
+def cross_value_column(metric: str) -> str | None:
+    """The monetary column :func:`fetch_cross_series` reads for ``metric`` (the declared
+    ``val_yearfx_usd`` today), or None for a quantity (``net_weight_kg``) and for a metric
+    this reader does not serve.
+
+    The cross series payload names it, so the screen can say what the number is even where
+    no price base dates it: a null ``priceBase`` reads the same for a nominal series and for
+    a corrected one whose tables lack the base columns (v1.108.42).
+    """
+    spec = _CROSS_METRICS.get(metric)
+    if spec is None:
+        return None
+    column = spec[1]
+    return column if column.startswith("val_") else None
+
+
 def fetch_cross_series(
     metric: str,
     year_start: int | None = None,
@@ -1573,7 +1591,8 @@ def fetch_cross_series(
     ``codes`` optionally narrows to a commodity (per-source code) for market share.
     Brazil's COMTRADE share is exp_value (reporter=Brazil) ÷ world_exp (all reporters);
     partner_exp pins partner=Brazil instead (the mirror perspective). ``exp_price``
-    is not served here — it is derived UI-side as exp_value / exp_weight.
+    is not served here: it is one price pair over the same export rows
+    (``seam_cross._exp_price_cross_points``, ``sql.cross_price_annual``, v1.108.13).
 
     ``uf_codes`` optionally narrows to the origin UFs (cross-source per-UF scoping).
     Only the COMEX mart carries ``state_acronym``, so the filter is applied ONLY for

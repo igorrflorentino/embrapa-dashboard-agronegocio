@@ -51,6 +51,20 @@ function _anos(years) {
   return _lista(ys.map(String));
 }
 
+// "1997–2001, 2005 e 2010–2016": the runs of consecutive years. `_anos` spells out every year
+// of a broken run, which suits a few discrete events (the currency reforms of ValueVolume) and
+// turns a UF's missing years over a 29-year window into a wall of numbers (v1.108.41).
+function _faixas(years) {
+  const ys = [...new Set(years)].sort((a, b) => a - b);
+  const faixas = [];
+  ys.forEach((y) => {
+    const ultima = faixas[faixas.length - 1];
+    if (ultima && y === ultima[1] + 1) ultima[1] = y;
+    else faixas.push([y, y]);
+  });
+  return _lista(faixas.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)));
+}
+
 // A partial year, with its missing months when the server named them: "2026 (agosto)".
 function _anoParcial(y, months) {
   const ms = months && months[String(y)];
@@ -83,6 +97,42 @@ window.precosDe = (pb) => {
 window.cambioDe = (pb) => {
   const d = pb && typeof pb.fxDate === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(pb.fxDate) : null;
   return d ? `ao câmbio de ${d[3]}/${d[2]}/${d[1]}` : 'ao câmbio mais recente';
+};
+
+// ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.42) ──────────────────────
+// O Cruzamento não segue a convenção da faixa: o servidor fixa a de cada série (o valor do
+// PEVS em R$ corrigidos pelo IPCA; o do comércio nos US$ declarados). Até a v1.108.42 a
+// referência escrevia a convenção global, "Nominal", sobre a série corrigida. Estas frases
+// saem da PRÓPRIA resposta da série: `valueColumn`, a coluna que o servidor leu, e o mês do
+// `priceBase`. Um `priceBase` nulo sozinho NÃO quer dizer nominal: é também o de uma série
+// corrigida cujas tabelas ainda não têm as colunas de mês-base, e chamá-la de nominal seria o
+// mesmo erro ao contrário. A coluna é o inverso de window.valueColumnFor (seriesUtils.js).
+const _INDICE_DA_COLUNA = { ipca: 'IPCA', igpm: 'IGP-M', igpdi: 'IGP-DI', cpi: 'CPI', hicp: 'HICP' };
+const _MOEDA_DA_COLUNA = { brl: 'BRL', usd: 'USD', eur: 'EUR' };
+
+// { currency: 'BRL', correction: 'IPCA' } para 'val_real_ipca_brl'; null para outra coluna.
+window.convencaoDaColuna = (column) => {
+  const m = typeof column === 'string' ? /^val_real_([a-z]+)_([a-z]+)$/.exec(column) : null;
+  const correction = m ? _INDICE_DA_COLUNA[m[1]] : null;
+  const currency = m ? _MOEDA_DA_COLUNA[m[2]] : null;
+  return correction && currency ? { currency, correction } : null;
+};
+
+// A série está na moeda declarada, sem correção: o servidor leu uma coluna `val_yearfx_*`.
+window.serieNominal = (serie) => !!serie && typeof serie.valueColumn === 'string'
+  && serie.valueColumn.startsWith('val_yearfx_');
+
+// "corrigido pelo IPCA, a preços de outubro de 2026" · "valores nominais" · null (uma
+// quantidade, uma série que não diz a coluna, ou uma ainda a caminho, que não afirma nada).
+// Sem o mês, a frase do índice continua verdadeira e não o nomeia (window.precosDe); uma base
+// de coluna desconhecida diz só o mês.
+window.correcaoDaSerie = (serie) => {
+  if (!serie || serie.loading) return null;
+  if (window.serieNominal(serie)) return 'valores nominais';
+  const pb = serie.priceBase || null;
+  const conv = window.convencaoDaColuna(serie.valueColumn || (pb && pb.column));
+  if (conv) return `corrigido pelo ${conv.correction}, ${window.precosDe(pb)}`;
+  return pb ? window.precosDe(pb) : null;
 };
 
 // "soma de 1997 a 2026" — os anos que um total de vários anos REALMENTE soma (`sumRange`, os
@@ -286,6 +336,7 @@ function NominalSeriesNote() {
 
 // The year list in pt-BR, shared so no screen writes its own ("1986, 1989 e 1994").
 window.listaAnosBR = _anos;
+window.faixasAnosBR = _faixas;
 window.ValueGapNote = ValueGapNote;
 window.NominalSeriesNote = NominalSeriesNote;
 window.HighInflationNote = HighInflationNote;

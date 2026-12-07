@@ -111,9 +111,21 @@ window.peakOf = (rows, valueOf) => {
 // invisível é proibida). Base ausente ou não-positiva ⇒ o piso não discrimina e tudo
 // passa; se o piso derrubasse TODO mundo ele também não discrimina, e devolver tudo
 // é melhor que um gráfico vazio.
-window.materialityFloor = (rows, key, { minShare = 0, minAbs = 0 } = {}) => {
+// `base` is the total the shares are taken of, when it is not the sum of `rows`: a screen that
+// leaves rows out for another reason (the export coefficient's refused UFs, v1.108.41) still
+// asks how much each one weighs in the WHOLE recorte, the base its note names. Absent or not
+// positive, the base is the sum, as always.
+// `allowEmpty` lets the floor leave nobody (v1.108.41). A UF recorte of the export coefficient
+// weighs its UFs against the COUNTRY's production (decided 2026-12-05), and its verdict must
+// be the map's, where the floor never takes every UF: with the fallback, a recorte of one UF
+// below the floor kept it, and its coefficient with it (castanha-do-pará in MG, 825,58%).
+window.materialityFloor = (rows, key, {
+  minShare = 0, minAbs = 0, base = null, allowEmpty = false,
+} = {}) => {
   const list = Array.isArray(rows) ? rows : [];
-  const total = window.sumPresent(list.map((r) => Number(r && r[key])));
+  const total = Number.isFinite(base) && base > 0
+    ? base
+    : window.sumPresent(list.map((r) => Number(r && r[key])));
   const shareOf = (r) => window.ratioPresent(Number(r && r[key]), total);
   if (!Number.isFinite(total) || total <= 0) return { kept: list, dropped: [], total: null, shareOf };
   // Um piso não configurado é uma prova INEXISTENTE, não uma prova que todo mundo
@@ -125,7 +137,7 @@ window.materialityFloor = (rows, key, { minShare = 0, minAbs = 0 } = {}) => {
   if (!provas.length) return { kept: list, dropped: [], total, shareOf };
   const kept = [], dropped = [];
   list.forEach((r) => { (provas.some((f) => f(r)) ? kept : dropped).push(r); });
-  if (!kept.length) return { kept: list, dropped: [], total, shareOf };
+  if (!kept.length && !allowEmpty) return { kept: list, dropped: [], total, shareOf };
   return { kept, dropped, total, shareOf };
 };
 
@@ -162,6 +174,15 @@ window.PRODUCAO_FLOOR = { minShare: 0.0001 };
 // receberia uma página já feita só de artefatos. Aqui os números existem para a nota
 // poder enunciar a regra que o servidor aplicou, e o teste de paridade prende os dois.
 window.PARTNER_PRICE_FLOOR = { minShare: 0.00001, minAbs: 0.1 };
+
+// A calibração do piso do PREÇO FOB de uma UF em "Preço: porteira vs. FOB", em kg (a unidade
+// de `belowFloor[].weightKg`). Espelha `_FOB_PRICE_FLOOR` no seam_cross.py, que é quem APLICA
+// o corte, ano a ano, e a medição que o justifica mora lá; aqui os números existem para a nota
+// enunciar a regra que o servidor aplicou, e o teste de paridade prende os dois. A metade
+// relativa compara a UF com o que o BRASIL exportou do agrupamento no mesmo ano, não com a
+// soma das linhas: por isso o servidor usa `materiality_floor_against_whole`, e não esta
+// `materialityFloor`, feita para rankings.
+window.PRICE_SPREAD_FLOOR = { minShare: 0.001, minAbs: 100000 };
 
 // Below this share of the value, an implied price is NAMED on screen: it divides only the value
 // of the rows that carry both measures, so it describes part of what was traded. Calibrated in

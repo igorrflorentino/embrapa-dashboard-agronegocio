@@ -117,8 +117,9 @@ def _js_pevs_metrics() -> list[dict]:
 
 
 def test_spa_and_backend_declare_the_same_pevs_metrics():
-    """The SPA draws the chips and the comparable window from ITS copy; the BFF serves
-    from the other. Fixing one and leaving the other is how a stale claim survives."""
+    """The SPA draws the chips from ITS copy; the BFF serves from the other. Fixing one and
+    leaving the other is how a stale claim survives (every cross banco, and the rule that
+    no metric writes a year: tests/test_cross_metric_registry_parity.py)."""
     from embrapa_dashboard.webapi.registries import banco_by_id
 
     py = [dict(m) for m in banco_by_id("ibge_pevs").metrics]
@@ -141,7 +142,16 @@ _PRODUCT_TS = pd.DataFrame(
         {"code": "c", "reference_year": 2020, "total_qty_native": 7e6, "family": "volume"},
     ]
 )
-_SHAPES = {"fetch_production_overview": _OVERVIEW, "fetch_product_timeseries": _PRODUCT_TS}
+# The banco's served span (gold_source_metadata), which windows every cross series since
+# v1.108.42. It is PROVENANCE — one row per source, a banco has no table to pin — so the sweep
+# records it and exempts it by name, and every other read still has to carry the metric's table.
+_SOURCE_META = pd.DataFrame([{"source": "ibge_pevs", "year_start": 1986, "year_end": 2025}])
+_PROVENANCE_READS = {"fetch_source_metadata"}
+_SHAPES = {
+    "fetch_production_overview": _OVERVIEW,
+    "fetch_product_timeseries": _PRODUCT_TS,
+    "fetch_source_metadata": _SOURCE_META,
+}
 
 
 def _record_reads(monkeypatch, seam_cross) -> list[tuple[str, dict]]:
@@ -167,12 +177,13 @@ def _unpinned_reads(seam_cross, calls: list[tuple[str, dict]]) -> list[str]:
         for ufs in ((), ("PA",)):
             calls.clear()
             seam_cross.cross_series("ibge_pevs", metric["id"], 2019, 2021, ufs)
-            assert calls, f"{metric['id']}: no gateway read recorded (instrument guard)"
+            dados = [c for c in calls if c[0] not in _PROVENANCE_READS]
+            assert dados, f"{metric['id']}: no data read recorded (instrument guard)"
             # `is None` first: a metric with no table and a read with none would otherwise
             # agree (None == None) and the sweep would pass over exactly the defect.
             faltas += [
                 f"{metric['id']} → {nome}(tabela={k.get('tabela')!r})"
-                for nome, k in calls
+                for nome, k in dados
                 if k.get("tabela") is None or k.get("tabela") != metric.get("tabela")
             ]
     return faltas
@@ -213,7 +224,7 @@ def test_each_series_reads_its_family_in_its_display_unit(monkeypatch, family, r
     for m in metricas:
         calls.clear()
         assert seam_cross.cross_series("ibge_pevs", m["id"], 2020, 2020)["points"] == expected
-        assert {nome for nome, _ in calls} == {reader}
+        assert {nome for nome, _ in calls} - _PROVENANCE_READS == {reader}
 
 
 def test_a_pevs_metric_without_a_table_is_refused(monkeypatch):
@@ -228,12 +239,12 @@ def test_a_pevs_metric_without_a_table_is_refused(monkeypatch):
             "id": metric_id,
             "label": "Valor",
             "family": "currency",
-            "years": [1986, 2025],
         },
     )
     with pytest.raises(ValueError, match="'prod_value' declares no `tabela`"):
         seam_cross.cross_series("ibge_pevs", "prod_value", 2020, 2020)
-    assert calls == []  # refused BEFORE any read
+    # Refused BEFORE any data read; the banco's span (provenance) may have been asked.
+    assert [nome for nome, _ in calls if nome not in _PROVENANCE_READS] == []
 
 
 def test_an_unknown_pevs_metric_is_refused_by_name(monkeypatch):

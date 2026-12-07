@@ -326,6 +326,1213 @@ mostrou: o lugar ou produto sem dado desde o corte da moeda também tirava o ano
   deixa esses anos de fora. Um código exportado em março em um só de dez anos: o mapa mostra um
   valor e nove zeros em março, e o perfil dá como média de março o valor daquele ano.
 
+## [1.108.42] - 2026-12-06
+
+**O Cruzamento entre fontes usa os anos que cada fonte publica, e diz o que cada série é.** Fecha o
+achado das Notas da v1.108.13. A janela comparável era a interseção de um par de anos escrito à mão
+em cada métrica, em duas cópias: `webapi/registries.py`, de onde o servidor serve as séries, e
+`frontend/src/ui/bancos.js`, de onde o painel calcula a janela. Os pares pararam no ano em que foram
+escritos e divergiam entre si. O do COMEX terminava em 2024 nas duas cópias, com 2025 completo na
+base analítica, e por isso a abertura da perspectiva (valor da extração vegetal × valor exportado)
+perdia 2025 inteiro. O do COMTRADE dizia 1989–2024 no servidor e 2000–2025 no painel; o da
+exportação mundial, 2022–2023 no servidor. Agora a janela vem do que a base analítica publica: a
+linha de `gold_source_metadata` que a ficha de cada banco já lê (`/api/source-meta`).
+
+Três achados da mesma perspectiva entram nesta versão. A citação descrevia outra coisa que a tela: o
+período do banco ativo e a convenção global do link, que o Cruzamento não segue. Um link sem `xs`
+ignorava o modo e a janela que pedia. E, enquanto as séries chegavam, a tela dizia que não havia ano
+com medida.
+
+### Corrigido
+- **A janela é a cobertura publicada de cada banco.** O painel cruza os anos que `/api/source-meta`
+  dá para os bancos da seleção (`crossCommonWindow`), e o servidor janela cada série pela mesma
+  linha (`seam_base.banco_coverage`, lida em `cross_series`). Nenhuma métrica dos dois registros
+  escreve um ano. Quando um banco publica um ano novo, a janela anda sem mudança no código.
+- **Um ano parcial fica na janela e é marcado.** O COMEX publica mês a mês: em produção, 2026 tem 10
+  meses. Uma janela que chega a esse ano o mantém, porque os números seguem o período escolhido, e o
+  marca com a regra da Visão geral (`window.anoParcial`):
+  - "(parcial)" no indicador da janela, no título e nas colunas da tabela de métricas e nos
+    seletores de ano;
+  - abaixo do gráfico, "2026 (parcial): o ano cobre apenas 10 meses no MDIC COMEX. Os valores de
+    2026, a variação acumulada e o CAGR refletem esse ano parcial, conforme o período selecionado —
+    a comparação com os anos completos não é direta."
+- **Enquanto a cobertura não chega, a perspectiva espera.** A janela agora depende de uma leitura.
+  Até ela chegar, o indicador da janela diz "…" ("lendo os anos de cada fonte"), o gráfico diz
+  "Lendo os anos cobertos por cada fonte…", e nenhuma série é pedida: uma janela adivinhada
+  desenharia os anos errados e pediria cada série duas vezes. O painel já pede essa leitura para
+  todos os bancos visíveis ao abrir, então a espera é a de uma consulta que já estava a caminho. Se
+  ela falhar para todos os bancos da seleção, o indicador diz "—" e o gráfico diz por quê.
+- **O servidor deixa de declarar outra cobertura.** Sem janela pedida, `/api/cross/series` usava o
+  par do registro: o COMEX parava em 2024, o COMTRADE começava em 1989 e a exportação mundial lia só
+  2022–2023. Isso não chegava à tela, porque a perspectiva sempre pede a janela, mas o campo
+  `coverage` de cada resposta dizia esses anos, e uma leitura sem janela (a do seletor de séries,
+  que busca a unidade e o mês-base) os usava. Agora usa a cobertura publicada. Um banco sem linha em
+  `gold_source_metadata` não recebe série nenhuma, em vez de uma janela inventada.
+
+  As janelas, pela cobertura medida em produção em 2026-12-04 (PEVS 1986–2025, COMEX 1997–2026 com
+  10 meses em 2026, COMTRADE 2000–2025):
+
+  | seleção | antes | agora |
+  |---|---|---|
+  | Valor da extração vegetal (PEVS) × Valor exportado (COMEX), a abertura | 1997–2024 · "fontes cobrem 1986–2025" | 1997–2025 · "fontes cobrem 1986–2026" |
+  | Valor exportado × Valor importado, os dois do COMEX | 1997–2024 | 1997–2026, com 2026 marcado parcial (10 meses) |
+  | Valor exportado (COMEX) × Exportação mundial (COMTRADE) | 2000–2024 | 2000–2025 |
+  | Valor exportado (BR, COMTRADE) × Valor da extração vegetal (PEVS) | 2000–2025 | 2000–2025, sem mudança: o par do painel já estava certo |
+  | `/api/cross/series` sem janela, COMEX | 1997–2024 | 1997–2026 |
+  | `/api/cross/series` sem janela, COMTRADE (BR) | 1989–2024 | 2000–2025 |
+  | `/api/cross/series` sem janela, exportação mundial | 2022–2023 | 2000–2025 |
+- **A legenda, a dica do seletor e a citação dizem o que cada série é.** O Cruzamento não segue a
+  faixa de convenções, que nem aparece nesta perspectiva: o servidor fixa a convenção de cada série.
+  O valor do PEVS vem em R$ corrigidos pelo IPCA, e o do comércio nos US$ declarados, sem correção.
+  A legenda dizia "R$ bi · a preços de outubro de 2026", sem nomear o índice, e das séries do
+  comércio não dizia que não são corrigidas. A citação ("Consulta detalhada") escrevia a convenção
+  global do link sobre as duas, com unidades que nenhuma delas tem: "BRL · Nominal · t · m³" na
+  abertura, que é em Nominal. Agora a resposta de cada série diz a coluna que o servidor somou
+  (`valueColumn`), e as três escrevem a partir dela (`window.correcaoDaSerie`):
+  - "IBGE PEVS · R$ bi · corrigido pelo IPCA, a preços de outubro de 2026";
+  - "MDIC COMEX · US$ bi · valores nominais";
+  - uma quantidade não ganha frase.
+
+  O `priceBase` sozinho não bastava: ele é nulo numa série nominal e também numa corrigida servida
+  por tabelas ainda sem as colunas de mês-base, e chamar a segunda de nominal seria o mesmo erro ao
+  contrário. Sem o mês, a frase nomeia o índice e diz "a preços do mês mais recente do índice".
+
+  O que estava em jogo, medido em produção (2026-12-04, só leitura), na abertura (extração vegetal
+  × valor exportado, 1997–2025): corrigida pelo IPCA, como a tela desenha, a extração cai 28,9%; em
+  R$ nominais, como a citação a descrevia, ela sobe 267,6%. A convenção inverte o sinal da
+  tendência.
+- **A citação descreve a janela e o território da tela.** O "Recorte" escrevia o período do banco
+  ativo (o dos filtros de outra perspectiva, ou a cobertura inteira do banco), nunca a janela do
+  Cruzamento. Agora é a janela desenhada, com "(parcial)" quando ela chega ao ano em curso do COMEX.
+  E o recorte por UF não aparecia: um Cruzamento do Pará era citado como nacional. Agora a citação
+  diz "Território: Pará (PA)", e acrescenta "exceto as séries do UN Comtrade, que são nacionais"
+  quando houver uma. A perspectiva e a citação leem as séries pela mesma função
+  (`window.crossReading`), com os mesmos argumentos: as mesmas respostas, sem leitura a mais, no
+  mesmo mês-base.
+- **A UF faz parte da seleção, e o link a leva (`?xu=`).** Ela era estado da própria perspectiva: a
+  citação não a via, e o "Disponível em" da citação reabria a versão nacional. Agora vive com as
+  séries, o modo e a janela. Cada série é pedida nela, e o link a leva em `?xu=`, que aceita só uma
+  UF que o seletor oferece (`window.UF_DATA`); outra abre o Brasil. Como as séries, o modo e a
+  janela, a UF agora sobrevive a uma ida e volta à perspectiva.
+- **As notas das outras perspectivas aparecem no Cruzamento.** Uma série corrigida por um índice
+  brasileiro cujo primeiro valor na tela é de 1994 ou antes ganha a nota de inflação alta ("Valores
+  corrigidos de anos até 1994 são indicativos."), que o Cruzamento pulava: o PEVS sozinho abre em
+  1986–2025. E uma série em US$ declarados ganha a nota dos valores nominais, a das perspectivas
+  Multi-fonte.
+- **Enquanto as séries chegam, a tela diz que está lendo.** Conhecida a janela, cada série ainda é
+  uma leitura. Até ela chegar, o produtor devolvia uma casca sem pontos e sem unidade, e a
+  perspectiva a lia como dado. Reproduzido com os módulos reais, em PEVS × COMEX:
+  - a nota da base 100 dizia "Não há ano em que todas as séries tenham medida…";
+  - as duas cascas tinham a mesma unidade, a vazia, e por isso abriam o painel "Razão entre séries"
+    ("Ambas as séries estão em ,") e trocavam a correlação pela "Razão média (par)", com uma série
+    em R$ e outra em US$.
+
+  Agora o produtor marca a leitura a caminho (`loading`, de `resource.isPending`), e a tela diz
+  "Lendo as séries…", não divide nem correlaciona nada, e mostra "…" na legenda, nos indicadores e
+  na tabela. `isPending` separa "a caminho" de "respondeu nada": o servidor responde `null` a um
+  banco sem cobertura publicada, e isso é uma medida, não uma espera.
+- **Um link sem `xs` abre o modo e a janela que pede.** `?v=cross_source&xm=dual&xy0=2010`, sem
+  `xs`, abria a comparação padrão em base 100 sobre a janela inteira, porque o decodificador só lia
+  `xm`, `xy0` e `xy1` ao lado das séries. Agora qualquer um deles abre a comparação do link, com as
+  séries padrão quando falta `xs`. O modo passa pelo mesmo limite aos três que a perspectiva
+  desenha, e nada é dado como deixado de fora: um link sem `xs` não descartou nenhuma série.
+
+### Testes
+- vitest, a janela (12 testes novos):
+  - `producers.test.js` (8): a abertura chega a 2025, o último ano que as duas fontes publicam; um
+    banco escolhido duas vezes mantém toda a cobertura, com o ano parcial; a janela anda com o dado,
+    sem mudança no código; um banco cuja cobertura não chegou deixa a janela pendente, e só a
+    leitura dele é pedida; um banco sem cobertura fica de fora, e sem nenhuma não há janela;
+    coberturas que não se cruzam caem na união, como antes; a série, antes de a leitura chegar, já
+    leva a cobertura publicada; e o controle, COMTRADE × PEVS em 2000–2025, onde o par do painel já
+    estava certo.
+  - `ViewCrossSource.cov.test.jsx` (4): com a cobertura a caminho, "…", sem seletores de ano, sem
+    tabela e sem leitura de série; sem cobertura nenhuma, "—" e o motivo; uma janela que chega a um
+    ano parcial o marca em todo lugar onde ele é escrito e nomeia o banco e os meses; e o controle,
+    a mesma seleção terminando no último ano completo, sem marca nem nota.
+- vitest, as séries a caminho e o link sem `xs` (17 testes novos, 2 deles controles):
+  - `resource.test.js` (4): `isPending()` é verdadeiro para uma leitura em voo e para uma falha que
+    ainda será repetida. É falso para uma chave que ninguém pediu, para uma falha que esgotou as
+    tentativas e para uma resposta que É `null`, em que `get()` também devolve `null`: `get()`
+    sozinho não separava "a caminho" de "respondeu nada".
+  - `producers.test.js` (4): `crossSeries` marca `loading` com a leitura em voo e enquanto uma
+    falha é repetida, e `error` quando as tentativas acabam. Respondida, não marca nenhum dos dois,
+    nem quando a resposta é `null` (um banco sem cobertura publicada).
+  - `ViewCrossSource.cov.test.jsx` (5): com as séries a caminho, a tela diz "Lendo as séries…",
+    nunca que não há ano com medida, e não desenha, não divide nem correlaciona nada; duas cascas
+    sem unidade não formam um par de mesma unidade; o eixo duplo não nomeia uma unidade que ainda
+    não chegou; com uma série pronta e outra a caminho, a pronta mostra os números e a outra
+    espera; e o controle, uma série que RESPONDEU sem pontos, que é uma medida e é tratada como tal.
+  - `deepLinkCross.test.jsx` (4): o modo sozinho abre as séries padrão naquele modo, sem nada dado
+    como deixado de fora; a janela sozinha abre as séries padrão naqueles anos; o modo passa pelo
+    mesmo limite de quando vem ao lado das séries; e o controle, um link sem nenhum dos quatro, que
+    abre a comparação padrão.
+- vitest, o que cada série é (41 testes novos, 13 deles controles):
+  - `ViewCrossSource.cov.test.jsx` (18, 7 controles):
+    - a legenda diz "valores nominais" de uma série em US$ declarados, o preço de exportação
+      incluído, e a tela acrescenta a nota dos valores nominais;
+    - uma série corrigida servida sem o mês nomeia o índice, nunca um mês adivinhado;
+    - uma série corrigida por um índice brasileiro a partir de 1990 ganha a nota de inflação alta;
+    - `window.crossReading` faz as mesmas chamadas da perspectiva, com os mesmos argumentos, na
+      janela padrão, nos anos do pesquisador (limitados à janela) e numa UF; sem janela conhecida,
+      não lê nada e diz isso;
+    - a UF entra na seleção: escolhê-la a pede ali, com o resto da seleção mantido; uma seleção
+      cortada numa UF lê cada série nela, e o seletor a mostra; voltar ao Brasil a tira;
+    - os controles: uma série corrigida sozinha não ganha a nota dos valores nominais; uma
+      quantidade não ganha frase; uma série a caminho não afirma nada ("…" na unidade, sem frase,
+      sem nota); sem UF, não há a nota do COMTRADE; e a nota de inflação alta não aparece de 1995
+      em diante, conta o primeiro valor na tela e não o primeiro ano pedido, e não vale para uma
+      série nominal, cuja regra é a das reformas monetárias.
+  - `deepLinkCross.test.jsx` (10, 5 controles): `?xu=` sozinho abre a comparação padrão naquela UF;
+    cada uma das 27 UFs do seletor abre a si mesma; ida e volta pelo `buildUrlState`; `xu` é uma
+    das chaves do link, vazia no Brasil e em outra perspectiva; e, de ponta a ponta, um link
+    cortado numa UF pede cada série nela. Os controles: cinco valores que o seletor não oferece
+    (`XX`, `pa`, `BR`, vazio e `PA,RS`) abrem o Brasil.
+  - `MonetaryNotes.priceBase.test.jsx` (7): `convencaoDaColuna` volta à convenção de cada uma das
+    15 colunas corrigidas que a faixa pode pedir, e o que não é coluna corrigida não vira
+    convenção. `correcaoDaSerie` e `serieNominal` escrevem a frase a partir da coluna que o
+    servidor leu: o índice e o mês; sem o mês, o índice, nunca um mês adivinhado; "valores
+    nominais" só quando o servidor diz a coluna; de um servidor anterior à coluna, a base, quando
+    há, ainda diz o índice; e nenhuma frase para uma quantidade, uma série a caminho ou nada.
+  - `AppShell.cov.test.jsx` (6, 1 controle): a citação do Cruzamento escreve a janela da tela e o
+    que cada série é, não o período do banco ativo nem a convenção global; marca o ano parcial;
+    nomeia a UF e as séries do COMTRADE, que seguem nacionais; uma série a caminho não afirma nada,
+    e sem nenhuma que tenha chegado as convenções ficam de fora; sem janela conhecida, diz
+    "Recorte: —", nunca o período de outra perspectiva. O controle: com a citação fechada, nada é
+    lido.
+- pytest, a janela (10 casos novos):
+  - `test_cross_metric_registry_parity.py` (5, arquivo novo): os dois registros declaram as mesmas
+    métricas, campo a campo, nos três bancos do Cruzamento; nenhuma métrica escreve um ano, sob
+    nenhuma chave, em nenhum dos dois (o SEFAZ incluído); e a guarda do instrumento, que reprova se
+    a leitura do `bancos.js` deixar de ver alguma métrica.
+  - `test_webapi_seam.py` (5): sem janela pedida, a série usa a cobertura publicada do próprio
+    banco (COMEX 1997–2026; COMTRADE e exportação mundial 2000–2025), e uma janela pedida
+    prevalece; um banco sem cobertura publicada não recebe série nem leitura de dados;
+    `banco_coverage` só lê bancos em produção e recusa anos nulos.
+- pytest, o que cada série é (2 casos novos, no `test_webapi_seam.py`): cada par de
+  `CROSS_DISPLAY_UNIT` passa pelo caminho real até o construtor do SQL, e o `valueColumn` da
+  resposta é a coluna que o leitor somou; havendo `priceBase`, a coluna dele é a mesma. E
+  `gateway.cross_value_column` nomeia a coluna de dinheiro que a métrica soma, e nenhuma para uma
+  quantidade. Uma sonda de mutação, descartada depois, desviou o par de quatro maneiras, e o teste
+  reprovou cada uma pela série certa: o valor do PEVS numa coluna do IGP-DI; só a coluna do
+  `priceBase`, que apenas a invariante enxerga; o preço de exportação no CPI-U; e uma quantidade
+  chamada de dinheiro.
+- Testes existentes ajustados em 5 arquivos, cada um por uma mudança de propósito:
+  - `test_banco_coverage_claims.py`: sai o teste que conferia os pares do painel contra o rótulo
+    da cobertura. Ele nunca lia os do servidor, e por isso o 1989 do COMTRADE sobreviveu lá. A
+    paridade nova o substitui.
+  - `test_cov_sql_cross.py`: o caso da métrica sem janela declarada virou o do banco sem cobertura
+    publicada, e agora exige também que nenhuma leitura seja feita.
+  - `test_cross_pevs_tabela_guard.py`: a varredura que exige a tabela do PEVS em toda leitura deixa
+    de fora a leitura da cobertura, uma linha por banco, sem tabela a fixar. Toda outra leitura
+    continua tendo de levar a tabela. A métrica recusada deixou de declarar anos.
+  - `test_webapi_seam.py`: cinco casos do Cruzamento passaram a fornecer a cobertura publicada, que
+    a série agora lê.
+  - `ViewCrossSource.cov.test.jsx`: as métricas do cenário deixaram de declarar anos. E quatro
+    testes passaram a esperar o comportamento novo: a legenda e a dica do botão nomeiam o índice
+    junto do mês; a nota do COMTRADE é pedida com a UF na seleção; e o teste que escolhia a UF no
+    estado da perspectiva agora a escolhe na seleção.
+- Contraprova da janela, com o código do `main` na v1.108.36 (os testes desta versão sobre o
+  código de lá):
+  - pytest: 9 de 34 casos reprovam, pelo motivo esperado. Os dois registros divergem no COMTRADE
+    (1989 × 2000); a varredura lista 29 anos escritos, 13 no `registries.py` e 16 no `bancos.js`;
+    sem janela pedida, a série usa o par do registro (COMEX `[1997, 2024]` em vez de
+    `[1997, 2026]`, COMTRADE `[1989, 2024]` em vez de `[2000, 2025]`, exportação mundial
+    `[2022, 2023]` em vez de `[2000, 2025]`); um banco sem cobertura publicada ainda recebe série;
+    `banco_coverage` não existe; e a métrica do PEVS sem tabela nem chega à guarda, porque sem anos
+    escritos o `main` desiste antes. Os 25 que passam são a guarda do instrumento, a paridade do
+    PEVS e do COMEX (que já concordavam) e os casos existentes dos dois arquivos de guarda.
+  - vitest: 10 dos 12 novos reprovam. A abertura e o COMEX escolhido duas vezes terminam em 2024,
+    a série do COMEX leva `[1997, 2024]`, o SEFAZ planejado entra com os anos escritos
+    (2010–2024), e a tela do `main` não conhece a janela pendente ou ausente que o produtor novo
+    devolve: quebra com ela (`Cannot read properties of null`). Os 2 que passam são os controles,
+    COMTRADE × PEVS e a janela que termina num ano completo. O cenário reproduz os pares que o
+    `bancos.js` do `main` tinha.
+- Contraprova das séries a caminho e do link sem `xs`, com o código de antes deles (348844c): 15
+  dos 17 reprovam. `isPending` não existe; a série a caminho não diz `loading`; a tela diz que não
+  há ano com medida e abre a "Razão entre séries" entre as duas cascas; e o link sem `xs` abre a
+  comparação padrão, em base 100. Os 2 que passam são os controles.
+- Contraprova do que cada série é, com o código de antes dele (8a2f6c3):
+  - vitest: 28 dos 41 novos reprovam, cada um pelo seu motivo. As funções novas não existem; o
+    `xu` é ignorado; a legenda escreve o mês sem o índice e nada diz de uma série nominal; e a
+    citação, com a perspectiva em PEVS × COMEX, escreve o período do banco ativo e a convenção
+    global do cenário: "Recorte: 2010–2024. Convenções métricas: BRL · IPCA · t · m³". Os 13 que
+    passam são os controles. Os 4 testes ajustados também reprovam, porque esperam a frase e a
+    seleção novas, e os outros 283 dos quatro arquivos passam.
+  - pytest: os 2 novos reprovam (a resposta não tem `valueColumn`; o `gateway` não tem
+    `cross_value_column`), e os outros 165 casos do `test_webapi_seam.py` passam.
+- Medição sem a tela, na base de produção, só leitura (2026-12-04):
+  - `/api/cross/series` sem janela, pelo cliente de teste do Flask, com o código do `main` na
+    v1.108.36 e com o desta versão: COMEX `[1997, 2024]` → `[1997, 2026]`, com valor em 2025 e
+    em 2026; COMTRADE do Brasil `[1989, 2024]`, com valores só a partir de 2000 → `[2000, 2025]`;
+    exportação mundial `[2022, 2023]`, com 2 pontos → `[2000, 2025]`, com 26; PEVS `[1986, 2025]`
+    nos dois. `/api/source-meta` manda os anos como números inteiros e, para o COMEX, 10 meses em
+    2026.
+  - Os módulos reais do painel (`bancos.js`, `seriesUtils.js`, `dataStore.js` e `producers.js`),
+    com essa resposta de `/api/source-meta`: no `main`, as quatro seleções da tabela acima dão
+    1997–2024, 1997–2024, 2000–2024 e 2000–2025, e não mudam quando a cobertura chega. Nesta
+    versão a primeira leitura fica pendente, e com a cobertura elas dão 1997–2025, 1997–2026,
+    2000–2025 e 2000–2025. `anoParcial` marca o 2026 do COMEX (10 meses) e nenhum outro ano, e
+    cada banco tem uma só leitura de `/api/source-meta`.
+  - O que a legenda e a citação descreviam, pelo leitor do servidor: de 1997 a 2025, o valor da
+    extração vegetal (PEVS, tabela 289) cai 28,9% corrigido pelo IPCA, como a tela desenha, e sobe
+    267,6% em R$ nominais; pelo IGP-DI, cai 55,9%. O valor exportado do COMEX sobe 788,5% nos US$
+    declarados e 342,4% corrigido pelo CPI-U.
+- vitest: 2.724 passando em 116 arquivos (os 70 novos sobre os 2.654 do `main`, na v1.108.37), com
+  a cobertura acima dos mínimos (90,85% das instruções, 82,8% dos ramos, 89,48% das funções,
+  93,2% das linhas), numa rodada só. pytest: 2.696 passando (15 pulados no Windows, que só rodam
+  no Linux), cobertura de 99,33% (o piso é 98%): os 12 casos novos e 1 removido sobre os 2.685 do
+  `main` (a v1.108.37 não mexe no Python). `npm run lint`, `npm run build`, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
+
+### Validação
+- **Lido na tela, em 2026-12-06, de 20:53 a 21:01 UTC**, numa prévia local contra a produção (só
+  leitura): o painel do `main` na v1.108.37 (d98ab12) e o desta versão (8ee9854) servidos lado a
+  lado, cada um montado do seu commit e com o seu servidor. Sete cenas do Cruzamento entre fontes,
+  uma leitura de cada lado, 14 leituras. Cada leitura é o texto que a tela desenha, lido até duas
+  leituras seguidas saírem iguais: os indicadores, os seletores de ano, a legenda e as dicas do
+  seletor de séries, as notas, os pontos que o gráfico recebe, a tabela de métricas, a correlação
+  e, em três cenas, a citação. Os pedidos de cada lado foram só ao servidor dele, e nenhum falhou.
+- **O que muda foi listado antes da leitura, célula a célula: 233 células e 155 pontos do
+  gráfico.** A leitura achou exatamente esses, com os valores listados, e nenhum outro. A lista e a
+  expectativa de cada lado saíram do mesmo painel montado num navegador simulado (`jsdom`, com o
+  Plotly substituído), contra a mesma base. As 14 leituras batem com a expectativa em todas as
+  células e pontos, também nos que não mudam (de 112 a 146 células e de 32 a 90 pontos por
+  leitura).
+
+  | cena | `main` (v1.108.37) | esta versão |
+  |---|---|---|
+  | a abertura, `?v=cross_source`: extração vegetal (PEVS) × valor exportado (COMEX) | "Janela comparável" 1997–2024 e "fontes cobrem 1986–2025"; o gráfico e a tabela vão até 2024: a extração vegetal −21%, o valor exportado +800% | 1997–2025 e "fontes cobrem 1986–2026"; até 2025, a extração vegetal −29% (−1,2% ao ano) e o valor exportado +788% (+8,1% ao ano) |
+  | valor exportado × valor importado, os dois do COMEX | 1997–2024 | 1997–2026, com 2026 "(parcial)" no texto do indicador ("fontes cobrem 1997–2026 · 2026 (parcial)"), no título e na coluna da tabela e nos dois seletores de ano; abaixo do gráfico, "2026 (parcial): o ano cobre apenas 10 meses no MDIC COMEX. …" |
+  | valor exportado (COMEX) × exportação mundial (COMTRADE) | 2000–2024 | 2000–2025 |
+  | o controle: valor exportado (BR, COMTRADE) × extração vegetal | 2000–2025 | 2000–2025, igual |
+  | a extração vegetal sozinha, 1986–2025 | sem nota | a nota de inflação alta, "Valores corrigidos de anos até 1994 são indicativos. …" |
+  | `?v=cross_source&xm=dual&xy0=2010`, um link sem `xs` | o modo e o ano ignorados: base 100, 1997–2024 | eixo duplo, 2010–2025, R$ bi à esquerda e US$ bi à direita |
+  | `?v=cross_source&xu=PA` | a UF ignorada: o Brasil | o Pará, 1997–2025: a extração vegetal −26%, o valor exportado +758% |
+
+  Em todas as cenas, a legenda e a dica do seletor dizem o que cada série é:
+  - "IBGE PEVS · R$ bi · a preços de outubro de 2026" passa a "IBGE PEVS · R$ bi · corrigido pelo
+    IPCA, a preços de outubro de 2026", e "MDIC COMEX · US$ bi", a "MDIC COMEX · US$ bi · valores
+    nominais" (o mesmo no UN COMTRADE);
+  - as oito dicas do seletor de séries ganham a convenção, como "Soma do valor FOB das exportações,
+    valores nominais · valor monetário", onde se lia "Soma do valor FOB das exportações · valor
+    monetário";
+  - onde há uma série do comércio, a nota dos valores nominais aparece abaixo do gráfico.
+
+  A citação, nas três cenas em que foi lida:
+  - na abertura, "Recorte: 1986–2025. Convenções métricas: BRL · Nominal · t · m³." passa a
+    "Recorte: 1997–2025. Convenções métricas: Valor da extração vegetal (IBGE PEVS) em R$ bi,
+    corrigido pelo IPCA, a preços de outubro de 2026; Valor exportado (FOB) (MDIC COMEX) em US$ bi,
+    valores nominais.";
+  - nos dois do COMEX, "Recorte: 1997–2026 (parcial).";
+  - no Pará, "Território: Pará (PA)." e o "Disponível em" terminado em `&xu=PA`, onde o `main`
+    citava a versão nacional.
+- **A espera.** Nas sete cenas desta versão, a tela passou por "…" e "Lendo os anos cobertos por
+  cada fonte…" (de 0,3 a 0,7 s depois de abrir), depois por "Lendo as séries…", quando a janela
+  chegou (de 5,6 a 15,5 s), e desenhou o gráfico quando as séries chegaram (de 6,8 a 22,6 s). Em
+  nenhuma leitura apareceu "Não há ano em que…". No `main`, a janela escrita à mão aparecia de 0,3 a
+  0,5 s depois de abrir.
+- **Ficaram sem leitura na tela**, cobertos pelos testes: a cobertura que falha em todos os bancos
+  ("—" e o motivo), o "…" na legenda e na tabela enquanto as séries chegam, e a ressalva "exceto as
+  séries do UN Comtrade, que são nacionais" na citação de uma UF.
+- **A ponta andou depois da leitura.** 12382270 traz o `main` da v1.108.38 e da v1.108.39 (#626 e
+  #634) e a renumeração desta versão. O `main` dessas duas versões mexe em partes que toda
+  perspectiva usa (`main.jsx`, e `AppShell.jsx`, onde mora a citação), e por isso a diferença foi
+  medida, não deduzida: no navegador simulado, as sete cenas escrevem, no `main` de agora
+  (b13fa158) e em 12382270, as mesmas células e os mesmos pontos das leituras acima.
+
+### Custo (BigQuery)
+- **Leituras do painel: nenhuma consulta nova.** O servidor lê a cobertura pela mesma chamada
+  memorizada de `/api/source-meta` (`fetch_source_metadata(source=…)`), que o painel já faz para
+  cada banco visível ao abrir. Numa instância fria, a primeira das duas leituras paga a consulta, e
+  a outra a encontra pronta. A consulta custa de 13 a 41 MB por banco (`--dry_run`). A citação do
+  Cruzamento lê as séries pela mesma função da perspectiva, com os mesmos argumentos, e encontra
+  as respostas que a tela já tem; o `valueColumn` sai do registro de métricas do servidor, sem
+  consulta.
+- O trabalho desta versão faturou 699,4 MB:
+  - a medição das tabelas pré-agregadas em 2026-11-29, 181,4 MB;
+  - a leitura de `gold_source_metadata` e dos meses do COMEX em 2026-12-04, 302,0 MB;
+  - a medição sem a tela, também em 2026-12-04, 142,6 MB. Quase todas as consultas dela acharam o
+    resultado no cache do BigQuery; só as séries sem janela do COMEX e do COMTRADE desta versão,
+    que pedem anos novos, foram lidas. A consulta que mediu esse custo faturou mais 21,0 MB.
+  - a medição do que a legenda e a citação descreviam, também em 2026-12-04, 52,4 MB: o valor do
+    PEVS nas três convenções, 41,9 MB em 7 consultas (3 acharam o cache), e o COMEX corrigido pelo
+    CPI-U, 10,5 MB em 2 (1 achou o cache). As consultas que mediram esse custo faturaram 0,0 MB.
+- **As leituras de tela (Validação) faturaram 0,0 MB**: de 20:52 a 21:02 UTC de 2026-12-06, 545
+  consultas, todas achadas no cache do BigQuery (contadas por usuário: incluem qualquer outra
+  sessão no intervalo). Prepará-las, para esta versão e para a do #641, faturou 1.391,5 MB, todos
+  em 2026-12-06 e quase todos nas duas primeiras rodadas, com o cache vazio (511,7 e 816,8 MB). As
+  três consultas que mediram esses custos faturaram 21,0 MB cada, 62,9 MB.
+
+  Os testes unitários não leem a base.
+
+### Notas
+- **A exportação mundial tem cobertura desigual de países, e a janela não esconde isso.** A base
+  tem de 2000 a 2025, mas o número de países que declaram exportações varia: 166 no máximo, 91 em
+  2017, 143 em 2024 e 126 em 2025 (medido em 2026-11-29). Num ano com menos países, o total
+  mundial é menor, e a série do Cruzamento o desenha como está. A Participação de mercado já para
+  no último ano com ao menos 90% dos países (`_world_latest_complete_year`). Marcar esses anos
+  também no Cruzamento é trabalho de outra versão: o aviso precisa de um campo novo na resposta da
+  série, a contagem de países de cada ano.
+- A janela é do banco, não da métrica. As duas metades do PEVS (extração e silvicultura) cobrem
+  1986–2025, e as métricas do COMEX, os mesmos anos. Se uma metade passar a terminar um ano antes,
+  a série dela mostra o último ano como lacuna ("—"), nunca como zero.
+- **O que o Cruzamento compara não muda nesta versão; só passa a ser dito.** O PEVS segue corrigido
+  pelo IPCA, e o comércio, nos US$ declarados: na abertura, uma série corrigida contra uma nominal.
+  Deflacionar sempre (o comércio pelo CPI-U, a única coluna real em dólar que não passa por câmbio)
+  ou seguir a convenção escolhida nas outras perspectivas é uma decisão de produto, em aberto. O
+  que ela decide, de 1997 a 2025: o valor exportado do COMEX sobe 788,5% nos US$ declarados e
+  342,4% pelo CPI-U; a extração vegetal cai 28,9% pelo IPCA e sobe 267,6% em R$ nominais. Os
+  rótulos desta versão leem a coluna que o servidor somou, e por isso seguem verdadeiros em
+  qualquer das escolhas.
+- No `seam_cross.py` muda só `cross_series`: a linha que lê a cobertura (e o comentário dela) e o
+  `valueColumn` da resposta (`_cross_value_column`). `export_coefficient`, `_production_by_uf`,
+  `_uf_mass` e o piso da diferença de preço, no mesmo arquivo, não mudam. No `gateway.py` entra
+  `cross_value_column`, e dois comentários deixam de dizer que o preço de exportação é derivado na
+  tela: desde a v1.108.13, o servidor o serve como um par de preço sobre as mesmas linhas. No
+  `contracts.js`, o `SeriesResult` ganha duas linhas (`valueColumn` e `loading`).
+- O merge muda o painel e o servidor (com tag, pela política de release). O dbt não muda, então
+  o merge não dispara um build de produção.
+
+## [1.108.41] - 2026-12-06
+
+**O coeficiente de exportação deixa de dividir pela produção de um ano ou de uma UF que o IBGE não
+publicou inteira, e a tela nomeia o que ficou de fora. A Produtividade passa a dizer em quanto da
+produção se apoia o rendimento.** Fecha os dois achados que as Notas da v1.108.40 deixaram: a soma
+`.get(y, 0.0)` das duas pesquisas no coeficiente e a cobertura do rendimento pareado. No painel, no
+carvão vegetal, 13 UFs saem do ranking e da composição e são nomeadas com a tabela e os anos que
+faltam: 12 não exportaram nada e seguem no mapa com 0%, que é exato, e o Rio de Janeiro, que
+exportou 0,28 t, fica sem coeficiente. Na castanha-de-caju, o Rio de Janeiro deixa de publicar
+18,07%. Nenhum número nacional muda. Todo recorte de UF passa a tomar os anos e a janela do
+país, e cada UF fica no recorte com o coeficiente que o mapa do recorte Brasil dá a ela: o
+recorte que não exportou nada deixa de sair vazio (62 dos 324 recortes por UF), e 159 dos outros
+262 deixam de publicar um número diferente do mapa (o milho na Paraíba, de 44,25% para 1,04%). A
+tela também passa a nomear as metades da produção pelas tabelas que cada agrupamento tem: o lado
+PEVS do carvão vegetal é a extração e a silvicultura, e os oito agrupamentos só da PAM, a soja
+entre eles, deixam de mostrar uma metade de extração com 0,0. E o recorte de UF passa a pesar as
+UFs contra a produção do país, como o mapa: a castanha-do-pará em MG deixa de publicar 825,58%
+sobre 5 t, e 18 recortes passam a mostrar "—" com o motivo. Os anos em que a UF exportou sem
+produção deixam de ser lacunas sem explicação: 367 anos em 52 recortes por UF.
+
+### Corrigido
+- **Coeficiente de exportação: o ano em que falta a quantidade de um código do agrupamento é
+  recusado e nomeado.**
+  - O servidor somava as duas pesquisas ano a ano com `mass_extractive.get(y, 0.0) +
+    mass_crop.get(y, 0.0)`. Num ano em que uma pesquisa com códigos no agrupamento não publicou,
+    o denominador era só a outra, e o coeficiente saía maior do que o real.
+  - Agora a produção é lida por componente, cada `(código, tabela)` do agrupamento, a identidade
+    do produto. Um ano só conta se todo componente tem a quantidade dele: no país, em alguma UF;
+    num recorte, em toda UF escolhida. O ano recusado vira lacuna no gráfico e sai do acumulado,
+    e a tela o nomeia com o que falta ("Anos fora do coeficiente: 1997–1999, 2003 e 2010, sem a
+    quantidade da silvicultura (plantada)"). O acumulado é a sequência mais recente de anos
+    completos.
+  - São duas ausências, e só uma recusa. O agrupamento sem código numa pesquisa não tem aquele
+    lado (o carvão vegetal não tem PAM): soma a outra e não recusa nada.
+  - **O critério é por código, não por pesquisa.** Medido na produção (2026-12-04) sobre os 12
+    agrupamentos de massa, no país os dois critérios recusam 0 anos. O por código pega o
+    componente que entrou depois na pesquisa, que "algum código da pesquisa tem o ano" deixa
+    passar. E não marca uma lavoura que sumiu: o rami vem `-` (zero, uma linha com 0,0) de 2018
+    a 2024 na tabela 5457. Só o `...` (sem dado) recusa, e juta e rami vêm `...` em 2025. Nenhum
+    dos dois está nos 12 agrupamentos. Imune pelo dado no país; a regra vale por construção.
+- **Coeficiente de exportação por UF: a UF sem a quantidade de um componente num ano do acumulado é
+  recusada, em vez de dividida pela parte que tem.**
+  - `_uf_mass` dizia que "uma UF sem linha produziu ZERO", e `_production_by_uf` lia
+    `float(r.total_value or 0)`. A base analítica contradiz os dois: o SIDRA marca `-` o zero, que
+    vira linha com 0,0, e `...` o dado que não existe, que não vira linha. Medido no próprio SIDRA,
+    por UF (2026-12-04): toda UF-ano sem linha dentro do acumulado, nos 15 códigos dos 12
+    agrupamentos de massa, é `...`. São RJ 2013–2015 e DF 1997–2016 na extração nativa (289) e 115
+    células do carvão vegetal em 11 UFs na silvicultura (291).
+  - As duas metades da razão também cobriam anos diferentes. Uma pesquisa que começa no meio do
+    acumulado (o açaí na PAM, em 2015) entrava só nos anos que tinha: é a regra das metades de uma
+    razão, no tempo.
+  - Agora a UF sem um componente em algum ano do acumulado sai com a produção nula e com o que
+    falta (`missing`: a tabela e os anos), e o coeficiente dela também sai nulo, salvo se ela não
+    exportou nada (abaixo). A tela a nomeia ("Fora do coeficiente por UF, sem a quantidade da
+    extração vegetal (nativa): Rio de Janeiro (2013–2015)"), uma lista por tabela, os anos em
+    faixas e a regra uma vez só. O mapa a pinta neutra, sem número, e o ranking e a composição a
+    deixam de fora. A produção do país soma o que o IBGE publicou em cada ano.
+  - **Medido na produção** (2026-12-04), o código da v1.108.40 contra esta versão, 12
+    agrupamentos × 6 recortes, 72 respostas: 17 pares UF × agrupamento recusados, todos no
+    recorte Brasil.
+    - Carvão vegetal, 13: AC, AL, AM, PB, PE, PI, RN, RO, RR, SE e TO sem a silvicultura; DF e RJ
+      sem a extração nativa. A produção que entrava incompleta no acumulado era PI 2.040,7 mil t,
+      TO 469,7, PE 239,2, AM 80,3, RN 76,8, AC 58,8, RJ 56,5, PB 50,1, SE 17,4, DF 14,6, RR 10,6,
+      AL 9,1 e RO 8,1. Doze delas não exportam nada no acumulado, e o RJ exporta 0,28 t: o
+      coeficiente publicado era 0 sobre uma produção incompleta.
+    - Castanha-de-caju e castanha-do-pará, 2 cada: DF e RJ, sem a extração nativa. O RJ da
+      castanha-de-caju publicava 18,07% sobre 0,057 mil t.
+    - Os números nacionais dos 12 agrupamentos não mudam. Mudam os recortes do RJ nas duas
+      castanhas: 2013–2015 são recusados, e a castanha-de-caju do RJ passa de 22,89% a sem
+      coeficiente. Com a janela do país em todo recorte (abaixo), o motivo é o do mapa: na janela,
+      1997–2025, falta a extração nativa do RJ em 2013–2015, e ele exportou 10,3 t.
+    - As origens do COMEX que não são UF (ND, ZN e afins) tinham produção 0,0 e passam a nula.
+      Não são nomeadas: não são UFs que a pesquisa meça.
+- **A UF que não exportou nada no acumulado fica com coeficiente 0%, mesmo com a produção
+  incompleta** (decidido em 2026-12-05). Zero dividido por qualquer produção é zero, então recusar
+  a produção não recusa razão nenhuma.
+  - A UF sai com `coefPct` 0, a produção nula e o que falta em `missing`. O mapa escreve 0 no
+    bloco dela, e ela continua fora do ranking e da composição, que precisam da produção.
+  - A tela a nomeia numa lista à parte, com uma regra própria: "Coeficiente 0% por UF, sem a
+    quantidade da silvicultura (plantada): 11 UFs. … Essas UFs não exportaram nada em 1997–2025,
+    e zero dividido por qualquer produção é zero: o coeficiente delas é 0%, e o mapa mostra 0. O
+    que fica de fora é a produção: …". A regra da outra lista ("o coeficiente sairia maior do que
+    o real") não vale para elas.
+  - Duas condições mantêm o 0 exato. O peso exportado é uma medida: um peso nulo na fonte é
+    desconhecido, não zero. E a parte da produção que o IBGE publicou para a UF, um piso da
+    produção dela, é maior que zero: com tudo o que foi publicado igual a 0, a conta pode ser
+    0 ÷ 0. Medido na produção (2026-12-05), as 12 UFs do carvão vegetal passam nas duas: a menor
+    parte publicada é a de Rondônia, 8,069 mil t, e nenhuma linha de exportação do acumulado tem
+    peso nulo.
+  - O Rio de Janeiro, que exportou 0,28 t de carvão vegetal sobre uma produção incompleta, segue
+    recusado nos dois: ali a razão sairia maior do que a real. Assim também DF e RJ nas duas
+    castanhas.
+  - **O 0 também volta ao mapa abaixo do piso de materialidade.** O piso existe para a razão não
+    nula sobre uma base pequena (786% sobre 5 t); zero sobre qualquer base é zero. Medido na
+    produção (2026-12-05, recorte Brasil), 6 UFs de produção completa não exportaram nada e ficam
+    abaixo do piso: açaí em AL, MT, PE e RN, castanha-do-pará e laranja em TO (a castanha-do-pará
+    de TO soma 0,002 mil t). O mapa escrevia "—" nelas e passa a escrever 0. Seguem fora do
+    ranking, e a nota do piso diz isso: "Seguem no mapa em cinza, sem cor de intensidade. As que
+    não exportaram nada aparecem com 0, porque zero dividido por qualquer produção é zero; as
+    outras, sem número." Sem nenhuma UF assim, a frase é a de antes.
+  - O "—" fica para o que não é medida: 0 ÷ 0 (9 UFs de produção completa igual a zero: açaí em
+    GO, MG, MS, PI e SE, castanha-de-caju no AC, castanha-do-pará na PB, no PI e no RN) e a razão
+    não nula abaixo do piso. O 0 e o "—" têm o mesmo fundo neutro no mapa (v1.108.26); muda o
+    texto do bloco.
+- **Coeficiente de exportação: todo recorte de UF toma os anos e a janela do país, e cada UF fica
+  com o coeficiente que tem no recorte Brasil** (decidido em 2026-12-05, em duas etapas).
+  - A série de um recorte só tinha os anos em que ele exportou, e a janela do acumulado ficava
+    dentro deles. O recorte que não exportou nada saía vazio, sem série e sem acumulado, enquanto
+    o recorte Brasil mostrava as mesmas UFs com 0%. Medido na produção (2026-12-05), eram 62 dos
+    324 recortes por UF dos 12 agrupamentos de massa: 60 sem nenhuma linha de exportação, e Goiás
+    no açaí e Mato Grosso na castanha-de-caju, que só exportaram em 2026, depois do último ano de
+    produção. E o recorte que exportou em parte dos anos deixava os outros fora do acumulado e
+    publicava outro número que o mapa: 159 dos 262. O milho na Paraíba saía com 44,25% no recorte,
+    cuja janela era só 2019, e com 1,04% no mapa do Brasil.
+  - Agora todo recorte de UF toma os anos do país: os anos em que o país exportou algum código do
+    agrupamento, a mesma regra que decide os pontos da série nacional. Antes do primeiro deles o
+    país não tem linha de exportação: o ano sem linha é falta de código, não zero, e fica fora da
+    série e do acumulado. No açaí, a série começa em 2018.
+  - Dentro desses anos, o ano em que o recorte não tem linha de exportação é um zero medido, porque
+    a fonte registra toda operação, e é um ponto da série como os outros, dentro do intervalo em
+    que a UF exportou ou antes e depois dele. O coeficiente é 0% sobre a produção publicada acima de
+    zero. Com a produção completa igual a zero, o ponto fica sem valor (0 ÷ 0). Com a produção
+    incompleta no recorte, o ano é recusado e nomeado, salvo se nada foi exportado sobre uma parte
+    publicada acima de zero, que dá 0%, a regra das linhas por UF. O 0% pede um zero medido: o ano
+    em que as linhas do recorte estão todas sem peso é um desconhecido, não zero, e fica sem valor.
+    Não acontece na produção: nenhuma das 80.694 linhas de exportação dos 12 agrupamentos está sem
+    peso.
+  - A janela do acumulado é a do país, e cada UF do recorte tem a linha que tem no recorte Brasil,
+    da mesma leitura: o acumulado filtra a leitura por UF do Brasil, em vez de fazer uma só sua.
+    Com várias UFs, o acumulado é a soma das exportações sobre a soma das produções delas na
+    janela, recusado como uma linha: com uma UF incompleta, a produção fica de fora, e o
+    coeficiente só fica em 0% se nada foi exportado.
+  - A tela diz isso em todo recorte de UF: "A série e o acumulado cobrem os anos em que o país
+    exportou algum código do agrupamento, de 1997 a 2025: o coeficiente desta UF é o mesmo que ela
+    tem no recorte Brasil." Com várias UFs, "cada UF do recorte tem aqui o mesmo coeficiente que no
+    recorte Brasil"; sem produção na janela, a frase acrescenta que não há coeficiente.
+  - O ano sem operação diz por que é 0%, com a frase que as perspectivas do COMEX já usam para o
+    ano sem linha (v1.108.37): "Nenhuma operação registrada em 1997–2018 e 2020–2025: nesses anos
+    esta UF não exportou nenhum código do agrupamento, e a exportação é zero. Zero dividido por uma
+    produção acima de zero é zero: o coeficiente desses anos é 0%." O ano de 0 ÷ 0 tem a sua frase
+    ("Nesses anos a produção também é zero, e 0 ÷ 0 não é coeficiente: esses anos ficam como
+    lacuna no gráfico."), e o ano recusado sem operação, o seu motivo ("o que o IBGE publicou soma
+    zero, e o coeficiente pode ser 0 ÷ 0"), não "sairia maior do que o real". Nenhum texto diz
+    mais que o ano recusado de um recorte fica "fora do acumulado": a janela é a do país, e a linha
+    da UF nomeia o que falta.
+  - A produção recusada aparece no indicador como "—", com "incompleta · falta uma das
+    quantidades", e não como "— mil t". A lista "Coeficiente 0% por UF" deixa de fechar com a soma
+    do país, que não é número de um recorte.
+  - **Medido na produção** (2026-12-05), 396 respostas (o Brasil, as 27 UFs e as 5 regiões, nos 12
+    agrupamentos), com o código de d3d7f0f e com o desta versão:
+    - O recorte Brasil não muda: as 12 respostas são idênticas byte a byte.
+    - Cada um dos 324 recortes por UF é igual à linha da UF no recorte Brasil: a janela, os anos,
+      a linha e o acumulado, com diferença só de arredondamento (no máximo 6e-17 ponto percentual
+      no coeficiente).
+    - As 60 regiões têm a janela e as linhas do Brasil: 52 com o acumulado igual à soma das
+      exportações sobre a soma das produções, e 8 recusadas, com uma UF incompleta que exportou.
+    - Os 62 que não exportaram nada saem como na primeira etapa: 53 com 0% (doze do carvão vegetal
+      com a produção recusada; DF e RO com anos recusados, 1999–2007 e 2004–2007) e 9 sem
+      coeficiente, por 0 ÷ 0, as mesmas 9 UFs que o mapa do Brasil mostra com "—".
+    - Dos 262 que exportaram, 221 mudam: entram na série 964 anos dentro do intervalo de cada UF e
+      2.622 antes ou depois dele. O acumulado muda em 159. Em 153 o número cai: o novo vale de
+      0,001 a 0,9993 vez o antigo (mediana 0,70; 24 abaixo de 0,1, 40 de 0,1 a 0,5, 57 de 0,5 a 0,9
+      e 32 acima de 0,9). As maiores quedas são do milho no AP, de 119,11% para 54,60%, do milho na
+      PB, de 44,25% para 1,04%, do limão em GO, de 30,07% para 5,93%, e do arroz no AM, de 16,30%
+      para 3,84%. O carvão vegetal no RJ passa a ser recusado, como no mapa (era 0,01%). E 5 ganham
+      coeficiente sobre a produção que a janela do país lhes dá: castanha-de-caju no ES (1,49%) e
+      em RO (0,0002%), castanha-do-pará em MG (825,58%), soja no RN (373,58%) e tangerina no MA
+      (0,89%).
+    - Os 3.267 pontos que tinham valor mantêm o valor. Os anos sem operação dos 324 recortes dão
+      3.806 pontos com 0%, 1.060 lacunas de 0 ÷ 0 e 55 anos recusados, de produção incompleta e
+      publicado zero.
+    - Nas cenas pedidas: o milho na PB passa de 44,25% (2019) para 1,04% (1997–2025). A
+      castanha-de-caju no RJ ganha 1997, 1998, 2000 e 2005 com 0%, e 2012, 2016 e 2017 como lacuna
+      de 0 ÷ 0; segue sem coeficiente, agora recusada como no mapa (falta a extração nativa em
+      2013–2015). A castanha-de-caju no DF passa da janela 2022–2025 para a do país, 1997–2025, e
+      segue sem coeficiente, recusada como no mapa (falta a extração nativa em 1997–2016).
+    - A conferência com os leitores reais no Brasil, na PB, no RJ e no DF, 48 respostas, dá as
+      mesmas respostas da reprodução, 48 de 48.
+- **Coeficiente de exportação: o recorte de UF pesa as UFs contra a produção do país, como o mapa,
+  e nomeia os anos em que exportou sem produção** (decidido em 2026-12-05, depois da janela do país
+  em todo recorte).
+  - **O piso.** A frase "o coeficiente desta UF é o mesmo que ela tem no recorte Brasil" tinha uma
+    exceção. O piso de materialidade do ranking (0,01% da produção) pesava cada UF contra a
+    produção do próprio recorte, e uma UF sozinha é toda a produção dele. O indicador publicava o
+    coeficiente que o mapa do Brasil deixa de fora: a castanha-do-pará em MG, 825,58% sobre 5 t,
+    que são 0,0005% das 936,1 mil t do país.
+  - Agora o servidor manda, em todo recorte, a produção do país na janela (`countryProduction`),
+    e o piso pesa contra ela. O coeficiente do recorte abaixo do piso aparece como "—", com
+    "acumulado 1997–2025 · produção pequena demais para a fração representar a UF" ("o recorte",
+    com várias UFs). A nota do piso nomeia a UF que caiu e o tamanho dela ("MG (0,005 mil t)"),
+    contra "0,01% da produção do país". O 0% segue 0% abaixo do piso: zero não é fração de base
+    pequena. Com um servidor anterior ao campo, a tela pesa contra a produção do recorte, como
+    antes.
+  - **A exportação sem produção.** O ano em que o recorte exportou sobre uma produção completa
+    igual a zero não tem coeficiente (x ÷ 0), e era uma lacuna sem explicação no gráfico. Agora o
+    servidor lista esses anos (`exportsWithoutProductionYears`), e a tela os nomeia: "Exportação
+    sem produção em 2017–2025: nesses anos esta UF exportou algum código do agrupamento, mas a
+    produção que o IBGE publicou para ela é zero. Exportação dividida por produção zero não é
+    coeficiente: esses anos ficam como lacuna no gráfico."
+  - Conta como exportação a operação registrada com peso conhecido, a de 0 kg também. Quatro dos
+    367 anos pesam 0 kg: o arroz no DF em 2023, a castanha-do-pará em AL em 2025 e em SP em 2004,
+    e a soja em PE em 2022. A primeira versão desta etapa pedia peso acima de zero e os deixava
+    sem nota. O ano cujas linhas estão todas sem peso segue desconhecido, fora da lista.
+  - **Medido na produção** (2026-12-05), as mesmas 396 respostas da etapa anterior, com o código
+    de f7d5be4 e com o desta versão:
+    - Todo campo que já existia é idêntico nas 396, e as leituras são as mesmas: nenhuma consulta
+      nova.
+    - `countryProduction` é igual à `national.production` do Brasil nas 396, bit a bit.
+    - O indicador de 18 recortes passa de um número para "—": 17 UFs e o Centro-Oeste no açaí
+      (0,39%, 0,0027% da produção do país). As UFs são:
+      - a castanha-do-pará em MG (825,58%);
+      - a soja em PE (9.341,90% sobre 1.000 t), no ES (3.394,86%), na PB (3.360,50%), no RJ
+        (822,28%), no RN (373,58%), no AM (140,55%), em AL (93,90%), no AC (92,38%) e no CE
+        (0,01%);
+      - o milho no AP (54,60%), o açaí no RJ (156,78%) e o arroz no DF (0,13%);
+      - a castanha-de-caju no ES (1,49%), no AM (0,16%), em GO (0,16%) e em RR (0,01%).
+    - Os 6 recortes com 0% abaixo do piso seguem com 0%: o açaí em AL, MT, PE e RN, e a
+      castanha-do-pará e a laranja no TO.
+    - Das 538 linhas de UF pesadas dentro dos recortes, nenhuma tem decisão diferente da que tem
+      no recorte Brasil.
+    - A exportação sem produção soma 367 anos em 52 recortes por UF e 98 em 6 recortes de região,
+      e nenhum no Brasil. A lista é igual, nas 396, à que se deriva do censo das linhas de
+      exportação do COMEX. Com ela, todo ponto sem valor de toda série tem a sua nota: recusado,
+      sem operação ou exportação sem produção.
+    - Nas cenas, a castanha-do-pará em MG passa de 825,58% para "—". Ela tem 1997 a 0%, 1998–2016
+      como lacuna de 0 ÷ 0 sem operação, e 2017–2025 nomeados como exportação sem produção. A
+      castanha-de-caju nomeia 2022–2025 no DF, e 2007–2011 e 2018–2025 no RJ; a soja em PE nomeia
+      17 anos. O milho na PB (1,04%, 0,08% da produção do país) e o açaí no AC (0%) não mudam.
+- **O piso de materialidade do ranking pesa cada UF contra a produção inteira**, não contra as
+  linhas que ficaram com coeficiente (`window.materialityFloor` ganha `base`). Sem isso, a UF
+  recusada encolheria a base. No carvão vegetal, 1,89% da produção está em UFs recusadas, e nenhuma
+  decisão do piso muda em nenhum dos 12 agrupamentos (medido em 2026-12-04). A produção inteira é
+  a do país, também num recorte de UF (decidido em 2026-12-05, acima).
+- O indicador diz quantas UFs a produção do país soma ("27 UFs" no carvão vegetal, das quais 14
+  ficam com coeficiente), e não quantas linhas ficaram com produção.
+- **Coeficiente de exportação: as metades da produção são nomeadas pelas tabelas que o agrupamento
+  tem, não por uma suposição.**
+  - A tela escrevia o mesmo texto nos 12 agrupamentos de massa: as séries "Extração nativa (PEVS)"
+    e "Lavoura plantada (PAM)", o título "Quanto vem de mata nativa e quanto vem de lavoura", a
+    legenda "PEVS conta o que se colhe de floresta nativa" e, na nota do mapa, "somando as duas
+    pesquisas de produção, extração nativa (PEVS) e lavoura plantada (PAM)". Era verdade em 2 dos
+    12. O lado PEVS do carvão vegetal inclui a silvicultura (3455, tabela 291), e oito
+    agrupamentos não têm lado PEVS nenhum: a barra empilhada desenhava para eles uma metade de
+    extração vazia, e o indicador dizia "extração 0,0".
+  - Agora o servidor manda as tabelas de cada lado (`sideTables`), e a tela deriva delas os nomes,
+    com os do filtro de origem. Medido na produção (2026-12-05), os 12 agrupamentos ficam em quatro
+    formas (os números são o acumulado nacional):
+
+    | agrupamentos | tabelas | indicador, antes → depois | título da composição, depois |
+    |---|---|---|---|
+    | açaí, castanha-de-caju | 289 e 5457 | "extração 1.876,4 · lavoura 12.819,2 mil t" (açaí), igual | "Quanto vem da extração e quanto vem da lavoura" |
+    | carvão vegetal | 289 e 291 | "27 UFs · só extração nativa" → "27 UFs · só extração e silvicultura" | "Toda a produção vem da extração e da silvicultura" |
+    | castanha-do-pará | 289 | "9 UFs · só extração nativa" → "9 UFs · só extração" | "Toda a produção vem da extração" |
+    | arroz, banana, laranja, limão, mandioca, milho em grão, soja, tangerina | 5457 | "extração 0,0 · lavoura 2.340.164,6 mil t" (soja) → "26 UFs · só lavoura" | "Toda a produção vem da lavoura" |
+
+  - A composição desenha só as metades que o agrupamento tem: "Extração vegetal (nativa)" e
+    "Lavoura plantada" no açaí, "Extração vegetal (nativa) e silvicultura (plantada)" no carvão,
+    "Lavoura plantada" na soja. A legenda diz de onde vem cada metade ("a extração vegetal (nativa)
+    na PEVS e a lavoura plantada na PAM") ou que só há uma ("vem da lavoura plantada, na PAM; o
+    agrupamento não tem código na PEVS"). A nota do mapa só fala de soma onde há soma: nas duas
+    pesquisas, ou nas duas tabelas da PEVS do carvão.
+  - O que falta num ano ou numa UF toma os mesmos nomes: "sem a quantidade da silvicultura
+    (plantada)", "da extração vegetal (nativa)", "da lavoura plantada".
+- **"UF mais interna": "produção concentrada em 1 UF" só quando a produção está numa UF.** Com o
+  ranking reduzido a uma UF, a frase dizia isso em todo caso, e com uma UF escolhida no recorte o
+  ranking tem sempre uma só. Agora diz "recorte de 1 UF" com uma UF escolhida; "1 UF no ranking ·
+  as outras com a produção incompleta" ou "· as outras com produção pequena demais" quando as
+  outras saíram pela recusa ou pelo piso (as duas razões juntas, quando são as duas); "nenhuma UF
+  no ranking · todas …" quando não sobra nenhuma; e "—" sem produção. "Com a produção incompleta",
+  e não "fora do coeficiente": a UF a 0% tem coeficiente, e sai do ranking pela produção. Medido nas 72 respostas da
+  sonda de produção (12 agrupamentos × 6 recortes, 2026-12-04): no recorte Brasil, os 12 têm mais
+  de uma UF no ranking; nos 60 recortes de uma UF, a frase antiga aparecia em todos e passa a
+  "recorte de 1 UF".
+- **Produtividade: a tela diz em quanto da produção se apoia o rendimento.** Desde a v1.108.40 o
+  rendimento divide a produção e a área das mesmas linhas, as que registram as duas. Agora a
+  parte da produção por trás dele viaja com o ponto (`yieldShare`: no número nacional, em cada
+  ano da série, no último ano e em cada UF). Abaixo de 90%, a tela nomeia o ano ou a UF
+  ("Rendimento apoiado em parte da produção"), e o indicador diz "apoiado em X da produção".
+  Imune pelo dado: 1,0 em todo ponto das 14 lavouras, as 15.943 células ano × UF (2026-12-04).
+  A nota não aparece hoje.
+
+### Alterado
+- O contrato do coeficiente ganha `window` (o período do acumulado), `incompleteYears`
+  (`[{y, missing}]`, com os ids das tabelas), `byUf[].missing` (`[{tabela, years}]`),
+  `national.ufs` e `sideTables` (`{pevs: [...], pam: [...]}`, as tabelas em que cada pesquisa
+  tem código do agrupamento); o da produtividade ganha `yieldShare`. Estão em
+  `docs/frontend_data_contract.md` (§3.6 e §5) e nos typedefs de `contracts.js`:
+  `ExportCoefficient`, que também passa a declarar as metades `productionExtractive` e
+  `productionCrop` (da v1.58.0) e os campos anuláveis, e `ProductivityData`.
+- `byUf[].coefPct` da UF com a produção incompleta: 0 quando ela não exportou nada (peso medido) e
+  o IBGE publicou para ela uma parte positiva da produção (`seam_cross._uf_known_mass`, novo);
+  nulo nos outros casos. A tela decide pelo `coefPct` do servidor, nunca pela exportação: a lista
+  em que a UF entra ("Coeficiente 0% por UF" ou "Fora do coeficiente por UF") e o 0 no mapa. Uma
+  recusa que o servidor mantém (peso desconhecido, nada publicado) chega nula e fica "—".
+- O contrato do coeficiente ganha `noOperationYears`: os anos da série de um recorte de UF em que
+  ele não tem linha de exportação (`[]` no Brasil). Num recorte, `national.production` e as
+  metades vêm nulos quando uma UF dele está incompleta na janela, e `national.coefPct` segue a
+  regra das linhas por UF. Estão no §5 de `docs/frontend_data_contract.md` e no typedef
+  `ExportCoefficient` de `contracts.js`. O `noExports` da primeira etapa sai.
+- O recorte tem um caminho só, `seam_cross._export_coef_recorte`, para o que exportou e o que não
+  exportou; o `_export_coef_sem_exportacao` da primeira etapa sai. Os anos e a janela do país vêm
+  de `_serie_do_pais` (`_SeriePais`), que o Brasil também usa; os anos da série saem de
+  `_anos_da_serie` (novo), o cálculo de antes. Cada ano segue `_coeficiente`, a regra única do
+  ano do recorte, da linha por UF e do acumulado do recorte. O acumulado vem de `_acumulado`, que
+  filtra a leitura por UF do Brasil (`_exportacao_por_uf`) e a passa a `_export_coef_by_uf`
+  (`exp`). `_ufs_sem_peso` diz que UFs têm peso nulo na janela, o que tira delas o 0% exato e o
+  tira do acumulado do recorte que as tem. A leitura por UF só lê o peso e por isso não passa
+  coluna de valor; a exceção que a varredura de convenções monetárias lhe dá
+  (`tests/test_monetary_conventions_guard.py`) muda com ela, de `_export_coef_by_uf` para
+  `_exportacao_por_uf`, com o mesmo motivo.
+- Os nomes das metades saem de `window.TABELA_OPTIONS.ibge_pevs`, os mesmos do filtro de origem:
+  "Extração vegetal (nativa)" ("extração") e "Silvicultura (plantada)" ("silvicultura"). A PAM, que
+  tem uma tabela só e nenhum filtro, fica com "Lavoura plantada" ("lavoura"), definido na tela.
+  `QUANTIDADE_DA_TABELA` sai. Sem `sideTables` (uma carga de antes deste campo), a tela supõe as
+  metades de sempre, a 289 e a PAM. Um código da PEVS sem linha em tabela nenhuma é nomeado pela
+  pesquisa ("a quantidade da PEVS"), e a legenda o diz "a PEVS", nunca "a PEVS na PEVS".
+- §6 de `docs/frontend_data_contract.md`: ao lado da nota de 2023 ("COMEX exports ÷ PEVS
+  production"), que fica como está, uma frase diz que o coeficiente divide hoje pela produção
+  PEVS + PAM (desde a v1.58.0), lida por (código, tabela) desde a v1.108.41.
+- §6 do contrato, a tabela de `gold_produto_agrupamento`, a ponte que o coeficiente lê: dizia a
+  granularidade `(source, code)` e só `pevs | comex | comtrade` em `source`. Passa a dizer o que
+  a tabela tem, medido na produção em 2026-12-05: cinco colunas, `tabela` incluída, a
+  granularidade `(source, code, tabela)` da v1.47.0, os cinco valores de `source` (`pam` e `ppm`
+  entraram na v1.24.18) e 259 linhas. O exemplo de consulta passa a casar também a tabela.
+- A produção do coeficiente vem de `gateway.fetch_production_by_uf_yearly`, o leitor que já
+  servia o mapa de calor ano × UF: uma leitura memoizada por componente, sobre a série inteira e
+  sem recorte, então todo recorte a reaproveita, e o que se soma e o que se confere são as mesmas
+  linhas. `_mass_by_year`, `_production_by_uf` e `_uf_mass` saem, e com eles três permissões da
+  varredura de ausência, um leitor da varredura de códigos vazios e uma entrada da varredura de
+  convenções monetárias.
+- `window.faixasAnosBR` (novo, em `MonetaryNotes.jsx`): os anos em faixas de anos seguidos,
+  "1997–1999, 2003 e 2010". O `listaAnosBR` soletra cada ano de uma faixa quebrada, o certo para
+  as reformas monetárias e um paredão de números para os anos de uma UF num acumulado de 29.
+- `production`, `productionCrop`, `productionExtractive` e `yieldShare` entram na lista de campos
+  anuláveis que a varredura de ausência do painel lê, e na derivação dela pelo servidor
+  (`tests/test_absence_contract_fields.py`). A derivação lê a árvore do código e reconhece a
+  ausência que sai de uma chamada como `measures.present`, não a de um `= None`; por isso a recusa
+  por UF é escrita com `measures.present`. Reconhecer `= None` em geral traria 42 chaves que não
+  são medidas (`family`, `label`, `products`…), o ruído que a derivação existe para evitar.
+- `(nat.productionCrop || 0) > 0` sai. Quem diz quais metades o agrupamento tem é `sideTables`,
+  não um número: o teste olhava só a lavoura e supunha a extração, e por isso o indicador da soja
+  lia "extração 0,0". E o `|| 0` é o que a varredura de ausência passa a ver.
+- O contrato do coeficiente ganha, em todo recorte, `countryProduction` (a produção do país na
+  janela, a `national.production` do Brasil; `null` sem janela) e `exportsWithoutProductionYears`
+  (os anos de exportação sem produção; `[]` sem nenhum). Estão no §5 de
+  `docs/frontend_data_contract.md` e no typedef `ExportCoefficient` de `contracts.js`.
+  `seam_cross._producao_na_janela` (novo) soma a produção do país na janela com os componentes que
+  já estão na memória, nos mesmos termos e na mesma ordem da `national.production`.
+  `_export_coef_recorte` mantém a assinatura e as leituras; ganha a lista e o campo.
+- `window.materialityFloor` ganha `allowEmpty`. Sem ele, quando todas as linhas caem, o piso as
+  mantém todas, a regra de sempre, que segue no Brasil e com um servidor anterior. Num recorte de
+  UF, com a produção do país como base, todas podem cair: era essa volta que deixava a UF sozinha
+  passar.
+- `country_production` fica fora da derivação da varredura de ausência
+  (`tests/test_absence_contract_fields.py`): ela reconhece a ausência que sai de uma medida, e o
+  campo sai de uma soma, como `window`. A tela o lê com `Number.isFinite`.
+
+### Testes
+- pytest, `test_webapi_seam.py`: o bloco do coeficiente reescrito sobre uma base falsa no formato
+  do leitor novo, `{(código, tabela): {UF: {ano: mil t}}}`, em que a (UF, ano) sem entrada não tem
+  linha, como o `...` do SIDRA. Casos novos: o componente que entra depois, a UF sem um
+  componente (com o que falta), o recorte que recusa o ano e não a UF, a origem que não é UF, a
+  contagem de UFs, a leitura por código e tabela, e um componente por código e tabela com linha.
+  E `side_tables`: a função isolada, as três formas medidas (carvão, só PAM, açaí) e a carga sem
+  ano nenhum, 5 casos. E o 0% exato, 4 casos: a UF que não exportou nada (0, com o RJ recusado ao
+  lado e o número do país igual), a parte publicada igual a zero (nulo), o peso nulo na fonte
+  (nulo), e o 0% de ponta a ponta por `export_coefficient`. `test_webapi_serializers.py`: `window`,
+  `incompleteYears` e `sideTables`, e `yieldShare` em cada ponto.
+- vitest, 38 casos novos: `ViewsMultiSource.cov.test.jsx`, 28. Doze são dos anos fora, por tabela
+  e em faixas, e das UFs fora: agrupadas por tabela, a regra uma vez, a UF a 0% numa lista à parte
+  e com 0 no mapa, a lista escolhida pelo coeficiente do servidor e não pela exportação, fora do
+  ranking e da composição, a lista que se recolhe acima de 10, a contagem do indicador, o piso
+  contra a produção do recorte e a UF abaixo do piso que não exportou nada (0 no mapa e a frase da
+  nota). Dezesseis são das metades e da "UF mais interna": as quatro formas medidas, a explicação
+  da alfândega só com duas metades, a carga sem `sideTables`, o código da PEVS sem linha, a tabela
+  que o filtro de origem não conhece, e a frase da "UF mais interna" em oito casos.
+  `ViewProductivity.cov.test.jsx`, 3; `MonetaryNotes.test.jsx`, 5 (`faixasAnosBR`);
+  `seriesUtils.test.js`, 2 (a `base` do piso).
+  A tela usa o `filtersSchema.js` real, não um substituto: um nome de metade trocado no filtro de
+  origem tem de quebrar o teste.
+- **Contraprova com o código da v1.108.40** (f65aee1, por `git archive`, com os testes desta versão
+  por cima):
+  - No painel, 31 testes falham, cada um pelo motivo esperado: 29 dos 35 novos (as notas, a
+    contagem, a `base` e os nomes das metades não existem lá, e a "UF mais interna" diz
+    "produção concentrada em 1 UF" em todo caso); o do "só extração", que lá lia "só extração
+    nativa"; e a varredura de ausência, que acha `(nat.productionCrop || 0) > 0` em
+    `ViewsMultiSource.jsx:96`. Dois dos 29 leem a legenda da composição por uma classe que esta
+    versão lhe dá. Com a classe posta à mão no código antigo, um falha pelo texto (a legenda
+    antiga explica a soma e a alfândega também quando há uma metade só) e o outro pela nota dos
+    anos fora, que lá não existe. Os outros 6 novos passam nos dois: 4 de guarda (nada a nomear,
+    a base que falta); a UF recusada, que chega sem número e o código antigo já deixava fora do
+    ranking; e o caso em que a frase antiga estava certa, a produção numa UF só.
+  - No servidor, os testes do serializador falham pelos campos que faltam (`window`,
+    `yieldShare`, `sideTables`). Os do coeficiente simulam o leitor novo, então no código antigo
+    falham na montagem, e isso não prova comportamento; os de `side_tables` também. Sobre o leitor
+    novo sem o campo, os 7 que o leem falham pela função e pelo campo que faltam. A contraprova de
+    comportamento é por cenário: a mesma base falsa, lida por todo leitor que as duas versões
+    usam. Um componente que entra na pesquisa em 2014: a v1.108.40 publica 18,18% de 2010 a 2013
+    e 15,22% no acumulado, sobre 920 mil t; esta versão recusa os quatro anos (falta a tabela
+    5457) e dá 12,5% sobre 480 mil t de 2014–2016. Uma UF sem a tabela 291 em 2012–2014: a
+    v1.108.40 publica 2,98% sobre 470 mil t; esta versão a recusa e nomeia `291 · 2012–2014`, e o
+    número nacional não muda. No recorte dessa UF, de 2,98% para 2,5% sobre os anos completos de
+    2015–2016.
+- **Contraprova da decisão de 2026-12-05 com o código de 22129e7**, a ponta anterior deste PR (os
+  quatro arquivos que a decisão muda são os mesmos lá e na mesclagem f9f9599):
+  - No servidor, os 4 casos novos sobre o código de 22129e7, num processo só que imprime de onde
+    veio cada módulo: falham os 2 que pedem o 0% (`None != 0.0`), e os 2 que pedem a recusa (a
+    parte publicada igual a zero, o peso nulo) passam nos dois, porque guardam as condições do 0
+    exato. Cada condição tem um caso que a pega sozinha: sem a exigência do peso medido, falha só
+    o do peso nulo; sem a da parte publicada, só o dela; sem o `e == 0`, só o do RJ; com a regra
+    antiga, os dois do 0%.
+  - No painel, sobre a tela de 22129e7, falham 8 dos 59 casos do arquivo, cada um pelo esperado:
+    2 pela lista à parte, 2 pelo 0 no mapa (o da lista e o abaixo do piso) e as 4 frases da "UF
+    mais interna" que passam a dizer "com a produção incompleta". Um deles falha por um
+    `TypeError`, e isso é a diferença: a linha "Coeficiente 0% por UF" não existe lá. Com a lista
+    escolhida pela exportação em vez do coeficiente do servidor, falha só o caso que guarda isso.
+- **O recorte de UF** (decisões de 2026-12-05):
+  - pytest, `test_webapi_seam.py`, sobre uma base falsa que registra cada leitura e exige uma
+    chave de cache só por escopo (a do #641 também: a base anota a leitura sem os argumentos
+    extras). A âncora é o açaí no AC: os anos e a janela do país, e a produção só de 2018 em
+    diante. Os cinco cenários da decisão, um caso cada: o zero dentro do intervalo da UF; o zero
+    antes e depois dele; o 0 ÷ 0 num ano que vira zero; a produção incompleta num ano que vira zero
+    (recusada com o publicado zero, 0% com ele acima de zero); e a linha com peso nulo, que deixa
+    o ano sem valor e fora dos anos sem operação. E mais: cada recorte de UF é a linha do Brasil,
+    UF por UF; as leituras, só as do Brasil e a série do próprio recorte; várias UFs, com a janela
+    do país e a soma sobre a soma; a UF recusada no mapa, recusada também no recorte; o ano
+    recusado no país em que ele não exportou, fora também no recorte; o Brasil sem
+    `no_operation_years`; e a regra única, `_coeficiente`, em 9 casos. Os outros 6 casos da
+    primeira etapa seguem, reescritos para o caminho único (o carvão no AC, DF e RO, GO e MT, sem
+    produção, o país sem série, o país sem ano completo); saem os 2 de guarda dela, o peso nulo
+    que esvaziava o recorte e o recorte que exportou sem ler o país. Sai também o caso do
+    primeiro commit em que o recorte recusava o ano que faltava à UF e o deixava fora do
+    acumulado (`…_no_recorte_a_uf_recusa_o_ano_e_nao_a_si_mesma`): na janela do país, a UF é
+    recusada como no mapa, o caso novo da UF recusada. Contra d3d7f0f, entram 21 casos e saem 4:
+    17 a mais.
+  - `test_webapi_serializers.py`: `noOperationYears` no recorte, 1 caso novo no lugar do caso do
+    `noExports`, que sai com o campo, e `[]` no Brasil, uma conferência a mais num caso que já
+    existia.
+  - vitest, `ViewsMultiSource.cov.test.jsx`, 12 casos no lugar dos 7 da primeira etapa, sobre as
+    cenas medidas (o milho na PB, a castanha-de-caju no RJ e no DF, o açaí no AC, no DF e em GO,
+    o carvão vegetal no AC): a frase do país; a nota dos anos sem operação com a frase do COMEX;
+    os três destinos de um ano sem operação (0%, 0 ÷ 0 e recusado); o ano recusado dentro da
+    janela do país, que não é "fora do acumulado"; a série sem nenhum valor, ano a ano; o recorte
+    todo em 0%; sem produção na janela, tenha exportado ou não; o singular; várias UFs; a janela
+    menor que a série, ou nenhuma; o Brasil e um servidor anterior, sem as notas; e a produção
+    incompleta com 0%, com a lista sem a soma do país.
+- **Contraprova da primeira etapa com o código de 3984686**, a ponta de então deste PR:
+  - No servidor, os 11 casos daquela etapa sobre o código de 3984686, num processo que imprime de
+    onde veio cada módulo. Falharam 9, cada um pelo esperado: o recorte vazio, a leitura do país
+    que não acontecia, o `noExports` que não existia. Passaram os 2 de guarda: o peso nulo, que
+    deixava o recorte vazio nos dois códigos, e o recorte que exportou, que não lia o país. A
+    segunda etapa muda os dois comportamentos.
+  - Sete mutações do código daquela etapa, cada uma pega por algum caso. Sem a conferência do
+    peso nulo, falhou o caso dele. A janela do recorte no lugar da do país, a produção incompleta
+    sem recusa e a recusa de todo ano incompleto derrubaram, cada uma, os dois casos do carvão. A
+    regra só para a UF sem exportação nenhuma derrubou o de GO e MT. O país lido com o recorte
+    derrubou 7, e o acumulado lido de novo, 5.
+  - No painel, sobre a tela de 3984686, falharam os 6 casos novos de comportamento, cada um pelo
+    esperado ("— mil t" no indicador, o motivo antigo no ano recusado, a frase que não existia), e
+    passaram o de guarda e os 59 de antes. Seis mutações da tela, cada uma pega pelo caso que a
+    guardava: a soma do país de volta na lista, o motivo antigo, o "— mil t", o indicador sem o
+    motivo, a frase que some e o 0 ÷ 0 que some.
+  - Os 336 cálculos (o Brasil e as 27 UFs, nos 12 agrupamentos) foram refeitos com o código de
+    3984686 e com o daquela etapa, a exportação de um censo das linhas do COMEX (uma consulta) e a
+    produção das leituras reais: os 274 que não saíam vazios saíram idênticos, e os 62 vazios,
+    preenchidos. A reprodução foi conferida contra os leitores reais em 6 recortes (Brasil, AC,
+    CE, DF, PA e RJ: 72 cálculos, 9 deles entre os 62), 72 de 72 idênticos nos dois códigos.
+- **Contraprova da segunda etapa com o código de d3d7f0f**, a ponta anterior deste PR:
+  - No servidor, os dois arquivos de teste desta versão sobre o código de d3d7f0f, num processo
+    que imprime de onde veio cada módulo: dos 304 casos, falham 31, todos nos testes que esta
+    etapa escreve. Falham 20 dos 21 casos dos 13 testes novos e os 11 dos testes reescritos;
+    passam os 272 que ela não toca. O caso novo que passa lá é o do Brasil sem
+    `no_operation_years`, que d3d7f0f também não manda. Os cinco cenários da decisão falham lá e
+    passam aqui.
+  - Oito mutações do código novo, cada uma pega: o ano sem operação lido como desconhecido (9
+    casos falham); o peso nulo lido como zero (1); toda produção incompleta recusada (8); o 0%
+    sobre um publicado zero (5); os anos do próprio recorte no lugar dos do país (13); o peso
+    nulo no acumulado lido como medido (1); a leitura por UF feita com o recorte (24); e o ponto
+    nacional recusado contado como zero (1). O arquivo volta byte a byte (sha256 conferido).
+  - No painel, sobre a tela de d3d7f0f, falham os 10 casos novos de comportamento e passam os 2
+    de guarda (o Brasil e um servidor anterior, sem as notas; a produção incompleta com 0% e a
+    lista sem a soma do país, que d3d7f0f já fazia) e os 59 que esta etapa não toca. Oito
+    mutações da tela, cada uma pega: a nota dos anos sem operação que some (7 casos falham); o
+    "fora do acumulado" de volta no recorte (4); o motivo do 0 ÷ 0 que some (3); a frase do país
+    sem exigir `noOperationYears` (1); a falta de produção que não é dita (2); a lacuna que
+    engole o ano recusado (2); a soma do país de volta na lista (2); e as várias UFs lidas como
+    uma (1).
+- **O piso contra a produção do país e a exportação sem produção** (decisões de 2026-12-05):
+  - pytest, 6 casos novos. Em `test_webapi_seam.py`, 5:
+    - a base do piso é a `national.production` do Brasil, bit a bit, num recorte também;
+    - a exportação sem produção é nomeada no recorte, e só ela (o ano sem operação, o peso nulo e
+      a produção incompleta ficam nas suas listas), e no Brasil;
+    - a operação de 0 kg sobre produção zero é nomeada, no recorte e no Brasil (2 casos).
+  - Em `test_webapi_serializers.py`, 1: os dois campos, e `null` e `[]` numa carga sem eles. E 2
+    casos que já existiam conferem os campos novos: a resposta inteira de um recorte e o `null`
+    sem janela.
+  - vitest, 8 casos novos. Em `ViewsMultiSource.cov.test.jsx`, 7, sobre as cenas medidas:
+    - a castanha-do-pará em MG, com "—", o motivo e a nota do piso;
+    - a nota dos anos 2017–2025 de MG;
+    - o milho na PB acima do piso;
+    - o açaí em AL, a 0% abaixo dele;
+    - várias UFs, com o coeficiente do recorte abaixo do piso;
+    - um servidor anterior aos campos;
+    - e o Brasil, com a sua lacuna nomeada.
+  - Em `seriesUtils.test.js`, 1: `allowEmpty`.
+- **Contraprova com o código de f7d5be4**, a ponta anterior deste PR:
+  - No servidor, os 8 casos desta etapa sobre o código de f7d5be4 (os 6 novos e os 2 que ganham
+    os campos), num processo que imprime de onde veio cada módulo: falham os 8, 7 por `KeyError`
+    no campo que falta e 1, o que compara a resposta inteira, pela igualdade.
+  - No painel, sobre a tela de f7d5be4, falham 6 dos 8 casos novos:
+    - 4 por um valor: o piso mantém a UF sozinha (`[{uf: 'MG', production: 0.005}]` no lugar de
+      `[]`), o indicador de MG lê "825.6%", o de várias UFs "0.4%", e a nota do piso não existe
+      no 0%, porque a base antiga nunca tira a UF;
+    - 2 pela nota dos anos de exportação sem produção, que não existe na tela de f7d5be4 (nem a
+      frase, nem o campo): o elemento não está lá.
+  - Passam os 2 de guarda: o milho na PB, acima do piso nas duas bases, e o servidor anterior
+    aos campos, que pesa contra a produção do recorte nas duas versões.
+- **Contraprova da operação de 0 kg**: com a condição da primeira versão desta etapa (peso acima
+  de zero, no recorte e no Brasil), os 2 casos novos falham por `[] == [2001]`. Os 2 casos de x ÷ 0
+  com peso acima de zero passam nas duas.
+- Na árvore desta versão, sobre a da v1.108.40 com o main v1.108.39 mesclado (ccfbd8c, a ponta
+  do #632): vitest, 2.824 passando em 118 arquivos (os 2.766 de lá e 58 a mais), com a
+  cobertura acima dos mínimos (90,90% das instruções, 83,11% dos ramos, 89,61% das funções,
+  93,22% das linhas), numa rodada só. pytest, 2.785 passando (os 2.737 de lá e 48 a mais; 15
+  pulados no Windows, que só rodam no Linux), cobertura de 99,34%. O `diff-cover` contra ccfbd8c
+  dá 100% das 180 linhas mensuráveis que esta versão muda no servidor e das 158 que muda no
+  painel (lido do `clover.xml` do vitest, que conta também as linhas de condição e de função).
+  Cada decisão de 2026-12-05, sozinha, também dá 100%: a do 0% exato, 4 e 16 linhas; a do
+  recorte vazio, 41 e 5; a da janela do país em todo recorte, contra d3d7f0f, 71 e 46; e a do
+  piso contra a produção do país e da exportação sem produção, contra f7d5be4, 14 e 21.
+  Mede-se com `--diff-file` sobre o `git diff` contra a base: com um commit e mudanças ainda não
+  commitadas, o `diff-cover` junta a numeração de linhas das duas e acusa uma linha que não
+  mudou. A única linha sem cobertura nos módulos alterados do servidor, `seam_cross.py` 678 (o
+  agrupamento sem código de produção, de 2026-08-27), fica fora do que esta versão muda.
+  `npm run lint`, `npm run build`, `uv lock --check`, `ruff check`, `ruff format --check` e os
+  ganchos do pre-commit, o gitleaks incluído, passam.
+
+### Custo (BigQuery)
+- **Leituras do painel**, medidas com uma execução a seco de cada consulta (sem cache), nos 12
+  agrupamentos de massa:
+  - Coeficiente de exportação, o primeiro pedido de uma instância: de 4,3 para 3,7 consultas por
+    pedido, de 45 para 38 MB faturados (toda consulta fica abaixo do mínimo de 10 MB). O maior
+    pedido continua com 6 consultas, 63 MB: era o açaí, passa a ser o carvão vegetal, com 4
+    leituras de produção (2 códigos × 2 tabelas).
+  - Cada recorte seguinte na mesma instância: de 4,3 para 1 consulta, de 45 para 10 MB, a série
+    do próprio recorte. As leituras de produção não dependem mais do recorte, e as do Brasil têm
+    as chaves do Brasil: as duas vêm do cache.
+  - Produtividade: os mesmos bytes. O `yieldShare` sai das colunas que o leitor já lia.
+  - O recorte de UF lê só o que o Brasil lê, pelas mesmas chaves de cache, e a série do próprio
+    recorte, que sempre leu. A leitura por UF feita com o recorte, que 320 das 384 respostas de
+    recorte da reprodução faziam, sai. Medido nos leitores reais no milho (2026-12-05), contra o
+    código de d3d7f0f: depois do Brasil na mesma instância, cada recorte cai de 2 consultas (21 MB
+    faturados sem cache) para 1 (10 MB), na PB e nas nove UFs do Nordeste; como primeiro pedido
+    da instância, sobe de 3 para 4 consultas (de 31 para 42 MB), e a quarta é a série do país,
+    pela chave do Brasil, que o pedido do Brasil depois encontra no cache. A releitura das linhas
+    do próprio recorte, com o peso nulo, vem do cache da instância.
+  - O piso contra a produção do país e a exportação sem produção não leem nada novo: as mesmas
+    consultas, pelas mesmas chaves. A produção do país sai dos componentes que já estão na
+    memória.
+- **Build: nenhum.** Esta versão não muda `dbt/**` nem `config.py`.
+- **Leituras de tela**, feitas junto com as do #632: o custo, contado uma vez só, está na
+  v1.108.40 (a busca das respostas, 840 MiB; a leitura na tela, 210 MiB).
+- O trabalho desta versão faturou cerca de 3,8 GiB, quase tudo no mínimo de 10 MB por consulta: a
+  sonda antes/depois, 72 respostas em cada versão, 2,56; a medição da cobertura por código, 0,54;
+  a medição por UF, 0,19; a do rendimento pareado, 0,14; a das linhas sem quantidade, 0,06; as
+  duas contagens de jobs, 0,04; a leitura da ponte para a §6, 0,01 (uma consulta); a conferência,
+  no histórico de jobs, do que a decisão de 2026-12-05 faturou, 0,02; o recorte vazio, 0,05 (o
+  censo das linhas do COMEX, 10 MB, e duas consultas ao histórico de jobs, 20 MB cada); a janela
+  do país em todo recorte, 0,17 (a sonda de custo com os leitores reais, 40 MB; a conferência da
+  reprodução com os leitores reais na PB, no RJ e no DF, 110 MB; o histórico de jobs, 20 MB). A
+  sonda de custo da primeira medição, a das tabelas de cada lado e as da decisão (a parte
+  publicada das 13 UFs do carvão, o custo da leitura de cobertura do COMEX) não faturaram nada: a
+  execução a seco é gratuita e as consultas reais vieram do cache. Do cache vieram também as 360
+  consultas das reproduções e das duas rodadas do recorte vazio sobre os leitores reais, e as da
+  reprodução das 396 respostas da janela do país. O piso e a exportação sem produção custaram
+  0,02: as duas reproduções das 396 respostas, 22 consultas cada, vieram do cache, e o histórico
+  de jobs que o conferiu faturou 20 MB. A conta é por intervalo e forma de consulta: 0,71 GiB dos
+  mesmos intervalos são leituras de tela e do cubo por município de outra sessão e ficam de fora,
+  e 0,36 GiB do intervalo do recorte vazio, consultas de `val_real_cpi_usd` de outra sessão,
+  também. No intervalo da janela do país (17h15–19h10 UTC), todas as consultas são desta medição;
+  no da primeira reprodução do piso, 22 consultas de leitura de tela de outra sessão (0,19 GiB)
+  ficam de fora.
+
+### Validação
+- Lido numa prévia local em 2026-12-06, entre 20h41 e 20h49 UTC, contra a produção (só leitura) e
+  sem build no meio, com a cabeça deste branch de então (9ddcf4c) ao lado da cabeça do #632 de
+  então (b40120b), cada uma com o seu servidor: o Python e o painel do próprio commit, porque esta
+  versão muda a API e não só o painel. As leituras vieram logo depois das do #632, na mesma
+  rodada. Cada cena trazia, escritos antes da leitura, o que se esperava ler nos dois lados e cada
+  mudança, contada por indicador, nota, tabela, cartão, mapa ou série de gráfico (a série conta
+  uma vez, com os anos que mudaram): as oito cenas conferiram, numa tentativa cada, com as 169
+  mudanças anunciadas e nenhuma outra, e as 32 afirmações deste CHANGELOG e do PR que a tela
+  mostra. A tela inteira foi comparada entre os dois lados (indicadores, títulos, tabelas, notas,
+  o mapa e cada ponto dos gráficos), e nada mudou fora do que foi contado.
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | Coeficiente de exportação, milho em grão, Paraíba | "44,3%", acumulado 2019–2019, sobre 39 mil t | "1,0%", acumulado 1997–2025, o mesmo que a UF tem no recorte Brasil, sobre 1.671 mil t; a nota "Nenhuma operação registrada em 1997–2018 e 2020–2025" diz que esses anos são 0% | 27 |
+  | castanha-de-caju, Rio de Janeiro | "22,9%", acumulado 1999–2025, sobre "0 mil t" | "—", e a produção "—", "incompleta · falta uma das quantidades": 2013–2015 ficam fora, sem a quantidade da extração vegetal (nativa); 2007–2011 e 2018–2025 são exportação sem produção, lacuna no gráfico; 1997–1998, 2000 e 2005 são 0%; a UF sai da tabela e fica sem cor no mapa | 31 |
+  | castanha-de-caju, Distrito Federal | "—", acumulado 2022–2025, sobre "0 mil t" | "—", acumulado 1997–2025, e a produção "—", incompleta; as notas dizem por quê: 1997–2016 ficam fora, sem a quantidade da extração vegetal (nativa); nenhuma operação em 1997–2021; exportação sem produção em 2022–2025 | 20 |
+  | açaí, Acre | a tela vazia: "—", "acumulado —" | "0,0%", acumulado 2018–2025, sobre 36 mil t (extração 35,3, lavoura 0,6); o AC entra no mapa e na tabela, e a nota diz que 2018–2025 são 0% | 24 |
+  | açaí, Goiás | "acumulado —" | acumulado 2018–2025, e a nota "Nesse período esta UF não produziu nem exportou nada: não há coeficiente."; GO entra no mapa, sem cor | 18 |
+  | castanha-do-pará, Minas Gerais | "—", sem o motivo, acumulado 2017–2025 | "—", "produção pequena demais para a fração representar a UF", acumulado 1997–2025; a nota "Fora do ranking por produção" nomeia MG (0,005 mil t), abaixo de 0,01% da produção do país (0,094 mil t); exportação sem produção em 2017–2025 | 21 |
+  | soja, Pernambuco | "9.341,9%", sobre 1,0 mil t produzidas e 93,4 mil t exportadas; no mapa, "9,3 mil" | "—", "produção pequena demais para a fração representar a UF": a nota nomeia PE (1,0 mil t), abaixo de 0,01% da produção do país (234,0 mil t); exportação sem produção em 17 anos, 2022 incluído, com 0 kg; a UF sai da tabela e fica sem cor no mapa | 28 |
+  | Produtividade (PAM), na cultura de abertura (abacaxi), Brasil | — | igual, leitura por leitura (51), e sem nota de cobertura do rendimento | 0 |
+
+  - Em toda cena do coeficiente, o cartão "Quanto vem de mata nativa e quanto vem de lavoura"
+    passa a "Quanto vem da extração e quanto vem da lavoura", ou, quando o agrupamento só tem
+    código numa pesquisa, a "Toda a produção vem da lavoura" (milho, soja) ou "Toda a produção vem
+    da extração" (castanha-do-pará); o "UF mais interna" passa de "produção concentrada em 1 UF"
+    a "recorte de 1 UF"; o acumulado passa à janela do país; e a nota sobre as duas pesquisas vira
+    a legenda da composição, com o nome de cada metade, ou diz de qual pesquisa vem toda a
+    produção.
+  - A cabeça lida foi 9ddcf4c. Depois dela, este branch recebeu por merge a ponta do #632
+    (ccfbd8c: o `main` v1.108.38 e v1.108.39, a renumeração para 1.108.40 e a Validação dele), as
+    sete citações do #632 passaram a v1.108.40, e a data desta entrada passou a 2026-12-06. O diff
+    próprio do branch contra o #632, fora o CHANGELOG e os arquivos de versão, é o mesmo que foi
+    lido: 20 arquivos e 4.448 linhas, idênticas com 1.108.40 lido como 1.108.35. As cenas não
+    foram relidas sobre a árvore mesclada.
+  - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
+    computador local, junto com as do #632.
+
+### Notas
+- Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
+  nova e leva tag, pela política de release. Nenhum build do dbt.
+- Fora desta versão, para os leitores:
+  - O piso de materialidade é do acumulado e do ranking, não de cada ano da série. Nos 18
+    recortes em que o indicador passa a "—", o gráfico segue desenhando os anos com valor, e 5
+    deles têm anos acima de 100%: 20 pontos, o maior a soja no AM, 3.375,74% em 2013 (no RJ,
+    1.808,11% em 2021; no AC, 1.422,76% em 2018; em AL, 1.002,22% em 2018; e o milho no AP,
+    591,74% em 2023). Um piso por ano é uma decisão à parte.
+  - A composição do carvão vegetal mostra a PEVS numa série só, "Extração vegetal (nativa) e
+    silvicultura (plantada)": o servidor manda por UF a soma da PEVS, não a de cada tabela.
+    Separar as duas, a pergunta natural daquele cartão, pede a produção por tabela no contrato.
+
+## [1.108.40] - 2026-12-06
+
+**Os últimos preços que dividiam somas independentes passam a dividir as metades das mesmas linhas,
+e o preço FOB de uma UF só entra na comparação sobre uma base de exportação.** Fecha o segundo e o
+quinto achados das Notas da v1.108.13 e os dois que as Notas da v1.108.33 deixaram para os leitores.
+No painel, o preço por nível de industrialização deixa de cair a US$ 0/kg num ano sem exportação do
+nível, e "Preço: porteira vs. FOB" por UF deixa de publicar multiplicadores como 372× sobre 2 kg
+exportados e passa a nomear os anos que tirou.
+
+### Corrigido
+- **Valor agregado: um nível sem exportação num ano não tem preço, em vez de US$ 0/kg.**
+  - O servidor montava a série de cada nível com `.get(metric, 0)`: um nível presente na seleção e
+    sem exportação num ano ganhava valor, peso e preço 0 nesse ano, e a linha do preço caía ao
+    chão. Para o valor e o peso o zero é medido, porque o COMEX registra toda exportação. Para o
+    preço não: nada foi vendido.
+  - Medido na produção (2026-12-04): 4.172 nível-anos desenhados como US$ 0/kg em 229 recortes
+    que a tela oferece (agrupamento × UF). No Brasil, em três agrupamentos: bambu, castanha-de-caju
+    e lenha. Por UF, em "Todas curadas": DF 86, AL 70, MA 60, AP 53, CE 51, AM 42, entre outras.
+  - Agora o preço desse ano é nulo, uma lacuna na linha, e o valor e o peso seguem 0. Conferido
+    pelas rotas, na produção: em AL, AP e AC, os 70, 53 e 30 nível-anos voltam com preço nulo e
+    valor e peso 0, e nenhum preço sai 0.
+  - O peso de um nível num ano com valor e sem peso nenhum era `wt.get(y, 0.0)`, 0 kg. Agora é
+    nulo. Não acontece no dado de hoje.
+- **Valor agregado: o preço de cada nível divide o valor e o peso dos mesmos embarques.** Lia duas
+  séries, `exp_value` ÷ `exp_weight`, cada uma somando as próprias linhas, e um embarque com valor e
+  sem peso entrava só no numerador. Agora é uma leitura por nível, a mesma do preço FOB
+  (`sql.cross_price_annual`), e a parte do valor que sustenta o preço viaja com o ponto
+  (`pricedShare`). Abaixo de 90%, a tela nomeia o nível e o ano ("Preço apoiado em parte do
+  valor"). Imune pelo dado: nenhuma exportação do COMEX tem valor sem peso (cobertura 1,0 em todos
+  os níveis), então nenhum número muda e a nota não aparece hoje.
+- **Preço: porteira vs. FOB por UF: o preço FOB sobre poucos quilos sai da comparação, e a tela diz
+  quais anos saíram.**
+  - O preço FOB de uma UF divide o que ela exportou pelo que pesou, e sobre poucos quilos isso é
+    amostra, não preço. A soja de Pernambuco em 2021 foi 2 kg por US$ 276, US$ 138/kg contra
+    US$ 0,37/kg na porteira, um multiplicador de preço de 372. Alagoas em 2022: 359 kg, 135×.
+    Ceará em 2022: 310 kg, 12,5×.
+  - A regra tem duas provas, e passar numa basta: 100 t exportadas no ano, ou 0,1% do peso que o
+    Brasil exportou do agrupamento no mesmo ano. O peso é o que sustenta o preço (os embarques com
+    valor e peso). No recorte Brasil nada sai: o Brasil é 100% do peso que ele mesmo exportou.
+  - **Calibração, medida na produção (2026-12-04)** sobre os 4.118 UF-anos com preço FOB nos 12
+    agrupamentos de massa que a tela oferece, tomando como ruído a distância ao FOB do Brasil no
+    mesmo agrupamento-ano. Passam de 5× dele 48,6% dos preços sobre 1 a 10 kg, 22,7% sobre 100 kg
+    a 1 t, 8,1% sobre 10 a 100 t, 3,7% sobre 100 t a 1 mil t, 0,4% sobre 1 a 10 mil t e nenhum
+    acima. O ruído cai sem joelho, então a prova absoluta usa a barra que o preço por parceiro já
+    usa para a mesma pergunta (100 t). Acima dela a maior distância é 8,4×, contra 301,6× abaixo.
+  - A prova relativa existe para a UF pequena em quilos e grande no seu agrupamento: o Brasil
+    exporta uma mediana de 74 t de açaí por ano, e 100 t sozinhas esvaziariam a tela para ele.
+    Abaixo de 100 t, a parcela além de 5× cai de 27,2% (menos de 0,01% do Brasil) e 12,9% (0,01% a
+    0,03%) para 5,4% (0,03% a 0,1%), e a partir de 0,1% fica entre 2,5% e 6,4% em toda faixa até
+    100%. O que sobra ali é outra mistura de produto, não base pequena (o açaí do Amapá a
+    US$ 0,75–1,60/kg por seis anos). Daí 0,1%.
+  - **Efeito, na mesma medição:** dos 3.265 UF-anos com os dois preços, 882 saem, e em 50 dos 223
+    recortes agrupamento × UF saem todos os anos. Multiplicadores acima de 20×: de 109 para 19, e
+    o maior que fica (44×, limão, RN, 2001) vem do lado da porteira. No Brasil nada muda.
+  - **Conferido pelas rotas, na produção, na soja:** no Ceará, dos 8 anos com os dois preços,
+    nenhum fica, e a nota nomeia os 9 anos (de 75 a 870 kg). Alagoas fica com 2016 e 2018–2020 (de
+    2.000 a 24.805 t, de 0,9× a 1,4×) e nomeia 2021–2025. Pernambuco nomeia 2018, 2021 e 2023–2025
+    e fica com os 13 anos de 1998 a 2020, que só têm o lado FOB. O Brasil segue com os mesmos 29
+    anos. Os anos que ficam têm os mesmos preços.
+  - **Nada some em silêncio:** o ano que sai volta em `belowFloor`, com o peso e a participação, e
+    a tela o nomeia em "Fora da comparação por peso exportado", com a regra aplicada. O peso é
+    truncado, não arredondado: 99.959 kg se escreve "99,9 t", nunca "100 t" ao lado de uma regra
+    que diz "abaixo de 100 t". A calibração vive no servidor (`seam_cross._FOB_PRICE_FLOOR`, com a
+    medição ao lado) e no painel (`window.PRICE_SPREAD_FLOOR`, que a nota enuncia), presas por um
+    teste de paridade.
+- **Produtividade: o rendimento divide a produção e a área das mesmas linhas.** O leitor
+  (`sql.productivity`) somava `qty_native` e `area_harvested_ha` cada um sobre as próprias linhas,
+  e o rendimento de cada UF dividia as duas somas; só o nacional era pareado, por UF. Agora o leitor
+  soma as duas metades com uma condição só (`sql._priced_pair`), em cada linha da tabela
+  pré-agregada, e o rendimento por UF e o nacional as dividem. Produção e área continuam sendo os
+  totais. Imune pelo dado: no PAM nenhum grupo cultura × ano × UF tem produção sem área ou área sem
+  produção (0 de 18.158, 2026-11-29), e nenhum número muda.
+
+### Alterado
+- **A unidade de um produto e a família de cada ano contam linhas da base analítica.** `products` e
+  `product_timeseries` escolhem pela regra `_FAMILY_RANK` (família conhecida primeiro, depois a de
+  mais linhas, depois a unidade de mais linhas dentro dela), e "linhas" eram as da tabela
+  pré-agregada (`count(*)`). Desde a v1.108.33 um grupo da base pode cair em duas linhas da tabela
+  (a coluna `absent_measures`), e essa divisão somava um à contagem da sua unidade. Agora a contagem
+  é `sum(source_rows)`. Nenhuma escolha muda na produção (medido em 2026-12-04, 256 códigos e 5.784
+  código-anos): no PEVS, no PAM, no PPM e no COMEX cada código tem uma unidade candidata só, e no
+  COMTRADE, a única tabela cujos códigos misturam unidades (38 dos 100 sob algum filtro), cada linha
+  da tabela é uma linha da base.
+- **O preço por parceiro passa por `_measure`**, a mesma coerção que a linha escrevia à mão (None e
+  NaN viram None), para que a derivação dos campos anuláveis
+  (`tests/test_absence_contract_fields.py`) o veja. Nenhum comportamento muda.
+- O contrato do painel (`contracts.js` e `docs/frontend_data_contract.md`) descreve `belowFloor`, o
+  preço nulo e a cobertura por nível, o peso anulável, o `premium` nulo (já era) e o rendimento
+  pareado.
+
+### Testes
+- pytest, três arquivos novos:
+  - `tests/test_price_spread_floor.py`, 7 casos: o piso no leitor real, com o SQL de verdade num
+    sqlite (um ano que sai e é nomeado, outro que fica pela prova relativa, outro pela absoluta, o
+    embarque de 0 kg que entra na base como medida, o Brasil sem mudança), e a regra em `measures`;
+  - `tests/test_price_spread_floor_parity.py`, 4 casos: os dois lados da calibração, a barra comum
+    com o preço por parceiro, e a calibração presa às leituras de produção que a escolheram;
+  - `tests/test_unit_pick_counts_gold_rows.py`, 3 casos: a escolha da unidade e da família sobre o
+    SQL real, com a ordenação do BigQuery traduzida fielmente e uma guarda da tradução.
+- pytest, ampliados:
+  - `test_cross_prices_same_rows.py`: o preço do nível sobre um embarque sem peso, o nível sem
+    embarque no ano, e o rendimento sobre uma linha sem área;
+  - `test_ratio_same_rows_guard.py`: a produtividade entra no SQL gerado; varredura nova, nenhuma
+    função do servidor lê as duas metades de um preço como duas séries;
+  - `test_absence_guard.py`: varredura nova, `d.get(chave, 0)` (o zero na leitura de um mapa), com
+    quatro permissões justificadas: duas contagens, a exportação ausente que é 0 kg medido no
+    coeficiente, e o eixo Tipo de mercado, congelado;
+  - `test_absence_contract_fields.py`: `present` e `scale_present` entram na derivação dos campos
+    anuláveis. Acrescentam só `w` nesta versão, e nada no código do `main`.
+- vitest: `ViewsMultiSource.cov.test.jsx`, 4 casos: a nota do piso, o peso truncado, o silêncio
+  quando nada sai, e o Ceará, onde o piso tira os nove anos. Ali o gráfico fica vazio e os
+  indicadores dizem "—", mas a nota nomeia os nove anos e nada na tela diz "sem dados".
+  `ViewValueAdded.test.jsx`, novo, 3 casos: a nota de cobertura por nível, o ano sem preço não
+  nomeado, a lacuna entregue ao gráfico. `absenceGuard.test.js` ganha `w`.
+- **Contraprova com o código do `main`** (uma cópia por `git archive 40edbe3`, com os testes desta
+  versão por cima): 30 testes Python falham, cada um pelo motivo esperado. O leitor do FOB devolve
+  os quatro anos do Amazonas e nenhum `belowFloor`; a regra e a calibração não existem; a unidade
+  escolhida é `Toneladas` (3 linhas da base em 2 da tabela) contra `Quilogramas` (4 em 1), e a
+  família, `massa` contra `volume`; o preço do nível sai 13,85 US$/kg em vez de 10,0; o nível sem
+  embarque sai `{"y": 2020, "v": 0}`; o rendimento sai 15.000 kg/ha em vez de 3.000; as varreduras
+  acham `_value_added_accumulate` lendo duas séries e os três `.get(…, 0)` (o peso, o pivô e o
+  prêmio, este sem efeito, porque o seam sempre manda a chave). No painel, com as telas do
+  `main` de então (43e5607), 4 testes falham e 30 passam: as duas notas não existem lá, e os de
+  guarda passam nos dois.
+- Na árvore com o `main` mesclado (v1.108.39): vitest, 2.766 passando em 118 arquivos, com a
+  cobertura acima dos mínimos (90,70% das instruções, 82,80% dos ramos, 89,36% das funções,
+  93,08% das linhas), numa rodada só. pytest, 2.737 passando (15 pulados no Windows, que só rodam
+  no Linux), cobertura de 99,33%, e 100% das 39 linhas mensuráveis que esta versão muda
+  (`diff-cover` contra o `main`). As quatro linhas sem cobertura nos módulos alterados
+  (`measures.py` 114 e 117, `seam_attribute_engineering.py` 113, `seam_cross.py` 454) ficam
+  fora do que esta versão muda. `npm run lint`, `npm run build`, `uv lock --check`, `ruff check`
+  e `ruff format --check` passam. O `main` de agora não muda nenhum dos arquivos trocados nas
+  contraprovas.
+
+### Custo (BigQuery)
+- **Leituras do painel:**
+  - Valor agregado fica mais barato: de 10 para 5 consultas por pedido sem cache (de 43,3 para
+    26,8 MB lidos no Brasil, de 48,4 para 29,3 MB no Pará). Cada consulta fica abaixo do mínimo de
+    10 MB, então o faturado cai de 100 para 50 MB.
+  - Preço: porteira vs. FOB num recorte por UF faz uma leitura a mais, o FOB nacional do
+    agrupamento (5,4 MB lidos, 10 MB faturados). Ela é memoizada e é a mesma do recorte Brasil.
+  - Produtividade: os mesmos bytes (1.190.458 na soja).
+  - A lista de produtos e a série por produto passam a ler `source_rows`: de 0,08 a 1,02 MB a mais
+    no IBGE e no COMEX, e 20,4 MB a mais em cada no COMTRADE (a lista de 350,8 para 371,2 MB, +5,8%;
+    a série de 119,6 para 140,0 MB, +17,1%). As duas leituras têm cache.
+- **Build: nenhum.** Esta versão não muda `dbt/**` nem `config.py`, e o merge não dispara o build de
+  produção do dbt.
+- O trabalho desta versão faturou cerca de 1,6 GiB: a medição das contagens de unidade, 1,00; as
+  sondas pelas rotas, antes (cerca de 0,25, estimado: as consultas se misturam às de outra sessão no
+  mesmo minuto) e depois (0,27); as medições do Valor agregado e do piso, 0,09; a consulta à lista
+  de jobs, 0,02; os dry runs, nada.
+- As leituras de tela, feitas junto com as do #636 e contadas aqui uma vez só: a busca das
+  respostas dos três lados (2026-12-06, 06h08–06h09 UTC) faturou 840 MiB, 84 consultas no mínimo
+  de 10 MiB cada; a leitura na tela, 210 MiB. Das 695 consultas da leitura (20h33–20h50 UTC), 674
+  vieram do cache, e as 21 de fora leem as tabelas pré-agregadas da produção (PEVS, PAM) e da
+  exportação (COMEX), também a 10 MiB cada. As consultas à lista de jobs (`bq ls -j`) não faturam.
+
+### Validação
+- Lido numa prévia local em 2026-12-06, entre 20h34 e 20h41 UTC, contra a produção (só leitura) e
+  sem build no meio, com a cabeça deste branch de então (b40120b) ao lado do `main` de então
+  (d98ab12), cada um com o seu servidor: o Python e o painel do próprio commit. Cada cena trazia,
+  escritos antes da leitura, o que se esperava ler nos dois lados e cada mudança, contada por
+  indicador, nota, tabela ou série de gráfico (a série conta uma vez, com os anos que mudaram): as
+  oito cenas conferiram, numa tentativa cada, com as 65 mudanças anunciadas e nenhuma outra, e as 13
+  afirmações deste CHANGELOG e do PR que a tela mostra. A tela inteira foi comparada entre os dois
+  lados (indicadores, títulos, tabelas, notas e cada ponto dos gráficos), e nada mudou fora do que
+  foi contado.
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | Preço: porteira vs. FOB, soja, Ceará | os quatro indicadores com número: FOB "US$ 2,75/kg" em 2025, porteira "US$ 0,39/kg", "×7,0" e "US$ 2,36/kg"; as duas linhas e o multiplicador de 2008 a 2025 | os quatro em "—"; os nove anos saem do gráfico, e a nota "Fora da comparação por peso exportado" os nomeia, de 2024 (870 kg) a 2008 (75 kg) | 15 |
+  | o mesmo, Alagoas | FOB "US$ 2,61/kg" em 2025, porteira "US$ 0,36/kg", "×7,3" e "US$ 2,25/kg" | FOB "US$ 0,34/kg" em 2020, porteira "US$ 0,31/kg", "×1,1" e "US$ 0,04/kg"; a nota nomeia 2021–2025, de 9,3 t a 359 kg | 12 |
+  | o mesmo, Pernambuco | FOB "US$ 5,03/kg" em 2025, e o multiplicador de 2021 em 372× | FOB "US$ 0,34/kg" em 2020; a nota nomeia 2018, 2021 e 2023–2025, de 36,5 t a 2 kg, e os 13 anos com preço FOB de 1998 a 2020 ficam | 11 |
+  | o mesmo, Brasil | — | igual, e sem a nota | 0 |
+  | Valor agregado, "Todas curadas", Alagoas | 70 nível-anos sem exportação desenhados a US$ 0/kg | lacuna nesses 70 pontos e em nenhum outro; os pontos que ficam isolados ganham marcador, e as tendências se refazem; os quatro indicadores, iguais, e nenhuma nota de cobertura | 9 |
+  | o mesmo, Amapá | 53 nível-anos a US$ 0/kg | lacuna nos 53 | 12 |
+  | o mesmo, Acre | 30 nível-anos a US$ 0/kg | lacuna nos 30 | 6 |
+  | Produtividade (PAM), na cultura de abertura (abacaxi), Brasil | — | igual, leitura por leitura (51), e sem nota de cobertura do rendimento | 0 |
+
+  - A cabeça lida foi b40120b. Depois dela, este branch recebeu por merge o `main` v1.108.38 (#626)
+    e v1.108.39 (#634), que não mudam nenhum arquivo dele, e a renumeração para 1.108.40. O diff
+    próprio do branch contra o `main`, fora o CHANGELOG e os arquivos de versão, é o mesmo que foi
+    lido: 26 arquivos e 1.611 linhas, idênticas com 1.108.40 lido como 1.108.35. As cenas não foram
+    relidas sobre a árvore mesclada.
+  - As leituras dos dois lados, uma por cena e lado, estão na pasta de notas das sessões, no
+    computador local.
+
+### Notas
+- Muda o servidor e o painel (`src/embrapa_dashboard/`, `frontend/`): o merge implanta a imagem
+  nova e leva tag, pela política de release. Nenhum build do dbt.
+- Fora desta versão, para os leitores:
+  - `serving/gateway.py` ainda diz, em dois comentários, que o `exp_price` é derivado na tela como
+    `exp_value / exp_weight` (`fetch_cross_series` e o registro das métricas cruzadas). Desde a
+    v1.108.13 ele é o par do servidor. Só comentário.
+  - O coeficiente de exportação soma a massa das duas pesquisas com `mass_extractive.get(y, 0.0) +
+    mass_crop.get(y, 0.0)`. Para um total, somar as presentes é a leitura certa. Mas num ano de
+    fronteira em que uma pesquisa já publicou e a outra não, o denominador sai menor e o
+    coeficiente maior. A medir.
+  - O eixo Tipo de mercado, congelado, monta a série com `acc[y].get(m, 0.0)`. Se um mercado sem
+    linha no ano é zero ou ausência depende da classificação; a permissão na varredura cai quando o
+    eixo descongelar.
+  - A tela de Produtividade não diz a cobertura do rendimento pareado. Hoje não faria diferença (a
+    cobertura é total), e o arquivo é de outra frente.
+
 ## [1.108.39] - 2026-12-06
 
 **O recorte abaixo da UF sai inteiro: os municípios ao lado das facetas, e cada faceta pelo

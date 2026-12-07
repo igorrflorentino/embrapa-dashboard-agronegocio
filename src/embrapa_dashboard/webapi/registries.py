@@ -148,8 +148,14 @@ class Banco:
     cobertura: dict = field(default_factory=dict)
 
 
-# Cross-source comparable-metric catalogs (per banco). ``years`` is native
-# coverage; the cross view intersects coverages across selected series.
+# Cross-source comparable-metric catalogs (per banco). No metric carries a year window: the
+# window is the banco's SERVED coverage, ``gold_source_metadata`` read by
+# ``seam_base.banco_coverage`` here and by ``/api/source-meta`` in the SPA, and the cross view
+# intersects those across the selected series. Until v1.108.42 each metric carried a literal
+# ``years`` pair, in this file and in ``frontend/src/ui/bancos.js``, and the literals froze at
+# the year they were typed and disagreed with each other: COMEX stopped at 2024 with 2025
+# complete in Gold, COMTRADE read 1989–2024 here and 2000–2025 there, the world exports
+# 2022–2023. ``tests/test_cross_metric_registry_parity.py`` keeps both files free of them.
 #
 # Every PEVS metric is ONE half of the survey, and ``tabela`` says which: the SIDRA table
 # the BFF pins on every read behind it (``seam_cross._pevs_cross_points`` refuses a PEVS
@@ -161,7 +167,8 @@ class Banco:
 # kept because permalinks carry them (``xs=ibge_pevs:prod_value`` is the default landing
 # state); they mean extraction (t289) now, and ``silv_*`` the silviculture (t291).
 # The ids must match ``config.ibge_table_id`` / ``silvicultura_table_id`` (test-pinned).
-# ``years`` ends at 2025: both tables carry 2025 in Gold (measured 2026-11-17).
+# The coverage is the banco's, both halves together: 1986–2025 for each table in prod
+# (measured 2026-11-29), so no half is drawn over years it lacks.
 _PEVS_METRICS = (
     {
         "id": "prod_value",
@@ -169,7 +176,6 @@ _PEVS_METRICS = (
         "family": "currency",
         "unit": "R$",
         "agg": "Valor real (IPCA) da extração vegetal de floresta nativa (SIDRA 289)",
-        "years": [1986, 2025],
         "tabela": "289",
     },
     {
@@ -181,7 +187,6 @@ _PEVS_METRICS = (
             "Soma dos produtos da extração vegetal medidos em toneladas "
             "(floresta nativa, SIDRA 289)"
         ),
-        "years": [1986, 2025],
         "tabela": "289",
     },
     {
@@ -193,7 +198,6 @@ _PEVS_METRICS = (
             "Soma dos produtos da extração vegetal medidos em metros cúbicos "
             "(floresta nativa, SIDRA 289)"
         ),
-        "years": [1986, 2025],
         "tabela": "289",
     },
     {
@@ -202,7 +206,6 @@ _PEVS_METRICS = (
         "family": "currency",
         "unit": "R$",
         "agg": "Valor real (IPCA) da silvicultura de floresta plantada (SIDRA 291)",
-        "years": [1986, 2025],
         "tabela": "291",
     },
     {
@@ -213,7 +216,6 @@ _PEVS_METRICS = (
         "agg": (
             "Soma dos produtos da silvicultura medidos em toneladas (floresta plantada, SIDRA 291)"
         ),
-        "years": [1986, 2025],
         "tabela": "291",
     },
     {
@@ -225,7 +227,6 @@ _PEVS_METRICS = (
             "Soma dos produtos da silvicultura medidos em metros cúbicos "
             "(floresta plantada, SIDRA 291)"
         ),
-        "years": [1986, 2025],
         "tabela": "291",
     },
 )
@@ -236,7 +237,6 @@ _COMEX_METRICS = (
         "family": "currency",
         "unit": "US$",
         "agg": "Soma do valor FOB das exportações",
-        "years": [1997, 2024],
     },
     {
         "id": "imp_value",
@@ -244,7 +244,6 @@ _COMEX_METRICS = (
         "family": "currency",
         "unit": "US$",
         "agg": "Soma do valor das importações",
-        "years": [1997, 2024],
     },
     {
         "id": "exp_weight",
@@ -252,7 +251,6 @@ _COMEX_METRICS = (
         "family": "mass",
         "unit": "kg",
         "agg": "Soma do peso líquido exportado",
-        "years": [1997, 2024],
     },
     {
         "id": "exp_price",
@@ -260,17 +258,16 @@ _COMEX_METRICS = (
         "family": "ratio",
         "unit": "US$/kg",
         "agg": "Valor FOB ÷ peso líquido",
-        "years": [1997, 2024],
     },
 )
-# COMTRADE coverage after the 2026-06 backfill: Brazil's OWN declarations span
-# 1989→2024 (reporter=BRA, full history). The WORLD total (world_exp) needs every
-# reporter's rows, which only exist for 2022–2023 (the earlier all-reporters dev
-# window — the global/mirror backfill is deferred). So exp_value/imp_value (Brazil)
-# advertise [1989, 2024], while world_exp stays [2022, 2023] — the honest window
-# where all-reporters data actually exists. These drive the cross-source
-# comparable-window math (SeriesResult.coverage); do NOT widen world_exp until the
-# all-reporters/mirror ingestion lands, or it would sum Brazil-only as "world".
+# COMTRADE: Brazil's own declarations (exp_value/imp_value, reporter = BRA) and the world
+# total (world_exp, every reporter) both span 2000–2025 in prod (measured 2026-11-29). The
+# all-reporters backfill this comment used to wait for has landed for every year
+# (docs/comtrade_world_backfill.md), so world_exp no longer needs a narrower window than its
+# banco. What it still has is UNEVEN reporter coverage: 166 exporting reporters at the most,
+# 91 in 2017, 143 in 2024 and 126 in 2025, as each country declares late. A year with fewer
+# reporters sums a smaller world, and the window does not hide it; the market-share view caps
+# itself at the last year with ≥ 90% of them (``seam_cross._world_latest_complete_year``).
 _COMTRADE_METRICS = (
     {
         "id": "exp_value",
@@ -278,7 +275,6 @@ _COMTRADE_METRICS = (
         "family": "currency",
         "unit": "US$",
         "agg": "Exportações brasileiras declaradas à ONU",
-        "years": [1989, 2024],
     },
     {
         "id": "imp_value",
@@ -286,7 +282,6 @@ _COMTRADE_METRICS = (
         "family": "currency",
         "unit": "US$",
         "agg": "Importações brasileiras declaradas à ONU",
-        "years": [1989, 2024],
     },
     {
         "id": "world_exp",
@@ -294,7 +289,6 @@ _COMTRADE_METRICS = (
         "family": "currency",
         "unit": "US$",
         "agg": "Total mundial do produto (todos reporters)",
-        "years": [2022, 2023],
     },
 )
 

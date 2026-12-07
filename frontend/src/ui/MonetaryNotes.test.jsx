@@ -124,3 +124,36 @@ describe('inflacaoAltaNoPeriodo / HighInflationNote', () => {
     expect(render(<window.HighInflationNote conventions={ipca} start="2000-01-01" />).container.textContent).toBe('');
   });
 });
+
+// faixasAnosBR (v1.108.41) names the years a UF left the export coefficient. Over a 29-year
+// window that is a run or two with a hole, and listaAnosBR — right for a few discrete events,
+// the currency reforms — spells every year of a broken run out: a wall of numbers. A single
+// "first–last" would be worse than the wall: it would hide the year the UF DOES have.
+describe('faixasAnosBR — os anos em faixas de anos seguidos', () => {
+  it('um ano só, e uma faixa só', () => {
+    expect(window.faixasAnosBR([2004])).toBe('2004');
+    expect(window.faixasAnosBR([2001, 2002, 2003])).toBe('2001–2003');
+  });
+
+  it('faixas quebradas viram a lista em pt-BR, com os anos soltos no lugar deles', () => {
+    expect(window.faixasAnosBR([1997, 1998, 1999, 2003, 2010])).toBe('1997–1999, 2003 e 2010');
+    expect(window.faixasAnosBR([2007, 2008, 2009, 2012, 2013, 2014])).toBe('2007–2009 e 2012–2014');
+  });
+
+  it('a ordem e as repetições da entrada não mudam a resposta', () => {
+    // The years come from a set on the server: the order it walked them in is not a contract.
+    expect(window.faixasAnosBR([2010, 1998, 2003, 1997, 1999, 1998])).toBe('1997–1999, 2003 e 2010');
+  });
+
+  it('sem anos, nada', () => {
+    expect(window.faixasAnosBR([])).toBe('');
+  });
+
+  it('o contraste com listaAnosBR, que soletra cada ano de uma faixa quebrada', () => {
+    const anos = [1997, 1998, 1999, 2000, 2001, 2003];
+    expect(window.listaAnosBR(anos)).toBe('1997, 1998, 1999, 2000, 2001 e 2003');
+    expect(window.faixasAnosBR(anos)).toBe('1997–2001 e 2003');
+    // On an unbroken run the two agree: they differ only where a run breaks.
+    expect(window.faixasAnosBR([1997, 1998, 1999])).toBe(window.listaAnosBR([1997, 1998, 1999]));
+  });
+});

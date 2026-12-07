@@ -35,6 +35,34 @@ logger = logging.getLogger(__name__)
 _LIVE_SOURCES = {"ibge_pevs", "ibge_pam", "ibge_ppm", "mdic_comex", "un_comtrade"}
 
 
+def banco_coverage(banco_id: str) -> list[int] | None:
+    """The banco's served year span, ``[first, last]``, as ``gold_source_metadata`` states it.
+
+    The window of every cross-source series starts here, and the SPA reads the SAME row
+    through ``/api/source-meta`` to choose the window the Cruzamento de fontes opens on, so
+    the two sides cannot disagree. Until v1.108.42 each cross metric carried a literal
+    ``years`` pair in both registries instead, and the literals froze at the year someone
+    wrote them: COMEX stopped at 2024 with 2025 complete in Gold, COMTRADE read 1989–2024
+    here and 2000–2025 in the SPA, and the world exports read 2022–2023.
+
+    The last year may be PARTIAL (COMEX publishes month by month): it stays in the span, and
+    the screen marks it from the same ``/api/source-meta`` completeness fields. ``None`` when
+    the banco is not live or has no metadata row (an empty source emits none), so a caller
+    refuses instead of inventing a window. The memoized read is the one ``seam.source_meta``
+    makes, so a screen that already loaded the banco's provenance pays no extra query.
+    """
+    if banco_id not in _LIVE_SOURCES:
+        return None
+    df = gateway.fetch_source_metadata(source=banco_id)
+    if df is None or df.empty:
+        return None
+    row = df.iloc[0]
+    try:
+        return [int(row["year_start"]), int(row["year_end"])]
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 @cache.memoize()
 def _crosswalk_df() -> pd.DataFrame:
     # F7 visibility gate: exclude commodities a researcher marked "indisponível" so the
@@ -127,19 +155,27 @@ class PricedYear(NamedTuple):
     total_value`` is the share of the year's value that stands behind it: the coverage a
     screen names when it falls short (``pricedShare``). Each is None when absent: a year in
     which no row carries both measures has no price, never a price of 0.
+
+    ``priced_qty`` is the base of the price in the reader's own unit (kg for COMEX): what a
+    materiality floor measures (v1.108.40). ``total_qty`` is the year's whole quantity, over
+    its own rows: a total to show beside the value, never a half of the price. Both are
+    filled by the export reader; the farm-gate side, which needs neither, leaves them None.
     """
 
     price: float | None
     priced_value: float | None
     total_value: float | None
+    priced_qty: float | None = None
+    total_qty: float | None = None
 
 
 @cache.memoize()
 def _export_price_halves(
     codes: tuple, uf_codes: tuple, year_start: int | None, year_end: int | None
 ) -> pd.DataFrame:
-    """Per year, the COMEX export value and the two halves of its price (US$ ÷ kg) over the
-    same shipments: ``total_value``, ``priced_value``, ``priced_qty`` (``sql.cross_price_annual``).
+    """Per year, the COMEX export value and weight and the two halves of their price (US$ ÷ kg)
+    over the same shipments: ``total_value``, ``total_qty``, ``priced_value``, ``priced_qty``
+    (``sql.cross_price_annual``).
 
     The export price used to divide two separate cross series, ``exp_value`` ÷ ``exp_weight``,
     each adding its own rows, so a shipment with a value and no net weight entered the
@@ -175,7 +211,8 @@ def _export_price_by_year(
     year_end: int | None = None,
 ) -> dict[int, PricedYear]:
     """``{year: PricedYear}`` for the COMEX export price in US$/kg — the FOB side of Preço:
-    porteira vs. FOB and the ``exp_price`` series of Cruzamento entre fontes.
+    porteira vs. FOB, the ``exp_price`` series of Cruzamento entre fontes and the price per
+    industrialization level of Valor agregado, whose value and weight come from the same read.
 
     ``codes`` narrows to an agrupamento's NCMs; empty means the WHOLE banco, which is what
     ``exp_price`` asks for and what a price-spread caller must never pass by accident (its
@@ -187,6 +224,8 @@ def _export_price_by_year(
             measures.ratio_present(r.priced_value, r.priced_qty),
             measures.present(r.priced_value),
             measures.present(r.total_value),
+            measures.present(r.priced_qty),
+            measures.present(r.total_qty),
         )
         for r in df.itertuples()
     }

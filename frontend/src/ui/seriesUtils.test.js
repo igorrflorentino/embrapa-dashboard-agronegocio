@@ -230,6 +230,19 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
     expect(soAbsoluto.dropped.map((u) => u.uf).sort()).toEqual(['PI', 'RN']);
   });
 
+  it('com allowEmpty, o piso pode tirar todos: o veredito de um recorte é o do mapa (v1.108.41)', () => {
+    // Castanha-do-pará em MG, pesada contra a produção do PAÍS (936,1 mil t): 0,005 mil t é
+    // 0,0005%, abaixo de 0,01%. Sem a opção, o piso "não discrimina" e devolve MG inteira,
+    // e o recorte mostrava os 825,58% que o mapa do recorte Brasil deixa de fora.
+    const MG = [{ uf: 'MG', production: 0.005 }];
+    const base = { ...window.PRODUCAO_FLOOR, base: 936.1 };
+    expect(window.materialityFloor(MG, 'production', base).kept).toEqual(MG);
+    const recorte = window.materialityFloor(MG, 'production', { ...base, allowEmpty: true });
+    expect(recorte.kept).toEqual([]);
+    expect(recorte.dropped).toEqual(MG);
+    expect(recorte.total).toBe(936.1);
+  });
+
   it('devolve os descartados para que a tela possa NOMEÁ-LOS (nada some em silêncio)', () => {
     const { kept, dropped } = window.materialityFloor(CANA_2024, 'areaHa', window.AREA_FLOOR);
     // A regra do projeto: filtrar sem dizer é proibido. O contrato do helper é
@@ -275,6 +288,37 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
   it('entrada não-array não quebra', () => {
     expect(window.materialityFloor(null, 'areaHa', window.AREA_FLOOR).kept).toEqual([]);
     expect(window.materialityFloor(undefined, 'areaHa', window.AREA_FLOOR).dropped).toEqual([]);
+  });
+
+  // A base (v1.108.41): o coeficiente de exportação tira do ranking as UFs recusadas, mas a
+  // nota do piso fala em "% da produção do país" — e o país soma também o que elas produziram.
+  it('com base, a fração é da base e não da soma das linhas — e a decisão muda', () => {
+    const UFS = [
+      { uf: 'PA', production: 900 },
+      { uf: 'BA', production: 91 },
+      { uf: 'MG', production: 12 },
+    ];
+    const piso = { minShare: 0.01 };
+    // Against the sum of the rows (1,003), MG weighs 1.2% and stays.
+    const semBase = window.materialityFloor(UFS, 'production', piso);
+    expect(semBase.total).toBe(1003);
+    expect(semBase.dropped).toEqual([]);
+    // The country produced 1,803, 800 of it in UFs that are not in the rows: MG weighs 0.67%
+    // and is dropped.
+    const comBase = window.materialityFloor(UFS, 'production', { ...piso, base: 1803 });
+    expect(comBase.total).toBe(1803);
+    expect(comBase.shareOf(UFS[2])).toBeCloseTo(12 / 1803, 12);
+    expect(comBase.dropped.map((u) => u.uf)).toEqual(['MG']);
+    expect(comBase.kept.length + comBase.dropped.length).toBe(UFS.length);
+  });
+
+  it('base ausente, zero, negativa ou não finita: a fração volta a ser da soma', () => {
+    const UFS = [{ uf: 'PA', production: 900 }, { uf: 'MG', production: 100 }];
+    for (const base of [null, undefined, 0, -5, Number.NaN, Infinity]) {
+      const r = window.materialityFloor(UFS, 'production', { minShare: 0.01, base });
+      expect(r.total).toBe(1000);
+      expect(r.shareOf(UFS[1])).toBeCloseTo(0.1, 12);
+    }
   });
 });
 

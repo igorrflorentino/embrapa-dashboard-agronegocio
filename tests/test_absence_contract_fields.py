@@ -8,8 +8,8 @@ varredura não o conhece, e o próximo `null * fator` passa sem ser visto.
 
 Este arquivo deriva a lista do Python — toda chave de dicionário cujo valor sai de uma
 função que devolve ``None`` (``_measure``, ``_measure_scaled``, ``_yield``,
-``ratio_present``, ``pct_present``, ``mean_present``) — e exige que o JS declare exatamente
-as mesmas.
+``ratio_present``, ``pct_present``, ``mean_present``, ``present``, ``scale_present``) — e
+exige que o JS declare exatamente as mesmas.
 
 A derivação lê a ÁRVORE do código, não o texto (v1.108.10). Até então era uma regex sobre a
 forma ``"chave": funcao(...)``, e a série por produto escrevia ``"q": q``, com ``q`` vindo de
@@ -30,10 +30,20 @@ _WEBAPI = _RAIZ / "src" / "embrapa_dashboard" / "webapi"
 _JS = _RAIZ / "frontend" / "src" / "ui" / "absenceGuard.test.js"
 
 # As funções que preservam a ausência devolvendo None. Uma chave cujo valor sai de qualquer
-# uma delas pode chegar ao JS como `null`.
-_FUNCOES = frozenset({"_measure", "_measure_scaled", "_yield"})
+# uma delas pode chegar ao JS como `null`. `present` e `scale_present` entraram na v1.108.40,
+# quando o peso por nível do Valor agregado (`w`) passou a sair de `scale_present`: até então
+# nenhuma chave de contrato saía delas, e a lista não fazia falta. `_coeficiente` entrou na
+# v1.108.41: é a regra única do coeficiente de exportação (seam_cross), por onde o `coefPct` da
+# linha por UF e do total passou a sair, e devolve None onde não há coeficiente.
+_FUNCOES = frozenset({"_measure", "_measure_scaled", "_yield", "_coeficiente"})
 _METODOS = frozenset(
-    {("measures", "ratio_present"), ("measures", "pct_present"), ("measures", "mean_present")}
+    {
+        ("measures", "ratio_present"),
+        ("measures", "pct_present"),
+        ("measures", "mean_present"),
+        ("measures", "present"),
+        ("measures", "scale_present"),
+    }
 )
 
 
