@@ -175,7 +175,11 @@ describe('ViewTerritoryProfile — declaring what the banco cannot answer', () =
   it('says a UF-only banco has no município grain, and hides the level toggle', () => {
     stubGlobals(BASE, { geoLevel: 'uf' });
     const { container } = render(<View summary={{}} database="mdic_comex" conventions={CONV} />);
-    expect(container.querySelector('.na-note').textContent).toContain('apenas por');
+    const nota = container.querySelector('.na-note').textContent;
+    expect(nota).toContain('Este banco só tem dados por UF, então não há raio-x municipal aqui.');
+    // On this panel "grão" is a product word ("Soja (em grão)"): the data model says what the
+    // table HAS ("dados por UF"), the wording decided in #634 (v1.108.39).
+    expect(nota).not.toMatch(/grão/);
     // No município option at all — offering one that returns nothing would read as
     // "this state has no municípios producing", which is a different claim.
     expect(container.querySelector('[aria-label="Nível do território"]')).toBeNull();

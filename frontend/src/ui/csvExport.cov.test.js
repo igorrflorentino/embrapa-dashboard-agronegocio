@@ -1270,7 +1270,7 @@ describe('exportActiveTableCSV — per-product series of UN COMTRADE name their 
   };
   // What the filter strip writes beside the screen (window.activeFilterChips, the strip's own list).
   const chipDoReporter = (summary) =>
-    window.activeFilterChips(summary, COMTRADE).find((c) => c.k === 'Reporter').v;
+    window.activeFilterChips(summary, COMTRADE).find((c) => c.k === 'País declarante').v;
 
   beforeEach(() => { window.comtradeCountries = () => UNIVERSE; });
   afterEach(() => { delete window.comtradeCountries; });
