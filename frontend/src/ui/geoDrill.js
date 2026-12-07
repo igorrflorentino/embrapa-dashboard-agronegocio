@@ -378,10 +378,16 @@ export function stepOut(summary, regionUfs) {
         mesos: null, micros: null, inters: null, imediatas: null, munis: null,
       };
     }
-    // Back to the region that contains it when we came through one; else to Brasil.
-    return regions.length
-      ? { states: null, mesos: null, micros: null, inters: null, imediatas: null, munis: null }
-      : { states: null, regions: null, mesos: null, micros: null, inters: null, imediatas: null, munis: null };
+    // Back to the region that contains it when we came through ONE, as that region's own
+    // expansion, which is what enterRegion writes. A region reaches the data only through its
+    // states: keeping `regions` and clearing `states` left the trail on the region while every
+    // number was the country's, and the URL then carried `rg` with no `st`. Without the
+    // region's UF list, or with several regions (which have no crumb of their own), the way
+    // back is Brasil, never a region with no states.
+    if (regions.length === 1 && Array.isArray(regionUfs) && regionUfs.length) {
+      return { states: [...regionUfs], mesos: null, micros: null, inters: null, imediatas: null, munis: null };
+    }
+    return { states: null, regions: null, mesos: null, micros: null, inters: null, imediatas: null, munis: null };
   }
   if (regions.length) return { regions: null, states: null };
   return null; // already at Brasil — nothing above to step out to

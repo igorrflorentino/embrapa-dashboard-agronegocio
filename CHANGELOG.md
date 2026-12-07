@@ -7,6 +7,96 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.47] - 2026-12-07
+
+**O endereço com a região e sem os estados passa a abrir a região, e o painel deixa de
+escrevê-lo.** Uma região só chega aos números pelos seus estados: a camada de dados filtra por
+`summary.states`, e `summary.regions` serve ao caminho de navegação da Geografia e às opções do
+menu de filtros. O endereço `?v=geo&b=mdic_comex&rg=NE`, sem `st=`, abria a Geografia com
+"Brasil › Nordeste" no caminho de navegação e os números do Brasil inteiro. A v1.108.45 registrou
+esse endereço como um que só se escreve à mão, mas o próprio painel o escrevia. Dentro de uma
+região, com um estado escolhido no mapa ou no menu de filtros, o clique no espaço vazio do mapa
+volta um nível (`stepOut`, em `geoDrill.js`), e essa volta limpava os estados e mantinha a região.
+O caminho de navegação ficava em "Brasil › Nordeste", os números passavam a ser os do país, e o
+endereço da tela, copiado ou salvo, levava `rg=NE` sem `st=`.
+
+### Corrigido
+- **Ao ler o endereço, a região sem estados recebe os estados dela** (`resolveUrlRegions`, em
+  `urlState.js`). Havia duas saídas: derivar os estados ou descartar a região. A escolha foi
+  derivar, por três razões:
+  - é o que todo caminho até uma região já faz: o clique no mapa (`enterRegion`) grava a região e
+    os estados dela, e o menu de filtros, ao restringir as regiões, restringe os estados a
+    elas;
+  - o endereço pede a região, e o caminho de navegação e o zoom do mapa já a mostravam. Descartar
+    a região abriria o Brasil, contrariando o endereço;
+  - os endereços que o painel escreveu com a região e sem os estados passam a abrir o que o
+    caminho de navegação já dizia.
+- Os casos de borda:
+  - um `st=` ao lado do `rg=` é um recorte dentro da região e fica como está escrito, `st=-`
+    incluído;
+  - uma região desconhecida sai (`rg=XX` abre o Brasil), e as conhecidas ficam (`rg=NE,XX` abre o
+    Nordeste);
+  - as cinco regiões juntas são o Brasil, como o próprio painel as escreve;
+  - sem o registro das UFs, a região sai, em vez de ficar sem estados.
+- **A volta do estado para a região leva os estados da região** (`stepOut`), como `enterRegion`
+  grava. Sem a lista de UFs da região, ou com várias regiões, que não têm passo próprio no caminho
+  de navegação, a volta é para o Brasil, nunca para uma região sem estados.
+- Medido sobre a resposta de `/api/snapshot?banco=mdic_comex` (US$, sem correção), lida na
+  produção em 2026-12-06 pelo cliente de teste do Flask, depois do último build (2026-12-04) e sem
+  outro desde então. As 8 consultas vieram do cache do BigQuery (0 MiB cobrados). O pedido não leva
+  os estados, então a resposta é a mesma nos dois códigos. Sobre ela, os módulos reais de cada
+  código leram o endereço, voltaram um nível, filtraram e desenharam a Geografia:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | `?v=geo&b=mdic_comex&rg=NE` | caminho "Brasil › Nordeste"; ranking "Maiores estados produtores · 2026 (parcial)": MT, PR, RS, GO, SP, MS, MG, BA, PA e MA; o mapa pinta as 27 UFs; "Soma por região" com as 5 regiões; mapa de calor das "12 maiores" UFs do país; filtro "Geografia: Brasil · 27 UFs"; o endereço reescrito continua `rg=NE`, sem `st=` | o mesmo caminho; ranking BA, MA, PI, CE, SE, PE, RN, AL e PB; o mapa pinta as 9 UFs; "Soma por região" com o Nordeste, US$ 6,52 bi, soma de 9 UFs; mapa de calor das "9 UFs"; filtro "Geografia: 1 nação · 9 UFs"; o endereço reescrito leva `st=AL,BA,CE,MA,PB,PE,PI,RN,SE` |
+  | Nordeste com Pernambuco, clique no espaço vazio do mapa | os números do Brasil sob "Brasil › Nordeste", e o endereço `rg=NE` sem `st=` | os números do Nordeste, os mesmos da linha de cima, e o endereço com os nove estados |
+  | `rg=NE` com os nove estados escritos, como `enterRegion` grava | o Nordeste | igual, com o mesmo texto inteiro da perspectiva |
+  | Brasil, sem região | o Brasil | igual |
+
+  Em valor, a diferença é de dez vezes: em 2026 (parcial), as UFs somam US$ 65,9 bi no Brasil e
+  US$ 6,52 bi no Nordeste. A correção vale para toda perspectiva aberta por um desses endereços,
+  porque todas filtram pelos estados.
+
+### Testes
+- vitest, `deepLinkRegion.test.js` (arquivo novo, 9 testes), sobre os módulos reais (`data.js`,
+  `urlState.js`, `geoDrill.js`):
+  - `rg=NE` abre os nove estados, e o caminho de navegação diz o Nordeste, como expansão da
+    própria região;
+  - várias regiões dão a união dos estados delas;
+  - o `st=` ao lado do `rg=`, a região desconhecida, as cinco regiões e o endereço sem `rg=`;
+  - o endereço reescrito leva os estados e é lido de novo igual;
+  - sem o registro das UFs, a região sai.
+- `geoDrill.test.js`:
+  - o teste que fixava a volta para a região sem os estados vira três: com a lista de UFs da
+    região, sem ela e com várias regiões;
+  - a varredura das transições ganha a invariante I5: nenhuma volta deixa uma região sem os seus
+    estados. Ela parte das 585 sequências de até três gestos que o arquivo já percorria (entrar
+    numa região, numa UF ou num município, e o menu de filtros com duas UFs, uma mesorregião ou
+    uma região intermediária) e volta um nível de cada vez até o Brasil.
+- Contraprova com o código do `main` (os testes desta versão sobre o `frontend/src/` de lá):
+  reprovam 11 dos 59 testes dos dois arquivos.
+  - Em `deepLinkRegion.test.js`, 7 dos 9. Passam os dois que guardam o que não muda: o `st=` ao
+    lado do `rg=` e o endereço sem `rg=`.
+  - Em `geoDrill.test.js`, os 3 novos do `stepOut` e a I5, que no `main` acha 108 das 585
+    sequências.
+- vitest: 2.997 passando em 122 arquivos, 12 a mais que os 2.985 do `main` em 121 (13 novos, e
+  sai o teste do `stepOut` que virou três), com a cobertura acima dos mínimos (91,38% das
+  instruções, 83,81% dos ramos, 90,21% das funções, 93,6% das linhas), numa rodada só. pytest:
+  2.827 passando (15 pulados no Windows, que só rodam no Linux), o mesmo número do `main`,
+  cobertura de 99,35%. `npm run lint`, `npm run build`, `uv lock --check`, `ruff check` e
+  `ruff format --check` passam.
+
+### Notas
+- **Os outros caminhos até uma região já gravam os estados junto.** São o `enterRegion` e o menu
+  de filtros, que restringe os estados às regiões marcadas. A I5 cobre as voltas.
+- **O filtro diz "1 nação · 9 UFs", e não "Nordeste".** O texto do filtro conta UFs: `main.jsx`
+  sempre passa as cinco regiões a `geoChipText`. É o mesmo texto de quando se entra na região
+  pelo mapa. Nomear a região no filtro e na citação fica fora desta versão.
+- O dbt e o servidor não mudam.
+
+---
+
 ## [1.108.45] - 2026-12-06
 
 **Uma família de quantidade que o lugar não tem deixa de aparecer como zero, e o zero do COMEX
