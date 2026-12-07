@@ -1516,7 +1516,7 @@ def test_cross_annual_world_total_omits_reporter_filter():
 
 
 def test_cross_annual_corrected_read_carries_its_base_and_its_declared_coverage():
-    """The Cruzamento's trade read (v1.108.45): the CPI-corrected sum, the CPI's base month in
+    """The Cruzamento's trade read (v1.108.44): the CPI-corrected sum, the CPI's base month in
     the same select, and the declared US$ it covers — the pair the partner ranking, the Sankey
     and the seasonality already carry (``total_usd`` / ``unvalued_usd``)."""
     plain, _ = sql.cross_annual(
@@ -3326,7 +3326,7 @@ def test_fetch_cross_series_unknown_metric_raises(monkeypatch):
 
 
 def test_fetch_cross_series_reads_a_corrected_column_with_its_coverage(monkeypatch):
-    """A money metric read in a corrected column (the Cruzamento, v1.108.45): the corrected sum,
+    """A money metric read in a corrected column (the Cruzamento, v1.108.44): the corrected sum,
     the declared US$ it covers, and the base month once the mart carries it. The metric's own
     column, named or not, is the plain read and one cache entry."""
     pytest.importorskip("flask_caching")

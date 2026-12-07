@@ -1051,7 +1051,7 @@ describe('AppShell — the banco level on a cross-source picker', () => {
 // It wrote the ACTIVE banco's period (another screen's summary) and the global convention
 // ("BRL · IPCA (…) · t · m³") over series the BFF serves in conventions of their own: the PEVS
 // value always corrected by the IPCA, the trade in dollars corrected by the US CPI (declared
-// dollars until v1.108.45) and thousands of tonnes.
+// dollars until v1.108.44) and thousands of tonnes.
 // And it named no UF, so a Cruzamento of Pará was cited as national. It now reads
 // window.crossReading, the same call the view draws with, so the reference names the window on
 // screen, the UF, and what each series is, from each series' own response.
@@ -1106,7 +1106,7 @@ describe('AppShell — the Cruzamento reference reads what the screen draws (v1.
   });
 
   it('a series served in declared dollars is still cited as nominal: the phrase reads the column', () => {
-    // No Cruzamento series is served this way since v1.108.45; the reference still says what
+    // No Cruzamento series is served this way since v1.108.44; the reference still says what
     // the response says, never a correction the series does not carry.
     window.crossReading = vi.fn(() => leitura({
       series: [PEVS, { ...COMEX, valueColumn: 'val_yearfx_usd', priceBase: null }],

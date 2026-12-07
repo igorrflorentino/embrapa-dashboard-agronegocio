@@ -42,7 +42,7 @@ _GATEWAY_PY = _RAIZ / "src" / "embrapa_dashboard" / "serving" / "gateway.py"
 _ROUTES_PY = _WEBAPI / "routes.py"
 _SEAMS = sorted(_WEBAPI.glob("seam*.py"))
 
-# Os deflatores estrangeiros (CPI-U, HICP — v1.82.0) também são moeda: até a v1.108.45 a
+# Os deflatores estrangeiros (CPI-U, HICP — v1.82.0) também são moeda: até a v1.108.44 a
 # varredura não os conhecia, e uma coluna corrigida por eles passava escrita sem motivo.
 _MONETARIA = re.compile(r"\bval_(?:yearfx|real_(?:ipca|igpm|igpdi|cpi|hicp))_(?:brl|usd|eur)\b")
 _COBERTURA = frozenset({"total_usd", "unvalued_usd"})
@@ -357,7 +357,7 @@ def test_a_varredura_do_seam_acha_os_leitores():
     ("funcao", "coluna"),
     [
         ("_export_price_halves", "val_yearfx_usd"),
-        # O caminho corrigido do Cruzamento (v1.108.45): sem `cpi` na regex, a varredura
+        # O caminho corrigido do Cruzamento (v1.108.44): sem `cpi` na regex, a varredura
         # não o via — esta linha reprovava antes de a regex conhecer o CPI-U.
         ("_export_price_halves_cpi", "val_real_cpi_usd"),
     ],

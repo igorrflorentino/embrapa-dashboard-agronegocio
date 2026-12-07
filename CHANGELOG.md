@@ -7,12 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.45] - 2026-12-05
+## [1.108.44] - 2026-12-06
 
 **O Cruzamento entre fontes corrige o comércio pelo CPI dos EUA: cada série de dinheiro, pelo índice
 da sua moeda.** A perspectiva compara anos, e um valor na moeda de cada ano compara duas moedas. A
 abertura punha lado a lado uma série corrigida (a extração vegetal do PEVS, em R$ pelo IPCA) e uma
-nominal (o valor exportado do COMEX, nos US$ declarados). A v1.108.39 passou a dizer isso na legenda
+nominal (o valor exportado do COMEX, nos US$ declarados). A v1.108.42 passou a dizer isso na legenda
 e na citação e deixou a escolha em aberto. A decisão de produto veio em 2026-12-05: "corrigir
 sempre". O comércio do COMEX e do COMTRADE passa a vir em US$ corrigidos pelo CPI dos EUA
 (`val_real_cpi_usd`), a preços do mês mais recente desse índice na base analítica (hoje, outubro de
@@ -33,7 +33,7 @@ sempre". O comércio do COMEX e do COMTRADE passa a vir em US$ corrigidos pelo C
   (`seam_base._export_price_halves_cpi`); as do US$ declarado (`_export_price_halves`) continuam
   servindo o preço FOB de Preço: porteira vs. FOB e o preço por nível de Valor agregado.
 - **A legenda, a dica do seletor e a citação dizem "corrigido pelo CPI, a preços de outubro de
-  2026".** As frases já liam a coluna que o servidor somou (`valueColumn`, v1.108.39) e o mês
+  2026".** As frases já liam a coluna que o servidor somou (`valueColumn`, v1.108.42) e o mês
   (`priceBase`), e por isso nomeiam o índice novo sem mudança na tela. A nota de série nominal deixa
   de aparecer no Cruzamento, porque nenhuma série dele é nominal. A nota dos anos de inflação muito
   alta segue só para o valor do PEVS, porque é uma regra dos índices brasileiros.
@@ -178,8 +178,8 @@ sempre". O comércio do COMEX e do COMTRADE passa a vir em US$ corrigidos pelo C
   para as duas versões, está na entrada do #628.
 
 ### Notas
-- Vem empilhada sobre a v1.108.39 (#628) e a v1.108.41 (#636), que ainda não estão no `main`: a
-  numeração é provisória.
+- Escrita sobre a v1.108.41 (#636) e a v1.108.42 (#628), que já estão no `main`. O número conta
+  com o #635 antes, como v1.108.43.
 - No `contracts.js`, o `SeriesResult` muda em duas linhas (`priceBase` e `valueColumn`) e ganha
   uma (`valueGap`).
 - O merge muda o painel e o servidor (com tag, pela política de release). O dbt não muda, então o

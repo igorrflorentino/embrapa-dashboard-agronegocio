@@ -224,7 +224,7 @@ def _builders():
             "t", code_column="product_code", **k
         ),
         "comex_seasonality": lambda **k: sqlbuild.comex_seasonality("t", **k),
-        # The Cruzamento entre fontes' trade series and export price, corrected since v1.108.45.
+        # The Cruzamento entre fontes' trade series and export price, corrected since v1.108.44.
         "cross_annual": lambda value_column, **k: sqlbuild.cross_annual(
             "t", measure_column=value_column, **k
         ),

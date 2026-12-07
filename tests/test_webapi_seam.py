@@ -948,7 +948,7 @@ def _export_price_halves(rows):
 
 
 def _export_price_halves_cpi(rows, lidos=None, **colunas):
-    """A stand-in for ``seam_base._export_price_halves_cpi`` (v1.108.45), the Cruzamento's export
+    """A stand-in for ``seam_base._export_price_halves_cpi`` (v1.108.44), the Cruzamento's export
     price corrected by the CPI-U: the frame of :func:`_export_price_halves`, plus any extra
     column given (the coverage pair, the price base). ``lidos`` collects each call's arguments."""
     df = _export_price_halves(rows)((), (), None, None)
@@ -1018,9 +1018,9 @@ def test_cross_series_point_is_a_gap_when_the_value_is_absent(monkeypatch):
     assert pts == [{"y": 2020, "v": 2.0}, {"y": 2021, "v": None}]
 
 
-# ── the trade of the Cruzamento, corrected by the US CPI-U (v1.108.45) ─────────
+# ── the trade of the Cruzamento, corrected by the US CPI-U (v1.108.44) ─────────
 # Decided on 2026-12-05 ("corrigir sempre"): the Cruzamento compares years, so every money
-# series there is corrected by the index of its own currency. Until v1.108.45 the trade series
+# series there is corrected by the index of its own currency. Until v1.108.44 the trade series
 # and the export price were in the dollars of each year, under the legend "valores nominais".
 
 _OUTUBRO = {"price_base_month": "2026-10-01", "price_base_fx_date": None}
@@ -4362,7 +4362,7 @@ def test_cross_series_value_column_is_the_column_its_reader_sums(monkeypatch):
         "un_comtrade:world_exp",
     ]
 
-    # And what that is since v1.108.45 ("corrigir sempre", 2026-12-05): the PEVS value
+    # And what that is since v1.108.44 ("corrigir sempre", 2026-12-05): the PEVS value
     # corrected by the IPCA, every trade value and the export price by the US CPI-U, the
     # quantities none. Until then the trade read `val_yearfx_usd`, the dollars of each year.
     assert vistos == {
@@ -4845,7 +4845,7 @@ def test_value_added_empty_when_nothing_classified(monkeypatch):
 def test_xyear_maps_year_to_value(monkeypatch):
     """``_xyear`` feeds the in-year comparisons (market share, trade mirror, export
     coefficient): it names the metric's OWN column, so the Cruzamento's correction by the
-    CPI-U (v1.108.45) never reaches them — a share of corrected over declared would mix the
+    CPI-U (v1.108.44) never reaches them — a share of corrected over declared would mix the
     two."""
     seam = _seam()
     lido: dict = {}

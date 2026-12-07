@@ -257,13 +257,13 @@ function ViewCrossSource({ value, onChange }) {
       .find((x) => x.conv && window.inflacaoAltaNoPeriodo(x.conv, x.inicio)) || null
     : null;
   // Declared dollars with no correction: what the Multi-fonte views say. No Cruzamento series is
-  // read that way since v1.108.45 (the trade series are corrected by the US CPI); the rule still
+  // read that way since v1.108.44 (the trade series are corrected by the US CPI); the rule still
   // reads each response, so a series served in declared money keeps its caveat.
   const temDolarNominal = window.serieNominal
     ? items.some((it) => !it.loading && /^US\$/.test(it.unit || '') && window.serieNominal(it))
     : false;
   // The series whose declared trade has no corrected value in some year of the window, wholly or
-  // in part (`valueGap`, v1.108.45): a COMEX month can land before the CPI of that month, and the
+  // in part (`valueGap`, v1.108.44): a COMEX month can land before the CPI of that month, and the
   // year's corrected sum would skip it in silence. Each is named by its series and index.
   const lacunas = items
     .map((it) => ({
@@ -491,7 +491,7 @@ function ViewCrossSource({ value, onChange }) {
                 {/* What the value is, from the series' own response: the index and the month of
                     a corrected series, "valores nominais" for declared money (v1.108.42). "R$ bi
                     · a preços de outubro de 2026" (v1.105.0) did not say by which index, and the
-                    trade series did not say they were not corrected at all. Since v1.108.45 they
+                    trade series did not say they were not corrected at all. Since v1.108.44 they
                     are, by the US CPI, and the same phrase names it. */}
                 {[it.bancoShort, it.loading ? '…' : it.unit,
                   window.correcaoDaSerie ? window.correcaoDaSerie(it) : null]

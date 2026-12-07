@@ -343,7 +343,7 @@ _GERADO = {
             year_start=1997,
             year_end=2026,
         )[0],
-        # The Cruzamento's export price, on the CPI-corrected value since v1.108.45, with its
+        # The Cruzamento's export price, on the CPI-corrected value since v1.108.44, with its
         # base month and its declared coverage in the same select: the pair must still hold.
         sql.cross_price_annual(
             "p.d.t",

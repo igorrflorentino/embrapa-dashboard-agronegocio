@@ -20,7 +20,7 @@ Desde a v1.108.40 o arquivo prova também as duas razões que ainda somavam cada
 próprias linhas: o preço de cada nível de industrialização no Valor agregado (o valor exportado
 dividido pelo peso, duas séries) e o rendimento da Produtividade (produção ÷ área colhida).
 
-Desde a v1.108.45 o preço de exportação do Cruzamento é corrigido pelo CPI-U americano
+Desde a v1.108.44 o preço de exportação do Cruzamento é corrigido pelo CPI-U americano
 (``val_real_cpi_usd``), e o FOB e o Valor agregado continuam no US$ declarado: a fixture põe o
 valor corrigido no DOBRO do declarado, e cada preço sai na sua coluna. O par continua o mesmo:
 um embarque entra nas duas metades só com o peso E o valor corrigido.
@@ -173,7 +173,7 @@ def test_o_preco_de_porteira_divide_valor_e_quantidade_das_mesmas_linhas(armazem
 
 def test_o_preco_de_exportacao_divide_valor_e_peso_dos_mesmos_embarques(armazem):
     # O Cruzamento entre fontes lê o COMEX inteiro (sem agrupamento), corrigido pelo CPI-U desde
-    # a v1.108.45: (2000 + 600) ÷ (100 + 30) = 20 US$/kg. Com o embarque sem peso, 3600 ÷ 130.
+    # a v1.108.44: (2000 + 600) ÷ (100 + 30) = 20 US$/kg. Com o embarque sem peso, 3600 ÷ 130.
     pontos, _, _ = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
     assert [p["y"] for p in pontos] == [2020]
     assert pontos[0]["v"] == pytest.approx(20.0)

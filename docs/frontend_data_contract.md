@@ -845,12 +845,12 @@ measured 2026-12-04). `/api/cross/series` answers 200 `null` to a pair it does n
 | `un_comtrade:world_exp` | gold_comtrade_flows | **see below**, `val_real_cpi_usd` | `US$ bi` |
 
 **Every money series of the Cruzamento is corrected, by its own currency's index**
-(v1.108.45; decided 2026-12-05). The Cruzamento compares YEARS, and a value in the money of
+(v1.108.44; decided 2026-12-05). The Cruzamento compares YEARS, and a value in the money of
 each year compares two currencies, so the PEVS value is read in R$ corrected by the IPCA
 (since v1.106.0) and the trade values and the export price in US$ corrected by the US CPI-U
 (`val_real_cpi_usd`, at `cpi_base_month`, no PTAX day) — never a Brazilian index printed in
 dollars (`val_real_ipca_usd` measures Brazilian purchasing power at the latest exchange rate).
-Until v1.108.45 the trade was read in declared dollars. The column comes from ONE place,
+Until v1.108.44 the trade was read in declared dollars. The column comes from ONE place,
 `seam_cross._CROSS_CORRECTED_COLUMN`; `gateway.fetch_cross_series(value_column=…)` reads it
 (money by money only: a weight read as money, or money as a weight, is refused). The other
 cross views keep the metric's own declared column (`seam_base._xyear`, the gateway's default):
@@ -1096,10 +1096,10 @@ The two value series carry a `priceBase` (IPCA); the four quantity series carry 
 the convention strip: the BFF fixes each series' convention (the table above), and every
 payload names the column it summed — `val_real_ipca_brl` for the two PEVS value series,
 `val_real_cpi_usd` for the trade values and the export price (`val_yearfx_usd` until
-v1.108.45), `null` for a quantity. The legend, the chip's hint and the citation write their
+v1.108.44), `null` for a quantity. The legend, the chip's hint and the citation write their
 phrase from it (`window.correcaoDaSerie`: "corrigido pelo IPCA, a preços de outubro de 2026" /
 "corrigido pelo CPI, a preços de outubro de 2026"; "valores nominais" for a series served in
-declared money, which no Cruzamento series is since v1.108.45), and the high-inflation note
+declared money, which no Cruzamento series is since v1.108.44), and the high-inflation note
 appears beside a series corrected by a Brazilian index whose first value on screen is 1994 or
 before (the PEVS value; the CPI is not a high-inflation index). `priceBase` alone could not
 say it: `null` is both a nominal series and a corrected one served by tables without the base
@@ -1109,7 +1109,7 @@ over a series corrected by the IPCA).
 drives every pair through its reader down to the SQL builder and checks that the field is
 the column summed, not a second copy of it.
 
-**A year whose declared trade has no corrected value is named: `valueGap`** (v1.108.45). Gold
+**A year whose declared trade has no corrected value is named: `valueGap`** (v1.108.44). Gold
 leaves a COMEX month's `val_real_cpi_usd` NULL until the US CPI-U of that month is ingested,
 and nothing makes the index arrive first (the IPCA came after its COMEX month in five of the
 six months from May to October 2026, `macros/absent_measures.sql`). The year's corrected sum

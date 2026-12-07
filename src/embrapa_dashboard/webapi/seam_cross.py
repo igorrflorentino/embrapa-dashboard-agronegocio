@@ -70,7 +70,7 @@ def cross_metric_refs() -> list[dict]:
 # The column each money series of the Cruzamento is read in. The Cruzamento compares YEARS, and
 # a value in the money of each year compares two currencies: decided on 2026-12-05 ("corrigir
 # sempre"), every money series is corrected by the index of the economy whose currency it is in
-# (v1.108.45). The PEVS value in R$ by the IPCA, as since v1.106.0; the trade value and the
+# (v1.108.44). The PEVS value in R$ by the IPCA, as since v1.106.0; the trade value and the
 # export price in US$ by the US CPI-U — never by a Brazilian index printed in dollars
 # (`val_real_ipca_usd` measures Brazilian purchasing power, converted at the latest rate). The
 # quantities have no currency. Market share, the trade mirror and the export coefficient keep
@@ -140,14 +140,14 @@ def cross_series(
         "coverage": cov,
         "points": points,
         # The month the corrected series is at: every money series is corrected since
-        # v1.108.45 (the PEVS value by the IPCA, the trade value and the export price by the
+        # v1.108.44 (the PEVS value by the IPCA, the trade value and the export price by the
         # US CPI-U); a quantity has none. The screen writes "corrigido pelo CPI, a preços de
-        # outubro de 2026" from it and the column below (v1.105.0, v1.108.39).
+        # outubro de 2026" from it and the column below (v1.105.0, v1.108.42).
         "priceBase": base,
         # What the value IS, known even when no base dates it (v1.108.42): the legend and the
         # citation of the Cruzamento name the index from it.
         "valueColumn": column,
-        # The years whose declared trade has no corrected value, wholly or in part (v1.108.45):
+        # The years whose declared trade has no corrected value, wholly or in part (v1.108.44):
         # the latest COMEX month can land before the CPI-U of that month, and a sum skips it in
         # silence. None when every year is whole, and for the PEVS and the quantities.
         "valueGap": gap,
@@ -307,7 +307,7 @@ def _exp_price_cross_points(
 
     It used to divide the ``exp_value`` series by the ``exp_weight`` series, two sums over
     their own rows; now both halves come from one query under one condition
-    (:func:`seam_base._export_price_cpi_frame`, v1.108.45; in declared US$ until then). A year
+    (:func:`seam_base._export_price_cpi_frame`, v1.108.44; in declared US$ until then). A year
     with no shipment carrying both measures has no price: ``v`` is None (a gap in the chart),
     never a division by 1 that would plot the year's whole US$ value as a 'US$/kg' point, nor
     US$ 0/kg for a year nobody measured. ``pricedShare`` is the share of the year's corrected

@@ -2287,7 +2287,7 @@ def cross_annual(
     (the per-UF cross-source scoping); COMTRADE callers leave it empty.
 
     A corrected measure (the Cruzamento entre fontes reads the trade series corrected by the US
-    CPI-U since v1.108.45) can carry its price base (``price_base``, :func:`_price_base_select`)
+    CPI-U since v1.108.44) can carry its price base (``price_base``, :func:`_price_base_select`)
     and the declared US$ it covers (``coverage``, :func:`_declared_coverage_select`), both in the
     select that sums it. Off by default: every other caller builds the SQL it built before.
     """
@@ -2348,7 +2348,7 @@ def cross_price_annual(
     bind parameter.
 
     A corrected ``value_column`` (the Cruzamento's export price, by the US CPI-U since
-    v1.108.45) pairs the same way: a row enters both halves only with the weight AND the
+    v1.108.44) pairs the same way: a row enters both halves only with the weight AND the
     corrected value, so a month whose index is not out yet leaves both, never one. Its price
     base (``price_base``) and the declared US$ it covers (``coverage``) come from the same
     select, as in :func:`cross_annual`.

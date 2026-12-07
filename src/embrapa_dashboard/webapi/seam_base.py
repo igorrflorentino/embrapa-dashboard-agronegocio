@@ -145,7 +145,7 @@ def _xyear(metric: str, codes: tuple, uf_codes: tuple = ()) -> dict:
     this makes it hold by construction.
 
     The column is the metric's OWN, the declared US$ (or the weight), named here because the
-    reader also serves a corrected one (v1.108.45). Every caller compares within one year:
+    reader also serves a corrected one (v1.108.44). Every caller compares within one year:
     market share and the export coefficient divide two series of the same year, and the trade
     mirror sets two declarations of the same year side by side, so inflation cancels. Only the
     Cruzamento entre fontes, which compares years, reads the trade corrected (``seam_cross``)."""
@@ -194,7 +194,7 @@ def _export_price_halves(
     The declared US$ is the convention of both prices built on this read, by design: each is
     compared within its own year, where inflation cancels, and customs only exists in declared
     US$. The Cruzamento entre fontes, which compares YEARS, reads the same halves corrected by
-    the US CPI-U instead (:func:`_export_price_halves_cpi`, v1.108.45). Keyed on normalized
+    the US CPI-U instead (:func:`_export_price_halves_cpi`, v1.108.44). Keyed on normalized
     tuples, like the gateway's cross reader.
     """
     settings = get_settings()
@@ -218,7 +218,7 @@ def _export_price_halves_cpi(
     uf_codes: tuple, year_start: int | None, year_end: int | None, price_base: bool
 ) -> pd.DataFrame:
     """The halves of :func:`_export_price_halves` for the WHOLE banco, with the value corrected
-    by the US CPI-U: the export price of the Cruzamento entre fontes (v1.108.45).
+    by the US CPI-U: the export price of the Cruzamento entre fontes (v1.108.44).
 
     The Cruzamento compares years, and a dollar of 1997 is not one of 2025: decided on
     2026-12-05, every money series there is corrected by the index of its own currency (the

@@ -1570,7 +1570,7 @@ def cross_value_column(metric: str) -> str | None:
 
     What :func:`fetch_cross_series` reads when its caller names no other column: market share,
     the trade mirror and the export coefficient compare within one year. The Cruzamento entre
-    fontes, which compares years, names the corrected one (``seam_cross``, v1.108.45).
+    fontes, which compares years, names the corrected one (``seam_cross``, v1.108.44).
     """
     spec = _CROSS_METRICS.get(metric)
     if spec is None:
@@ -1622,7 +1622,7 @@ def fetch_cross_series(
 
     ``value_column`` names the column to sum; None is the metric's own
     (:func:`cross_value_column`). A money metric read in a corrected column (the Cruzamento
-    reads the trade by the US CPI-U, v1.108.45) also returns the declared US$ it covers,
+    reads the trade by the US CPI-U, v1.108.44) also returns the declared US$ it covers,
     ``total_usd`` and ``unvalued_usd`` (``sql._declared_coverage_select``): the months whose
     index is not out yet have no corrected value, and the sum would skip them in silence. With
     ``with_price_base`` it carries the column's price base too, once the table has it

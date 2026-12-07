@@ -537,7 +537,7 @@ describe('ViewCrossSource — o mês a cujos preços está a série corrigida', 
 // ── What each series is, from its own response (v1.108.42) ──────────────────────────────────
 // The Cruzamento does not follow the strip's convention: the server fixes each series' own (the
 // PEVS value in R$ corrected by the IPCA; the trade in dollars corrected by the US CPI since
-// v1.108.45, declared dollars until then). The screen said so of neither, and the reference
+// v1.108.44, declared dollars until then). The screen said so of neither, and the reference
 // wrote the GLOBAL convention over both — "Nominal" over a corrected series. `valueColumn` is the
 // column the server read; a null `priceBase` alone cannot tell a nominal series from a corrected
 // one whose tables lack the base columns.
@@ -559,7 +559,7 @@ describe('ViewCrossSource — what each series is (v1.108.42)', () => {
   const BASE = { column: 'val_real_ipca_brl', month: '2026-10', fxDate: null };
   const BASE_CPI = { column: 'val_real_cpi_usd', month: '2026-10', fxDate: null };
 
-  it('the trade value is corrected by the US CPI, named with its month, and gets no nominal caveat (v1.108.45)', () => {
+  it('the trade value is corrected by the US CPI, named with its month, and gets no nominal caveat (v1.108.44)', () => {
     comColunas(
       { 'ibge_pevs:prod_value': 'val_real_ipca_brl', 'mdic_comex:exp_value': 'val_real_cpi_usd' },
       { 'ibge_pevs:prod_value': { priceBase: BASE }, 'mdic_comex:exp_value': { priceBase: BASE_CPI } });
@@ -590,7 +590,7 @@ describe('ViewCrossSource — what each series is (v1.108.42)', () => {
     expect(container.querySelector('.nominal-series-note')).toBeNull();
   });
 
-  it('the export price, in dollars per kilo, is corrected by the US CPI too (v1.108.45)', () => {
+  it('the export price, in dollars per kilo, is corrected by the US CPI too (v1.108.44)', () => {
     comColunas({ 'mdic_comex:exp_price': 'val_real_cpi_usd' }, { 'mdic_comex:exp_price': { priceBase: BASE_CPI } });
     const { container } = render(<ViewCrossSource
       value={{ ...defaultState(), series: [{ b: 'mdic_comex', m: 'exp_price' }] }} onChange={vi.fn()} />);
@@ -670,7 +670,7 @@ describe('ViewCrossSource — what each series is (v1.108.42)', () => {
     });
   });
 
-  // ── Part of the declared trade with no corrected value (v1.108.45) ───────────────────────
+  // ── Part of the declared trade with no corrected value (v1.108.44) ───────────────────────
   // A COMEX month can land before the CPI of that month: Gold leaves its corrected value NULL,
   // and the year's corrected sum skipped it in silence — the point fell by its value. The server
   // names it (`valueGap`); the screen says which year, how much of the declared value, why, and

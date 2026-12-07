@@ -1,4 +1,4 @@
-// MonetaryNotes.seriesGap.test.jsx — SeriesValueGapNote (v1.108.45).
+// MonetaryNotes.seriesGap.test.jsx — SeriesValueGapNote (v1.108.44).
 //
 // The Cruzamento entre fontes corrects the trade by the US CPI, and a COMEX month can land
 // before the CPI of that month: Gold leaves its corrected value NULL, and the year's corrected

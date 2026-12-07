@@ -101,7 +101,7 @@ window.cambioDe = (pb) => {
 
 // ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.42) ──────────────────────
 // O Cruzamento não segue a convenção da faixa: o servidor fixa a de cada série (o valor do
-// PEVS em R$ corrigidos pelo IPCA; o do comércio, desde a v1.108.45, em US$ corrigidos pelo
+// PEVS em R$ corrigidos pelo IPCA; o do comércio, desde a v1.108.44, em US$ corrigidos pelo
 // CPI dos EUA — até então, nos US$ declarados). Até a v1.108.42 a
 // referência escrevia a convenção global, "Nominal", sobre a série corrigida. Estas frases
 // saem da PRÓPRIA resposta da série: `valueColumn`, a coluna que o servidor leu, e o mês do
@@ -253,7 +253,7 @@ window.valueGapMotivo = (gap, conv) => {
   };
 };
 
-// ── Uma série do Cruzamento com parte do valor sem correção (v1.108.45) ─────────────────────
+// ── Uma série do Cruzamento com parte do valor sem correção (v1.108.44) ─────────────────────
 // O Cruzamento compara anos, e por isso corrige cada série de dinheiro pelo índice da moeda
 // dela: o comércio em US$ pelo CPI dos EUA. Um mês do COMEX pode chegar antes do CPI daquele
 // mês, e o Gold deixa o valor corrigido do mês vazio até o índice entrar — o IPCA chegou depois
