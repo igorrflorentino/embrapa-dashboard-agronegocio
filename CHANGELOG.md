@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.52] - 2026-12-07
+## [1.108.51] - 2026-12-07
 
 **O `CLAUDE.md` ganha três registros que o Igor aprovou em 2026-12-07 ("Aceito todas").** Uma
 contagem do GCP que tinha ficado no passado volta a valer, as tabelas pré-agregadas passam a dizer o
