@@ -2233,6 +2233,31 @@ def source_metadata(table: str, *, source: str | None = None) -> tuple[str, list
     return sql, params
 
 
+def _declared_coverage_select(value_column: str, enabled: bool) -> str:
+    """The coverage pair of a corrected trade read, ``total_usd`` and ``unvalued_usd``, as extra
+    SELECT items appended after the last one: the declared US$ of each group, and the part of it
+    on rows with no value in ``value_column``.
+
+    The metre the partner ranking, the Sankey and the seasonality already carry, never the value
+    shown. A SUM skips a NULL in silence, so a corrected total over a year in which part of the
+    trade has no deflator index yet is a total over part of that year: the latest COMEX month
+    lands before the US CPI-U of that month (Gold leaves ``val_real_cpi_usd`` NULL until it
+    arrives), and its corrected value would fall out of the year without a word. Exact at the
+    annual marts' grain: rows that lack a measure their group carries form their own mart row
+    (``macros/absent_measures.sql``), so ``unvalued_usd`` is the declared US$ of exactly the
+    rows with no corrected value.
+
+    "" when not asked: a read in the declared US$ itself has nothing to measure.
+    ``value_column`` is caller-validated against ALLOWED_VALUE_COLUMNS.
+    """
+    if not enabled:
+        return ""
+    return (
+        ",\n            sum(val_yearfx_usd) as total_usd,"
+        f"\n            sum(if({value_column} is null, val_yearfx_usd, null)) as unvalued_usd"
+    )
+
+
 def cross_annual(
     table: str,
     *,
@@ -2245,6 +2270,8 @@ def cross_annual(
     year_start: int | None = None,
     year_end: int | None = None,
     uf_codes: Sequence[str] = (),
+    price_base: bool = False,
+    coverage: bool = False,
 ) -> tuple[str, list]:
     """Annual single-measure series for the cross-source view (backs crossSeries points).
 
@@ -2258,6 +2285,11 @@ def cross_annual(
     ``uf_codes`` optionally narrows to the origin UFs (``state_acronym``) — ONLY the
     COMEX mart carries it, so callers pass it solely for ``mdic_comex`` metrics
     (the per-UF cross-source scoping); COMTRADE callers leave it empty.
+
+    A corrected measure (the Cruzamento entre fontes reads the trade series corrected by the US
+    CPI-U since v1.108.44) can carry its price base (``price_base``, :func:`_price_base_select`)
+    and the declared US$ it covers (``coverage``, :func:`_declared_coverage_select`), both in the
+    select that sums it. Off by default: every other caller builds the SQL it built before.
     """
     measure_column = _validate_column(measure_column, ALLOWED_VALUE_COLUMNS, "value_column")
     conditions: list[str] = []
@@ -2268,10 +2300,13 @@ def cross_annual(
     _flow(conditions, params, flow)
     _in_array(conditions, params, "state_acronym", "uf_codes", uf_codes)
     _reporter(conditions, params, reporter_column, reporter_value)
+    extra = _price_base_select(measure_column, price_base) + _declared_coverage_select(
+        measure_column, coverage
+    )
     sql = f"""
         select
             reference_year,
-            sum({measure_column}) as value
+            sum({measure_column}) as value{extra}
         from `{table}`
         {_where(conditions)}
         group by reference_year
@@ -2291,6 +2326,8 @@ def cross_price_annual(
     year_start: int | None = None,
     year_end: int | None = None,
     uf_codes: Sequence[str] = (),
+    price_base: bool = False,
+    coverage: bool = False,
 ) -> tuple[str, list]:
     """Annual price halves for the cross-source prices: ``total_value``, ``total_qty`` and
     the pair ``priced_value`` / ``priced_qty`` (:func:`_priced_pair`), per year.
@@ -2309,6 +2346,12 @@ def cross_price_annual(
     price is scoped exactly like the value and weight series beside it. ``qty_column`` is
     validated against the same allowlist as ``value_column`` — an identifier cannot be a
     bind parameter.
+
+    A corrected ``value_column`` (the Cruzamento's export price, by the US CPI-U since
+    v1.108.44) pairs the same way: a row enters both halves only with the weight AND the
+    corrected value, so a month whose index is not out yet leaves both, never one. Its price
+    base (``price_base``) and the declared US$ it covers (``coverage``) come from the same
+    select, as in :func:`cross_annual`.
     """
     value_column = _validate_column(value_column, ALLOWED_VALUE_COLUMNS, "value_column")
     qty_column = _validate_column(qty_column, ALLOWED_VALUE_COLUMNS, "qty_column")
@@ -2319,12 +2362,15 @@ def cross_price_annual(
         _in_array(conditions, params, code_column, "codes", codes)
     _flow(conditions, params, flow)
     _in_array(conditions, params, "state_acronym", "uf_codes", uf_codes)
+    extra = _price_base_select(value_column, price_base) + _declared_coverage_select(
+        value_column, coverage
+    )
     sql = f"""
         select
             reference_year,
             sum({value_column}) as total_value,
             sum({qty_column}) as total_qty,
-            {_priced_pair(value_column, qty_column)}
+            {_priced_pair(value_column, qty_column)}{extra}
         from `{table}`
         {_where(conditions)}
         group by reference_year

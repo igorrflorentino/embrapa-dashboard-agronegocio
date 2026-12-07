@@ -947,20 +947,38 @@ def _export_price_halves(rows):
     return lambda codes, uf_codes, year_start, year_end: df
 
 
+def _export_price_halves_cpi(rows, lidos=None, **colunas):
+    """A stand-in for ``seam_base._export_price_halves_cpi`` (v1.108.44), the Cruzamento's export
+    price corrected by the CPI-U: the frame of :func:`_export_price_halves`, plus any extra
+    column given (the coverage pair, the price base). ``lidos`` collects each call's arguments."""
+    df = _export_price_halves(rows)((), (), None, None)
+    for nome, valores in colunas.items():
+        df[nome] = valores
+
+    def ler(uf_codes, year_start, year_end, price_base):
+        if lidos is not None:
+            lidos.append((uf_codes, year_start, year_end, price_base))
+        return df.copy()
+
+    return ler
+
+
 def test_cross_points_exp_price_emits_none_when_weight_missing(monkeypatch):
     seam = _seam()
     # 2021: the shipments have a value and no weight, so no row carries both measures.
     monkeypatch.setattr(
         _base(),
-        "_export_price_halves",
-        _export_price_halves([(2020, 5e9, 5e9, 1e9), (2021, 6e9, None, None)]),
+        "_export_price_halves_cpi",
+        _export_price_halves_cpi([(2020, 5e9, 5e9, 1e9), (2021, 6e9, None, None)]),
     )
-    pts, base = seam._cross_points("mdic_comex", "exp_price", 2020, 2021, "US$/kg")
+    pts, base, gap = seam._cross_points("mdic_comex", "exp_price", 2020, 2021, "US$/kg")
     assert pts == [
         {"y": 2020, "v": 5.0, "pricedShare": 1.0},
         {"y": 2021, "v": None, "pricedShare": None},
     ]
-    assert base is None  # a nominal price has no month to be at the prices of
+    # The mart predates the base columns here (conftest: no schema), so no month is named,
+    # and a frame without the coverage pair names no gap either.
+    assert base is None and gap is None
 
 
 # ── an absent VALUE is a gap, not a zero (v1.92.3) ─────────────────────────────
@@ -972,10 +990,10 @@ def test_exp_price_is_a_gap_when_the_value_is_absent(monkeypatch):
     seam = _seam()
     # The weight exists and the value does not: no row carries both measures.
     monkeypatch.setattr(
-        _base(), "_export_price_halves", _export_price_halves([(2020, None, None, None)])
+        _base(), "_export_price_halves_cpi", _export_price_halves_cpi([(2020, None, None, None)])
     )
     # Was {"v": 0.0}: a price of US$ 0/kg for a year with no measured value.
-    pts, _ = seam._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
+    pts, _, _ = seam._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
     assert pts == [{"y": 2020, "v": None, "pricedShare": None}]
 
 
@@ -984,9 +1002,9 @@ def test_exp_price_names_the_value_its_shipments_leave_out(monkeypatch):
     how much of the year's value they hold: 3 of 4 US$ bi here, so 75%."""
     seam = _seam()
     monkeypatch.setattr(
-        _base(), "_export_price_halves", _export_price_halves([(2022, 4e9, 3e9, 1e9)])
+        _base(), "_export_price_halves_cpi", _export_price_halves_cpi([(2022, 4e9, 3e9, 1e9)])
     )
-    pts, _ = seam._cross_points("mdic_comex", "exp_price", 2022, 2022, "US$/kg")
+    pts, _, _ = seam._cross_points("mdic_comex", "exp_price", 2022, 2022, "US$/kg")
     assert pts == [{"y": 2022, "v": 3.0, "pricedShare": 0.75}]
 
 
@@ -996,8 +1014,198 @@ def test_cross_series_point_is_a_gap_when_the_value_is_absent(monkeypatch):
         [{"reference_year": 2020, "value": 2e9}, {"reference_year": 2021, "value": None}]
     )
     monkeypatch.setattr(seam.gateway, "fetch_cross_series", lambda *a, **k: df)
-    pts, _ = seam._cross_points("mdic_comex", "exp_value", 2020, 2021, "US$ bi")
+    pts, _, _ = seam._cross_points("mdic_comex", "exp_value", 2020, 2021, "US$ bi")
     assert pts == [{"y": 2020, "v": 2.0}, {"y": 2021, "v": None}]
+
+
+# ── the trade of the Cruzamento, corrected by the US CPI-U (v1.108.44) ─────────
+# Decided on 2026-12-05 ("corrigir sempre"): the Cruzamento compares years, so every money
+# series there is corrected by the index of its own currency. Until v1.108.44 the trade series
+# and the export price were in the dollars of each year, under the legend "valores nominais".
+
+_OUTUBRO = {"price_base_month": "2026-10-01", "price_base_fx_date": None}
+
+
+def test_cross_trade_value_is_read_corrected_by_the_cpi_and_dated(monkeypatch):
+    seam = _seam()
+    lidos = []
+
+    def ler(metric, **k):
+        lidos.append((metric, k))
+        return pd.DataFrame(
+            [
+                {
+                    "reference_year": 2024,
+                    "value": 7e9,
+                    "total_usd": 6e9,
+                    "unvalued_usd": None,
+                    **_OUTUBRO,
+                },
+                {
+                    "reference_year": 2025,
+                    "value": 7.2e9,
+                    "total_usd": 6.6e9,
+                    "unvalued_usd": None,
+                    **_OUTUBRO,
+                },
+            ]
+        )
+
+    monkeypatch.setattr(seam.gateway, "fetch_cross_series", ler)
+    pts, base, gap = seam._cross_points(
+        "mdic_comex", "exp_value", 2024, 2025, "US$ bi", (), "val_real_cpi_usd"
+    )
+    assert lidos == [
+        (
+            "mdic_comex:exp_value",
+            {
+                "year_start": 2024,
+                "year_end": 2025,
+                "uf_codes": (),
+                "value_column": "val_real_cpi_usd",
+                "with_price_base": True,
+            },
+        )
+    ]
+    assert pts == [{"y": 2024, "v": 7.0}, {"y": 2025, "v": 7.2}]
+    assert base == {"column": "val_real_cpi_usd", "month": "2026-10", "fxDate": None}
+    assert gap is None  # every year whole: no declared US$ left without a corrected value
+
+
+def test_cross_trade_weight_stays_a_quantity_with_no_base(monkeypatch):
+    """The export weight has no currency: read in its own column, at no month's prices, even
+    if a frame came back carrying a base."""
+    seam = _seam()
+    lidos = []
+
+    def ler(metric, **k):
+        lidos.append(k)
+        return pd.DataFrame([{"reference_year": 2025, "value": 1.8e11, **_OUTUBRO}])
+
+    monkeypatch.setattr(seam.gateway, "fetch_cross_series", ler)
+    pts, base, gap = seam._cross_points("mdic_comex", "exp_weight", 2025, 2025, "mil t")
+    assert lidos[0]["value_column"] is None and lidos[0]["with_price_base"] is False
+    assert pts == [{"y": 2025, "v": 180000.0}]
+    assert base is None and gap is None
+
+
+def test_cross_value_gap_names_the_declared_trade_with_no_corrected_value():
+    """The latest COMEX month can land before its CPI-U: Gold leaves its corrected value NULL,
+    and the year's corrected sum covers the other months only. The gap says which years, which
+    of them only in part, how much of each year's declared US$, and the years with value."""
+    cross = _cross()
+    df = pd.DataFrame(
+        [
+            {"reference_year": 2025, "value": 70.0, "total_usd": 66.0, "unvalued_usd": None},
+            # 2026: 10 of the 66 declared US$ have no CPI-U yet; the rest is corrected.
+            {"reference_year": 2026, "value": 60.0, "total_usd": 66.0, "unvalued_usd": 10.0},
+            # 2027: a January with no CPI-U at all — declared, never corrected.
+            {"reference_year": 2027, "value": None, "total_usd": 5.0, "unvalued_usd": 5.0},
+        ]
+    )
+    assert cross._value_gap(df, "value") == {
+        "years": [2026, 2027],
+        "partial": [2026],
+        "shares": {"2026": 10.0 / 66.0, "2027": 1.0},
+        "valuedRange": [2025, 2026],
+    }
+    # A measured zero left out is nothing left out; and a read with no coverage pair (the
+    # declared US$ itself) has no gap to name.
+    df["unvalued_usd"] = [0.0, 0.0, None]
+    assert cross._value_gap(df, "value") is None
+    assert cross._value_gap(df.drop(columns=["unvalued_usd", "total_usd"]), "value") is None
+    assert cross._value_gap(None, "value") is None
+
+
+def test_cross_value_gap_with_no_corrected_year_at_all():
+    """The index not ingested at all (the foreign-inflation gate off): every year is a whole
+    gap, and the range with value is empty, which the screen reads as 'not in the base yet'."""
+    df = pd.DataFrame(
+        [
+            {"reference_year": y, "value": None, "total_usd": 1.0, "unvalued_usd": 1.0}
+            for y in (2024, 2025)
+        ]
+    )
+    assert _cross()._value_gap(df, "value") == {
+        "years": [2024, 2025],
+        "partial": [],
+        "shares": {"2024": 1.0, "2025": 1.0},
+        "valuedRange": [None, None],
+    }
+
+
+def test_cross_exp_price_reads_the_cpi_halves_dated_and_names_its_gap(monkeypatch):
+    """The export price of the Cruzamento divides the CPI-corrected value by the weight of the
+    same shipments, carries the CPI's base month, and names a month with no CPI-U yet in the
+    declared US$ — while the price stays a price over the rows it divides."""
+    seam, base = _seam(), _base()
+    lidos = []
+    monkeypatch.setattr(
+        seam.gateway, "fetch_table_columns", lambda *a: seam.gateway.sqlbuild.PRICE_BASE_COLUMNS
+    )
+    monkeypatch.setattr(
+        base,
+        "_export_price_halves_cpi",
+        _export_price_halves_cpi(
+            [(2025, 9e9, 9e9, 3e9), (2026, 6e9, 6e9, 2e9)],
+            lidos,
+            total_usd=[8e9, 6e9],
+            unvalued_usd=[None, 1.5e9],
+            price_base_month=["2026-10-01", "2026-10-01"],
+            price_base_fx_date=[None, None],
+        ),
+    )
+    pts, pb, gap = seam._cross_points("mdic_comex", "exp_price", 2025, 2026, "US$/kg", ("PA",))
+    assert lidos == [(("PA",), 2025, 2026, True)]  # the base asked for once the mart has it
+    assert pts == [
+        {"y": 2025, "v": 3.0, "pricedShare": 1.0},
+        {"y": 2026, "v": 3.0, "pricedShare": 1.0},
+    ]
+    assert pb == {"column": "val_real_cpi_usd", "month": "2026-10", "fxDate": None}
+    assert gap == {
+        "years": [2026],
+        "partial": [2026],
+        "shares": {"2026": 0.25},
+        "valuedRange": [2025, 2026],
+    }
+
+
+def test_cross_series_payload_carries_the_value_gap(monkeypatch):
+    seam = _seam()
+    _served_coverage(monkeypatch, seam)
+    gap = {"years": [2026], "partial": [2026], "shares": {"2026": 0.1}, "valuedRange": [1997, 2026]}
+    monkeypatch.setattr(
+        _cross(), "_cross_points", lambda *a, **k: ([{"y": 2026, "v": 1.0}], None, gap)
+    )
+    out = seam.cross_series("mdic_comex", "exp_value", 2026, 2026)
+    assert out["valueGap"] == gap and out["valueColumn"] == "val_real_cpi_usd"
+
+
+def test_market_share_mirror_and_coefficient_keep_the_metric_own_column(monkeypatch):
+    """Only the Cruzamento compares years. `_xyear` (market share, the trade mirror, the export
+    coefficient) divides or sets side by side two series of ONE year, where inflation cancels,
+    and names the metric's own column: the declared US$, or the weight."""
+    base = _base()
+    lidos = []
+
+    def ler(metric, **k):
+        lidos.append((metric, k.get("value_column"), k.get("with_price_base", False)))
+        return pd.DataFrame([{"reference_year": 2020, "value": 1.0}])
+
+    monkeypatch.setattr(base.gateway, "fetch_cross_series", ler)
+    for metric in (
+        "mdic_comex:exp_value",
+        "un_comtrade:world_exp",
+        "un_comtrade:partner_exp",
+        "mdic_comex:exp_weight",
+    ):
+        base._xyear(metric, ("0801",))
+    assert lidos == [
+        ("mdic_comex:exp_value", "val_yearfx_usd", False),
+        ("un_comtrade:world_exp", "val_yearfx_usd", False),
+        ("un_comtrade:partner_exp", "val_yearfx_usd", False),
+        ("mdic_comex:exp_weight", None, False),
+    ]
 
 
 def test_xyear_leaves_an_absent_year_out_instead_of_storing_zero(monkeypatch):
@@ -4034,7 +4242,7 @@ def test_cross_series_comex_exp_value_scales_to_bi(monkeypatch):
     monkeypatch.setattr(
         seam.gateway,
         "fetch_cross_series",
-        lambda metric, year_start=None, year_end=None, codes=(), uf_codes=(): pd.DataFrame(
+        lambda metric, year_start=None, year_end=None, codes=(), uf_codes=(), **_k: pd.DataFrame(
             [{"reference_year": 2022, "value": 3e9}]
         ),
     )
@@ -4092,8 +4300,23 @@ def test_cross_series_value_column_is_the_column_its_reader_sums(monkeypatch):
         lido["coluna"] = value_column
         return "select 1", {}
 
-    vazio = pd.DataFrame(
-        columns=["reference_year", "value", "total_value", "priced_value", "priced_qty"]
+    # One row as the marts answer once they carry the base columns (v1.105.0) — the trade
+    # reads only ask for them then, so the schema below says they are there.
+    linha = pd.DataFrame(
+        [
+            {
+                "reference_year": 2020,
+                "value": 1e9,
+                "total_value": 1e9,
+                "total_qty": 1e9,
+                "priced_value": 1e9,
+                "priced_qty": 1e9,
+                "total_usd": 1e9,
+                "unvalued_usd": None,
+                "price_base_month": "2026-10-01",
+                "price_base_fx_date": None,
+            }
+        ]
     )
     settings = Settings(gcp_project_id="p")
     monkeypatch.setattr(seam.gateway, "fetch_production_overview", overview)
@@ -4103,9 +4326,13 @@ def test_cross_series_value_column_is_the_column_its_reader_sums(monkeypatch):
     )
     monkeypatch.setattr(seam.gateway.sqlbuild, "cross_annual", cross_annual)
     monkeypatch.setattr(seam.gateway.sqlbuild, "cross_price_annual", cross_price_annual)
-    monkeypatch.setattr(seam.gateway, "run_query", lambda sql, params: vazio)
+    monkeypatch.setattr(seam.gateway, "run_query", lambda sql, params: linha.copy())
     monkeypatch.setattr(seam.gateway, "get_settings", lambda: settings)
+    monkeypatch.setattr(
+        seam.gateway, "fetch_table_columns", lambda *a: seam.gateway.sqlbuild.PRICE_BASE_COLUMNS
+    )
     monkeypatch.setattr(base, "_export_price_halves", base._export_price_halves.uncached)
+    monkeypatch.setattr(base, "_export_price_halves_cpi", base._export_price_halves_cpi.uncached)
     monkeypatch.setattr(base, "get_settings", lambda: settings)
 
     vistos, datadas = {}, []
@@ -4116,18 +4343,28 @@ def test_cross_series_value_column_is_the_column_its_reader_sums(monkeypatch):
         assert "coluna" in lido, f"{key}: no reader was reached"
         assert out["valueColumn"] == lido["coluna"], key
         vistos[key] = out["valueColumn"]
-        # A base dates the column the value was read from: the PEVS reader writes the column
-        # by hand twice (the read and the payload) and `_cross_value_column` once more, three
-        # copies of one fact that this keeps in step.
+        # A base dates the column the value was read from: the PEVS and the export price write
+        # the column by hand twice (the read and the payload) and `_cross_value_column` names
+        # it once more, copies of one fact that this keeps in step.
         if out["priceBase"] is not None:
             assert out["priceBase"]["column"] == out["valueColumn"], key
             datadas.append(key)
 
-    # The invariant is not vacuous: the two corrected series carried a base.
-    assert datadas == ["ibge_pevs:prod_value", "ibge_pevs:silv_value"]
+    # The invariant is not vacuous: every corrected series carried a base, and no quantity did.
+    assert datadas == [
+        "ibge_pevs:prod_value",
+        "ibge_pevs:silv_value",
+        "mdic_comex:exp_value",
+        "mdic_comex:imp_value",
+        "mdic_comex:exp_price",
+        "un_comtrade:exp_value",
+        "un_comtrade:imp_value",
+        "un_comtrade:world_exp",
+    ]
 
-    # And what that is, today: the PEVS value corrected by the IPCA, every trade value and the
-    # export price in declared dollars, the quantities none.
+    # And what that is since v1.108.44 ("corrigir sempre", 2026-12-05): the PEVS value
+    # corrected by the IPCA, every trade value and the export price by the US CPI-U, the
+    # quantities none. Until then the trade read `val_yearfx_usd`, the dollars of each year.
     assert vistos == {
         "ibge_pevs:prod_value": "val_real_ipca_brl",
         "ibge_pevs:prod_mass": None,
@@ -4135,13 +4372,13 @@ def test_cross_series_value_column_is_the_column_its_reader_sums(monkeypatch):
         "ibge_pevs:silv_value": "val_real_ipca_brl",
         "ibge_pevs:silv_mass": None,
         "ibge_pevs:silv_volume": None,
-        "mdic_comex:exp_value": "val_yearfx_usd",
-        "mdic_comex:imp_value": "val_yearfx_usd",
+        "mdic_comex:exp_value": "val_real_cpi_usd",
+        "mdic_comex:imp_value": "val_real_cpi_usd",
         "mdic_comex:exp_weight": None,
-        "mdic_comex:exp_price": "val_yearfx_usd",
-        "un_comtrade:exp_value": "val_yearfx_usd",
-        "un_comtrade:imp_value": "val_yearfx_usd",
-        "un_comtrade:world_exp": "val_yearfx_usd",
+        "mdic_comex:exp_price": "val_real_cpi_usd",
+        "un_comtrade:exp_value": "val_real_cpi_usd",
+        "un_comtrade:imp_value": "val_real_cpi_usd",
+        "un_comtrade:world_exp": "val_real_cpi_usd",
     }
 
 
@@ -4606,15 +4843,23 @@ def test_value_added_empty_when_nothing_classified(monkeypatch):
 
 
 def test_xyear_maps_year_to_value(monkeypatch):
+    """``_xyear`` feeds the in-year comparisons (market share, trade mirror, export
+    coefficient): it names the metric's OWN column, so the Cruzamento's correction by the
+    CPI-U (v1.108.44) never reaches them — a share of corrected over declared would mix the
+    two."""
     seam = _seam()
-    monkeypatch.setattr(
-        seam.gateway,
-        "fetch_cross_series",
-        lambda metric, codes=(), uf_codes=(): pd.DataFrame(
+    lido: dict = {}
+
+    def ler(metric, codes=(), uf_codes=(), *, value_column=None):
+        lido[metric] = value_column
+        return pd.DataFrame(
             [{"reference_year": 2021, "value": 3.0}, {"reference_year": 2022, "value": 5.0}]
-        ),
-    )
+        )
+
+    monkeypatch.setattr(seam.gateway, "fetch_cross_series", ler)
     assert seam._xyear("mdic_comex:exp_value", ("0801",)) == {2021: 3.0, 2022: 5.0}
+    seam._xyear("mdic_comex:exp_weight", ("0801",))
+    assert lido == {"mdic_comex:exp_value": "val_yearfx_usd", "mdic_comex:exp_weight": None}
 
 
 def test_code_to_agrupamento_reverse_indexes_every_source(monkeypatch):

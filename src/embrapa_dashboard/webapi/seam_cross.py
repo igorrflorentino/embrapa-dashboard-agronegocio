@@ -67,21 +67,39 @@ def cross_metric_refs() -> list[dict]:
     return refs
 
 
+# The column each money series of the Cruzamento is read in. The Cruzamento compares YEARS, and
+# a value in the money of each year compares two currencies: decided on 2026-12-05 ("corrigir
+# sempre"), every money series is corrected by the index of the economy whose currency it is in
+# (v1.108.44). The PEVS value in R$ by the IPCA, as since v1.106.0; the trade value and the
+# export price in US$ by the US CPI-U — never by a Brazilian index printed in dollars
+# (`val_real_ipca_usd` measures Brazilian purchasing power, converted at the latest rate). The
+# quantities have no currency. Market share, the trade mirror and the export coefficient keep
+# the declared US$: they compare within one year (`seam_base._xyear`).
+_CROSS_CORRECTED_COLUMN = {
+    "ibge_pevs": "val_real_ipca_brl",
+    "mdic_comex": "val_real_cpi_usd",
+    "un_comtrade": "val_real_cpi_usd",
+}
+
+
 def _cross_value_column(banco_id: str, metric_id: str) -> str | None:
     """The column a cross series' VALUE is read from, or None for a quantity.
 
     ``priceBase`` alone cannot say it: it is null both for a nominal series and for a
     corrected one whose tables lack the base columns, so the screen would have to guess
-    between "valores nominais" and "corrigido" (v1.108.42). The PEVS value series are read
-    corrected by the IPCA (:func:`_pevs_cross_points`); the trade series in the declared
-    dollars, and the export price divides those dollars by the weight of the same shipments.
+    between "valores nominais" and "corrigido" (v1.108.42). Every money series is read
+    corrected (:data:`_CROSS_CORRECTED_COLUMN`), and the export price divides the corrected
+    dollars by the weight of the same shipments. The read and this answer agree by
+    construction: both take the column from here.
     """
     if banco_id == "ibge_pevs":
         metric = _metric_meta(banco_by_id("ibge_pevs"), metric_id) or {}
-        return "val_real_ipca_brl" if metric.get("family") == "currency" else None
-    if metric_id == "exp_price":
-        return gateway.cross_value_column(f"{banco_id}:exp_value")
-    return gateway.cross_value_column(f"{banco_id}:{metric_id}")
+        money = metric.get("family") == "currency"
+    else:
+        money = metric_id == "exp_price" or bool(
+            gateway.cross_value_column(f"{banco_id}:{metric_id}")
+        )
+    return _CROSS_CORRECTED_COLUMN.get(banco_id) if money else None
 
 
 def cross_series(
@@ -109,7 +127,8 @@ def cross_series(
     if not cov:
         return None
     yy0, yy1 = (y0 or cov[0]), (y1 or cov[1])
-    points, base = _cross_points(banco_id, metric_id, yy0, yy1, unit, uf_codes)
+    column = _cross_value_column(banco_id, metric_id)
+    points, base, gap = _cross_points(banco_id, metric_id, yy0, yy1, unit, uf_codes, column)
     return {
         "banco": banco_id,
         "banco_short": banco.short,
@@ -120,34 +139,105 @@ def cross_series(
         "family": metric["family"],
         "coverage": cov,
         "points": points,
-        # The month the corrected series is at (only the PEVS value series, `prod_value` and
-        # `silv_value`, are corrected — every other cross metric is a quantity or the
-        # declared US$). The metric's own text says "Valor real (IPCA)", and the screen
-        # completes it with this month (v1.105.0).
+        # The month the corrected series is at: every money series is corrected since
+        # v1.108.44 (the PEVS value by the IPCA, the trade value and the export price by the
+        # US CPI-U); a quantity has none. The screen writes "corrigido pelo CPI, a preços de
+        # outubro de 2026" from it and the column below (v1.105.0, v1.108.42).
         "priceBase": base,
         # What the value IS, known even when no base dates it (v1.108.42): the legend and the
-        # citation of the Cruzamento name the index, or say the dollars are nominal.
-        "valueColumn": _cross_value_column(banco_id, metric_id),
+        # citation of the Cruzamento name the index from it.
+        "valueColumn": column,
+        # The years whose declared trade has no corrected value, wholly or in part (v1.108.44):
+        # the latest COMEX month can land before the CPI-U of that month, and a sum skips it in
+        # silence. None when every year is whole, and for the PEVS and the quantities.
+        "valueGap": gap,
     }
 
 
 def _cross_points(
-    banco_id: str, metric_id: str, y0: int, y1: int, unit: str, uf_codes: tuple = ()
-) -> tuple[list[dict], dict | None]:
-    """The series points, and the ``priceBase`` payload of a corrected one (else None)."""
+    banco_id: str,
+    metric_id: str,
+    y0: int,
+    y1: int,
+    unit: str,
+    uf_codes: tuple = (),
+    column: str | None = None,
+) -> tuple[list[dict], dict | None, dict | None]:
+    """The series points, the ``priceBase`` payload of a corrected one (else None), and its
+    ``valueGap`` (:func:`_value_gap`; None for the PEVS and the quantities).
+
+    ``column`` is :func:`_cross_value_column`'s answer, the one the payload names: a trade
+    read sums exactly it. The PEVS and the export price read their own literal column, and
+    ``test_cross_series_value_column_is_the_column_its_reader_sums`` holds the three to it."""
     if banco_id == "ibge_pevs":
-        return _pevs_cross_points(metric_id, y0, y1, uf_codes)
+        points, base = _pevs_cross_points(metric_id, y0, y1, uf_codes)
+        return points, base, None
     if metric_id == "exp_price":
-        return _exp_price_cross_points(y0, y1, uf_codes), None
+        return _exp_price_cross_points(y0, y1, uf_codes)
     df = gateway.fetch_cross_series(
-        f"{banco_id}:{metric_id}", year_start=y0, year_end=y1, uf_codes=uf_codes
+        f"{banco_id}:{metric_id}",
+        year_start=y0,
+        year_end=y1,
+        uf_codes=uf_codes,
+        value_column=column,
+        with_price_base=column is not None,
     )
+    df, base = price_base.take(df)
     scale = 1e9 if unit.endswith("bi") else (1e6 if unit == "mil t" else 1.0)
     # An absent year is a gap (v = None), never a point drawn at zero.
-    return [
-        {"y": int(r.reference_year), "v": measures.scale_present(r.value, scale)}
-        for r in df.itertuples()
-    ], None
+    return (
+        [
+            {"y": int(r.reference_year), "v": measures.scale_present(r.value, scale)}
+            for r in df.itertuples()
+        ],
+        # A quantity is at no month's prices, whatever came back with it.
+        price_base.payload(column, base) if column else None,
+        _value_gap(df, "value"),
+    )
+
+
+def _value_gap(df, corrected: str) -> dict | None:
+    """Where a corrected trade series has no value although the declared US$ has one.
+
+    ``df`` carries, per year, the corrected sum (``corrected``) and the declared US$ it covers
+    (``total_usd`` / ``unvalued_usd``, ``sql._declared_coverage_select``). Gold leaves a COMEX
+    month's corrected value NULL until the US CPI-U of that month is ingested, and nothing
+    makes the index arrive first: the IPCA came after its COMEX month in five of the six months
+    from May to October 2026 (``macros/absent_measures.sql``). The annual sum of the corrected
+    column skips those rows without a word: the year's point would fall by their value, and
+    the variation and the CAGR of a window ending there with it.
+
+    ``{"years", "partial", "shares", "valuedRange"}``, the shape of the snapshot's
+    ``valueGap``: every year with declared US$ and no corrected value, those of them that still
+    have a corrected value for the rest of the year (``partial``), the share of each year's
+    declared US$ left out (``shares``, keyed by the year as a string), and the first and last
+    year with a corrected value, from which the screen says why. None when no year lacks
+    anything: measured 2026-12-05 on both trade marts, no year does today.
+    """
+    if df is None or df.empty or "unvalued_usd" not in df.columns:
+        return None
+    years, partial, valued, shares = [], [], [], {}
+    for r in df.itertuples():
+        y = int(r.reference_year)
+        has_value = measures.present(getattr(r, corrected)) is not None
+        if has_value:
+            valued.append(y)
+        missing = measures.present(r.unvalued_usd)
+        total = measures.present(r.total_usd)
+        if missing is None or missing <= 0 or not total:
+            continue
+        years.append(y)
+        shares[str(y)] = missing / total
+        if has_value:
+            partial.append(y)
+    if not years:
+        return None
+    return {
+        "years": years,
+        "partial": partial,
+        "shares": shares,
+        "valuedRange": [min(valued), max(valued)] if valued else [None, None],
+    }
 
 
 # Registry family → (the mart's pt-BR ``family``, the divisor to the display unit).
@@ -209,20 +299,27 @@ def _pevs_cross_points(
     return [{"y": int(y), "v": float(v) / scale} for y, v in sub.items()], None
 
 
-def _exp_price_cross_points(y0: int, y1: int, uf_codes: tuple = ()) -> list[dict]:
-    """COMEX export price, US$/kg, from the value and the weight of the SAME shipments.
+def _exp_price_cross_points(
+    y0: int, y1: int, uf_codes: tuple = ()
+) -> tuple[list[dict], dict | None, dict | None]:
+    """COMEX export price, US$/kg corrected by the US CPI-U, from the value and the weight of
+    the SAME shipments; its ``priceBase``; and its ``valueGap`` (:func:`_value_gap`).
 
     It used to divide the ``exp_value`` series by the ``exp_weight`` series, two sums over
     their own rows; now both halves come from one query under one condition
-    (:func:`seam_base._export_price_by_year`). A year with no shipment carrying both measures
-    has no price: ``v`` is None (a gap in the chart), never a division by 1 that would plot
-    the year's whole US$ value as a 'US$/kg' point, nor US$ 0/kg for a year nobody measured.
-    ``pricedShare`` is the share of the year's export value behind the price.
+    (:func:`seam_base._export_price_cpi_frame`, v1.108.44; in declared US$ until then). A year
+    with no shipment carrying both measures has no price: ``v`` is None (a gap in the chart),
+    never a division by 1 that would plot the year's whole US$ value as a 'US$/kg' point, nor
+    US$ 0/kg for a year nobody measured. ``pricedShare`` is the share of the year's corrected
+    export value behind the price: a shipment with no weight. A month with no CPI-U yet is in
+    neither half, and ``valueGap`` names it, in the declared US$.
     """
-    return [
+    df, base = price_base.take(seam_base._export_price_cpi_frame(tuple(uf_codes), y0, y1))
+    points = [
         {"y": y, "v": p.price, "pricedShare": measures.ratio_present(p.priced_value, p.total_value)}
-        for y, p in sorted(seam_base._export_price_by_year((), uf_codes, y0, y1).items())
+        for y, p in sorted(seam_base._priced_years(df).items())
     ]
+    return points, price_base.payload("val_real_cpi_usd", base), _value_gap(df, "total_value")
 
 
 class _Componente(NamedTuple):
@@ -812,7 +909,14 @@ def _export_coef_recorte(
         y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, uf_codes).items()
     }
     # The recorte's rows, a NULL weight included: the read `_xyear` just made, from the cache.
-    linhas = gateway.fetch_cross_series("mdic_comex:exp_weight", codes=ncms, uf_codes=uf_codes)
+    # The same call as `_xyear`'s, the column named alike (v1.108.44): the gateway resolves an
+    # unnamed column to the same cache entry today, and this keeps it one read by construction.
+    linhas = gateway.fetch_cross_series(
+        "mdic_comex:exp_weight",
+        codes=ncms,
+        uf_codes=uf_codes,
+        value_column=gateway.cross_value_column("mdic_comex:exp_weight"),
+    )
     com_linha = {int(r.reference_year) for r in linhas.itertuples()}
     timeseries, incomplete, sem_operacao, sem_producao = [], [], [], []
     for y in pais.anos:

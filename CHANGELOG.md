@@ -7,6 +7,199 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.44] - 2026-12-06
+
+**O Cruzamento entre fontes corrige o comércio pelo CPI dos EUA: cada série de dinheiro, pelo índice
+da sua moeda.** A perspectiva compara anos, e um valor na moeda de cada ano compara duas moedas. A
+abertura punha lado a lado uma série corrigida (a extração vegetal do PEVS, em R$ pelo IPCA) e uma
+nominal (o valor exportado do COMEX, nos US$ declarados). A v1.108.42 passou a dizer isso na legenda
+e na citação e deixou a escolha em aberto. A decisão de produto veio em 2026-12-05: "corrigir
+sempre". O comércio do COMEX e do COMTRADE passa a vir em US$ corrigidos pelo CPI dos EUA
+(`val_real_cpi_usd`), a preços do mês mais recente desse índice na base analítica (hoje, outubro de
+2026). O PEVS segue em R$ corrigidos pelo IPCA, e as quantidades não mudam.
+
+### Mudado
+- **O valor do comércio vem corrigido pelo CPI dos EUA.** As séries de valor exportado e importado
+  do COMEX e do COMTRADE e a exportação mundial somam `val_real_cpi_usd`, datadas pelo
+  `cpi_base_month`. Nunca um índice brasileiro impresso em dólar: `val_real_ipca_usd` mede poder de
+  compra brasileiro, convertido pelo câmbio mais recente, e se afasta do CPI tanto quanto o câmbio
+  real variou. Nos bancos de aduana o valor de origem já é dólar, e o CPI não passa por câmbio
+  nenhum. A coluna de cada banco sai de um lugar só, `seam_cross._CROSS_CORRECTED_COLUMN`, e o
+  leitor (`gateway.fetch_cross_series(value_column=…)`) só aceita dinheiro por dinheiro: um peso
+  lido como valor, ou um valor lido como peso, é recusado.
+- **O preço de exportação (US$/kg) também.** Desde a v1.108.13 ele divide o valor e o peso dos
+  mesmos embarques. As duas metades passam a ler o valor corrigido sob a mesma condição
+  (`sql._priced_pair`): um embarque entra nas duas ou em nenhuma. O Cruzamento lê as suas metades
+  (`seam_base._export_price_halves_cpi`); as do US$ declarado (`_export_price_halves`) continuam
+  servindo o preço FOB de Preço: porteira vs. FOB e o preço por nível de Valor agregado.
+- **A legenda, a dica do seletor e a citação dizem "corrigido pelo CPI, a preços de outubro de
+  2026".** As frases já liam a coluna que o servidor somou (`valueColumn`, v1.108.42) e o mês
+  (`priceBase`), e por isso nomeiam o índice novo sem mudança na tela. A nota de série nominal deixa
+  de aparecer no Cruzamento, porque nenhuma série dele é nominal. A nota dos anos de inflação muito
+  alta segue só para o valor do PEVS, porque é uma regra dos índices brasileiros.
+
+  O que muda nos números, pelo leitor do servidor, na base de produção (2026-12-05):
+
+  | série | antes (US$ declarados) | agora (CPI, a preços de outubro de 2026) |
+  |---|---|---|
+  | Valor exportado (COMEX), a abertura, 1997 → 2025 | US$ 7,49 bi → 66,57 bi | US$ 15,76 bi → 69,71 bi |
+  | — variação acumulada · CAGR | +788,5% · 8,11% ao ano | +342,4% · 5,45% ao ano |
+  | — base 100 em 1997, no ano de 2025 | 888,5 | 442,4 |
+  | Valor exportado (BR, COMTRADE), 2000–2025 | +995,6% · 10,05% ao ano | +485,7% · 7,33% ao ano |
+  | Exportação mundial (COMTRADE), 2000–2025 | +272,7% · 5,40% ao ano | +99,2% · 2,80% ao ano |
+  | Valor importado (COMEX), 2000–2025 | +148,0% · 3,70% ao ano | +32,4% · 1,13% ao ano |
+  | Preço de exportação (COMEX), 1997 → 2025 | US$ 0,3245 → 0,3663/kg · +12,9% | US$ 0,6824 → 0,3836/kg · −43,8% |
+  | Preço de exportação, Pará, 1997 → 2025 | −13,6% | −57,0% |
+
+  O valor da extração vegetal (PEVS) não muda: −28,9% de 1997 a 2025, −1,21% ao ano, 71,1 na base
+  100. No preço de exportação o sinal da variação se inverte: subia nos US$ declarados e cai
+  corrigido pelo CPI.
+
+### Adicionado
+- **Um mês do comércio sem o CPI dele é nomeado, em vez de sair calado da soma.** O Gold deixa vazio
+  o valor corrigido de um mês do COMEX até o CPI daquele mês entrar na base, e nada garante que o
+  índice chegue antes: o IPCA chegou depois do seu mês do COMEX em cinco dos seis meses de maio a
+  outubro de 2026 (`macros/absent_measures.sql`). A soma anual pulava esse mês sem aviso, e o ponto
+  do ano caía com ele, junto com a variação e o CAGR de uma janela que termina ali. Agora a leitura
+  corrigida soma também o US$ declarado que ela cobre (o par de cobertura `total_usd` /
+  `unvalued_usd`, o mesmo de Parceiros, Fluxos e Sazonalidade, exato nas tabelas pré-agregadas
+  anuais porque `absent_measures` está no grão delas). A resposta da série traz `valueGap`: os anos,
+  quais deles só em parte, quanto do valor declarado de cada ano ficou de fora e o primeiro e o
+  último ano com valor. Debaixo do gráfico, por série (`window.SeriesValueGapNote`):
+  - "Valor exportado (FOB) · MDIC COMEX: 12,0% do valor declarado de 2026 não tem correção pelo
+    CPI. O CPI desse período ainda não entrou na base. O valor de 2026 soma só o restante."
+  - num preço, "O preço de 2026 se apoia só no restante": o mês sem CPI sai das duas metades, e o
+    preço não cai com ele;
+  - num ano inteiro sem valor corrigido, "A série não tem ponto em 2027".
+
+  Medido em 2026-12-05 nas duas tabelas pré-agregadas do comércio: nenhum ano tem lacuna hoje.
+- **A varredura das convenções monetárias conhece o CPI e o HICP.** A regex de
+  `tests/test_monetary_conventions_guard.py` só reconhecia IPCA, IGP-M e IGP-DI: uma coluna
+  corrigida pelos deflatores estrangeiros (v1.82.0) passava escrita no código sem motivo. A leitura
+  literal do Cruzamento (`_export_price_halves_cpi`) entra nas exceções com o motivo escrito, e a
+  guarda do instrumento aponta as duas metades, a declarada e a corrigida, quando a exceção sai.
+
+### O que não muda
+- Participação de mercado, o espelho do comércio e o coeficiente de exportação seguem no US$
+  declarado: comparam dentro do mesmo ano, onde a inflação se cancela. `seam_base._xyear`, que os
+  alimenta, passa a nomear a coluna da própria métrica.
+- Preço: porteira vs. FOB e Valor agregado seguem no US$/kg declarado: o FOB se compara com a
+  porteira dentro do ano, e o Valor agregado rotula o seu dólar como nominal.
+- As quantidades e as massas.
+
+### Verificação
+- Contraprova contra a ponta de onde esta versão partiu, com a ponta nova da v1.108.41 (a árvore
+  `bf75782`: 91ecab9 com 3984686, sem esta versão):
+  - pytest, os seis arquivos de teste desta versão: 27 casos reprovam e um arquivo nem é coletado
+    (`test_ratio_same_rows_guard.py`: as opções novas do `cross_price_annual` não existem); os
+    outros 499 passam.
+  - vitest: os 10 testes da nota da lacuna reprovam (`SeriesValueGapNote` não existe); os outros
+    273 dos três arquivos passam. Os testes da legenda com o CPI passam também na base, e é o
+    esperado: a tela já lia a coluna da resposta, e o que muda é o servidor.
+  - Pela entrada real (`seam_cross.cross_series`), sobre o armazém SQLite do teste de preços, onde
+    o valor corrigido vale o dobro do declarado: na base, o preço de exportação sai em 10,0 US$/kg
+    e o valor em 1,8·10⁻⁶ bi, com `valueColumn` `val_yearfx_usd`; nesta versão, 20,0 e
+    3,6·10⁻⁶, com `val_real_cpi_usd`.
+  - A regex antiga da varredura não reconhece `val_real_cpi_usd` nem `val_real_hicp_eur`; a nova,
+    sim.
+- As metades do preço corrigido, na base de produção (1997–2026, nacional): em nenhum dos 30 anos a
+  metade com peso passa do valor total, o valor apoiado é 100% em todos, um só mês-base
+  (2026-10-01), e nenhum ano com US$ declarado sem CPI.
+- vitest: 2.783 passando em 118 arquivos (os 14 novos sobre os 2.769 da base `bf75782`: 6 no
+  arquivo novo da nota da lacuna, 7 no Cruzamento, que reescreve os 2 do dólar nominal, e 1 na
+  citação), com a cobertura acima dos mínimos (91,02% das instruções, 83,04% dos ramos, 89,73% das
+  funções, 93,32% das linhas), numa rodada só. pytest: 2.783 passando (o mesmo número do vitest,
+  por coincidência; 15 pulados no Windows, que só rodam no Linux), cobertura de 99,34% (o piso é
+  98%): 2.798 coletados contra 2.778 na base, com 21 casos novos e 1 que virou parametrizado (a
+  varredura do seam, agora com as metades declaradas e as corrigidas). `npm run lint`, `npm run
+  build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+- Na árvore integrada, depois do merge do `main` `b14d6c7` (com o #632, o #636 e o #628): vitest
+  2.908 passando em 119 arquivos, com a cobertura acima dos mínimos (91,25% das instruções, 83,57%
+  dos ramos, 89,96% das funções, 93,5% das linhas); pytest 2.816 passando (15 pulados no Windows),
+  cobertura de 99,35%. `npm run lint`, `uv lock --check`, `ruff check` e `ruff format --check`
+  passam.
+- **Integração com o #636.** `_export_coef_recorte` passa a reler a série do recorte pela mesma
+  chamada de `seam_base._xyear`, com `value_column` nomeado (`None` para o peso). Na produção já
+  era uma leitura só, porque `fetch_cross_series` resolve a coluna antes da chave do cache. O fake
+  do teste exige a mesma chamada, e sem a correção 21 testes do coeficiente por recorte reprovam.
+  Pelo cliente de teste do Flask, na produção e só leitura, as 7 respostas de
+  `/api/cross/export-coef` das cenas do #636 (milho na PB, castanha-de-caju no RJ e no DF, açaí no
+  AC e em GO, castanha-do-pará em MG, soja em PE) saem byte a byte iguais no `main` e nesta versão,
+  com o mesmo SQL e os mesmos parâmetros nas 29 consultas de cada lado.
+
+### Validação
+- **Lido na tela, em 2026-12-06, de 20:53 a 21:01 UTC**, numa prévia local contra a produção (só
+  leitura), com o mesmo método das leituras do #628: o painel da base `bf75782` e o desta versão
+  (84e2d0b) servidos lado a lado, cada um montado da sua árvore e com o seu servidor; cada leitura
+  é o texto que a tela desenha, lido até duas leituras seguidas saírem iguais. Cinco cenas do
+  Cruzamento entre fontes, uma leitura de cada lado, 10 leituras. `bf75782` é uma árvore, não um
+  commit: a que `git merge-tree --write-tree 91ecab9 3984686` escreve, a ponta do #628 (já com o
+  #636 em 22129e7) mesclada com a ponta nova do #636. O código é a mesclagem automática, e o único
+  conflito, no CHANGELOG, ficou com os marcadores, que nenhuma tela lida mostra.
+- **O que muda foi listado antes da leitura, célula a célula: 111 células e 245 pontos do
+  gráfico.** A leitura achou exatamente esses, com os valores listados, e nenhum outro. A lista e a
+  expectativa de cada lado saíram do mesmo painel montado num navegador simulado (`jsdom`, com o
+  Plotly substituído), contra a mesma base. As 10 leituras batem com a expectativa em todas as
+  células e pontos, também nos que não mudam (de 128 a 144 células e de 58 a 90 pontos por
+  leitura). Os pedidos de cada lado foram só ao servidor dele, e nenhum falhou.
+
+  | cena | base `bf75782` (US$ declarados) | esta versão (CPI, a preços de outubro de 2026) |
+  |---|---|---|
+  | a abertura, `?v=cross_source`: valor exportado (COMEX), 1997–2025 | 7,49 → 66,6 US$ bi, +788%, +8,1% ao ano, 888,46 na base 100 em 2025 | 15,8 → 69,7 US$ bi, +342%, +5,5% ao ano, 442,39 |
+  | preço de exportação (COMEX), 1997–2025 | 0,32 → 0,37 US$/kg, +13%, +0,4% ao ano, 112,89 | 0,68 → 0,38 US$/kg, −44%, −2,0% ao ano, 56,21 |
+  | valor exportado do COMEX e do COMTRADE (BR) e exportação mundial, 2000–2025 | +995%, +996% e +273% | +486%, +486% e +99% |
+  | Pará, 1997–2025: valor exportado e preço de exportação | +758% e −14% | +328% e −57% |
+  | COMEX até 2026: preço de exportação e valor exportado | +24% e +775% | −40% e +321% |
+
+  Em todas as cenas:
+  - a legenda das séries do comércio troca "valores nominais" por "corrigido pelo CPI, a preços de
+    outubro de 2026" ("MDIC COMEX · US$ bi · corrigido pelo CPI, a preços de outubro de 2026"), e a
+    nota dos valores nominais sai;
+  - as seis dicas do comércio no seletor de séries também: "Soma do valor FOB das exportações,
+    corrigido pelo CPI, a preços de outubro de 2026 · valor monetário", onde se lia "Soma do valor
+    FOB das exportações, valores nominais · valor monetário";
+  - o valor da extração vegetal (PEVS) não muda: na abertura, −29%, −1,2% ao ano e 71,11 na base
+    100 em 2025; no Pará, −26%;
+  - a nota da lacuna do CPI não aparece, como previsto: nenhum ano tem lacuna hoje.
+
+  A citação da abertura troca "Valor exportado (FOB) (MDIC COMEX) em US$ bi, valores nominais." por
+  "Valor exportado (FOB) (MDIC COMEX) em US$ bi, corrigido pelo CPI, a preços de outubro de 2026.",
+  e o "Recorte: 1997–2025." e a convenção do PEVS ficam. Em "COMEX até 2026", o ano de 2026 segue
+  marcado "(parcial)" nos dois lados.
+
+  Cada número da tela é o arredondamento do que o leitor do servidor mediu (a tabela de
+  "Mudado"): a tabela de métricas escreve a variação sem casas e o CAGR com uma (+342% e +5,5% ao
+  ano, de 342,4% e 5,45%), e o gráfico, a base 100 com duas (442,39, de 442,4).
+- **Estas leituras valem para a árvore com o #636 inteiro.** Depois de 3984686, o #636 ganhou cinco
+  commits, até 9ddcf4c. Eles mexem só no coeficiente de exportação: no servidor, em
+  `export_coefficient`, nas funções que só ele chama e em `serialize_export_coef`; no painel, em
+  `ViewExportCoef`, no tipo `ExportCoefficient` do contrato e em `materialityFloor`, que ganha a
+  opção `allowEmpty`, desligada por padrão, e que o Cruzamento não chama. `cross_series` só
+  alcança, no mesmo arquivo, funções que eles não mudam.
+
+### Custo (BigQuery)
+- **Cada leitura do COMTRADE no Cruzamento lê mais colunas**: a corrigida, a declarada (a cobertura)
+  e o mês-base, onde lia uma. Pela simulação gratuita (`dry run`): Valor exportado (BR) 62,9 → 97,5
+  MiB, Valor importado (BR) 66,1 → 102,6 MiB, Exportação mundial 52,0 → 86,7 MiB (×1,55 a ×1,67).
+  As leituras do COMEX seguem abaixo do mínimo de 10 MB faturado por consulta (o valor, 2,7 → 4,6
+  MiB; o preço, 3,9 → 5,8 MiB). Cada resposta fica 10 minutos no cache de cada instância.
+- O trabalho desta versão faturou 535,0 MB: a medição de antes, 167,0 MB em 17 consultas (algumas
+  acharam o cache do BigQuery), e a de depois, 368,0 MB em 18. As consultas que mediram esse custo
+  faturaram 0,0 MB, e a simulação não fatura. Os testes unitários não leem a base.
+- **As leituras de tela (Validação) faturaram 0,0 MB**: elas e as do #628, de 20:52 a 21:02 UTC de
+  2026-12-06, fizeram 545 consultas, todas achadas no cache do BigQuery. O custo de prepará-las,
+  para as duas versões, está na entrada do #628.
+- **A comparação do coeficiente com o `main` (Verificação) faturou 0,0 MB**: 58 consultas, 29 de
+  cada lado, todas achadas no cache.
+
+### Notas
+- Escrita sobre a v1.108.41 (#636) e a v1.108.42 (#628), que já estão no `main`. O número conta
+  com o #635 antes, como v1.108.43.
+- No `contracts.js`, o `SeriesResult` muda em duas linhas (`priceBase` e `valueColumn`) e ganha
+  uma (`valueGap`).
+- O merge muda o painel e o servidor (com tag, pela política de release). O dbt não muda, então o
+  merge não dispara um build de produção.
+
 ## [1.108.43] - 2026-12-06
 
 **Comparativo entre territórios: um ano sem registro é lacuna, não zero.** A perspectiva

@@ -342,7 +342,21 @@ _GERADO = {
             uf_codes=("PA",),
             year_start=1997,
             year_end=2026,
-        )[0]
+        )[0],
+        # The Cruzamento's export price, on the CPI-corrected value since v1.108.44, with its
+        # base month and its declared coverage in the same select: the pair must still hold.
+        sql.cross_price_annual(
+            "p.d.t",
+            value_column="val_real_cpi_usd",
+            qty_column="net_weight_kg",
+            flow="export",
+            code_column="ncm_code",
+            uf_codes=("PA",),
+            year_start=1997,
+            year_end=2026,
+            price_base=True,
+            coverage=True,
+        )[0],
     ],
     # O rendimento (kg/ha) é um preço de outra coisa: produção ÷ área colhida, desde a
     # v1.108.40 sob a mesma condição na linha da tabela pré-agregada.

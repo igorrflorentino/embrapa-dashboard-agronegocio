@@ -836,13 +836,27 @@ measured 2026-12-04). `/api/cross/series` answers 200 `null` to a pair it does n
 | `ibge_pevs:silv_value` | serving_pevs_annual | `SUM(val_real_ipca_brl WHERE tabela='291')` ÷1e9 | `R$ bi` |
 | `ibge_pevs:silv_mass` | serving_pevs_annual | `SUM(qty_native WHERE tabela='291' AND family='massa')` ÷1e3 | `mil t` |
 | `ibge_pevs:silv_volume` | serving_pevs_annual | `SUM(qty_native WHERE tabela='291' AND family='volume')` ÷1e6 | `mi m³` |
-| `mdic_comex:exp_value` | gold_comex_flows | `SUM(val_yearfx_usd WHERE flow='export')` ÷1e9 | `US$ bi` |
-| `mdic_comex:imp_value` | gold_comex_flows | import ÷1e9 | `US$ bi` |
+| `mdic_comex:exp_value` | gold_comex_flows | `SUM(val_real_cpi_usd WHERE flow='export')` ÷1e9 | `US$ bi` |
+| `mdic_comex:imp_value` | gold_comex_flows | import, `val_real_cpi_usd` ÷1e9 | `US$ bi` |
 | `mdic_comex:exp_weight` | gold_comex_flows | `SUM(net_weight_kg WHERE flow='export')` ÷1e6 | `mil t` |
-| `mdic_comex:exp_price` | serving_comex_annual | `SUM(val_yearfx_usd)` ÷ `SUM(net_weight_kg)` over the export rows with BOTH (one condition, `sql.cross_price_annual`) | `US$/kg` |
-| `un_comtrade:exp_value` | gold_comtrade_flows | `SUM(val_yearfx_usd WHERE flow='export')` ÷1e9 | `US$ bi` |
-| `un_comtrade:imp_value` | gold_comtrade_flows | import ÷1e9 | `US$ bi` |
-| `un_comtrade:world_exp` | gold_comtrade_flows | **see below** | `US$ bi` |
+| `mdic_comex:exp_price` | serving_comex_annual | `SUM(val_real_cpi_usd)` ÷ `SUM(net_weight_kg)` over the export rows with BOTH (one condition, `sql.cross_price_annual`) | `US$/kg` |
+| `un_comtrade:exp_value` | gold_comtrade_flows | `SUM(val_real_cpi_usd WHERE flow='export')` ÷1e9 | `US$ bi` |
+| `un_comtrade:imp_value` | gold_comtrade_flows | import, `val_real_cpi_usd` ÷1e9 | `US$ bi` |
+| `un_comtrade:world_exp` | gold_comtrade_flows | **see below**, `val_real_cpi_usd` | `US$ bi` |
+
+**Every money series of the Cruzamento is corrected, by its own currency's index**
+(v1.108.44; decided 2026-12-05). The Cruzamento compares YEARS, and a value in the money of
+each year compares two currencies, so the PEVS value is read in R$ corrected by the IPCA
+(since v1.106.0) and the trade values and the export price in US$ corrected by the US CPI-U
+(`val_real_cpi_usd`, at `cpi_base_month`, no PTAX day) — never a Brazilian index printed in
+dollars (`val_real_ipca_usd` measures Brazilian purchasing power at the latest exchange rate).
+Until v1.108.44 the trade was read in declared dollars. The column comes from ONE place,
+`seam_cross._CROSS_CORRECTED_COLUMN`; `gateway.fetch_cross_series(value_column=…)` reads it
+(money by money only: a weight read as money, or money as a weight, is refused). The other
+cross views keep the metric's own declared column (`seam_base._xyear`, the gateway's default):
+market share, the trade mirror and the export coefficient compare within one year, where the
+inflation cancels, and Preço: porteira vs. FOB and Valor agregado keep the declared US$/kg
+(`seam_base._export_price_halves`).
 
 **`world_exp` (world total exports)** — the World partner (`W00`) is dropped in
 Silver, so the world total is **derived by summing over all reporters**:
@@ -852,7 +866,8 @@ FROM gold.gold_comtrade_flows
 WHERE flow = 'export'          -- (filter cmd to the commodity for market share)
 GROUP BY reference_year
 ```
-This is the denominator for `cross_market_share` (Brazil ÷ world).
+This is the denominator for `cross_market_share` (Brazil ÷ world), in declared dollars; the
+Cruzamento's `world_exp` series sums `val_real_cpi_usd` the same way.
 
 **The cross-source prices divide the value and the quantity of the SAME rows** (v1.108.13).
 `exp_price` and the two prices of Preço: porteira vs. FOB (`priceSpread`) are value ÷
@@ -1080,16 +1095,37 @@ The two value series carry a `priceBase` (IPCA); the four quantity series carry 
 **What each series' value IS: `valueColumn`** (v1.108.42). The Cruzamento does not follow
 the convention strip: the BFF fixes each series' convention (the table above), and every
 payload names the column it summed — `val_real_ipca_brl` for the two PEVS value series,
-`val_yearfx_usd` for the trade values and the export price, `null` for a quantity. The
-legend, the chip's hint and the citation write their phrase from it
-(`window.correcaoDaSerie`: "corrigido pelo IPCA, a preços de outubro de 2026" / "valores
-nominais"), and the high-inflation and nominal-dollar notes appear beside the series that
-need them. `priceBase` alone could not say it: `null` is both a nominal series and a
-corrected one served by tables without the base columns. Until v1.108.42 the citation wrote
-the GLOBAL convention over both ("BRL · Nominal" over a series corrected by the IPCA).
+`val_real_cpi_usd` for the trade values and the export price (`val_yearfx_usd` until
+v1.108.44), `null` for a quantity. The legend, the chip's hint and the citation write their
+phrase from it (`window.correcaoDaSerie`: "corrigido pelo IPCA, a preços de outubro de 2026" /
+"corrigido pelo CPI, a preços de outubro de 2026"; "valores nominais" for a series served in
+declared money, which no Cruzamento series is since v1.108.44), and the high-inflation note
+appears beside a series corrected by a Brazilian index whose first value on screen is 1994 or
+before (the PEVS value; the CPI is not a high-inflation index). `priceBase` alone could not
+say it: `null` is both a nominal series and a corrected one served by tables without the base
+columns. Until v1.108.42 the citation wrote the GLOBAL convention over both ("BRL · Nominal"
+over a series corrected by the IPCA).
 `tests/test_webapi_seam.py::test_cross_series_value_column_is_the_column_its_reader_sums`
 drives every pair through its reader down to the SQL builder and checks that the field is
 the column summed, not a second copy of it.
+
+**A year whose declared trade has no corrected value is named: `valueGap`** (v1.108.44). Gold
+leaves a COMEX month's `val_real_cpi_usd` NULL until the US CPI-U of that month is ingested,
+and nothing makes the index arrive first (the IPCA came after its COMEX month in five of the
+six months from May to October 2026, `macros/absent_measures.sql`). The year's corrected sum
+would skip that month in silence. So a corrected trade read also sums the declared coverage
+pair (`total_usd`, `unvalued_usd`: `sum(val_yearfx_usd)` and its part with no corrected
+value, `sql._declared_coverage_select`, exact at the annual marts because `absent_measures` is
+in their grain), and the payload carries `valueGap: {years, partial, shares, valuedRange}`:
+the years with declared US$ and no corrected value, those of them with a corrected value for
+the rest of the year, the share of each year's declared US$ left out (keyed by the year as a
+string — each year is a point of the series), and the first and last year with a corrected
+value. `null` when no year lacks anything (none did, measured 2026-12-05 on both trade marts)
+and for the PEVS and the quantities. `window.SeriesValueGapNote` names it under the chart, per
+series: the share, the reason when the facts settle it ("O CPI desse período ainda não entrou
+na base"), and what it does to the point — a value sums only the rest, a price stands on the
+rest only, a whole year has no point. The export price's month with no CPI is in neither half
+of the price (`sql._priced_pair` conditions both on the corrected value).
 
 **A read on its way is not an answer: `loading`** (v1.108.42). While `/api/cross/series` is
 in flight, or a failure is being retried, `crossSeries` returns a shell with `loading:
