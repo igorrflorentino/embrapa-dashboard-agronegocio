@@ -163,7 +163,9 @@ import './productOrigin.js';
       }));
     }
     const head = raw.slice(0, 6);
-    const tailVal = raw.slice(6).reduce((s, p) => s + p.value, 0);
+    // Summed like `total`: the filter above already keeps only finite, positive values, so this
+    // is the same number, and the tail stays absent rather than 0 if that filter ever loosens.
+    const tailVal = window.sumPresent(raw.slice(6).map(p => p.value));
     return [
       ...head.map((p, i) => ({
         ...p, share: window.ratioPresent(p.value, total), color: COLORS[i],
