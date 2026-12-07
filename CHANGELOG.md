@@ -7,6 +7,111 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.48] - 2026-12-07
+
+**As listas em prosa do painel saem de uma função só.** Quatro funções escreviam a lista do
+português ("A", "A e B", "A, B e C"): `window.listaComE` (`seriesUtils.js`), `listaE`
+(`ViewsMultiSource.jsx`), `_lista` (privada, em `MonetaryNotes.jsx`) e `listaPt` (`geoDrill.js`).
+Eram o mesmo código com quatro nomes: uma correção feita numa delas não chegaria às outras três,
+e nada impedia uma quinta. Agora toda frase do painel com lista chama `window.listaComE`, e um
+teste reprova uma cópia nova. Nenhum texto muda. Isso foi medido antes da troca, nas quatro
+funções, e depois dela, na produção, com as frases que os chamadores reais escrevem.
+
+### Alterado
+- **Uma função para a lista em prosa.** `listaE`, `_lista` e `listaPt` saem. Os chamadores passam
+  a chamar `window.listaComE`, que já existia e já escrevia as frases do ano-base do índice (em
+  `seriesUtils.js` e no Comparativo entre territórios). Mudam de função, e nenhuma muda de texto:
+  - no Coeficiente de exportação (`ViewsMultiSource.jsx`), as metades da produção que o
+    coeficiente soma (a extração vegetal e a silvicultura do PEVS, ou a extração do PEVS e a
+    lavoura da PAM): o nome da série, o título e a legenda da composição, o subtítulo do indicador
+    "Produção considerada" e a nota do mapa;
+  - em `MonetaryNotes.jsx`:
+    - os anos, um a um (`listaAnosBR`, a nota "Sem barra em …" de Valor e volume);
+    - as faixas de anos (`faixasAnosBR`, as notas do Coeficiente de exportação);
+    - os meses que faltam num ano parcial;
+    - os índices que alcançam um ano sem valor, na nota de lacuna e no motivo da "Variação
+      acumulada" recusada;
+    - as parcelas de uma série do Cruzamento entre fontes com parte do valor sem correção;
+    - os meses de uma perspectiva lida antes e depois de uma atualização da base analítica;
+  - o recorte territorial (`recorteTerritorial`, em `geoDrill.js`), que a nota "Recorte
+    territorial ativo", a citação, o arquivo CSV e o menu de filtros escrevem.
+- **A função é lida na hora de escrever.** `MonetaryNotes.jsx` e `geoDrill.js` carregam antes de
+  `seriesUtils.js`, na ordem do `main.jsx`. Por isso cada chamada lê `window.listaComE` quando
+  escreve a frase: uma cópia guardada ao carregar o módulo seria `undefined`. O comentário da
+  função diz isso.
+
+### Testes
+- `proseListGuard.test.jsx`, arquivo novo, com 9 testes:
+  - uma varredura de todo o `frontend/src`: só `seriesUtils.js` monta a lista (a forma
+    `.slice(0, -1).join(', ')`), e uma vez só. Uma quinta cópia reprova, com o arquivo e a contagem;
+  - o comportamento que não muda: 0, 1, 2, 3 e 7 itens, e anos;
+  - sete testes trocam `window.listaComE` por uma marca (`«a|b|c»`) e procuram a marca nas frases
+    reais. Assim cada antigo chamador prova que escreve a sua lista pela função única, e não por
+    uma cópia:
+    - os anos, um a um e em faixas;
+    - a nota de lacuna e o motivo da variação recusada;
+    - os meses de um ano parcial, dentro da lista dos anos parciais;
+    - as parcelas de uma série do Cruzamento entre fontes;
+    - os meses de uma perspectiva lida antes e depois de uma atualização;
+    - o recorte territorial, com mesorregiões e municípios do Pará tirados da malha de produção;
+    - as seis frases do Coeficiente de exportação com as duas tabelas do PEVS (o carvão vegetal).
+- Contraprova com o código do `main` (6f672ec: os quatro arquivos de lá, com os testes desta
+  versão): 8 dos 9 reprovam. O que passa é o do comportamento, que descreve o que não pode mudar.
+- vitest: 2.994 passando em 122 arquivos, numa rodada só. São os 2.985 do `main` (121 arquivos)
+  mais os 9 novos, sem nenhum a menos. A cobertura fica acima dos mínimos (91,38% das
+  instruções, 83,81% dos ramos, 90,22% das funções, 93,59% das linhas), e as 11 linhas alteradas
+  que a cobertura mede estão todas cobertas. pytest: 2.827 passando (15 pulados no Windows, que só rodam no Linux). A coleta é a mesma do `main`:
+  nenhum arquivo de `tests/` ou de `src/` muda, e o `pyproject.toml` só muda a versão.
+  `npm run lint`, `npm run build`, `ruff check`, `ruff format --check` e `uv lock --check` passam,
+  e as duas varreduras editoriais (`editorialGuard.test.js` e `tests/test_editorial_guard.py`)
+  também.
+
+### Validação
+- **Antes da troca**, no código do `main` (medido em 2026-12-07, às 02h30 UTC), as quatro funções
+  escrevem o mesmo texto nos 16 casos medidos: 0, 1, 2, 3 e 7 itens, anos, e as bordas (item vazio, item nulo, lista
+  ausente e texto no lugar de lista, que dá o mesmo erro nas quatro). Entre elas só mudava a forma
+  do teste de tamanho (`< 2` ou `<= 1`), que dá o mesmo resultado.
+- **Na produção**, em 2026-12-07, das 02h48 às 02h49 UTC, só leitura. O servidor respondeu pelas
+  rotas reais (cliente de teste do Flask):
+  - o snapshot da PAM em R$ nominal e pelo IPCA;
+  - o coeficiente de exportação do carvão vegetal e da castanha-de-caju, no Brasil e no RJ;
+  - a malha de municípios e o catálogo.
+
+  Os módulos reais de cada código, o do `main` e o deste ramo, escreveram as frases sobre essas
+  respostas, e as duas saídas são iguais byte a byte. O servidor não muda nesta versão, então as
+  mesmas respostas valem para os dois códigos. Algumas das frases medidas, iguais nos dois:
+
+  | onde | frase |
+  |---|---|
+  | Valor e volume, PAM, R$ nominal, 1974–2025 | "Sem barra em 1986, 1989, 1990, 1993 e 1994: a moeda mudou nesses anos, …" |
+  | Visão geral, PAM, R$ pelo IPCA, 1974–2025 | "Variação acumulada: — · sem valor em 1974 nesta convenção — a série do IPCA não alcança esse ano (o IGP-DI alcança)" |
+  | Recorte territorial, Pará, 3 mesorregiões e 4 municípios | "Marajó, Metropolitana de Belém e Nordeste Paraense (PA) · Afuá (PA), Belém (PA), Breves (PA) e Melgaço (PA)" |
+  | Recorte territorial, as 6 mesorregiões do Pará | "Baixo Amazonas, Marajó, Metropolitana de Belém, Nordeste Paraense, Sudeste Paraense e Sudoeste Paraense (PA)" |
+  | Recorte territorial, 6 municípios do Pará | "Abaetetuba (PA), Afuá (PA), Belém (PA), Breves (PA), Melgaço (PA) e Soure (PA)" |
+
+- **O Coeficiente de exportação inteiro**, montado pelo componente real de cada código sobre as
+  mesmas respostas: carvão vegetal no Brasil e castanha-de-caju no RJ. Cada leitura reúne
+  indicadores, notas, títulos, a tabela, o mapa e os pontos dos gráficos: 58 e 31 leituras, e
+  nenhuma muda. Entre as que trazem lista, "27 UFs · só extração e silvicultura" e "Nenhuma
+  operação registrada em 1997–1998, 2000, 2005, 2012–2013 e 2015–2017".
+- **Leitura de tela**, pendente: cinco cenas, uma por chamador, com o `main` (6f672ec) ao lado
+  deste ramo, cada um com o seu servidor, contra a produção. São as duas do Coeficiente de
+  exportação, Valor e volume e Visão geral da PAM, e o recorte territorial do Pará na Visão geral
+  do PEVS. Em cada cena nada pode mudar, e as frases com lista são conferidas nos dois lados.
+
+### Custo (BigQuery)
+- A busca das respostas faturou 130,0 MiB: 31 consultas, 18 delas achadas no cache do BigQuery.
+  As medições sobre as respostas e os testes não leem a base.
+
+### Notas
+- **Duas listas ficam com o seu "e" próprio**, porque hoje nunca passam de um item:
+  - a nota "Fora desta leitura" (`CountUnitNotes.jsx`): os grupos de contagem são dois (efetivo e
+    quantidade), e a nota nomeia o que não está na tela;
+  - a nota do ano parcial do Cruzamento entre fontes (`ViewCrossSource.jsx`): só o COMEX é mensal.
+
+  Com três itens, as duas escreveriam "A e B e C". A varredura desta versão procura a forma da
+  lista em prosa (`.slice(0, -1).join(', ')`), e não um `join(' e ')`.
+
 ## [1.108.47] - 2026-12-07
 
 **O endereço com a região e sem os estados passa a abrir a região, e o painel deixa de

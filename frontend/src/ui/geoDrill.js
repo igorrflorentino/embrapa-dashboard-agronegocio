@@ -224,10 +224,6 @@ export function subUfChipText(summary, mesh) {
 }
 
 const comparaPt = (a, b) => a.localeCompare(b, 'pt-BR');
-/** A list as Portuguese prose writes it: "A", "A e B", "A, B e C". */
-const listaPt = (nomes) => (nomes.length < 2
-  ? nomes.join('')
-  : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`);
 const municipiosContados = (n) => `${n} ${n === 1 ? 'município' : 'municípios'}`;
 
 /** The whole recorte below the UF, every part of it, in its two forms (v1.108.39).
@@ -275,7 +271,7 @@ export function recorteTerritorial(summary, mesh) {
       .filter((grupo) => grupo.length);
     for (const grupo of niveis) nomes.push(...grupo);
     const ufs = ufsDasFacetas(picked, malha);
-    const texto = niveis.map(listaPt).join(' · ');
+    const texto = niveis.map((grupo) => window.listaComE(grupo)).join(' · ');
     facetasLonga = ufs.length ? `${texto} (${ufs.join(', ')})` : texto;
   }
   const facetasCurta = picked.length ? subUfChipText(s, malha || []) : null;
@@ -317,7 +313,7 @@ export function recorteTerritorial(summary, mesh) {
   const curta = picked.length
     ? contados
     : `${nUf} ${nUf === 1 ? 'UF' : 'UFs'} · ${contados}`;
-  return comFacetas(curta, listaPt(nomesMunicipios));
+  return comFacetas(curta, window.listaComE(nomesMunicipios));
 }
 
 /** How many sub-UF narrowings are in play — the number the trail must account for.

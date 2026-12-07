@@ -36,19 +36,13 @@ const _MESES = [
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ];
 
-// "a, b e c" — the pt-BR list.
-function _lista(itens) {
-  if (itens.length <= 1) return itens.join('');
-  return `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`;
-}
-
 // "1997–1998" for a run of years; "1997, 1999 e 2003" otherwise.
 function _anos(years) {
   const ys = [...new Set(years)].sort((a, b) => a - b);
   if (ys.length === 1) return String(ys[0]);
   const seguidos = ys.every((y, i) => i === 0 || y === ys[i - 1] + 1);
   if (seguidos) return `${ys[0]}–${ys[ys.length - 1]}`;
-  return _lista(ys.map(String));
+  return window.listaComE(ys.map(String));
 }
 
 // "1997–2001, 2005 e 2010–2016": the runs of consecutive years. `_anos` spells out every year
@@ -62,14 +56,14 @@ function _faixas(years) {
     if (ultima && y === ultima[1] + 1) ultima[1] = y;
     else faixas.push([y, y]);
   });
-  return _lista(faixas.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)));
+  return window.listaComE(faixas.map(([a, b]) => (a === b ? String(a) : `${a}–${b}`)));
 }
 
 // A partial year, with its missing months when the server named them: "2026 (agosto)".
 function _anoParcial(y, months) {
   const ms = months && months[String(y)];
   if (!Array.isArray(ms) || !ms.length) return String(y);
-  return `${y} (${_lista(ms.map((m) => _MESES[m - 1]).filter(Boolean))})`;
+  return `${y} (${window.listaComE(ms.map((m) => _MESES[m - 1]).filter(Boolean))})`;
 }
 
 // ── O mês-base de um valor corrigido (v1.105.0) ─────────────────────────────────────────────
@@ -179,7 +173,7 @@ function ValueGapNote({ gap, unit, correcao, alvo = 'soma' }) {
   // Outra correção, na mesma moeda, que alcança esses anos — o servidor PERGUNTOU aos dados
   // (v1.81.0): PAM/PPM em IPCA não têm 1974–1979, o IGP-DI tem.
   const alternativa = Array.isArray(gap.coveredBy) && gap.coveredBy.length && inteiros.length
-    ? `${_lista(gap.coveredBy)} ${gap.coveredBy.length > 1 ? 'alcançam' : 'alcança'} ${inteiros.length === 1 ? 'esse ano' : 'esses anos'}. `
+    ? `${window.listaComE(gap.coveredBy)} ${gap.coveredBy.length > 1 ? 'alcançam' : 'alcança'} ${inteiros.length === 1 ? 'esse ano' : 'esses anos'}. `
     : '';
   const destino = _DESTINO[alvo] || _DESTINO.soma;
   // Uma fração pequena com zero casas vira "0%", que se lê como "não ficou nada de fora".
@@ -193,7 +187,7 @@ function ValueGapNote({ gap, unit, correcao, alvo = 'soma' }) {
     : inteiros.length === 1 ? 'Esse ano fica' : 'Esses anos ficam';
   const parcialTexto = parciais.length > 1 && !gap.months
     ? _anos(parciais)
-    : _lista(parciais.map((y) => _anoParcial(y, gap.months)));
+    : window.listaComE(parciais.map((y) => _anoParcial(y, gap.months)));
   return (
     <p className="caption value-gap-note" style={{ marginTop: 8 }}>
       <strong>
@@ -243,7 +237,7 @@ window.valueGapMotivo = (gap, conv) => {
     if (primeiro != null && y < primeiro) {
       const outras = Array.isArray(gap.coveredBy) && gap.coveredBy.length ? gap.coveredBy : null;
       return outras
-        ? `a série do ${correcao} não alcança esse ano (${_lista(outras.map((c) => `o ${c}`))} ${outras.length > 1 ? 'alcançam' : 'alcança'})`
+        ? `a série do ${correcao} não alcança esse ano (${window.listaComE(outras.map((c) => `o ${c}`))} ${outras.length > 1 ? 'alcançam' : 'alcança'})`
         : `a série do ${correcao} não alcança esse ano`;
     }
     if (parciais.includes(y) || (ultimo != null && y > ultimo)) {
@@ -275,7 +269,7 @@ function SeriesValueGapNote({ nome, gap, correcao, preco = false }) {
     const s = gap.shares && gap.shares[String(y)];
     return typeof s === 'number' ? formata(s) : null;
   };
-  const partes = _lista(parciais.map((y) => (parcela(y) ? `${parcela(y)} em ${y}` : String(y))));
+  const partes = window.listaComE(parciais.map((y) => (parcela(y) ? `${parcela(y)} em ${y}` : String(y))));
   let fato;
   if (!parciais.length) {
     fato = `não há valor corrigido pelo ${correcao} em ${_anos(inteiros)}.`;
@@ -375,7 +369,7 @@ function PriceBaseSkewNote({ bases, jaComparadas, database, conventions }) {
   if (meses.length < 2) return null;
   return (
     <p className="caption price-base-skew-note" style={{ marginTop: 8 }}>
-      <strong>Valores desta tela a preços de meses diferentes: {_lista(meses)}.</strong>{' '}
+      <strong>Valores desta tela a preços de meses diferentes: {window.listaComE(meses)}.</strong>{' '}
       A base analítica foi atualizada entre duas leituras. Recarregue a página em alguns minutos
       para ler tudo no mesmo mês.
     </p>
