@@ -373,7 +373,11 @@ window.faixaComValor = (rows, yearKey, valueKey, y0, y1) => {
 // extremos são o mesmo ponto (v1.108.25). Escrita uma vez, porque seis perspectivas a usam.
 window.UNICO_ANO_NA_JANELA = 'único ano da série na janela';
 
-// Names in a sentence: "A", "A e B", "A, B e C".
+// Names in a sentence: "A", "A e B", "A, B e C" — the panel's one prose list (v1.108.48).
+// The multi-source views, MonetaryNotes and geoDrill each kept a private copy of it until
+// then, the same code under three names; proseListGuard.test.jsx now fails on a new one.
+// Read it at call time: MonetaryNotes and geoDrill load before this module (main.jsx), so a
+// copy taken when they load would be undefined.
 window.listaComE = (nomes) => (nomes.length < 2 ? nomes.join('')
   : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`);
 
