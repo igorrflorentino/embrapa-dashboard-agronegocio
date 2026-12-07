@@ -7,6 +7,245 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.53] - 2026-12-07
+
+**A composição do Coeficiente de exportação separa a extração e a silvicultura do carvão
+vegetal.** A produção que o coeficiente soma vinha em duas metades, uma por pesquisa do IBGE: a
+PEVS e a PAM. No carvão vegetal, a metade da PEVS são duas tabelas do SIDRA, a extração vegetal
+(nativa, 289) e a silvicultura (plantada, 291), e a composição desenhava as duas numa série só.
+Agora o servidor manda a produção também por tabela, e a composição desenha uma série para cada
+uma: no Brasil, de 1997 a 2025, 36.793,9 mil t de extração e 128.513,5 mil t de silvicultura. O
+coeficiente continua um só, sobre a soma, porque a alfândega não distingue as duas. Nos outros 11
+agrupamentos de massa cada pesquisa tem uma tabela só, e a composição não muda. E, em toda a
+perspectiva, nenhum número acima de zero se lê mais zero: no carvão, no Brasil, o coeficiente
+nacional sai 0,08% (era "0,1%"), e cinco UFs da tabela deixam o "0,0%".
+
+### Alterado
+- **O servidor manda a produção por tabela.** O campo `productionByTable` (`{tabela: mil t}`)
+  entra em `national` e em cada linha de `byUf` do coeficiente (`seam_cross.py`), ao lado das duas
+  metades, que ficam como estão:
+  - vem dos mesmos componentes (código × tabela) que o servidor já lia, sem nenhuma consulta nova;
+  - as chaves são as tabelas de `sideTables`;
+  - é `null` onde as metades são `null`: a UF ou o recorte com a produção recusada, e a origem que
+    não é UF;
+  - numa pesquisa de uma tabela só, a tabela soma os mesmos termos da metade, na mesma ordem, e os
+    dois números saem iguais até o último bit.
+- **A composição desenha uma série por tabela** (`ViewsMultiSource.jsx`):
+  - no carvão vegetal, no Brasil, uma série vira duas e mudam três textos:
+    - o nome da série, "Extração vegetal (nativa) e silvicultura (plantada)", vira dois:
+      "Extração vegetal (nativa)" e "Silvicultura (plantada)";
+    - o título da composição: "Toda a produção vem da extração e da silvicultura" vira "Quanto
+      vem da extração e quanto vem da silvicultura";
+    - a linha de baixo do indicador "Produção considerada": "27 UFs · só extração e
+      silvicultura" vira "extração 36.793,9 · silvicultura 128.513,5 mil t". É a forma de duas
+      parcelas que a castanha-de-caju já usa, sem a contagem de UFs (decidido em 2026-12-07);
+  - a extração fica com a cor que a metade da PEVS tinha e a lavoura com a da PAM; a silvicultura
+    ganha a sua (ocre, `--viz-3`);
+  - a legenda da composição e a nota do mapa continuam falando do que o IBGE mede em cada
+    pesquisa (a nota só perde o aviso do arredondamento, em **Corrigido**);
+  - nos recortes de UF do carvão, a barra vira duas parcelas, e a linha do indicador muda da mesma
+    forma. No AP a silvicultura é zero em todos os anos (linhas "-" do SIDRA): a parcela sai
+    "0,0", nunca "—";
+  - sem o campo, numa carga de um servidor anterior, a tela desenha as metades, como antes.
+- **No indicador "Produção considerada", nenhuma massa acima de zero se lê zero** (a regra da
+  v1.108.28). As parcelas da linha de baixo têm uma casa decimal, e o total nenhuma. Quando essas
+  casas arredondam a massa para zero, ela ganha as casas que o primeiro algarismo significativo
+  pede. Um zero medido continua zero. No carvão nenhuma parcela cai nesse caso: a menor acima de
+  zero é a silvicultura do MT, 5,2 mil t. Em outros agrupamentos caem, medido na produção em
+  2026-12-07:
+  - em 5 recortes de UF, uma parcela da linha de baixo saía "0,0": açaí no MT (extração, 0,019
+    mil t) e no RJ (lavoura, 0,008); castanha-de-caju no AM (0,017), no CE (0,043) e em GO
+    (0,016), as três da extração. Agora saem "0,02", "0,008", "0,02", "0,04" e "0,02";
+  - em 12 recortes, o total saía "0 mil t": açaí no MT, em PE, no RJ e no RN; castanha-de-caju
+    no AM, no ES, em GO e em RR; castanha-do-pará em MG e no TO; soja na PB e no RN. O menor é a
+    castanha-do-pará no TO, 0,002 mil t, que agora sai "0,002 mil t".
+
+  O texto que aparece ao passar o mouse sobre a barra já seguia a regra (`ptBrHoverNumber`) e
+  não muda.
+
+### Corrigido
+- **No Coeficiente de exportação, nenhum número acima de zero se lê mais zero.** Nas 42 cargas do
+  coeficiente medidas na produção em 2026-12-07 (os 12 agrupamentos de massa no Brasil, os 27
+  recortes de UF do carvão vegetal e três da castanha-de-caju), 195 dos 765 números que esta
+  correção escreve saíam zero sem ser, em 10 dos 12 agrupamentos: só a castanha-do-pará e a soja
+  não tinham nenhum. Agora nenhum sai:
+  - **o coeficiente** passa por `window.fmtPctPart` (v1.108.28), que junta as duas pontas: abaixo
+    de 1%, as casas que o primeiro algarismo significativo pede (`fmtPctSig`, v1.108.10); de 50% a
+    100%, as que o mantêm abaixo de 100% (`fmtPctCum`, v1.108.27). De 100% em diante continua o
+    `pctBR`, que separa os milhares, porque o coeficiente pode passar do todo. Um zero medido
+    continua "0,0%". Vale no indicador do coeficiente, na linha de baixo de "UF mais exportadora"
+    e de "UF mais interna" e na coluna "Coeficiente" da tabela "UFs por coeficiente". Saíam
+    "0,0%" 7 indicadores, 6 "UF mais exportadora", 2 "UF mais interna" e 33 coeficientes da
+    tabela;
+  - **as massas da tabela** seguem a regra do indicador "Produção considerada" (`msMassa`): a
+    produção e o exportado de cada UF, com uma casa, ganham as casas do primeiro algarismo
+    significativo quando essa casa os arredonda a zero. Saíam "0,0" 18 exportados;
+  - **o mapa** escreve o coeficiente pela mesma regra, em porcentagens inteiras: o bloco de cada
+    UF, a legenda e o intervalo de cada faixa da escala. Saíam "0" 129 blocos. O `BrazilTileMap`
+    ganha a propriedade `fmt`, opcional; sem ela, como em todas as outras perspectivas, o mapa
+    escreve como antes. A nota sob o mapa deixa de avisar que "valores abaixo de 0,5% aparecem
+    arredondados como 0";
+  - **a nota das UFs abaixo do piso** escreve a produção de cada uma pela mesma regra das massas,
+    nunca "0,000 mil t". Nenhuma das 42 cargas tinha esse caso, e um teste o trava.
+- **No carvão vegetal, no Brasil**, o coeficiente nacional, 0,076%, saía "0,1%" e sai "0,08%". Na
+  tabela, São Paulo (0,019%) sai "0,02%", o Pará (0,011%) "0,01%", Santa Catarina e Mato Grosso do
+  Sul (0,0095%) "0,009%", e o Maranhão (0,0004%) "0,0004%": os cinco saíam "0,0%". Minas Gerais
+  (0,080%) saía "0,1%" e sai "0,08%", e o exportado de Santa Catarina, 0,039 mil t, saía "0,0" e
+  sai "0,04". No mapa, dez UFs deixam o "0", de "0,3" no Paraná a "0,0002" no Ceará, e a legenda
+  passa de "0 – 1" a "0,0002 – 1". O Mato Grosso, a "UF mais interna", continua "0,0% exportado":
+  não registrou exportação no período.
+- **Nos outros agrupamentos**, por exemplo: na castanha-de-caju, no Brasil, seis UFs da tabela
+  deixam o "0,0%" e o "0,0" do exportado, de Pernambuco (0,03%, 0,04 mil t) a Rondônia (0,0002%,
+  0,00001 mil t, ou 11 kg); o coeficiente nacional do açaí, 0,0047%, sai "0,005%"; e a "UF mais
+  interna" da mandioca, o Piauí, sai "0,000004% exportado".
+- **Na outra ponta, nenhum caso medido**: nenhum coeficiente das 42 cargas fica entre 99,95% e
+  100%, onde uma casa decimal escreveria "100,0%". A regra cobre o caso, e um teste o trava.
+- O texto que aparece ao passar o mouse, nos dois gráficos (a evolução do coeficiente e a
+  composição), já seguia a regra (`ptBrHoverNumber`). A varredura não achou nele nenhum caso: 851
+  pontos da série e 1.761 massas, nenhum acima de zero lido como zero e nenhum perto de 100%.
+
+### Testes
+- pytest, 3 testes novos:
+  - `test_webapi_seam.py`, 2:
+    - o carvão vegetal com as duas tabelas, em quatro origens: o PA com as duas acima de zero,
+      SP com a silvicultura zero, o AC com a produção recusada e uma origem que não é UF. O
+      Brasil sai {289: 12,6; 291: 2,2}, cada UF com a sua divisão, o recorte do PA igual à linha
+      do PA no Brasil, e o campo é `null` exatamente onde as metades são `null`;
+    - uma pesquisa de uma tabela só, com dois códigos da PAM na mesma tabela, no Brasil e no
+      recorte do CE: a parcela da tabela e a metade saem iguais com `==`, até o último bit.
+      Somada pelas linhas de UF, a PAM do Brasil daria 1642,62, e não 1642,6200000000001; por
+      isso o servidor soma os mesmos termos da metade, na mesma ordem;
+  - `test_webapi_serializers.py`, 1: o serializador entrega o campo como vem.
+- 6 testes ajustados no pytest: os 5 do coeficiente que comparam a linha inteira ganharam a chave
+  nova, e o teste nacional do serializador confere que as tabelas somam a produção.
+- vitest, 15 testes novos:
+  - `ViewsMultiSource.cov.test.jsx`, 12. Sete da composição:
+    - o carvão no Brasil: as duas séries, as suas cores e os três textos;
+    - o recorte do AP, com a silvicultura "0,0";
+    - as parcelas pequenas (GO e CE), com o campo e sem ele;
+    - as três formas que não mudam (açaí e castanha-de-caju, castanha-do-pará, soja): tudo
+      igual ao desenho das metades, menos o nome interno da série;
+    - o recorte com a produção recusada.
+
+    E cinco da correção, com os números do carvão medidos na produção:
+    - a tabela do carvão no Brasil, linha por linha: os dez coeficientes, de "1,5%" a
+      "0,0004%", as massas, o exportado de Santa Catarina ("0,04") e os três indicadores;
+    - o mapa, bloco por bloco, em porcentagens inteiras, de "1" no Espírito Santo a "0,0002" no
+      Ceará, com os zeros medidos em "0"; 99,7% sai "99,7", e 127,6% passa ao formatador do
+      próprio mapa; e a nota, sem o aviso do arredondamento;
+    - a ponta de cima: 99,96% e 99,97% nunca saem "100,0%", no indicador, na tabela e na "UF mais
+      interna"; de 100% em diante vale o `pctBR`;
+    - as pontas do ranking e o país: a "UF mais interna" da mandioca, o Piauí, sai "0,000004%
+      exportado", e o coeficiente nacional do açaí, "0,005%";
+    - a nota das UFs abaixo do piso: o AM com "0,0004 mil t", nunca "0,000 mil t";
+  - `BrazilTileMap.test.jsx`, 2: sem `fmt`, o mapa escreve como antes ("0" para 0,08%); com
+    `fmt`, os blocos, a legenda e as faixas passam por ele, que recebe o formatador do próprio
+    mapa para o resto;
+  - `proseListGuard.test.jsx`, 1: o título por tabela passa por `window.listaComE`.
+- 6 testes ajustados no vitest, no arquivo do coeficiente: ele troca `numBR` e `pctBR` por versões
+  com ponto, e o coeficiente abaixo de 100% agora vem do `fmtPctPart` real, com vírgula. "1.0%"
+  passa a "1,0%" em seis testes antigos.
+- Contraprovas com o código do `main` (5da9563), trocando um arquivo de código de cada vez na
+  árvore mesclada e rodando os testes desta versão. Os arquivos trocados são iguais no `main` e no
+  #647 (2d7aebe), e antes do merge, sobre a árvore do #647, as contraprovas da composição deram o
+  mesmo:
+  - com o `seam_cross.py` de antes, 8 reprovam: os 2 testes novos do servidor e o nacional do
+    serializador, por falta da chave, e os 5 ajustados, porque a linha não a traz. O teste novo
+    do serializador passa nos dois: o serializador não muda, e o teste trava a passagem do campo;
+  - com o `ViewsMultiSource.jsx` de antes, reprovam 19 dos 105 testes dos três arquivos que esta
+    versão toca: os 8 da composição, os 5 da correção e os 6 ajustados. Os outros 86 passam;
+  - com o `BrazilTileMap.jsx` de antes, reprova 1, o do `fmt`.
+- Contraprova da correção, com o código de antes dela (52ea1c0), um arquivo de cada vez, sobre os
+  95 testes do mapa e do coeficiente: com o `BrazilTileMap.jsx` de antes, reprova 1, o do `fmt`
+  (o teste sem ele passa); com o `ViewsMultiSource.jsx` de antes, reprovam 11, os 5 da correção,
+  cada um no próprio defeito, e os 6 ajustados, na vírgula.
+- Na árvore mesclada com o `main` (5da9563): pytest, 2.830 passando (15 pulados no Windows, que
+  só rodam no Linux), os 2.827 do `main` mais os 3 novos. A cobertura total fica em 99,35% (mínimo
+  98%), e as 10 linhas alteradas de `seam_cross.py` que a cobertura mede estão todas cobertas.
+  vitest, 3.063 passando em 123 arquivos, os 3.048 do `main` mais os 15 novos, contados por
+  arquivo (3 → 5, 9 → 10 e 78 → 90). A cobertura fica acima dos mínimos (91,42% das instruções,
+  83,9% dos ramos, 90,28% das funções, 93,63% das linhas), e as 23 linhas alteradas que a
+  cobertura mede estão todas cobertas.
+  `npm run lint`, `npm run build`, `ruff check`, `ruff format --check` e `uv lock --check`
+  passam, e as duas varreduras editoriais (`editorialGuard.test.js` e
+  `tests/test_editorial_guard.py`) também.
+
+### Validação
+- **Na produção**, em 2026-12-07, só leitura, pelas rotas reais (cliente de teste do Flask), 43
+  cargas: o catálogo, o coeficiente dos 12 agrupamentos de massa no Brasil, os 27 recortes de UF
+  do carvão vegetal e três recortes da castanha-de-caju (CE, GO e AM, os das parcelas pequenas).
+  Primeiro com o servidor de antes (2d7aebe), das 12h28 às 12h29 UTC; depois com o deste ramo,
+  das 12h30 às 12h31. O servidor do `main` é o de 2d7aebe: nenhum arquivo de `src/` mudou entre
+  os dois.
+  - As consultas são as mesmas: 76 de cada lado, com o mesmo texto de SQL (comparado pelo hash
+    gravado), na mesma ordem. As 76 do segundo lado vieram todas do cache do BigQuery, que só
+    serve uma consulta idêntica, com os mesmos parâmetros.
+  - Tirado o `productionByTable`, as 43 cargas são iguais byte a byte. O catálogo não muda, e as
+    42 do coeficiente só ganham o campo.
+  - O campo, em 424 lugares (o Brasil e cada linha de UF das 42 cargas), é `null` em 71,
+    exatamente onde as metades são `null`. Nas pesquisas de uma tabela só, 370 parcelas são
+    iguais à metade até o último bit. No carvão, as 43 somas das duas tabelas dão a metade da
+    PEVS, com diferença abaixo de 1e-9, a da ordem da soma.
+- **O carvão vegetal**, 1997–2025: no Brasil, 36.793,9 mil t de extração e 128.513,5 mil t de
+  silvicultura (77,7% da soma). 14 UFs têm a produção completa e acima de zero. As 12 maiores
+  formam as barras (MG, MA, MS, BA, PA, GO, PR, SP, RS, ES, MT e SC), todas com as duas tabelas
+  acima de zero. Fora das barras ficam o CE (296,5 e 30,5 mil t) e o AP (23,6 e 0). 13 UFs têm a
+  produção recusada, porque falta algum ano em alguma das tabelas. Em MG, 5.971,9 e 104.982,4
+  mil t.
+- **O CSV não muda**: a perspectiva não tem exportação. O Coeficiente de exportação não declara
+  `exportable` no registro (`views.js`), e o botão "Exportar CSV" não aparece nela
+  (`window.canExportView`). Esta versão não toca o registro, o `AppShell.jsx` nem o
+  `csvExport.js`.
+- **O Coeficiente de exportação inteiro**, montado em jsdom pelo componente real de cada código
+  sobre as cargas do seu servidor, nas seis cenas da leitura de tela. Cada leitura reúne
+  indicadores, notas, títulos, a tabela célula por célula, o mapa bloco por bloco e faixa por
+  faixa, os pontos dos gráficos e o texto de cada barra ao passar o mouse: de 43 a 100 leituras por
+  cena. O que muda de um lado para o outro é o que esta versão anuncia, item por item, e nada mais
+  (o gerador das cenas recusa qualquer diferença não anunciada):
+  - no carvão, no Brasil, em MG e no AP, mudam 12 leituras da composição em cada cena: a linha de
+    baixo do indicador; a lista de títulos; o título da composição, que leva junto o sobretítulo e
+    a unidade do cartão, iguais; e a série da PEVS, que sai, com as duas tabelas no lugar, cada uma
+    com o seu texto ao passar o mouse. Em cada UF, a barra que sai é a soma das duas que entram;
+  - e, nas mesmas cenas, as da correção: no Brasil, 26 (o coeficiente nacional, sete células da
+    tabela, dez blocos do mapa, a legenda, seis faixas da escala e a nota do mapa); em MG, 7 (o
+    coeficiente de MG no indicador, na "UF mais exportadora", na tabela e no mapa, a legenda, a
+    faixa e a nota); no AP, só a nota, porque o coeficiente do AP é zero medido;
+  - na castanha-de-caju no Brasil mudam 24, todas da correção: seis coeficientes e seis exportados
+    da tabela, seis blocos do mapa, a legenda, quatro faixas e a nota;
+  - na castanha-de-caju em GO mudam 3: o total, de "0 mil t" para "0,02 mil t"; a linha de baixo,
+    de "extração 0,0 · lavoura 0,0 mil t" para "extração 0,02 · lavoura 0,0 mil t"; e a nota do
+    mapa. O coeficiente de GO, sobre 0,016 mil t, fica abaixo do piso e sai "—" nos dois lados;
+  - na soja no Brasil, só a nota do mapa: nenhum coeficiente da soja fica entre zero e 0,5%.
+
+  As 60 mudanças da correção não foram tiradas da leitura: saíram das cargas, número por número,
+  por uma cópia independente das regras de formatação dos dois lados. Os 241 textos que essa cópia
+  escreve conferem com as duas leituras, um a um, e a nota perde exatamente a frase do aviso, e
+  nada mais. As 64 afirmações das cenas, com as frases que esta entrada cita, conferem nos dois
+  lados, e em nenhuma cena aparece o botão "Exportar CSV".
+- **Leitura de tela**, pendente: as mesmas seis cenas, com o `main` ao lado deste ramo, cada um
+  com o seu servidor, contra a produção. São o carvão no Brasil (uma série vira duas, mudam três
+  textos e nenhum coeficiente acima de zero se lê 0), em MG e no AP; a castanha-de-caju no Brasil
+  (seis UFs deixam o zero) e a soja (só a nota do mapa); e a castanha-de-caju em GO, a da parcela
+  pequena.
+
+### Custo (BigQuery)
+- A medida do plano faturou 10 MiB, numa consulta. A busca das cargas faturou 480,0 MiB do lado
+  de antes (76 consultas, 28 achadas no cache) e nada do lado de depois (as 76 no cache).
+  Nenhuma consulta nova ou alterada: o campo sai do que o servidor já lia.
+- A correção não consulta nada: muda só como a tela escreve o que já recebia.
+
+### Notas
+- **A lista de campos anuláveis não muda.** O plano previa acrescentar `productionByTable` a
+  `CAMPOS_ANULAVEIS` (`absenceGuard.test.js`). Não foi preciso: a lista é derivada do servidor
+  (`tests/test_absence_contract_fields.py`) e só reúne números que podem faltar. `productionByTable`
+  é um objeto, e cada número dentro dele existe sempre que o objeto existe. A tela o lê com
+  `?? null`.
+- **Uma forma da regra compartilhada, que esta versão não toca.** Quando o primeiro algarismo,
+  arredondado, passa à casa de cima, o texto guarda as casas que ele pedia: o Pará, na
+  castanha-de-caju, com 0,0097%, sai "0,010%" (e "0,010" no mapa), não "0,01%". O número está
+  certo. A forma vem de `window.fmtPctSig`, que a Qualidade dos dados, a Concentração, os perfis e
+  o CSV também usam, e por isso fica como está.
+
 ## [1.108.52] - 2026-12-07
 
 **Três termos que o pesquisador lia sem o modelo de dados por trás saem da tela, e o vocabulário

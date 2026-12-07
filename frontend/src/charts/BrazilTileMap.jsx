@@ -9,7 +9,7 @@
 
 import { presentValue, quantileIndexer, quantileThresholds } from './choroplethScale';
 
-function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height = 420, onSelect, selectedUf, compact = true }) {
+function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height = 420, onSelect, selectedUf, compact = true, fmt }) {
   const COLS = 8;
   const ROWS = 9;
   const CELL_W = 60;
@@ -74,6 +74,11 @@ function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height 
     }
     return v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
   };
+  // A view that must write its figures its own way passes `fmt(v, fmtTile)` (v1.108.53), which
+  // receives this map's formatter to fall back on and writes the tiles and the legend's ranges
+  // alike. The Coeficiente de exportação does, so that a coefficient above zero never reads "0"
+  // there. Without it, every view's map reads exactly as before.
+  const fmtValor = fmt ? (v) => fmt(v, fmtTile) : fmtTile;
   const REGION_BG = {
     N: 'color-mix(in srgb, var(--viz-2) 10%, transparent)',
     NE: 'color-mix(in srgb, var(--viz-3) 10%, transparent)',
@@ -121,7 +126,7 @@ function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height 
                 textAnchor="middle"
                 style={{ fontFamily: 'var(--font-body)', fontSize: 10.5, fill: textColor(v), opacity: 0.85 }}
               >
-                {v == null ? '—' : fmtTile(v)}
+                {v == null ? '—' : fmtValor(v)}
               </text>
             </g>
           );
@@ -139,14 +144,14 @@ function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height 
               // choropleth's legend; an empty bucket is dimmed rather than given an
               // invented range.
               title={thresholds[i]
-                ? `${fmtTile(thresholds[i].min)} – ${fmtTile(thresholds[i].max)}`
+                ? `${fmtValor(thresholds[i].min)} – ${fmtValor(thresholds[i].max)}`
                 : 'nenhuma UF nesta faixa'}
             ></span>
           ))}
         </div>
         {/* With no UF above zero the scale has no range: "0 – 0" read as one. */}
         <span className="caption tnum">
-          {positives.length ? `${fmtTile(min)} – ${fmtTile(max)}` : '—'}
+          {positives.length ? `${fmtValor(min)} – ${fmtValor(max)}` : '—'}
         </span>
       </div>
     </div>

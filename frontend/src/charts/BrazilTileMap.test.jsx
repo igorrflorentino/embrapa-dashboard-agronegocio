@@ -46,3 +46,37 @@ describe('BrazilTileMap — a measured zero is not an absent value', () => {
     expect(faixa(c)).toBe('2 – 5');
   });
 });
+
+// v1.108.53: a view may pass `fmt(v, fmtTile)`, which writes the tiles and the legend's ranges
+// and receives the map's own formatter to fall back on. The Coeficiente de exportação does: the
+// map's whole numbers read 0 for a coefficient above zero, and carvão vegetal's map wrote 0 on
+// ten UFs that export (Minas Gerais, 0,08%, among them). Without it, nothing changes.
+describe('BrazilTileMap — a view\'s own figures (fmt)', () => {
+  afterEach(cleanup);
+  const UFS = ['MG', 'SP', 'ES', 'MT'];
+  const dados = () => [
+    tile('MG', 1, 1, 0.0798), tile('SP', 2, 1, 0.0189), tile('ES', 0, 2, 1.485), tile('MT', 0, 1, 0),
+  ];
+  const escala = (c) => [...c.querySelectorAll('.bmap-scale span')].map((s) => s.getAttribute('title'))
+    .filter((t) => t !== 'nenhuma UF nesta faixa');
+
+  it('without it, the map\'s whole numbers: a coefficient above zero reads 0', () => {
+    const c = render(<BrazilTileMap data={dados()} />).container;
+    expect(UFS.map((uf) => texto(c, uf))).toEqual(['0', '0', '1', '0']);
+    expect(faixa(c)).toBe('0 – 1');
+    expect(escala(c)).toEqual(['0 – 0', '0 – 0', '1 – 1']);
+  });
+
+  it('with it, every tile and every range is its figure, and it gets the map\'s own', () => {
+    const doMapa = [];
+    const fmt = (v, propria) => {
+      doMapa.push(propria(v));
+      return v > 0 && v < 1 ? `~${v}` : propria(v);
+    };
+    const c = render(<BrazilTileMap data={dados()} fmt={fmt} />).container;
+    expect(UFS.map((uf) => texto(c, uf))).toEqual(['~0.0798', '~0.0189', '1', '0']);
+    expect(faixa(c)).toBe('~0.0189 – 1');
+    expect(escala(c)).toEqual(['~0.0189 – ~0.0189', '~0.0798 – ~0.0798', '1 – 1']);
+    expect(doMapa).toContain('1');
+  });
+});
