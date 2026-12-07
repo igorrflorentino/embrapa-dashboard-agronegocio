@@ -7,6 +7,127 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.50] - 2026-12-07
+
+**Cruzamento entre fontes: uma série sem ano acima de zero na janela não tira o índice das
+outras.** O gráfico Base 100 indexa cada série a 100 no primeiro ano em que todas estão acima de
+zero, e a busca desse ano entrava com todas as séries escolhidas. Uma série toda em zero, ou sem
+dados na janela, não tem ano acima de zero, e com ela nenhum ano servia: o gráfico desenhava os
+eixos em volta de nada, com o rótulo "índice (—=100)", e a nota dizia "Não há ano em que todas as
+séries tenham medida, então não existe base 100 comparável entre elas.", sem dizer qual. Medido
+na produção em 2026-12-06, só leitura, pela rota real (`/api/cross/series`) com o código do
+`main`, de 1997 a 2025:
+- no Amapá, a massa da silvicultura tem os 29 anos em 0 (a SIDRA publica a linha com 0), e o
+  valor exportado tem 28 anos acima de zero, de 1998 a 2025;
+- no Acre, o valor da silvicultura não tem nenhum ano: o Acre não tem linha na tabela 291 (a
+  silvicultura) de 1986 a 2025;
+- no Distrito Federal, o valor da extração vegetal começa em 2017, e a comparação padrão de 1997
+  a 2016 fica sem ele.
+
+Em cada caso, a série que tinha dados ficava sem índice. Os dois comparativos seguem a regra
+desde a v1.108.43: a série sem ano acima de zero sai da busca e é nomeada, com o motivo. O
+Cruzamento passa a seguir a mesma regra.
+
+### Corrigido
+- **A série sem ano acima de zero sai da busca do ano-base e do gráfico Base 100.**
+  - É a série toda em zero na janela ou a que não tem dados nela. Uma série com lacunas e algum
+    ano acima de zero continua na busca.
+  - As outras acham o ano-base comum: o valor exportado passa a ser indexado em 1998 no Amapá, e
+    em 1997 no Acre e no DF até 2016.
+  - Quando alguma série fica fora do gráfico, a nota diz "Cada série do gráfico reindexada a 100
+    em 1998 — …", e as unidades entre parênteses são só as das séries desenhadas.
+  - Uma série cuja leitura falhou também sai da busca, mas não entra nas listas: não se sabe se
+    ela tem dados, e a nota do alto da perspectiva já diz que os dados não foram carregados.
+- **A série que ficou fora é nomeada sob a legenda, com o motivo.**
+  - Toda em zero: "Nenhum ano acima de zero na janela: Massa da silvicultura · IBGE PEVS. De zero
+    a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, do
+    CAGR e da correlação."
+  - Sem dados: "Sem dados na janela: Valor da silvicultura · IBGE PEVS. Nenhum ano da janela
+    selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada,
+    do CAGR e da correlação."
+  - Com duas ou mais, no plural ("dessas séries", "elas ficam"). A lista é a das outras notas do
+    painel que enumeram nomes (`CollapsingNameList`).
+  - A lista aparece nos três modos, porque a tabela de crescimento e a correlação valem em todos.
+    Em Eixo duplo e em Painéis, a série em zero continua desenhada: é um zero medido.
+- **Sem ano-base comum, uma frase no lugar do gráfico vazio.** É a frase dos comparativos:
+  - séries acima de zero sem ano em comum: "Nenhum ano de 2018–2020 serve de base 100: o índice
+    precisa de um ano em que A e B estejam acima de zero ao mesmo tempo.";
+  - nenhuma série acima de zero: "…o índice precisa de um ano acima de zero.", como no Amapá com
+    só a massa da silvicultura, de 1986 a 2025;
+  - numa janela de um ano: "O ano de 2019 não serve de base 100: …".
+- **O que não muda.**
+  - A tabela de crescimento e a correlação já liam "—" na série em zero ou sem dados (a variação
+    sobre uma base nula ou em zero é recusada), e as outras séries já tinham variação acumulada e
+    CAGR.
+  - A comparação padrão no Brasil, e o DF de 1997 a 2025, com base em 2017, o primeiro ano do
+    PEVS lá.
+  - O servidor e o dbt: o merge publica só o painel.
+
+### Testes
+- vitest, 10 testes novos em `ViewCrossSource.cov.test.jsx`:
+  - a série toda em zero (o Amapá) e a sem nenhum ponto (o Acre, o DF até 2016) saem do gráfico
+    e da busca, e a tela as nomeia; a linha delas na tabela e na correlação continua "—";
+  - as duas listas no plural, com quatro séries;
+  - as três formas da frase sem base: anos que não coincidem, nenhuma série acima de zero e a
+    janela de um ano;
+  - as listas no Eixo duplo e nos Painéis, com a série em zero ainda desenhada;
+  - a série cuja leitura falhou sai da busca sem lista;
+  - dois controles: a série com lacunas e algum ano acima de zero fica na busca, e sem série
+    fora nada muda ("Cada série reindexada…").
+- Um teste alterado: o controle da série que respondeu sem pontos passa a pedir a lista "Sem
+  dados na janela" e o gráfico só com a outra série.
+- O grupo novo usa as funções reais de crescimento e de correlação (`accumPct`, `cagrPct`,
+  `fmtSigned`, `pearsonByYear`). Os substitutos do arquivo devolvem "+0%" e 0,42 para uma série
+  sem base, o que esconderia a recusa.
+- Contraprova com o código do `main` (os testes desta versão sobre a `ViewCrossSource.jsx` de
+  lá): 9 reprovam, os 8 novos que descrevem a mudança e o alterado. Os 2 que passam são os
+  controles.
+- vitest: 2.995 passando em 121 arquivos, 10 a mais que no `main` (o arquivo dos testes do
+  Cruzamento tem 71 lá e 81 aqui, e nenhum outro arquivo de teste muda), com a cobertura acima
+  dos mínimos (91,39% das instruções, 83,84% dos ramos, 90,22% das funções, 93,60% das linhas) e
+  a `ViewCrossSource.jsx` com todas as instruções e funções cobertas (306 de 331 ramos). pytest:
+  2.827 passando (15 pulados no Windows, que só rodam no Linux), com cobertura de 99,35%, sem
+  teste novo: nenhum arquivo Python muda. `npm run lint`, `npm run build`, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
+
+### Validação
+- Lido com o app real em jsdom, nos dois códigos, cada um sobre o seu servidor, contra a
+  produção (só leitura), em 2026-12-07 entre 03h00 e 03h07 UTC: o `main` (6f672ec) e o código
+  desta versão (887b321). O que cada lado desenhou, célula a célula e ponto a ponto, é o modelo
+  do kit de leituras que o coordenador roda no navegador.
+
+  | cena | antes | agora | mudam |
+  |---|---|---|---|
+  | Amapá: massa da silvicultura e valor exportado | "Não há ano em que todas as séries tenham medida…", e o gráfico vazio, com o eixo "índice (—=100)" | "Cada série do gráfico reindexada a 100 em 1998 — … (US$ bi).", o valor exportado com 28 pontos, de 1998 a 2025, e a lista "Nenhum ano acima de zero na janela" | 14 células e 28 pontos |
+  | Acre: valor da silvicultura e valor exportado | a mesma nota e o gráfico vazio | base em 1997, o valor exportado com 29 pontos e a lista "Sem dados na janela" | 14 células e 29 pontos |
+  | DF: a comparação padrão até 2016 | a mesma nota e o gráfico vazio | base em 1997, 19 pontos, e "Sem dados na janela: Valor da extração vegetal · IBGE PEVS" | 14 células e 19 pontos |
+  | Acre: valor e massa da silvicultura e valor exportado | a mesma nota e o gráfico vazio | base em 1997, e as duas na lista, no plural | 20 células e 29 pontos |
+  | Amapá: as três séries | a mesma nota e o gráfico vazio | base em 1998, o valor da extração e o exportado desenhados, e a massa na lista | 19 células e 57 pontos |
+  | Amapá em Painéis | a massa desenhada em 0 | igual, e a lista | 1 célula |
+  | Amapá: só a massa da silvicultura | a mesma nota e o gráfico vazio | "Nenhum ano de 1986–2025 serve de base 100: o índice precisa de um ano acima de zero.", sem gráfico | 11 células |
+  | Brasil, a comparação padrão; DF de 1997 a 2025 | base em 1997; base em 2017 | iguais | nenhuma |
+
+  Nenhuma célula da tabela de crescimento nem da correlação muda, em nenhuma cena.
+- As leituras de tela no navegador ficam com o coordenador, pelo kit (cada cena com o que se
+  espera ler nos dois lados e a contagem de mudanças).
+- Custo na produção, só leitura: 30 MiB para achar os casos, 90 MiB para a rota real com o
+  código do `main` e 20 MiB para as 18 leituras em jsdom (460 consultas, 458 respondidas pelo
+  cache).
+
+### Notas
+- Versão provisória: o coordenador renumera no merge.
+- **O índice sobre uma base minúscula, visto e não corrigido.** No Amapá, o valor exportado de
+  1998, o ano-base, é de US$ 47,6 mil, e o de 1999, de US$ 17,9 milhões (os dois corrigidos pelo
+  CPI dos EUA): o índice chega a 183.962,89 em 2025. O Cruzamento e os comparativos escolhem o
+  primeiro ano comum acima de zero, sem piso de materialidade. Antes desta versão esse gráfico
+  não era desenhado. Fica para outra decisão.
+- **A razão entre séries com o denominador em zero, vista e não corrigida.** No Amapá, com a
+  massa da silvicultura e o peso exportado (as duas em mil t), a razão divide o peso exportado
+  pela massa, toda em 0: o painel desenha um gráfico vazio, com "média —", sem dizer por quê.
+  Fica para um PR pequeno.
+
+---
+
 ## [1.108.45] - 2026-12-06
 
 **Uma família de quantidade que o lugar não tem deixa de aparecer como zero, e o zero do COMEX
