@@ -55,7 +55,11 @@ function stubWidgets() {
     <div className="stacked"
          data-series={(props.series || []).map((f) => f.id).join(',')}
          data-labels={(props.series || []).map((f) => f.label).join('|')}
-         data-ufs={(props.rows || []).map((r) => r.uf).join(',')} />
+         data-colors={(props.series || []).map((f) => f.color).join(',')}
+         data-ufs={(props.rows || []).map((r) => r.uf).join(',')}
+         // Each bar's figures, one per series in order: what the bands draw.
+         data-valores={(props.rows || [])
+           .map((r) => (props.series || []).map((f) => r[f.id]).join(':')).join(',')} />
   );
   window.UfScopePicker = ({ value, onChange }) => (
     <select className="uf-picker" value={value} onChange={(e) => onChange(e.target.value)}>
@@ -703,6 +707,190 @@ describe('ViewExportCoef', () => {
       expect(kpiSub(container)).toBe('2 UFs · só extração e tabela 9999');
       expect(legenda(container)).toMatch(
         /^Toda a produção que o coeficiente considera vem da extração vegetal \(nativa\) e da tabela 9999, na PEVS; /);
+    });
+  });
+
+  // v1.108.54: the composition draws one slice per TABLE where the server splits the production
+  // by table (`productionByTable`). Carvão vegetal's PEVS half is its extração (289) and its
+  // silvicultura (291), until then one series, "Extração vegetal (nativa) e silvicultura
+  // (plantada)". An agrupamento with one table per survey draws as its halves did.
+  describe('a composição por tabela', () => {
+    const titulo = (container) => [...container.querySelectorAll('.sh')]
+      .find((e) => e.querySelector('.sh-ov').textContent === 'Composição da produção · por UF')
+      .querySelector('.sh-title').textContent;
+    const kpi = (container, parte) => container
+      .querySelector(`[data-label="Produção considerada"] .kpi-${parte}`).textContent;
+    const barras = (container, atributo) => container.querySelector('.stacked')
+      .getAttribute(`data-${atributo}`);
+    const legenda = (container) => container.querySelector('.coef-composicao-legenda').textContent;
+    const mapa = (container) => [...container.querySelectorAll('.caption')]
+      .map((e) => e.textContent).find((t) => t.startsWith('O coeficiente compara'));
+    // A UF's row of a server that splits by table, from its figure in each table: the halves are
+    // the sums of the PEVS tables and of the PAM's, as the server computes them.
+    const metades = (por) => ({
+      production: Object.values(por).reduce((s, v) => s + v, 0),
+      productionExtractive: (por[289] ?? 0) + (por[291] ?? 0),
+      productionCrop: por[5457] ?? 0,
+      productionByTable: por,
+    });
+    const linha = (uf, por) => ({
+      uf, name: uf, ...metades(por), exportV: 1, coefPct: 1, missing: [],
+    });
+    // Carvão vegetal as measured on prod 2026-12-07, 1997–2025 (mil t): the country, and four
+    // of the 14 UFs with a complete production, AP's silvicultura a zero in every year.
+    const carvao = () => ({
+      ...goodData(),
+      sideTables: { pevs: ['289', '291'], pam: [] },
+      national: { coefPct: 0.01, ufs: 27, ...metades({ 289: 36793.9, 291: 128513.5 }) },
+      byUf: [
+        linha('MA', { 289: 7815.5, 291: 6567.9 }),
+        linha('AP', { 289: 23.6, 291: 0 }),
+        linha('MG', { 289: 5971.9, 291: 104982.4 }),
+        linha('MT', { 289: 646.1, 291: 5.2 }),
+      ],
+    });
+
+    it('carvão vegetal: two series, the extração and the silvicultura, and the texts that count them', () => {
+      window.exportCoefficient = () => carvao();
+      const { container } = render(<ViewExportCoef />);
+      expect(barras(container, 'series')).toBe('t289,t291');
+      expect(barras(container, 'labels')).toBe('Extração vegetal (nativa)|Silvicultura (plantada)');
+      // The extração keeps the PEVS half's color; the silvicultura takes its own.
+      expect(barras(container, 'colors')).toBe('var(--viz-2),var(--viz-3)');
+      expect(barras(container, 'ufs')).toBe('MG,MA,MT,AP');
+      expect(barras(container, 'valores')).toBe('5971.9:104982.4,7815.5:6567.9,646.1:5.2,23.6:0');
+      expect(titulo(container)).toBe('Quanto vem da extração e quanto vem da silvicultura');
+      expect(kpi(container, 'sub')).toBe('extração 36793.9 · silvicultura 128513.5 mil t');
+      expect(kpi(container, 'value')).toBe('165307 mil t');
+      // The legend and the map's caption speak of the surveys: unchanged.
+      expect(legenda(container)).toBe(
+        'Toda a produção que o coeficiente considera vem da extração vegetal (nativa) e da ' +
+        'silvicultura (plantada), na PEVS; o agrupamento não tem código na PAM. As duas são ' +
+        'disjuntas, então somam sem duplicar, e a alfândega não distingue uma da outra: por isso ' +
+        'o coeficiente acima é um só, sobre a soma.');
+      expect(mapa(container)).toContain('somando a extração vegetal (nativa) e a silvicultura ' +
+        '(plantada), as duas na PEVS, porque a alfândega não distingue uma da outra na saída.');
+    });
+
+    it('the recorte of AP: a silvicultura of zero is a measured 0, never "—"', () => {
+      window.exportCoefficient = () => ({
+        ...carvao(),
+        states: ['AP'],
+        national: { coefPct: 0, ufs: 1, ...metades({ 289: 23.604, 291: 0 }) },
+        byUf: [linha('AP', { 289: 23.604, 291: 0 })],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(kpi(container, 'sub')).toBe('extração 23.6 · silvicultura 0.0 mil t');
+      expect(barras(container, 'valores')).toBe('23.604:0');
+    });
+
+    it('a slice above zero never reads 0, in the KPI\'s figure or in its sub', () => {
+      // Castanha-de-caju, measured on prod 2026-12-07, 1997–2025: the extração is 16 t in GO,
+      // which grows none, and 43 t in CE, beside 2.134,9 mil t of lavoura. The KPI of those
+      // recortes wrote "0 mil t" (GO) and "extração 0,0".
+      const caju = (uf, por) => ({
+        ...goodData(),
+        states: [uf],
+        sideTables: { pevs: ['289'], pam: ['5457'] },
+        national: { coefPct: 0, ufs: 1, ...metades(por) },
+        byUf: [linha(uf, por)],
+      });
+      window.exportCoefficient = () => caju('GO', { 289: 0.016, 5457: 0 });
+      let tela = render(<ViewExportCoef />).container;
+      expect(kpi(tela, 'value')).toBe('0.02 mil t');
+      expect(kpi(tela, 'sub')).toBe('extração 0.02 · lavoura 0.0 mil t');
+      cleanup();
+      window.exportCoefficient = () => caju('CE', { 289: 0.043, 5457: 2134.948 });
+      tela = render(<ViewExportCoef />).container;
+      expect(kpi(tela, 'value')).toBe('2135 mil t');
+      expect(kpi(tela, 'sub')).toBe('extração 0.04 · lavoura 2134.9 mil t');
+      cleanup();
+      // The halves of a server before the split follow the same rule.
+      window.exportCoefficient = () => {
+        const d = caju('CE', { 289: 0.043, 5457: 2134.948 });
+        delete d.national.productionByTable;
+        d.byUf.forEach((u) => { delete u.productionByTable; });
+        return d;
+      };
+      tela = render(<ViewExportCoef />).container;
+      expect(kpi(tela, 'sub')).toBe('extração 0.04 · lavoura 2134.9 mil t');
+    });
+
+    // The other 11 mass agrupamentos have one table per survey: with the split, every text, color
+    // and figure is what their halves gave. Only the series' internal ids change.
+    it.each([
+      {
+        caso: 'açaí and castanha-de-caju: the extração and the lavoura',
+        sideTables: { pevs: ['289'], pam: ['5457'] },
+        nacional: { 289: 104.969, 5457: 4158.161 },
+        ufs: { CE: { 289: 0.043, 5457: 2134.948 }, PI: { 289: 0, 5457: 1500.25 }, GO: { 289: 0.016, 5457: 0 } },
+      },
+      {
+        caso: 'castanha-do-pará: the extração only',
+        sideTables: { pevs: ['289'], pam: [] },
+        nacional: { 289: 936.1 },
+        ufs: { PA: { 289: 208.233 }, AC: { 289: 257.143 } },
+      },
+      {
+        caso: 'soja and the other seven PAM-only agrupamentos: the lavoura only',
+        sideTables: { pevs: [], pam: ['5457'] },
+        nacional: { 5457: 2340164.6 },
+        ufs: { MT: { 5457: 700000.4 }, PR: { 5457: 400000.65 } },
+      },
+    ])('$caso: as the halves drew it', (c) => {
+      const payload = (porTabela) => {
+        const d = {
+          ...goodData(),
+          sideTables: c.sideTables,
+          national: { coefPct: 10, ufs: 9, ...metades(c.nacional) },
+          byUf: Object.entries(c.ufs).map(([uf, por]) => linha(uf, por)),
+        };
+        if (!porTabela) {
+          delete d.national.productionByTable;
+          d.byUf.forEach((u) => { delete u.productionByTable; });
+        }
+        return d;
+      };
+      const ler = (container) => ({
+        rotulos: barras(container, 'labels'),
+        cores: barras(container, 'colors'),
+        ufs: barras(container, 'ufs'),
+        valores: barras(container, 'valores'),
+        titulo: titulo(container),
+        valor: kpi(container, 'value'),
+        sub: kpi(container, 'sub'),
+        legenda: legenda(container),
+        mapa: mapa(container),
+      });
+      window.exportCoefficient = () => payload(false);
+      const antes = ler(render(<ViewExportCoef />).container);
+      cleanup();
+      window.exportCoefficient = () => payload(true);
+      const { container } = render(<ViewExportCoef />);
+      expect(ler(container)).toEqual(antes);
+      expect(barras(container, 'series')).toBe(
+        [...c.sideTables.pevs, ...c.sideTables.pam].map((t) => `t${t}`).join(','));
+    });
+
+    it('a recorte whose production is refused: no slice figures, the reason, and the title by table', () => {
+      window.exportCoefficient = () => ({
+        ...carvao(),
+        states: ['RJ'],
+        national: {
+          coefPct: null, ufs: 1, production: null, productionExtractive: null, productionCrop: null,
+          productionByTable: null,
+        },
+        byUf: [{
+          uf: 'RJ', name: 'Rio de Janeiro', production: null, productionExtractive: null,
+          productionCrop: null, productionByTable: null, exportV: 0.00028, coefPct: null,
+          missing: [{ tabela: '289', years: [2013] }],
+        }],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(kpi(container, 'value')).toBe('—');
+      expect(kpi(container, 'sub')).toBe('incompleta · falta uma das quantidades');
+      expect(barras(container, 'ufs')).toBe('');
+      expect(titulo(container)).toBe('Quanto vem da extração e quanto vem da silvicultura');
     });
   });
 

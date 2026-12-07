@@ -965,7 +965,8 @@ summed and what is checked for completeness are the same rows.
   every calendar year is complete, years without exports included; `null` when no year is
   complete. Every UF recorte has the same one.
 - `byUf`: a UF missing a component in a year of the window is refused: `production`,
-  `productionExtractive`, `productionCrop` and `coefPct` are `null`, `exportV` stays, and
+  `productionExtractive`, `productionCrop`, `productionByTable` and `coefPct` are `null`,
+  `exportV` stays, and
   `missing: [{tabela, years}]` says what and when. A COMEX origin that is no UF (`ND` and the
   like) has `production: null` and no `missing`. A missing (UF, year) is an absence, never a
   zero: SIDRA's `-` is a Gold row with 0.0 and its `...` is no row, and every missing (UF, year)
@@ -1108,6 +1109,17 @@ summed and what is checked for completeness are the same rows.
   8 PAM-only agrupamentos `{pevs: [], pam: ['5457']}`. Until then the view named the PEVS half
   "extração nativa" for every agrupamento, drew it for the PAM-only ones, and their KPI read
   "extração 0,0".
+- `productionByTable: {tabela: mil t}` (v1.108.54), in `national` and in each `byUf` row, splits
+  the same production by SIDRA table, from the same components and with no read of its own. Its
+  keys are the tables of `sideTables`, and it is `null` exactly where the halves are (a refused
+  UF or recorte, a COMEX origin that is no UF). A survey of one table sums there the terms of its
+  half in the same order, so the two are the same float: the PAM, and the PEVS of every mass
+  agrupamento but carvão vegetal. The composition draws one slice per table from it, and its
+  title and the KPI's sub count tables, while its legend and the map's caption still count
+  surveys. On prod (2026-12-07) carvão vegetal's 165.307,4 mil t of 1997–2025 are 36.793,9 of
+  extração (289) and 128.513,5 of silvicultura (291), until then one series; AP's silvicultura is
+  a zero in every year (SIDRA `-`), a measured 0 the view writes as 0. Without the field (a
+  server before it) the view draws the halves.
 - Until v1.108.41 a year summed `mass_extractive.get(y, 0.0) + mass_crop.get(y, 0.0)`, and a UF
   without a row produced "zero" (`_uf_mass`): a survey or a table that had not published shrank
   the denominator and inflated the coefficient.

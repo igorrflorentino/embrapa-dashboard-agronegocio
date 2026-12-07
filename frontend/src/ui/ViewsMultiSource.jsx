@@ -53,6 +53,16 @@ const msNum = window.numBR, msPct = window.pctBR;
 // puro, sem prefixo nem sufixo. Sem isto, `'US$ ' + msNum(null)` daria "US$ —/kg".
 const msUnit = (v, pre = '', suf = '', d = 1) =>
   (Number.isFinite(v) ? pre + msNum(v, d) + suf : '—');
+// A mass with `d` decimals, except that a mass above zero never reads as zero (the rule of
+// v1.108.28, window.fmtPctSig's for a share): when `d` decimals round it to zero, it takes the
+// decimals its first significant digit needs ("0,04", never "0,0"). A measured zero stays a zero.
+// Measured on prod 2026-12-07: castanha-de-caju's extração over 1997–2025 is 16 t in GO, 17 t in
+// AM and 43 t in CE, and the KPI of those recortes wrote "extração 0,0".
+const msMassa = (v, d = 1) => {
+  const txt = msNum(v, d);
+  if (!Number.isFinite(v) || v === 0 || /[1-9]/.test(txt)) return txt;
+  return msNum(v, Math.min(20, Math.ceil(-Math.log10(Math.abs(v)))));
+};
 
 // ── (1) Export coefficient ──────────────────────────────────────────────────
 
@@ -72,6 +82,10 @@ const METADES = [
   { lado: 'pevs', id: 'productionExtractive', pesquisa: 'PEVS', color: 'var(--viz-2)' },
   { lado: 'pam', id: 'productionCrop', pesquisa: 'PAM', color: 'var(--viz-6)' },
 ];
+// The color of each table in the composition (v1.108.54): the extração (289) keeps the PEVS
+// half's and the lavoura (5457) the PAM half's, so an agrupamento with one table per survey draws
+// as before; the silvicultura (291) takes its own. Any other table takes its survey's.
+const COR_DA_TABELA = { 289: 'var(--viz-2)', 291: 'var(--viz-3)', 5457: 'var(--viz-6)' };
 
 // One table's name. A survey's token ('pevs'/'pam') arrives when a code of the agrupamento has
 // rows in no table: the PAM has one table, so it is that table; the PEVS has two, and only the
@@ -94,8 +108,11 @@ function metadesDaProducao(sideTables) {
   const ladoDe = (t) => METADES.map((m) => m.lado)
     .find((l) => (lados[l] || []).includes(String(t)));
   return {
-    metades: METADES.filter((m) => (lados[m.lado] || []).length)
-      .map((m) => ({ ...m, nomes: lados[m.lado].map((t) => nomeDaTabela(t, m.lado)) })),
+    metades: METADES.filter((m) => (lados[m.lado] || []).length).map((m) => ({
+      ...m,
+      tabelas: lados[m.lado].map(String),
+      nomes: lados[m.lado].map((t) => nomeDaTabela(t, m.lado)),
+    })),
     nome: (t) => nomeDaTabela(t, ladoDe(t)),
   };
 }
@@ -116,6 +133,28 @@ const temReais = (m) => m.nomes.some((n) => n.real);
 const naPesquisa = (m) => (temReais(m)
   ? <>{reaisDa(m, 'a')} na <strong>{m.pesquisa}</strong></>
   : <>a <strong>{m.pesquisa}</strong></>);
+
+// The composition's slices (v1.108.54): one per TABLE of the halves, the PEVS's before the PAM's,
+// each with its table's name and color, its figure read from `productionByTable`. Carvão
+// vegetal's PEVS half is its extração (289) and its silvicultura (291), drawn apart; an
+// agrupamento with one table per survey gets the slices its halves were, in name, color and
+// figure (the server sums a survey's only table as it sums the half, to the last bit). Without
+// the field (a server before it) the slices are the halves, as before. `artigo` is the name the
+// title writes after "vem da", which for a half of two tables carries the article of the second
+// ("extração e da silvicultura").
+function fatiasDaComposicao(metades, porTabela) {
+  if (!porTabela) {
+    return metades.map((m) => ({
+      id: m.id, label: rotuloDa(m), color: m.color, curto: curtoDa(m), artigo: curtoDa(m, 'da '),
+      valor: (u) => u[m.id],
+    }));
+  }
+  return metades.flatMap((m) => m.tabelas.map((t, i) => ({
+    id: `t${t}`, label: m.nomes[i].label, color: COR_DA_TABELA[t] || m.color,
+    curto: m.nomes[i].short, artigo: m.nomes[i].short,
+    valor: (u) => (u.productionByTable || {})[t] ?? null,
+  })));
+}
 
 // The composition card's legend: how the halves add up, or that there is one.
 function LegendaDaComposicao({ metades }) {
@@ -475,20 +514,26 @@ function ViewExportCoef() {
   // (v1.108.41). Without the server's count (an app from before it), the UFs with production
   // in their row, as before.
   const nUfs = Number.isFinite(nat.ufs) ? nat.ufs : comProducao.length;
-  // The halves this agrupamento has, named by their tables (v1.108.41): the composition draws
-  // only those, and the KPI splits the production between two or says which one it is.
+  // The halves this agrupamento has, named by their tables (v1.108.41), and the composition's
+  // slices, one per table where the server splits the production by table (v1.108.54): the
+  // chart draws them, and the KPI and the title count them. The legend and the map's caption
+  // keep counting halves: they speak of what IBGE measures in each survey.
   const { metades, nome } = metadesDaProducao(data.sideTables);
-  const composicao = metades.map((m) => ({ id: m.id, label: rotuloDa(m), color: m.color }));
+  const fatias = fatiasDaComposicao(metades, 'productionByTable' in nat);
+  const composicao = fatias.map((f) => ({ id: f.id, label: f.label, color: f.color }));
   // As 12 maiores produtoras, para a barra empilhada caber e ainda contar a história.
   const composicaoRows = comProducao.slice()
     .sort((a, b) => b.production - a.production)
-    .slice(0, 12);
-  const subProducao = metades.length > 1
-    ? `${metades.map((m) => `${curtoDa(m)} ${msNum(nat[m.id], 1)}`).join(' · ')} mil t`
-    : `${nUfs} ${nUfs === 1 ? 'UF' : 'UFs'} · só ${curtoDa(metades[0])}`;
-  const tituloComposicao = metades.length > 1
-    ? `Quanto vem da ${curtoDa(metades[0], 'da ')} e quanto vem da ${curtoDa(metades[1], 'da ')}`
-    : `Toda a produção vem da ${curtoDa(metades[0], 'da ')}`;
+    .slice(0, 12)
+    .map((u) => ({ ...u, ...Object.fromEntries(fatias.map((f) => [f.id, f.valor(u)])) }));
+  // A slice of zero is a measured zero, written 0 (carvão vegetal's silvicultura in AP), and one
+  // above zero never reads 0 (msMassa).
+  const subProducao = fatias.length > 1
+    ? `${fatias.map((f) => `${f.curto} ${msMassa(f.valor(nat), 1)}`).join(' · ')} mil t`
+    : `${nUfs} ${nUfs === 1 ? 'UF' : 'UFs'} · só ${fatias[0].curto}`;
+  const tituloComposicao = fatias.length > 1
+    ? window.listaComE(fatias.map((f, i) => `${i ? 'quanto' : 'Quanto'} vem da ${f.artigo}`))
+    : `Toda a produção vem da ${fatias[0].artigo}`;
   // Two spans, never hardcoded ("1997–2024"). The chart covers the series; the KPI, the map,
   // the composition and the ranking are CUMULATIVE over `data.window`, which the server
   // chooses (v1.108.41): it stops before a year in which a production code of the
@@ -569,7 +614,7 @@ function ViewExportCoef() {
             and the sub says why. */}
         <window.KpiCardSpark
           label="Produção considerada"
-          value={msUnit(nat.production, '', ' mil t', 0)}
+          value={Number.isFinite(nat.production) ? `${msMassa(nat.production, 0)} mil t` : '—'}
           sub={nat.production === null ? 'incompleta · falta uma das quantidades' : subProducao} />
       </div>
 

@@ -196,5 +196,21 @@ describe('each former caller writes its list through window.listaComE', () => {
       expect(texto).toContain('somando «a extração vegetal (nativa)|a silvicultura (plantada)», as duas na PEVS');
       expect(texto).toContain('«1997|2003», sem a quantidade da silvicultura (plantada)');
     });
+
+    it('split by table (v1.108.54): the title asks of each slice, in one list', () => {
+      const d = carvao();
+      window.exportCoefficient = () => ({
+        ...d,
+        national: { ...d.national, productionByTable: { 289: 300, 291: 900 } },
+        byUf: d.byUf.map((u) => ({
+          ...u, productionByTable: { 289: u.production / 4, 291: (3 * u.production) / 4 },
+        })),
+      });
+      const { container } = render(<window.ViewExportCoef />);
+      expect(container.textContent).toContain('«Quanto vem da extração|quanto vem da silvicultura»');
+      // Each slice is one table, named alone: no list in its label.
+      expect(container.querySelector('.stacked').dataset.labels)
+        .toBe('Extração vegetal (nativa) / Silvicultura (plantada)');
+    });
   });
 });

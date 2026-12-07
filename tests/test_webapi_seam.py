@@ -1769,6 +1769,89 @@ def test_export_coef_by_uf_devolve_as_duas_metades_que_somam_o_total(monkeypatch
     assert ce["missing"] == []
 
 
+def test_export_coefficient_producao_por_tabela_separa_a_extracao_e_a_silvicultura(monkeypatch):
+    """Carvão vegetal: a PEVS half of TWO tables, 3433 in the extração (289) and 3455 in the
+    silvicultura (291), which the composition draws apart since v1.108.54
+    (``productionByTable``). ANCHOR, measured on prod 2026-12-07: of the 165.307,4 mil t of
+    1997–2025, 36.793,9 are the extração and 128.513,5 the silvicultura; AP's silvicultura is a
+    zero in every year (SIDRA '-'), a measured 0, never an absence.
+
+    The figures by table add up to the half; they are None exactly where the halves are (a UF
+    refused, a pseudo-code); the keys are the tables of ``side_tables``; and a recorte of one UF
+    carries its row of "Brasil", by table too, with a total equal to it.
+    """
+    _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44029000"])
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3433", "289"): {
+                "PA": {2000: 5.0, 2001: 5.1},
+                "SP": {2000: 0.3, 2001: 0.2},
+                "AC": {2000: 1.0, 2001: 1.0},
+            },
+            ("3455", "291"): {"PA": {2000: 1.0, 2001: 1.2}, "SP": {2000: 0.0, 2001: 0.0}},
+        },
+    )
+    _comex(monkeypatch, {"PA": {2000: 1e6, 2001: 1e6}, "ND": {2000: 5e5}})
+    out = _seam().export_coefficient("x")
+    assert out["side_tables"] == {"pevs": ["289", "291"], "pam": []}
+    nat = out["national"]
+    assert nat["productionByTable"] == {"289": pytest.approx(12.6), "291": pytest.approx(2.2)}
+    assert set(nat["productionByTable"]) == {t for ts in out["side_tables"].values() for t in ts}
+    assert sum(nat["productionByTable"].values()) == pytest.approx(nat["productionExtractive"])
+    linhas = {u["uf"]: u for u in out["by_uf"]}
+    assert linhas["PA"]["productionByTable"] == {
+        "289": pytest.approx(10.1),
+        "291": pytest.approx(2.2),
+    }
+    # A measured zero (SIDRA '-') is a 0.0 under its table, never an absence.
+    assert linhas["SP"]["productionByTable"] == {"289": pytest.approx(0.5), "291": 0.0}
+    # None exactly where the halves are: AC has no silvicultura (refused), ND is no UF.
+    assert linhas["AC"]["productionByTable"] is None and linhas["ND"]["productionByTable"] is None
+    for uf, linha in linhas.items():
+        assert (linha["productionByTable"] is None) == (linha["productionExtractive"] is None), uf
+        if linha["productionByTable"] is not None:
+            assert sum(linha["productionByTable"].values()) == pytest.approx(
+                linha["productionExtractive"]
+            ), uf
+    recorte = _seam().export_coefficient("x", ("PA",))
+    assert recorte["by_uf"] == [linhas["PA"]]
+    assert recorte["national"]["productionByTable"] == {
+        t: pytest.approx(v) for t, v in linhas["PA"]["productionByTable"].items()
+    }
+
+
+def test_export_coef_producao_por_tabela_de_pesquisa_de_uma_tabela_e_a_metade_ate_o_bit(
+    monkeypatch,
+):
+    """Where a survey has one table — the PAM always; the PEVS of every mass agrupamento but
+    carvão vegetal — that table's figure IS the half: the same terms summed in the same order,
+    the same float (==, not approx), in "Brasil", in each row and in a recorte. The screen draws
+    those 11 agrupamentos from ``productionByTable`` since v1.108.54, and a figure off in its last
+    bit could round apart from the half it replaces. Two codes in the PAM table, and decimals
+    that do not add exactly in binary, make the order matter: summed by UF row instead, the PAM
+    of "Brasil" here would be 1642.62 and not 1642.6200000000001."""
+    _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143", "40144"])
+    anos = range(2000, 2004)
+    _gold_producao(
+        monkeypatch,
+        {
+            ("3404", "289"): {"CE": {y: 0.1 for y in anos}, "PA": {y: 0.7 for y in anos}},
+            ("40143", "5457"): {"CE": {y: 0.2 for y in anos}, "PA": {y: 0.3 for y in anos}},
+            ("40144", "5457"): {"CE": {y: 409.055 for y in anos}, "PA": {y: 1.1 for y in anos}},
+        },
+    )
+    _comex(monkeypatch, {"CE": {y: 2e5 for y in anos}})
+    for escopo in ((), ("CE",)):
+        out = _seam().export_coefficient("x", escopo)
+        assert out["side_tables"] == {"pevs": ["289"], "pam": ["5457"]}, escopo
+        for linha in [out["national"], *out["by_uf"]]:
+            por_tabela = linha["productionByTable"]
+            assert set(por_tabela) == {"289", "5457"}, escopo
+            assert por_tabela["289"] == linha["productionExtractive"], escopo
+            assert por_tabela["5457"] == linha["productionCrop"], escopo
+
+
 # ── export coefficient: by-UF/national restricted to the common year window ────
 
 
@@ -2059,6 +2142,7 @@ def test_export_coef_by_uf_uf_que_nao_exportou_tem_0_exato_com_a_producao_incomp
         "production": None,
         "productionExtractive": None,
         "productionCrop": None,
+        "productionByTable": None,
         "exportV": 0.0,
         "coefPct": 0.0,
         "missing": [{"tabela": "291", "years": [2000, 2001]}],
@@ -2153,6 +2237,7 @@ def test_export_coef_by_uf_pseudo_uf_nao_tem_producao_nem_falta(monkeypatch):
         "production": None,
         "productionExtractive": None,
         "productionCrop": None,
+        "productionByTable": None,
         "exportV": pytest.approx(5.0),
         "coefPct": None,
         "missing": [],
@@ -2267,6 +2352,7 @@ def test_export_coefficient_recorte_sem_exportacao_usa_os_anos_do_pais(monkeypat
                 "production": pytest.approx(4.0),
                 "productionExtractive": pytest.approx(4.0),
                 "productionCrop": 0.0,
+                "productionByTable": {"289": pytest.approx(4.0)},
                 "exportV": 0.0,
                 "coefPct": 0.0,
                 "missing": [],
@@ -2277,6 +2363,7 @@ def test_export_coefficient_recorte_sem_exportacao_usa_os_anos_do_pais(monkeypat
             "ufs": 1,
             "productionExtractive": pytest.approx(4.0),
             "productionCrop": 0.0,
+            "productionByTable": {"289": pytest.approx(4.0)},
             "exportV": 0.0,
             "coefPct": 0.0,
         },
@@ -2400,6 +2487,7 @@ def test_export_coefficient_recorte_producao_incompleta_num_ano_que_vira_zero(mo
         "ufs": 1,
         "productionExtractive": None,
         "productionCrop": None,
+        "productionByTable": None,
         "exportV": pytest.approx(2.0),
         "coefPct": None,
     }
@@ -2576,6 +2664,7 @@ def test_export_coefficient_recorte_sem_exportacao_com_producao_incompleta_fica_
         "ufs": 1,
         "productionExtractive": None,
         "productionCrop": None,
+        "productionByTable": None,
         "exportV": 0.0,
         "coefPct": 0.0,
     }

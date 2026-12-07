@@ -549,6 +549,25 @@ def test_serialize_export_coef_leva_a_janela_e_os_anos_recusados():
     assert "noExports" not in ec
 
 
+def test_serialize_export_coef_leva_a_producao_por_tabela_como_vem():
+    """``productionByTable`` (v1.108.54) rides in ``national`` and in each ``byUf`` row, which
+    the serializer passes as they come: the keys are SIDRA table ids, and a None stays None
+    (a UF refused, a pseudo-code)."""
+    ec = s.serialize_export_coef(
+        {
+            "unit": "mil t",
+            "by_uf": [
+                {"uf": "PA", "productionByTable": {"289": 1.0, "291": 2.0}},
+                {"uf": "AC", "productionByTable": None},
+            ],
+            "national": {"production": 3.0, "productionByTable": {"289": 1.0, "291": 2.0}},
+            "timeseries": [],
+        }
+    )
+    assert ec["national"]["productionByTable"] == {"289": 1.0, "291": 2.0}
+    assert [u["productionByTable"] for u in ec["byUf"]] == [{"289": 1.0, "291": 2.0}, None]
+
+
 def test_serialize_export_coef_leva_os_anos_sem_operacao_do_recorte():
     """A UF recorte takes the country's years (v1.108.41, decided 2026-12-05): the years in
     which it has no export row travel, so the view can say why each is 0% (or a gap)."""
@@ -2788,6 +2807,9 @@ def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
     assert linhas["productionExtractive"] == 90.0
     assert linhas["productionCrop"] == 10.0
     assert linhas["productionExtractive"] + linhas["productionCrop"] == linhas["production"]
+    # And so does the composition by table (v1.108.54): here each survey has one table.
+    assert linhas["productionByTable"] == {"289": 90.0, "5457": 10.0}
+    assert sum(linhas["productionByTable"].values()) == linhas["production"]
     assert linhas["ufs"] == 1
 
     # E sem produção alguma, o nacional também recusa.

@@ -432,9 +432,21 @@ def _faltam(y: int, componentes: list, ufs: tuple = ()) -> list[str]:
     return sorted({c.tabela for c in componentes if not _tem(c.presenca, y, ufs)})
 
 
-def _producao(y: int, componentes: list, ufs: tuple = (), lado: str | None = None) -> float:
+def _tabelas(componentes: list) -> list[str]:
+    """The SIDRA tables of the components, each once (v1.108.54): the keys of
+    ``productionByTable``, which are therefore those of ``side_tables``."""
+    return sorted({c.tabela for c in componentes})
+
+
+def _producao(
+    y: int,
+    componentes: list,
+    ufs: tuple = (),
+    lado: str | None = None,
+    tabela: str | None = None,
+) -> float:
     """The scope's production in ``y`` (mil t): its UFs' quantities, summed over the
-    components (only one survey's, with ``lado``).
+    components (only one survey's, with ``lado``; only one table's, with ``tabela``).
 
     On a complete year (:func:`_faltam` empty) it is the production. In a recorte every
     selected UF then has the year for every component, so nothing is read as zero. In the
@@ -442,10 +454,16 @@ def _producao(y: int, componentes: list, ufs: tuple = (), lado: str | None = Non
     '...') is out of it, and that UF is refused in ``by_uf`` and named on screen. On a year
     incomplete in the scope it is only what was published, a LOWER BOUND of the production
     (:func:`_coeficiente`).
+
+    One table's sum adds the same terms in the same order as its survey's when the survey has
+    no other table (the PAM; the PEVS of every mass agrupamento but carvão vegetal), so the two
+    are the same float to the last bit there.
     """
     total = 0.0
     for c in componentes:
         if lado is not None and c.lado != lado:
+            continue
+        if tabela is not None and c.tabela != tabela:
             continue
         for uf, anos in c.presenca.items():
             if (not ufs or uf in ufs) and y in anos:
@@ -758,7 +776,9 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     and coefficient are then refused (None), and the view names it (v1.108.41) — unless the
     UF exported nothing, whose coefficient is an exact 0% (:func:`_export_coef_by_uf`).
     ``side_tables`` (:func:`_side_tables`) lists the tables each survey has a code in, from
-    which the view names the halves.
+    which the view names the halves. ``national`` and each ``by_uf`` row split the production by
+    those tables too (``productionByTable``, v1.108.54), from the same components and with no
+    read of its own: the composition draws carvão vegetal's extração and silvicultura apart.
 
     A UF recorte takes the country's years and window, and each of its UFs the row it has in
     "Brasil" (:func:`_export_coef_recorte`, decided 2026-12-05); ``no_operation_years`` lists
@@ -1014,6 +1034,18 @@ def _uf_side_mass(componentes: list, uf: str, anos: range, lado: str) -> float:
     return sum((c.presenca[uf][y] for c in componentes if c.lado == lado for y in anos), 0.0)
 
 
+def _uf_table_mass(componentes: list, uf: str, anos: range) -> dict[str, float]:
+    """``{tabela: mil t}``: the mass a UF produced over ``anos`` in each SIDRA table of the
+    components (v1.108.54), under the same condition as :func:`_uf_side_mass`. A table whose
+    survey has no other one sums the terms of that survey's half in its order, so the two are
+    the same float; carvão vegetal's PEVS half is its two tables, the extração (289) and the
+    silvicultura (291), which the view draws apart."""
+    return {
+        t: sum((c.presenca[uf][y] for c in componentes if c.tabela == t for y in anos), 0.0)
+        for t in _tabelas(componentes)
+    }
+
+
 def _uf_known_mass(componentes: list, uf: str, anos: range) -> float:
     """The mass (mil t) the surveys PUBLISHED for a UF over ``anos``, whatever is missing: a
     LOWER BOUND of its production, never the production itself (v1.108.41). Above zero, the
@@ -1062,7 +1094,9 @@ def _export_coef_by_uf(
     ``productionCrop`` (PAM) — because the export side cannot tell the two apart (see
     ``export_coefficient``). Both halves travel to the UI: the composition is separable
     and worth showing, the RATIO is not (all exports ÷ half the production is the very
-    defect that sum fixed).
+    defect that sum fixed). ``productionByTable`` (``{tabela: mil t}``, v1.108.54) splits the
+    same production by SIDRA table, for the composition to draw carvão vegetal's extração (289)
+    and silvicultura (291) apart; a survey of one table has its half there under that table.
 
     Both sides are window-CUMULATIVE: exported-over-window ÷ produced-over-window across
     the SAME ``[y0, y1]``, NOT a single latest-year ratio (that is the snapshot
@@ -1141,6 +1175,9 @@ def _export_coef_by_uf(
         pe = measures.present(_uf_side_mass(componentes, uf, anos, "pevs")) if completa else None
         pc = measures.present(_uf_side_mass(componentes, uf, anos, "pam")) if completa else None
         p = measures.present(pe + pc) if completa else None
+        # The same halves, by table (v1.108.54): an object, not a measure, None where they are.
+        # When it exists every figure in it is a sum of quantities present in every year.
+        por_tabela = _uf_table_mass(componentes, uf, anos) if completa else None
         e = exp_by_uf.get(uf, 0.0)
         # What the coefficient divides by: the production, or, incomplete, the part the surveys
         # published, a lower bound (nothing for a pseudo-code).
@@ -1154,6 +1191,7 @@ def _export_coef_by_uf(
                 "production": p,
                 "productionExtractive": pe,
                 "productionCrop": pc,
+                "productionByTable": por_tabela,
                 "exportV": e,
                 # None, não 0: uma UF sem produção não exporta "0% do que produz" —
                 # o coeficiente NÃO EXISTE para ela. E quem cai aqui é justamente quem
@@ -1196,11 +1234,16 @@ def _export_coef_national(
     ``ufs`` counts the UFs that production sums, the refused ones with a quantity included:
     the screen writes the count beside it, and counting the ``by_uf`` rows with production
     would leave the refused out (carvão vegetal: 14 of the 27 the figure sums).
+
+    ``productionByTable`` (v1.108.54) is the production by SIDRA table, None where the halves
+    are: carvão vegetal's PEVS half is its extração (289) and its silvicultura (291), and the
+    view draws them apart. A table that is its survey's only one sums what that half sums, in
+    the same order (:func:`_producao`).
     """
     anos = range(y0, y1 + 1)
 
-    def soma(lado: str | None = None) -> float:
-        return sum((_producao(y, componentes, uf_codes, lado) for y in anos), 0.0)
+    def soma(lado: str | None = None, tabela: str | None = None) -> float:
+        return sum((_producao(y, componentes, uf_codes, lado, tabela) for y in anos), 0.0)
 
     tp = soma()
     te = sum(d["exportV"] for d in by_uf)
@@ -1221,6 +1264,9 @@ def _export_coef_national(
         # produção (que é separável) sem publicar duas razões (que não são).
         "productionExtractive": soma("pevs") if completa else None,
         "productionCrop": soma("pam") if completa else None,
+        "productionByTable": (
+            {t: soma(tabela=t) for t in _tabelas(componentes)} if completa else None
+        ),
         "exportV": te,
         "coefPct": _coeficiente(exportado, tp, completa),
     }

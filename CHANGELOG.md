@@ -7,6 +7,147 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.54] - 2026-12-07
+
+**A composição do Coeficiente de exportação separa a extração e a silvicultura do carvão
+vegetal.** A produção que o coeficiente soma vinha em duas metades, uma por pesquisa do IBGE: a
+PEVS e a PAM. No carvão vegetal, a metade da PEVS são duas tabelas do SIDRA, a extração vegetal
+(nativa, 289) e a silvicultura (plantada, 291), e a composição desenhava as duas numa série só.
+Agora o servidor manda a produção também por tabela, e a composição desenha uma série para cada
+uma: no Brasil, de 1997 a 2025, 36.793,9 mil t de extração e 128.513,5 mil t de silvicultura. O
+coeficiente continua um só, sobre a soma, porque a alfândega não distingue as duas. Nos outros 11
+agrupamentos de massa cada pesquisa tem uma tabela só, e a composição não muda.
+
+### Alterado
+- **O servidor manda a produção por tabela.** O campo `productionByTable` (`{tabela: mil t}`)
+  entra em `national` e em cada linha de `byUf` do coeficiente (`seam_cross.py`), ao lado das duas
+  metades, que ficam como estão:
+  - vem dos mesmos componentes (código × tabela) que o servidor já lia, sem nenhuma consulta nova;
+  - as chaves são as tabelas de `sideTables`;
+  - é `null` onde as metades são `null`: a UF ou o recorte com a produção recusada, e a origem que
+    não é UF;
+  - numa pesquisa de uma tabela só, a tabela soma os mesmos termos da metade, na mesma ordem, e os
+    dois números saem iguais até o último bit.
+- **A composição desenha uma série por tabela** (`ViewsMultiSource.jsx`):
+  - no carvão vegetal, no Brasil, uma série vira duas e mudam três textos:
+    - o nome da série, "Extração vegetal (nativa) e silvicultura (plantada)", vira dois:
+      "Extração vegetal (nativa)" e "Silvicultura (plantada)";
+    - o título da composição: "Toda a produção vem da extração e da silvicultura" vira "Quanto
+      vem da extração e quanto vem da silvicultura";
+    - a linha de baixo do indicador "Produção considerada": "27 UFs · só extração e
+      silvicultura" vira "extração 36.793,9 · silvicultura 128.513,5 mil t". É a forma de duas
+      parcelas que a castanha-de-caju já usa, sem a contagem de UFs (decidido em 2026-12-07);
+  - a extração fica com a cor que a metade da PEVS tinha e a lavoura com a da PAM; a silvicultura
+    ganha a sua (ocre, `--viz-3`);
+  - a legenda da composição e a nota do mapa não mudam: falam do que o IBGE mede em cada pesquisa;
+  - nos recortes de UF do carvão, a barra vira duas parcelas, e a linha do indicador muda da mesma
+    forma. No AP a silvicultura é zero em todos os anos (linhas "-" do SIDRA): a parcela sai
+    "0,0", nunca "—";
+  - sem o campo, numa carga de um servidor anterior, a tela desenha as metades, como antes.
+- **No indicador "Produção considerada", nenhuma massa acima de zero se lê zero** (a regra da
+  v1.108.28). As parcelas da linha de baixo têm uma casa decimal, e o total nenhuma. Quando essas
+  casas arredondam a massa para zero, ela ganha as casas que o primeiro algarismo significativo
+  pede. Um zero medido continua zero. No carvão nenhuma parcela cai nesse caso: a menor acima de
+  zero é a silvicultura do MT, 5,2 mil t. Em outros agrupamentos caem, medido na produção em
+  2026-12-07:
+  - em 5 recortes de UF, uma parcela da linha de baixo saía "0,0": açaí no MT (extração, 0,019
+    mil t) e no RJ (lavoura, 0,008); castanha-de-caju no AM (0,017), no CE (0,043) e em GO
+    (0,016), as três da extração. Agora saem "0,02", "0,008", "0,02", "0,04" e "0,02";
+  - em 12 recortes, o total saía "0 mil t": açaí no MT, em PE, no RJ e no RN; castanha-de-caju
+    no AM, no ES, em GO e em RR; castanha-do-pará em MG e no TO; soja na PB e no RN. O menor é a
+    castanha-do-pará no TO, 0,002 mil t, que agora sai "0,002 mil t".
+
+  O texto que aparece ao passar o mouse sobre a barra já seguia a regra (`ptBrHoverNumber`) e
+  não muda.
+
+### Testes
+- pytest, 3 testes novos:
+  - `test_webapi_seam.py`, 2:
+    - o carvão vegetal com as duas tabelas, em quatro origens: o PA com as duas acima de zero,
+      SP com a silvicultura zero, o AC com a produção recusada e uma origem que não é UF. O
+      Brasil sai {289: 12,6; 291: 2,2}, cada UF com a sua divisão, o recorte do PA igual à linha
+      do PA no Brasil, e o campo é `null` exatamente onde as metades são `null`;
+    - uma pesquisa de uma tabela só, com dois códigos da PAM na mesma tabela, no Brasil e no
+      recorte do CE: a parcela da tabela e a metade saem iguais com `==`, até o último bit.
+      Somada pelas linhas de UF, a PAM do Brasil daria 1642,62, e não 1642,6200000000001; por
+      isso o servidor soma os mesmos termos da metade, na mesma ordem;
+  - `test_webapi_serializers.py`, 1: o serializador entrega o campo como vem.
+- 6 testes ajustados: os 5 do coeficiente que comparam a linha inteira ganharam a chave nova, e o
+  teste nacional do serializador confere que as tabelas somam a produção.
+- vitest, 8 testes novos:
+  - `ViewsMultiSource.cov.test.jsx`, 7:
+    - o carvão no Brasil: as duas séries, as suas cores e os três textos;
+    - o recorte do AP, com a silvicultura "0,0";
+    - as parcelas pequenas (GO e CE), com o campo e sem ele;
+    - as três formas que não mudam (açaí e castanha-de-caju, castanha-do-pará, soja): tudo
+      igual ao desenho das metades, menos o nome interno da série;
+    - o recorte com a produção recusada;
+  - `proseListGuard.test.jsx`, 1: o título por tabela passa por `window.listaComE`.
+- Contraprovas com o código de antes (o do #647, 2d7aebe), trocando um arquivo de código de cada
+  vez e rodando os testes desta versão:
+  - com o `seam_cross.py` de antes, 8 reprovam: os 2 testes novos do servidor e o nacional do
+    serializador, por falta da chave, e os 5 ajustados, porque a linha não a traz. O teste novo
+    do serializador passa nos dois: o serializador não muda, e o teste trava a passagem do campo;
+  - com o `ViewsMultiSource.jsx` de antes, reprovam exatamente os 8 testes novos, e os 87 antigos
+    dos dois arquivos passam.
+- pytest: 2.830 passando (15 pulados no Windows, que só rodam no Linux), os 2.827 do #647 mais os
+  3 novos. A cobertura total fica em 99,35% (mínimo 98%), e as 10 linhas alteradas de
+  `seam_cross.py` que a cobertura mede estão todas cobertas. vitest: 3.002 passando em 122
+  arquivos, os 2.994 do #647 mais os 8 novos, contados por arquivo (9 → 10 e 78 → 85). A
+  cobertura fica acima dos mínimos (91,38% das instruções, 83,83% dos ramos, 90,22% das funções,
+  93,6% das linhas), e as 19 linhas alteradas que a cobertura mede estão todas cobertas.
+  `npm run lint`, `npm run build`, `ruff check`, `ruff format --check` e `uv lock --check`
+  passam, e as duas varreduras editoriais (`editorialGuard.test.js` e
+  `tests/test_editorial_guard.py`) também.
+
+### Validação
+- **Na produção**, em 2026-12-07, só leitura, pelas rotas reais (cliente de teste do Flask), 43
+  cargas: o catálogo, o coeficiente dos 12 agrupamentos de massa no Brasil, os 27 recortes de UF
+  do carvão vegetal e três recortes da castanha-de-caju (CE, GO e AM, os das parcelas pequenas).
+  Primeiro com o servidor de antes (2d7aebe), das 12h28 às 12h29 UTC; depois com o deste ramo,
+  das 12h30 às 12h31. O servidor do `main` é o de 2d7aebe: nenhum arquivo de `src/` mudou entre
+  os dois.
+  - As consultas são as mesmas: 76 de cada lado, com o mesmo texto de SQL (comparado pelo hash
+    gravado), na mesma ordem. As 76 do segundo lado vieram todas do cache do BigQuery, que só
+    serve uma consulta idêntica, com os mesmos parâmetros.
+  - Tirado o `productionByTable`, as 43 cargas são iguais byte a byte. O catálogo não muda, e as
+    42 do coeficiente só ganham o campo.
+  - O campo, em 424 lugares (o Brasil e cada linha de UF das 42 cargas), é `null` em 71,
+    exatamente onde as metades são `null`. Nas pesquisas de uma tabela só, 370 parcelas são
+    iguais à metade até o último bit. No carvão, as 43 somas das duas tabelas dão a metade da
+    PEVS, com diferença abaixo de 1e-9, a da ordem da soma.
+- **O carvão vegetal**, 1997–2025: no Brasil, 36.793,9 mil t de extração e 128.513,5 mil t de
+  silvicultura (77,7% da soma). 14 UFs têm a produção completa e acima de zero. As 12 maiores
+  formam as barras (MG, MA, MS, BA, PA, GO, PR, SP, RS, ES, MT e SC), todas com as duas tabelas
+  acima de zero. Fora das barras ficam o CE (296,5 e 30,5 mil t) e o AP (23,6 e 0). 13 UFs têm a
+  produção recusada, porque falta algum ano em alguma das tabelas. Em MG, 5.971,9 e 104.982,4
+  mil t.
+- **O CSV não muda**: a perspectiva não tem exportação. O Coeficiente de exportação não declara
+  `exportable` no registro (`views.js`), e o botão "Exportar CSV" não aparece nela
+  (`window.canExportView`). Esta versão não toca o registro, o `AppShell.jsx` nem o
+  `csvExport.js`.
+- **Leitura de tela**, pendente: seis cenas, com o `main` ao lado deste ramo, cada um com o seu
+  servidor, contra a produção. São o carvão no Brasil (uma série vira duas e mudam três textos),
+  em MG e no AP; a castanha-de-caju e a soja no Brasil, onde nada muda; e a castanha-de-caju no
+  CE, a da parcela pequena.
+
+### Custo (BigQuery)
+- A medida do plano faturou 10 MiB, numa consulta. A busca das cargas faturou 480,0 MiB do lado
+  de antes (76 consultas, 28 achadas no cache) e nada do lado de depois (as 76 no cache).
+  Nenhuma consulta nova ou alterada: o campo sai do que o servidor já lia.
+
+### Notas
+- **A lista de campos anuláveis não muda.** O plano previa acrescentar `productionByTable` a
+  `CAMPOS_ANULAVEIS` (`absenceGuard.test.js`). Não foi preciso: a lista é derivada do servidor
+  (`tests/test_absence_contract_fields.py`) e só reúne números que podem faltar. `productionByTable`
+  é um objeto, e cada número dentro dele existe sempre que o objeto existe. A tela o lê com
+  `?? null`.
+- **Achado vizinho, fora desta versão.** Na tabela "UFs por coeficiente" do carvão no Brasil, 5
+  dos 10 coeficientes saem "0,0%" sem ser zero: SP 0,019%, PA 0,011%, SC 0,0095%, MS 0,0095% e MA
+  0,0004%. Na mesma tabela, o exportado de SC, 0,039 mil t, sai "0,0". É a regra da v1.108.28
+  numa razão que esta versão não toca. O indicador "UF mais interna" (MT, "0,0% exportado") está
+  certo: o MT não registrou exportação no período.
+
 ## [1.108.48] - 2026-12-07
 
 **As listas em prosa do painel saem de uma função só.** Quatro funções escreviam a lista do
