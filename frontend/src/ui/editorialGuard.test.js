@@ -280,7 +280,7 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     ['Corrigido pela inflação do Brasil (IPCA) e convertido pelo câmbio de hoje. ', 'câmbio de hoje'],
     ['As colunas val_real_* trazem os valores a preços de hoje, para comparar anos diferentes.', 'de hoje (moeda)'],
     ['Os valores foram trazidos a valor presente pelo IPCA', 'valor presente'],
-    // Os textos que a v1.108.51 trocou, congelados: o jargão da cópia bruta e o "grão" do modelo
+    // Os textos que a v1.108.52 trocou, congelados: o jargão da cópia bruta e o "grão" do modelo
     // de dados, que neste painel é palavra de produto ("Soja (em grão)").
     ['Cópia fiel do IBGE/SIDRA (PEVS), append-only, todas as colunas como texto.', 'append-only'],
     ['Este banco tem grão geográfico apenas por UF, então não há raio-x municipal aqui.', 'grão (dados)'],

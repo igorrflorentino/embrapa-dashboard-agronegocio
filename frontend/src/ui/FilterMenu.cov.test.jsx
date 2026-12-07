@@ -687,9 +687,9 @@ describe('FilterMenu — Aplicar sem mudanças devolve a mesma geografia', () =>
   });
 });
 
-// ── País declarante (v1.108.51) ──────────────────────────────────────────────────────────
+// ── País declarante (v1.108.52) ──────────────────────────────────────────────────────────
 // The UN COMTRADE country filter said "País reporter" and counted "2 reporters" until
-// v1.108.51, when Igor chose "país declarante", one term everywhere. The count is a template
+// v1.108.52, when Igor chose "país declarante", one term everywhere. The count is a template
 // literal with no Portuguese marker, which the editorial sweep's extraction skips: this
 // group is what keeps it in Portuguese.
 describe('FilterMenu — o país declarante do UN COMTRADE', () => {

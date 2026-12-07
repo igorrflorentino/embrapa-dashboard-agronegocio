@@ -178,7 +178,7 @@ describe('ViewTerritoryProfile — declaring what the banco cannot answer', () =
     const nota = container.querySelector('.na-note').textContent;
     expect(nota).toContain('Este banco só tem dados por UF, então não há raio-x municipal aqui.');
     // On this panel "grão" is a product word ("Soja (em grão)"): the data model says what the
-    // table HAS ("dados por UF"), the wording decided in #634 (v1.108.51).
+    // table HAS ("dados por UF"), the wording decided in #634 (v1.108.52).
     expect(nota).not.toMatch(/grão/);
     // No município option at all — offering one that returns nothing would read as
     // "this state has no municípios producing", which is a different claim.

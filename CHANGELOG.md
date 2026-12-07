@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.51] - 2026-12-07
+## [1.108.52] - 2026-12-07
 
 **Três termos que o pesquisador lia sem o modelo de dados por trás saem da tela, e o vocabulário
 editorial passa a recusá-los.**
