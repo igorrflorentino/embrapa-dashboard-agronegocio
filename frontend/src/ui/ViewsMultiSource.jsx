@@ -63,6 +63,21 @@ const msMassa = (v, d = 1) => {
   if (!Number.isFinite(v) || v === 0 || /[1-9]/.test(txt)) return txt;
   return msNum(v, Math.min(20, Math.ceil(-Math.log10(Math.abs(v)))));
 };
+// An export coefficient (`coefPct`, already a percentage: pctBR's unit) with `d` decimals, through
+// window.fmtPctPart (v1.108.54): one above zero never reads as zero, since below 1% it keeps the
+// first significant digit (window.fmtPctSig's rule), and one short of 100% never reads as the
+// whole (window.fmtPctCum's). From 100% on it is msPct, which separates the thousands: a
+// coefficient may pass the whole (processed forms, re-exports, stock). A measured zero stays
+// "0,0%". Measured on prod 2026-12-07: carvão vegetal's ranking read "0,0%" for five UFs above
+// zero, from São Paulo (0,019%) down to Maranhão (0,0004%).
+const msCoef = (v, d = 1) => (Number.isFinite(v) && v < 100
+  ? window.fmtPctPart(v / 100, d) : msPct(v, d));
+// The same rule on the map's tiles and in its legend's ranges, in the whole percentages the map
+// writes (BrazilTileMap's `fmt`, which hands over the map's own formatter for the rest). The
+// caption used to warn that a coefficient below 0,5% reads 0 there: carvão vegetal's map wrote 0
+// on ten UFs above zero, Minas Gerais (0,08%) among them.
+const coefNoMapa = (v, doMapa) => (Number.isFinite(v) && v < 100
+  ? window.fmtPctPart(v / 100, 0).slice(0, -1) : doMapa(v));
 
 // ── (1) Export coefficient ──────────────────────────────────────────────────
 
@@ -587,19 +602,19 @@ function ViewExportCoef() {
 
       <div className="kpi-row">
         <window.KpiCardSpark label={uf ? `Coeficiente · ${uf}` : 'Coeficiente nacional'}
-          value={data.national.coefPct == null || recorteAbaixoDoPiso ? '—' : msPct(data.national.coefPct)}
+          value={data.national.coefPct == null || recorteAbaixoDoPiso ? '—' : msCoef(data.national.coefPct)}
           sub={recorteAbaixoDoPiso
             ? `acumulado ${coefWindow} · produção pequena demais para a fração representar `
               + (estados.length > 1 ? 'o recorte' : 'a UF')
             : `acumulado ${coefWindow} · do produzido vai p/ exportação`} />
         <window.KpiCardSpark label="UF mais exportadora" value={top?.uf || '—'}
-          sub={top ? `${msPct(top.coefPct)} da produção` : semPrimeiraUF({
+          sub={top ? `${msCoef(top.coefPct)} da produção` : semPrimeiraUF({
             uf,
             fora: data.byUf.filter((u) => (u.missing || []).length).length,
             abaixo: floor.dropped.length,
           })} />
         {ranked.length > 1
-          ? <window.KpiCardSpark label="UF mais interna" value={bottom?.uf || '—'} sub={bottom?.coefPct == null ? '—' : `${msPct(bottom.coefPct)} exportado`} />
+          ? <window.KpiCardSpark label="UF mais interna" value={bottom?.uf || '—'} sub={bottom?.coefPct == null ? '—' : `${msCoef(bottom.coefPct)} exportado`} />
           : <window.KpiCardSpark label="UF mais interna" value="—"
               sub={semSegundaUF({
                 uf, nUfs, umNoRanking: ranked.length === 1,
@@ -634,7 +649,7 @@ function ViewExportCoef() {
       <window.MaterialityFloorNote
         dropped={floor.dropped}
         valueKey="production"
-        fmt={(v) => msNum(v, v < 1 ? 3 : 1) + ' mil t'}
+        fmt={(v) => msMassa(v, v < 1 ? 3 : 1) + ' mil t'}
         floor={window.PRODUCAO_FLOOR}
         floorRel={Number.isFinite(floor.total) ? floor.total * window.PRODUCAO_FLOOR.minShare : null}
         titulo="Fora do ranking por produção"
@@ -663,14 +678,13 @@ function ViewExportCoef() {
             ...u,
             coefPct: comparavel.has(u.uf) || u.coefPct === 0 ? u.coefPct : null,
           }))}
-          valueKey="coefPct" label="% exportado" />
+          valueKey="coefPct" label="% exportado" fmt={coefNoMapa} />
         <p className="caption" style={{ padding: '10px 4px 2px' }}>
           O coeficiente compara o <strong>peso exportado</strong> (MDIC) com a{' '}
           <strong>massa produzida</strong> (IBGE) dos mesmos produtos
           <SomaNoMapa metades={metades} />. Pode passar
           de <strong>100%</strong> quando o estado exporta formas processadas, reexporta
-          ou usa estoque de anos anteriores — não é erro. No mapa, valores abaixo de 0,5%
-          aparecem arredondados como 0.
+          ou usa estoque de anos anteriores — não é erro.
         </p>
       </div>
 
@@ -701,9 +715,9 @@ function ViewExportCoef() {
               {ranked.slice(0, 10).map(u => (
                 <tr key={u.uf}>
                   <td>{u.name} <small style={{ color: 'var(--fg-3)' }}>{u.uf}</small></td>
-                  <td className="num tnum">{msNum(u.production, 1)}</td>
-                  <td className="num tnum">{msNum(u.exportV, 1)}</td>
-                  <td className="num tnum" style={{ color: 'var(--embrapa-green-darker)', fontWeight: 600 }}>{msPct(u.coefPct)}</td>
+                  <td className="num tnum">{msMassa(u.production, 1)}</td>
+                  <td className="num tnum">{msMassa(u.exportV, 1)}</td>
+                  <td className="num tnum" style={{ color: 'var(--embrapa-green-darker)', fontWeight: 600 }}>{msCoef(u.coefPct)}</td>
                 </tr>
               ))}
             </tbody>
