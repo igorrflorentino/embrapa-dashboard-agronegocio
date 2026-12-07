@@ -167,7 +167,8 @@
   /** Is anything counted in this row (either total)? A PRESENCE test for "UFs cobertas";
    *  it never adds the two totals into a figure. */
   function hasCount(row) {
-    return (row.q_count_stock || 0) > 0 || (row.q_count_flow || 0) > 0;
+    // Either total can arrive null (absent), and `null > 0` is false, as `0 > 0` was.
+    return row.q_count_stock > 0 || row.q_count_flow > 0;
   }
 
   /** The CSV column of a drawable group, named by what it counts: `efetivo_cabecas` for

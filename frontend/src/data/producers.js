@@ -191,7 +191,7 @@ window.geoYearly = function geoYearly(bancoId, summary) {
   const data = get(key);
   if (data) {
     return {
-      rows: Array.isArray(data.ufYearly) ? data.ufYearly : [],
+      rows: basketGridRows(bancoId, data),
       priceBase: data.priceBase || null,
       loading: false,
       loadError: null,
@@ -200,6 +200,19 @@ window.geoYearly = function geoYearly(bancoId, summary) {
   const loadError = errorOf(key);
   return { rows: null, priceBase: null, loading: !loadError, loadError };
 };
+
+// The basket cube's rows, with the banco's rule for a family a UF-year does not carry
+// (decorate.applyOperationCensus, the one the snapshot's grids get): a COMEX basket of soja
+// and timber reads 0 m³ for a UF that exported only soja, and a survey's basket reads it absent.
+// Memoized per response so every render gets the same array, as it got the raw one.
+const basketGrids = new WeakMap();
+function basketGridRows(bancoId, data) {
+  if (!Array.isArray(data.ufYearly)) return [];
+  if (!basketGrids.has(data)) {
+    basketGrids.set(data, window.applyOperationCensus(bancoId, [data.ufYearly])[0]);
+  }
+  return basketGrids.get(data);
+}
 
 // The basket cube's cache key, with its fetch ensured — null for a banco with no geo grain, and
 // for an empty basket, which has no row anywhere (basketIsEmpty).

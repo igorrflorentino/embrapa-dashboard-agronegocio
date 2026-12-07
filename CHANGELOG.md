@@ -7,6 +7,183 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.45] - 2026-12-06
+
+**Uma família de quantidade que o lugar não tem deixa de aparecer como zero, e o zero do COMEX
+diz por que é zero.** Cada leitor separa a quantidade por família (massa, volume, contagem) com
+`sum(case when family = … then qty_base end)`, e essa soma é nula num grupo (uma UF-ano, um
+município-ano, um ano) sem nenhum produto da família, embora nenhuma linha da base analítica
+tenha a quantidade nula. O `_num` do servidor transformava esse nulo em 0, e a Geografia punha o
+lugar em "Quantidade zero em ANO", com a regra "A fonte as registra com quantidade zero", o que a
+fonte nunca escreveu. Medido na produção em 2026-12-04, só leitura, pelas rotas reais:
+- a PAM, que não tem produto medido em volume, mandava volume 0 nas 1.403 UF-anos e nos 52 anos
+  da série nacional;
+- o COMEX mandava volume 0 em 251 das 868 UF-anos (em 2026: MA, PI, DF, SE e PB, que exportaram,
+  e nada medido em m³) e as duas contagens 0 em toda linha, porque os seus leitores nem têm essas
+  colunas;
+- uma cesta do PEVS com açaí e madeira em tora mandava massa 0 em 34 das 1.078 UF-anos (DF de 1986
+  a 2016 e RJ de 2013 a 2015, com madeira e sem açaí) e em 8 dos 5.244 município-anos do Pará
+  (Santa Maria das Barreiras em 2024 entre eles), indistinguíveis dos 1.621 zeros que a fonte
+  escreveu no mesmo cubo.
+
+O cliente também criava zeros sozinho: as somas por UF (`sumStates`), o cubo municipal somado à UF
+(`rollupMuniCubeToUf`), a série nacional e as regiões começavam as quantidades em 0. Um ano sem
+linha nenhuma saía com o valor em lacuna e a quantidade em 0.
+
+### Corrigido
+- **O servidor manda nula a família que o grupo não tem.** `_uf_data`, `_uf_yearly`,
+  `_municipio_yearly`, `_overview_ts` e `_count_totals` trocam o `_num` pelo `_measure_scaled`, e
+  `seam._with_overview_quantities` soma os produtos de cada ano com `min_count=1` (no pandas, a
+  soma de um ano todo vazio é 0). No `/api/product-uf`, o `q_count` é a soma das contagens
+  presentes: um produto de outra família não tem contagem, o que é diferente de ter contagem 0. Um
+  zero que a fonte escreveu continua 0.
+- **O que a falta quer dizer depende do banco, e o painel decide isso num lugar só.**
+  - Família fora da cesta ou do banco: nula no servidor, célula vazia no CSV, métrica não
+    oferecida. Nunca 0.
+  - Nas pesquisas do IBGE (PEVS, PAM e PPM), um lugar com linha e sem a família está sem dado. A
+    Geografia o põe em "Sem dado em ANO", com a regra "A fonte não traz a quantidade para ela nesse
+    ano". Um ano sem linha nenhuma também: nas somas por UF e no cubo municipal somado à UF, a
+    quantidade fica em lacuna, como o valor.
+  - O COMEX registra toda exportação. Nele, uma UF-ano com operações e nenhuma de produto da
+    família tem quantidade zero. A camada de dados aplica a regra uma vez (`applyOperationCensus`,
+    em `decorate.js`, ligada por `recordsEveryOperation` em `bancos.js`), só nas famílias que
+    alguma linha da mesma grade mede, e marca o lugar em `noOperation`. A Geografia, no nível das
+    UFs, o põe numa lista própria. No Nordeste, volume, 2026: "Nenhuma operação registrada em 2026
+    (parcial): MA, PB, PI, SE. A fonte registra toda operação, e nenhuma operação delas nesse ano é
+    de produto medido em volume. A quantidade é zero, por isso não entram no ranking." Uma UF-ano
+    sem linha nenhuma fica em lacuna na quantidade, como já fica no valor.
+  - A regra "A fonte as registra com quantidade zero" fica só para o zero que a fonte escreveu (o
+    `-` do SIDRA, ou uma linha do COMEX com 0 m³).
+- **O contrato diz isso.** `docs/frontend_data_contract.md` (§3.2 e §3.4): as quantidades podem
+  vir nulas, a falta de uma família é decidida pelo banco no cliente, e o volume do COMEX existe
+  (positivo em 616 UF-anos), ao contrário do que o §3.2 dizia.
+- Medido na produção em 2026-12-05, só leitura, com o mesmo roteiro nos dois códigos: o servidor
+  de cada um respondeu pelas rotas reais, e o painel de cada um leu essas respostas.
+  - O que o servidor manda (nulo / zero / positivo):
+
+    | rota | campo | antes | agora |
+    |---|---|---|---|
+    | `/api/snapshot` PAM | volume nas 1.403 UF-anos, nas 27 UFs e nos 52 anos | 0 | nulo |
+    | `/api/snapshot` COMEX | volume nas UF-anos | 252 zeros | 251 nulos e 1 zero que a fonte escreveu |
+    | `/api/snapshot` COMEX | massa nas UF-anos | 20 zeros | 5 nulos (MN 1997 e 2011, RE 2003 e 2010, RR 2002) e 15 zeros |
+    | `/api/snapshot` COMEX, PEVS e PAM | a contagem sem produto daquela natureza: as duas no COMEX e no PEVS, a do rebanho na PAM | 0 em toda linha | nula |
+    | `/api/geo-yearly` | a família fora da cesta (PAM soja, PEVS açaí, PEVS madeira, PPM leite, PPM bovino, COMEX soja) | 0 em 100% das linhas | nula em 100% |
+    | `/api/geo-yearly` PEVS açaí + madeira | massa nas 1.078 UF-anos | 795 zeros | 34 nulos e 761 zeros |
+    | `/api/municipio-yearly` PEVS açaí + madeira, os 144 municípios do PA | massa nos 5.244 município-anos | 1.629 zeros | 8 nulos e 1.621 zeros |
+    | `/api/product-uf` | as outras famílias, e o `q_count` de produto não contado | 0 nas 27 UFs | nulos |
+
+    Os zeros que a fonte escreveu são os mesmos nos dois códigos, campo a campo, e o snapshot do PPM
+    (`/api/snapshot`) não muda.
+  - O que o painel mostra:
+
+    | onde | antes | agora |
+    |---|---|---|
+    | Geografia do COMEX, Nordeste, volume, 2026 | "Quantidade zero em 2026 (parcial): MA, PB, PI, SE. A fonte as registra com quantidade zero, por isso não entram no ranking." | a lista "Nenhuma operação registrada", acima; as barras (CE, AL, BA, PE, RN) não mudam |
+    | Geografia do COMEX, Centro-Oeste, volume, 2026 | DF em "Quantidade zero" | DF em "Nenhuma operação registrada" |
+    | CSV da série agregada da PAM, `qtd_volume_m3` | 0 nas 52 linhas | vazia nas 52 |
+    | PEVS, açaí + madeira, DF, massa | 0 de 1986 a 2016 (31 anos) | lacuna nos 31; de 2017 em diante, o 0 que a fonte escreveu |
+    | PEVS, açaí + madeira, Santa Maria das Barreiras (PA), massa | 0 de 2017 a 2025; nos anos sem linha (2017, 2022 e 2025 nesse trecho), também volume 0 ao lado do valor em lacuna | lacuna |
+    | PEVS, açaí + madeira, Mojuí dos Campos (PA), 1986–2012 | valor em lacuna, massa e volume 0 | os três em lacuna |
+
+  - A Geografia foi lida pelo componente real, sobre as UFs que o `applyFilters` de cada código
+    montou com o snapshot real, e depois numa prévia local, no navegador, em 2026-12-06 (ver
+    Validação). Os roteiros e as respostas estão na pasta de notas das sessões, no computador
+    local (`num_quantidades/`).
+- O dbt não muda: o merge publica o painel e o servidor, sem reconstruir a base analítica.
+
+### Testes
+- pytest, 11 testes novos em `tests/test_quantity_absence.py`:
+  - a série nacional: o ano sem produto da família e o banco sem a coluna dão nulo, e um 0 medido
+    continua 0;
+  - as três grades (as UFs no ano do mapa, UF × ano e o cubo municipal), o leitor sem colunas de
+    contagem (o COMEX) e o zero medido na grade;
+  - o `q_count` do `/api/product-uf`, em quatro casos: rebanho, produção contada, rebanho em zero e
+    produto de outra família;
+  - uma guarda pela árvore sintática: nenhum campo de quantidade do contrato passa pelo `_num` no
+    `serializers.py`, com a contraprova da própria guarda.
+- Sete testes que fixavam o zero passam a pedir o nulo: seis em `test_webapi_serializers.py`
+  (`test_uf_data_null_family_quantity_is_zero` vira `…_is_absent`) e um em `test_geo_subregions.py`,
+  que ganha a conferência do zero medido.
+- vitest, 19 testes novos:
+  - `quantityAbsence.test.js` (16, arquivo novo): a regra do COMEX na camada de dados (as famílias
+    que a grade mede, o zero com `noOperation`, o zero que a fonte escreveu, as pesquisas
+    intocadas), a mesma regra no cubo da cesta, e as somas do `applyFilters` (a série nacional, a
+    família fora da cesta, o recorte de UF, o ano sem linha, a região, o cubo municipal somado à UF
+    e a marca levada ao ano do mapa);
+  - `ViewGeography.cov.test.jsx` (3): a lista própria, separada do zero que a fonte escreveu; o
+    ano parcial e o plural; a marca é da família (na massa, a mesma UF entra no ranking).
+- `dataFilters.test.js`: o cubo de cesta vazio dá massa nula, não 0.
+- A varredura (`absenceGuard.test.js`): `CAMPOS_ANULAVEIS` ganha `q_count_stock` e
+  `q_count_flow`, e as quatro permissões de `GRADE_SOMA_NUMEROS` saem, porque o servidor deixou de
+  mandar número ali. Sobre o código do `main`, ela acha 11 lugares: o cubo municipal somado à UF
+  (`dataFilters.js` L107–111), as somas por UF (L429–432), as contagens das regiões (L708–709) e o
+  `hasCount` (`countUnits.js` L170).
+- Contraprova com o código do `main` (os testes desta versão sobre o `src/` e o `frontend/src/` de
+  lá):
+  - pytest: 13 reprovam, os 6 novos que descrevem a mudança e os 7 alterados. Os 5 novos que passam
+    guardam o que não muda: o zero medido, as contagens presentes somadas e a contraprova da guarda.
+  - vitest: 18 reprovam nos quatro arquivos. São 14 dos 16 novos de `quantityAbsence.test.js`
+    (passam o snapshot e o cubo de uma pesquisa, deixados como o servidor os mandou), 2 dos 3 da
+    Geografia (passa o da massa), o de `dataFilters.test.js` e a varredura.
+- vitest: 2.647 passando em 115 arquivos (19 a mais que no `main`, que tem 2.628 em 114), com a
+  cobertura acima dos mínimos (90,21% das instruções, 82,09% dos ramos, 88,69% das funções,
+  92,60% das linhas), numa rodada só. pytest: 2.696 passando (15 pulados no Windows, que só rodam
+  no Linux), 11 a mais que no `main`, com cobertura de 99,33% e o `serializers.py` e o `seam.py` em
+  100%. `npm run lint`, `npm run build`, `uv lock --check`, `ruff check` e `ruff format --check`
+  passam.
+
+### Validação
+- Lido numa prévia local em 2026-12-06, com o código deste branch (075b553) ao lado do `main`
+  (d98ab12), cada um com o seu servidor, contra a produção (só leitura) entre 19h15 e 19h40 UTC,
+  sem build no meio. Cada cena trazia, escritos antes da leitura, o que se esperava ler nos dois
+  lados e quantas leituras mudam: as quatro conferiram. O texto inteiro da tela e os pontos dos
+  gráficos também foram comparados, e nada mudou fora do que foi contado. Os dois arquivos CSV
+  foram comparados célula a célula.
+
+  | onde | antes | agora | mudam |
+  |---|---|---|---|
+  | Geografia do COMEX, Nordeste, volume, 2026 (parcial) | "Quantidade zero em 2026 (parcial): MA, PB, PI, SE. A fonte as registra com quantidade zero, por isso não entram no ranking." | "Nenhuma operação registrada em 2026 (parcial): MA, PB, PI, SE. A fonte registra toda operação, e nenhuma operação delas nesse ano é de produto medido em volume. A quantidade é zero, por isso não entram no ranking."; as barras (CE, AL, BA, PE, RN), iguais | 1 |
+  | Geografia do COMEX, Centro-Oeste, volume, 2026 (parcial) | "Quantidade zero em 2026 (parcial): DF. A fonte a registra com quantidade zero, por isso não entra no ranking." | "Nenhuma operação registrada em 2026 (parcial): DF. A fonte registra toda operação, e nenhuma operação dela nesse ano é de produto medido em volume. A quantidade é zero, por isso não entra no ranking."; as barras (MT, MS, GO), iguais | 1 |
+  | Visão geral da PAM, de 1974 a 2025, CSV da série agregada | `qtd_volume_m3` com 0 nas 52 linhas | vazia nas 52; as outras colunas e a tela, iguais | 52 células |
+  | Visão geral do PEVS, DF, açaí e madeira em tora, de 1986 a 2025, CSV da série agregada | `qtd_massa_t` com 0 nas 40 linhas | vazia de 1986 a 2016 (31 linhas); de 2017 em diante, o 0 que a fonte escreveu; as outras colunas e a tela, iguais | 31 células |
+
+  - As duas cenas da Geografia foram lidas primeiro com o endereço só com a região (`rg=`), sem
+    os estados (`st=`). Assim a tela mostra a região no caminho de navegação, mas os números são
+    os do Brasil: o ranking lia SC, RS, PR, MT, PA, SP, RO, AM, MS e ES, e a lista, "DF, MA, PB,
+    PI, SE", nas duas regiões. A frase mudou do mesmo jeito. Ao escolher uma região, o painel
+    escreve os dois (`enterRegion`, em `geoDrill.js`), e as duas cenas foram relidas assim: são
+    as da tabela. O endereço só com a região fica para um PR pequeno, fora desta mudança.
+  - As leituras dos dois lados, uma por cena e lado, e os quatro arquivos CSV estão na pasta de
+    notas das sessões, no computador local.
+
+### Notas
+- **A regra do zero é só do COMEX.** No UN COMTRADE um registro pode trazer o valor sem a
+  quantidade (3,87% das transações não têm peso líquido), então a falta continua ausência.
+- **O limite desta leitura, mantido de propósito.** A regra do COMEX só alcança a UF-ano que tem
+  linha. Uma UF-ano sem linha nenhuma não está na grade e continua em lacuna, no valor e na
+  quantidade. No COMEX essa leitura é conservadora: se outra UF exportou a cesta naquele ano, o
+  código existia, e a UF sem linha não exportou nada. Tratar esse caso como zero mudaria também o
+  valor e desfaria, no COMEX, parte da lacuna que os gráficos de linha (#631) e o Comparativo entre
+  territórios (#635) passaram a mostrar no ano sem registro. É a mesma pergunta do mês sem linha
+  na Sazonalidade e tendências, onde o mapa de calor escreve 0 e o Perfil sazonal médio deixa o
+  ano de fora. Uma regra única para o COMEX está em aberto.
+- **Outro limite: a família é decidida pela grade inteira, não pelo período de cada código.** A
+  camada de dados (`quantityKeysPresent`) e a série nacional (`censusKeys`) olham todos os anos
+  juntos para saber quais famílias a grade mede. No snapshot do COMEX, 43 dos 55 códigos medidos
+  em volume e 27 dos 63 medidos em massa têm período mais curto que os 30 anos da série: o
+  44032000 vai até 2016, e o 44031100 começa em 2017. Numa cesta que mistura famílias, um ano fora
+  do período dos códigos de uma família lê 0, com "Nenhuma operação registrada". Isso é verdade
+  para os códigos da cesta, mas o produto pode ter saído por um código anterior. Nas leituras
+  medidas nenhuma célula muda: sem cesta, há massa e volume em alguma UF em cada um dos 30 anos,
+  e a cesta de soja não tem volume. Antes desta versão, esses lugares já apareciam com 0, sob "a
+  fonte as registra com quantidade zero", então nada piora. O período de cada código fica para a
+  mesma decisão da regra única do COMEX.
+- **A varredura não vê a soma crua.** Ela procura `|| 0`, `*` e `/` sobre um campo anulável, e não
+  `s + u.q_mass`, que também transforma o nulo em 0. A soma das regiões tinha essa forma e foi
+  corrigida à mão.
+
+---
+
 ## [1.108.44] - 2026-12-06
 
 **O Cruzamento entre fontes corrige o comércio pelo CPI dos EUA: cada série de dinheiro, pelo índice

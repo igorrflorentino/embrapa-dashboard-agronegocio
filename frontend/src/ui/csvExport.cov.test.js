@@ -319,9 +319,10 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
   });
 
   it('a quantidade ausente também sai VAZIA, e o zero medido segue 0 (v1.108.26)', () => {
-    // A grade soma a quantidade como número hoje (`_num` no servidor), então o dado real não
-    // escreve célula vazia aqui. A célula usa a regra da do valor para que uma quantidade
-    // ausente nunca vire um 0 citável: `null * 1e3` escrevia 0, e um campo sem número, "NaN".
+    // The national series sends a family with no row in a year as null (`_measure_scaled` on
+    // the server, no longer `_num`), so real data writes an empty cell here. The cell follows
+    // the value cell's rule so an absent quantity never becomes a citable 0: `null * 1e3` wrote
+    // 0, and a field with no number, "NaN".
     stubRegistry({
       products: PRODUCTS,
       ts: [
@@ -982,8 +983,8 @@ describe('exportActiveTableCSV — comparativo entre territórios', () => {
       // the quantities too (`celulaQtd` leaves an absent quantity empty).
       `2020;Belém (PA);município;1501402;;;;ambas as metades;${CORRECAO_CSV}`,
       // The 2021 cube row has no q_vol: an absent quantity is written EMPTY, never 0. The live
-      // cube sends both quantities as numbers today (`_num` turns a null into 0), so this row
-      // models the absence on purpose.
+      // cube sends a family the município has no row of as null too (`_measure_scaled` on the
+      // server, no longer `_num`), which is what this row models.
       `2021;Belém (PA);município;1501402;500000;1000;;ambas as metades;${CORRECAO_CSV}`,
     ]);
     expect(lastDownloadName).toBe('ibge_pevs_comparativo_territorios_2020-2021.csv');
