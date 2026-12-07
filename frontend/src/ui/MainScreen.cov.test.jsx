@@ -785,3 +785,48 @@ describe('MainScreen — a selection with no product (v1.108.31)', () => {
     expect(container.querySelector('.empty-card')).toBeNull();
   });
 });
+
+// A banco with no Brazilian geography has no UF to count: UN Comtrade records trade between
+// countries (`geoLevel: null`). The row read "0 / 27", with a sub-UF recorte in the link or
+// without one, which says the selection covers no state (v1.108.49). It stays, and says the
+// count does not apply, on the registry's word (`geoLevelFor`).
+describe('MainScreen — "UFs cobertas" num banco sem UF', () => {
+  const COMTRADE = { id: 'un_comtrade', short: 'UN Comtrade', sub: 'Comércio internacional',
+    status: 'live', maturity: 'estavel', prov: {} };
+  const BREVES = { states: ['PA'], mesos: ['1502'], munis: ['1501808'] };
+  const ufsCobertas = (container) => [...container.querySelectorAll('.meta-row')]
+    .find((e) => e.textContent.includes('UFs cobertas')).querySelector('.meta-val');
+  beforeEach(() => {
+    window.BANCOS = [...BANCOS, COMTRADE];
+    window.bancoById = (id) => window.BANCOS.find((b) => b.id === id) || BANCOS[0];
+    window.geoLevelFor = (id) => (id === 'un_comtrade' ? null : 'municipio');
+    // What applyFilters hands for UN Comtrade: no UF grid, so a zero over the fallback 27.
+    window.applyFilters = () => ({
+      ts: [{ y: 2024, v: 1 }],
+      ufData: [],
+      ufDataFull: [],
+      qualityFlags: [{ id: 'OK', count: 1000 }],
+      productsTotal: 3,
+      _shares: {},
+      ufsCovered: 0,
+    });
+  });
+  afterEach(() => { delete window.geoLevelFor; });
+
+  it('UN Comtrade: "não se aplica", never "0 / 27"', () => {
+    const v = ufsCobertas(render(<MainScreen database="un_comtrade" />).container);
+    expect(v.textContent).toBe('não se aplica');
+    expect(v.getAttribute('title')).toBe('Este banco não tem dados por UF.');
+  });
+
+  it('…with a sub-UF recorte in the link, the same', () => {
+    const v = ufsCobertas(render(<MainScreen database="un_comtrade" filters={BREVES} />).container);
+    expect(v.textContent).toBe('não se aplica');
+  });
+
+  it('contraprova: a banco with UFs keeps the count, its zero included', () => {
+    const v = ufsCobertas(render(<MainScreen database="ibge_pevs" filters={BREVES} />).container);
+    expect(v.textContent).toBe('0 / 27');
+    expect(v.getAttribute('title')).toBe('Nenhuma UF com valor ou quantidade acima de zero no período.');
+  });
+});

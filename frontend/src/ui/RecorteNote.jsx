@@ -24,8 +24,15 @@ import './CollapsingNameList.jsx';
 // where to undo it, as EmptySelectionNote does for a basket outside the origin (v1.108.39). It
 // says "só tem dados por UF", not "grão": on this panel "grão" is a product word ("Soja (em
 // grão)"), and a researcher reads the sentence without the data model behind it.
+//
+// `alvo` is what the screen draws below the card, so the rule names that (v1.108.49), as
+// ValueGapNote's `alvo` does. 'uf', the default: values by UF (the map, the rankings, the
+// concentration). 'serie': series summed over the recorte (Valor e volume), where "os valores por
+// UF" would name a breakdown the screen does not draw. The series rule names no state: a recorte
+// can span several UFs ("2 UFs · 3 municípios"), and its sum is none of theirs. `semMunicipio`
+// wins over both, since then nothing is drawn below.
 
-function RecorteNote({ recorte, semMunicipio = false }) {
+function RecorteNote({ recorte, semMunicipio = false, alvo = 'uf' }) {
   if (!recorte) return null;
   const formas = typeof recorte === 'string'
     ? { curta: recorte, longa: recorte, nomes: [recorte] }
@@ -44,6 +51,10 @@ function RecorteNote({ recorte, semMunicipio = false }) {
             Este banco só tem dados por <strong>UF</strong>: não há como separar dele os
             municípios desse recorte, e por isso não há valores a mostrar. Para ver o estado
             inteiro, tire o recorte em <strong>Editar filtros</strong>.
+          </>
+        ) : alvo === 'serie' ? (
+          <>
+            As séries abaixo somam <strong>apenas</strong> os municípios desse recorte.
           </>
         ) : (
           <>

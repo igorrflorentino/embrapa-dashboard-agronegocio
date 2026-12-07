@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  drillLevel, drillTrail, enterCity, enterRegion, enterUf, stepOut,
+  drillLevel, drillTrail, enterCity, enterRegion, enterUf, isRegionExpansion, stepOut,
 } from './geoDrill.js';
 
 describe('drillLevel — where the selection puts you', () => {
@@ -62,10 +62,26 @@ describe('stepOut — one level per gesture, always terminating', () => {
     expect(stepOut({ regions: ['N'], states: ['PA'], munis: ['1500107'] })).toEqual({ munis: null });
   });
 
-  it('drops the UF next, keeping the region when we came through one', () => {
+  it('drops the UF next, back to the region we came through, WITH the region\'s states', () => {
+    // A region reaches the data only through its states. Clearing them under a kept region
+    // left the trail on "Norte" while every number was Brasil's.
+    const norte = ['AC', 'AM', 'AP', 'PA', 'RO', 'RR', 'TO'];
+    const out = stepOut({ regions: ['N'], states: ['PA'] }, norte);
+    expect(out.states).toEqual(norte);
+    expect(out).not.toHaveProperty('regions');   // the region survives
+    expect(isRegionExpansion({ regions: ['N'], ...out }, norte)).toBe(true);
+  });
+
+  it('without the region\'s UF list, the way back is Brasil, never a region with no states', () => {
     const out = stepOut({ regions: ['N'], states: ['PA'] });
     expect(out.states).toBeNull();
-    expect(out).not.toHaveProperty('regions');   // the region survives
+    expect(out.regions).toBeNull();
+  });
+
+  it('under several regions (no crumb of their own) the way back is Brasil', () => {
+    const out = stepOut({ regions: ['N', 'NE'], states: ['PA'] }, null);
+    expect(out.states).toBeNull();
+    expect(out.regions).toBeNull();
   });
 
   it('clears the region too when the UF was reached directly', () => {
@@ -354,6 +370,8 @@ describe('subUfLabel — never describes a wider recorte than the data', () => {
 //   I3  a trilha nunca descreve um conjunto MAIOR que o filtrado (a regra da v1.33.2,
 //       generalizada do degrau sub-UF para o degrau de UF).
 //   I4  num banco sem grão municipal, a trilha nunca oferece o degrau de município.
+//   I5  nenhum stepOut deixa uma região sem os seus estados: a trilha ficava na região e os
+//       números no país inteiro.
 const UFS = {
   N:  ['AC', 'AM', 'AP', 'PA', 'RO', 'RR', 'TO'],
   NE: ['AL', 'BA', 'CE', 'MA', 'PB', 'PE', 'PI', 'RN', 'SE'],
@@ -471,6 +489,29 @@ describe('geoDrill — invariantes das transições', () => {
   it('I3b: a expansão da própria região NÃO vira crumb (ruído, não informação)', () => {
     const s = apply({}, enterRegion('N', UFS.N));
     expect(screen(s).trail).toBe('region:Brasil › uf:região N');
+  });
+
+  // A região só chega aos dados pelos estados (dataFilters: "cascade parents; their effect
+  // reaches the data through `states`"). Uma região sem estados põe a trilha na região e os
+  // números no país inteiro, e a URL passa a levar `rg` sem `st`. O caminho que a produzia era
+  // o mais comum de todos: entrar numa região, clicar numa UF, clicar fora para voltar.
+  it('I5: nenhum stepOut deixa uma região sem os seus estados', () => {
+    const falhas = [];
+    for (const { estado, gestos } of estados) {
+      let s = estado;
+      for (let n = 0; n < 8; n += 1) {
+        const patch = stepOut(s, regionUfsOf(s));
+        if (!patch) break;
+        s = apply(s, patch);
+        const regioes = Array.isArray(s.regions) ? s.regions.length : 0;
+        const ufs = Array.isArray(s.states) ? s.states.length : 0;
+        if (regioes >= 1 && regioes < 5 && !ufs) {
+          falhas.push(`[${gestos.join(' → ')}] + ${n + 1} stepOut  ${screen(s).trail}  sem estados`);
+          break;
+        }
+      }
+    }
+    expect(falhas.length ? falhas : ['ok']).toEqual(['ok']);
   });
 
   it('I4: banco sem grão municipal nunca oferece o degrau de município', () => {

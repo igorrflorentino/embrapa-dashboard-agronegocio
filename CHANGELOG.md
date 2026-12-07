@@ -128,6 +128,392 @@ Cruzamento passa a seguir a mesma regra.
 
 ---
 
+## [1.108.49] - 2026-12-07
+
+**A Valor e volume nomeia o recorte territorial e, no COMEX, diz por que fica vazia; no UN
+COMTRADE, "UFs cobertas" diz que a contagem não se aplica.** Fecha duas Notas da v1.108.39:
+- a Valor e volume soma o recorte abaixo da UF e não o nomeava. O cartão "Recorte territorial
+  ativo", que a Visão geral, a Geografia e a Concentração montam, não aparecia nela. No MDIC COMEX,
+  que só tem dados por UF, a série agregada sob o recorte não tem linha nenhuma, e sobre ela a tela
+  dizia que a convenção métrica não alcançava a janela e que "as quantidades abaixo seguem
+  completas", desenhava dois gráficos de quantidade vazios e explicava por que não mostrava a
+  composição por produto. Enquanto a leitura dos municípios estava a caminho, prometia que "os
+  totais de valor e quantidade aparecem assim que os municípios escolhidos carregam", o que nesse
+  banco nunca acontece;
+- no UN COMTRADE, a seleção ativa dizia "UFs cobertas 0 / 27", com o recorte ou sem ele. O banco
+  não tem UF, e a conta dizia zero onde não há o que contar.
+
+Ao medir a primeira, apareceu um terceiro caso da mesma nota da convenção: uma seleção que nada
+produziu. Na PAM, com açaí e o Rio Grande do Sul, a grade por UF tem o RS em 11 anos (2015 a
+2025), com 495 ou 496 linhas da base analítica em cada um e valor e quantidade 0 em todas (o `-`
+do SIDRA). A tela dizia "Não é produção zero: as quantidades abaixo seguem completas", acima de um
+gráfico de quantidade em zero.
+
+### Corrigido
+- **O cartão do recorte, na Valor e volume.** Aparece acima das séries, nos bancos com dados
+  territoriais (PEVS, PAM, PPM e COMEX). Nos três do IBGE, a regra diz o que a perspectiva mostra:
+  "As séries abaixo somam apenas os municípios desse recorte." A regra de sempre, "Os valores por
+  UF abaixo somam apenas os municípios desse recorte — não a produção completa do estado", fala de
+  uma divisão por UF que a Valor e volume não desenha, e segue nas três perspectivas que a
+  desenham (`RecorteNote`, propriedade `alvo`). A regra nova não nomeia estado: um recorte pode
+  cruzar UFs ("2 UFs · 3 municípios"), e a soma dele não é a de nenhuma.
+- **No COMEX, o cartão diz por que a tela está vazia, e a tela não diz mais nada.** A regra é a da
+  v1.108.39: "Este banco só tem dados por UF: não há como separar dele os municípios desse
+  recorte, e por isso não há valores a mostrar. Para ver o estado inteiro, tire o recorte em
+  Editar filtros." Saem a nota da convenção métrica, os dois gráficos de quantidade vazios, a nota
+  da composição por produto e, com a leitura dos municípios a caminho, a nota "Carregando o recorte
+  territorial…". Só onde o registro dos bancos diz que o banco só tem dados por UF
+  (`applyFilters.recorteSemMunicipio`).
+- **O que nada produziu deixa de ser culpa da convenção.** A nota da convenção aparecia sempre que
+  não havia valor, também sem quantidade nenhuma acima de zero, e então dizia duas coisas falsas:
+  que o índice ou a moeda não alcançam a janela e que as quantidades seguem completas. Agora ela
+  pede uma quantidade acima de zero. Sem valor e sem quantidade, a tela diz "Nenhum ano do período
+  tem valor ou quantidade acima de zero neste recorte.", as palavras do título de "Anos cobertos"
+  na seleção ativa. A frase fica retida enquanto a seleção carrega ou se a leitura falhou, porque
+  então a série na mão não é a da seleção. O rebanho, um estoque sem valor, segue com a sua nota.
+- **No UN COMTRADE, "UFs cobertas" diz "não se aplica"**, com o título "Este banco não tem dados
+  por UF.", com o recorte ou sem ele. A linha fica, como ficam "Linhas" e "Anos cobertos". Decide
+  o registro dos bancos (`geoLevelFor` nulo, hoje só o UN COMTRADE), não os dados: num banco com
+  UF, uma seleção sem UF coberta segue dizendo "0 / 27". A contagem é a mesma (`applyFilters`, em
+  `dataFilters.js`); só a seleção ativa (`MainScreen.jsx`) a mostra de outro jeito. A Visão geral
+  já trocava, num banco sem UF, o título "Cobertura geográfica da seleção: … UFs" do cartão de
+  qualidade por "Distribuição das marcas de qualidade".
+- Medido na produção em 2026-12-07, só leitura, com o mesmo roteiro nos dois códigos: o servidor
+  respondeu pelas rotas reais (o cliente de teste do Flask, sem porta aberta), e o painel real
+  (`applyFilters`, a seleção ativa, a Valor e volume e o cartão), do `main` (6f672ec) e desta
+  versão, leu essas respostas, com cada gráfico trocado por um registro do que recebeu. As
+  leituras faturaram 703,0 MiB em 37 consultas ao BigQuery, 32 delas achadas no cache.
+
+  | cena | antes | agora | mudam |
+  |---|---|---|---|
+  | Valor e volume do COMEX, Marajó e Breves (US$, nominal) | a nota da convenção, os gráficos de massa e de volume (30 anos, nenhum ponto) e a nota da composição | só o cartão, com a regra do banco só com UF | 4 → 1 |
+  | a mesma, com a leitura dos municípios a caminho | "Carregando o recorte territorial…" e a nota da composição | só o cartão | 2 → 1 |
+  | Valor e volume do PEVS, Marajó e Breves (R$, nominal) | sem cartão | o cartão, com a regra das séries; os 4 gráficos, iguais | +1 |
+  | a mesma, com a leitura dos municípios a caminho | a nota de carga | o cartão e a nota de carga | +1 |
+  | Valor e volume da PAM, Marajó e Breves (R$, nominal) | sem cartão | o cartão, com a regra das séries; os 3 gráficos, iguais | +1 |
+  | Valor e volume da PAM, açaí e RS (R$, nominal) | a nota da convenção | "Nenhum ano do período tem valor ou quantidade acima de zero neste recorte."; o gráfico da massa (11 anos em 0) e a composição, iguais | 1 |
+  | seleção ativa do UN COMTRADE, sem recorte | "UFs cobertas 0 / 27" | "não se aplica" | 1 |
+  | a mesma, com Marajó e Breves | "UFs cobertas 0 / 27" | "não se aplica" | 1 |
+  | COMEX e PEVS sem recorte (controles) | — | iguais | 0 |
+
+  Nas dez cenas, os números não mudam: as séries (anos, valor, massa e volume), as marcas do
+  `applyFilters` e as outras linhas da seleção ativa são as mesmas nos dois códigos.
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 15 testes novos:
+  - `ViewValueVolume.cov.test.jsx` (9): no COMEX com recorte, o cartão e nada mais (nem a nota da
+    convenção, nem gráfico, nem a nota da composição), também com a leitura a caminho; num banco
+    do IBGE, o cartão com a regra das séries, resolvido e carregando; sem recorte, nenhum cartão;
+    a seleção que nada produziu, com zeros e com tudo ausente; e dois controles: a quantidade sem
+    valor segue com a nota da convenção, e a frase nova fica retida enquanto a seleção carrega.
+  - `RecorteNote.test.jsx` (3): a regra das séries, sem UF nem estado; a do banco só com UF vence
+    a das séries; e a de sempre, sem `alvo`.
+  - `MainScreen.cov.test.jsx` (3): o UN COMTRADE, sem e com o recorte; e o controle, um banco com
+    UF que mantém a contagem, com o zero.
+- Contraprova com o código do `main` (os três arquivos de código de 6f672ec sob os testes desta
+  versão): reprovam 9 dos 127 testes dos três arquivos, os 9 novos que descrevem a mudança.
+  Passam os 6 controles e os 112 que já existiam.
+- vitest: 3.000 passando em 121 arquivos, os 15 novos a mais e nenhum a menos, numa rodada só,
+  com a cobertura acima dos mínimos (91,38% das instruções, 83,84% dos ramos, 90,20% das funções,
+  93,60% das linhas). As linhas de código que mudam estão 100% cobertas. `npm run lint`,
+  `npm run build` e `uv lock --check` passam, e as duas varreduras editoriais também
+  (`editorialGuard.test.js` e `tests/test_editorial_guard.py`, com `test_release.py` e
+  `test_doc_file_references.py`: 32 no pytest). O Python não muda.
+
+### Notas
+- **"Neste recorte", na frase nova, também sem recorte territorial.** Aqui "recorte" é a seleção
+  do pesquisador (cesta, território e período), como no título de "Anos cobertos" e na citação.
+- **No COMEX, a tela vazia fica**, como a v1.108.39 decidiu para as outras três perspectivas: o
+  estado inteiro responderia outra pergunta com o nome do recorte.
+
+---
+
+## [1.108.48] - 2026-12-07
+
+**As listas em prosa do painel saem de uma função só.** Quatro funções escreviam a lista do
+português ("A", "A e B", "A, B e C"): `window.listaComE` (`seriesUtils.js`), `listaE`
+(`ViewsMultiSource.jsx`), `_lista` (privada, em `MonetaryNotes.jsx`) e `listaPt` (`geoDrill.js`).
+Eram o mesmo código com quatro nomes: uma correção feita numa delas não chegaria às outras três,
+e nada impedia uma quinta. Agora toda frase do painel com lista chama `window.listaComE`, e um
+teste reprova uma cópia nova. Nenhum texto muda. Isso foi medido antes da troca, nas quatro
+funções, e depois dela, na produção, com as frases que os chamadores reais escrevem.
+
+### Alterado
+- **Uma função para a lista em prosa.** `listaE`, `_lista` e `listaPt` saem. Os chamadores passam
+  a chamar `window.listaComE`, que já existia e já escrevia as frases do ano-base do índice (em
+  `seriesUtils.js` e no Comparativo entre territórios). Mudam de função, e nenhuma muda de texto:
+  - no Coeficiente de exportação (`ViewsMultiSource.jsx`), as metades da produção que o
+    coeficiente soma (a extração vegetal e a silvicultura do PEVS, ou a extração do PEVS e a
+    lavoura da PAM): o nome da série, o título e a legenda da composição, o subtítulo do indicador
+    "Produção considerada" e a nota do mapa;
+  - em `MonetaryNotes.jsx`:
+    - os anos, um a um (`listaAnosBR`, a nota "Sem barra em …" de Valor e volume);
+    - as faixas de anos (`faixasAnosBR`, as notas do Coeficiente de exportação);
+    - os meses que faltam num ano parcial;
+    - os índices que alcançam um ano sem valor, na nota de lacuna e no motivo da "Variação
+      acumulada" recusada;
+    - as parcelas de uma série do Cruzamento entre fontes com parte do valor sem correção;
+    - os meses de uma perspectiva lida antes e depois de uma atualização da base analítica;
+  - o recorte territorial (`recorteTerritorial`, em `geoDrill.js`), que a nota "Recorte
+    territorial ativo", a citação, o arquivo CSV e o menu de filtros escrevem.
+- **A função é lida na hora de escrever.** `MonetaryNotes.jsx` e `geoDrill.js` carregam antes de
+  `seriesUtils.js`, na ordem do `main.jsx`. Por isso cada chamada lê `window.listaComE` quando
+  escreve a frase: uma cópia guardada ao carregar o módulo seria `undefined`. O comentário da
+  função diz isso.
+
+### Testes
+- `proseListGuard.test.jsx`, arquivo novo, com 9 testes:
+  - uma varredura de todo o `frontend/src`: só `seriesUtils.js` monta a lista (a forma
+    `.slice(0, -1).join(', ')`), e uma vez só. Uma quinta cópia reprova, com o arquivo e a contagem;
+  - o comportamento que não muda: 0, 1, 2, 3 e 7 itens, e anos;
+  - sete testes trocam `window.listaComE` por uma marca (`«a|b|c»`) e procuram a marca nas frases
+    reais. Assim cada antigo chamador prova que escreve a sua lista pela função única, e não por
+    uma cópia:
+    - os anos, um a um e em faixas;
+    - a nota de lacuna e o motivo da variação recusada;
+    - os meses de um ano parcial, dentro da lista dos anos parciais;
+    - as parcelas de uma série do Cruzamento entre fontes;
+    - os meses de uma perspectiva lida antes e depois de uma atualização;
+    - o recorte territorial, com mesorregiões e municípios do Pará tirados da malha de produção;
+    - as seis frases do Coeficiente de exportação com as duas tabelas do PEVS (o carvão vegetal).
+- Contraprova com o código do `main` (6f672ec: os quatro arquivos de lá, com os testes desta
+  versão): 8 dos 9 reprovam. O que passa é o do comportamento, que descreve o que não pode mudar.
+- vitest: 2.994 passando em 122 arquivos, numa rodada só. São os 2.985 do `main` (121 arquivos)
+  mais os 9 novos, sem nenhum a menos. A cobertura fica acima dos mínimos (91,38% das
+  instruções, 83,81% dos ramos, 90,22% das funções, 93,59% das linhas), e as 11 linhas alteradas
+  que a cobertura mede estão todas cobertas. pytest: 2.827 passando (15 pulados no Windows, que só rodam no Linux). A coleta é a mesma do `main`:
+  nenhum arquivo de `tests/` ou de `src/` muda, e o `pyproject.toml` só muda a versão.
+  `npm run lint`, `npm run build`, `ruff check`, `ruff format --check` e `uv lock --check` passam,
+  e as duas varreduras editoriais (`editorialGuard.test.js` e `tests/test_editorial_guard.py`)
+  também.
+
+### Validação
+- **Antes da troca**, no código do `main` (medido em 2026-12-07, às 02h30 UTC), as quatro funções
+  escrevem o mesmo texto nos 16 casos medidos: 0, 1, 2, 3 e 7 itens, anos, e as bordas (item vazio, item nulo, lista
+  ausente e texto no lugar de lista, que dá o mesmo erro nas quatro). Entre elas só mudava a forma
+  do teste de tamanho (`< 2` ou `<= 1`), que dá o mesmo resultado.
+- **Na produção**, em 2026-12-07, das 02h48 às 02h49 UTC, só leitura. O servidor respondeu pelas
+  rotas reais (cliente de teste do Flask):
+  - o snapshot da PAM em R$ nominal e pelo IPCA;
+  - o coeficiente de exportação do carvão vegetal e da castanha-de-caju, no Brasil e no RJ;
+  - a malha de municípios e o catálogo.
+
+  Os módulos reais de cada código, o do `main` e o deste ramo, escreveram as frases sobre essas
+  respostas, e as duas saídas são iguais byte a byte. O servidor não muda nesta versão, então as
+  mesmas respostas valem para os dois códigos. Algumas das frases medidas, iguais nos dois:
+
+  | onde | frase |
+  |---|---|
+  | Valor e volume, PAM, R$ nominal, 1974–2025 | "Sem barra em 1986, 1989, 1990, 1993 e 1994: a moeda mudou nesses anos, …" |
+  | Visão geral, PAM, R$ pelo IPCA, 1974–2025 | "Variação acumulada: — · sem valor em 1974 nesta convenção — a série do IPCA não alcança esse ano (o IGP-DI alcança)" |
+  | Recorte territorial, Pará, 3 mesorregiões e 4 municípios | "Marajó, Metropolitana de Belém e Nordeste Paraense (PA) · Afuá (PA), Belém (PA), Breves (PA) e Melgaço (PA)" |
+  | Recorte territorial, as 6 mesorregiões do Pará | "Baixo Amazonas, Marajó, Metropolitana de Belém, Nordeste Paraense, Sudeste Paraense e Sudoeste Paraense (PA)" |
+  | Recorte territorial, 6 municípios do Pará | "Abaetetuba (PA), Afuá (PA), Belém (PA), Breves (PA), Melgaço (PA) e Soure (PA)" |
+
+- **O Coeficiente de exportação inteiro**, montado pelo componente real de cada código sobre as
+  mesmas respostas: carvão vegetal no Brasil e castanha-de-caju no RJ. Cada leitura reúne
+  indicadores, notas, títulos, a tabela, o mapa e os pontos dos gráficos: 58 e 31 leituras, e
+  nenhuma muda. Entre as que trazem lista, "27 UFs · só extração e silvicultura" e "Nenhuma
+  operação registrada em 1997–1998, 2000, 2005, 2012–2013 e 2015–2017".
+- **Leitura de tela**, pendente: cinco cenas, uma por chamador, com o `main` (6f672ec) ao lado
+  deste ramo, cada um com o seu servidor, contra a produção. São as duas do Coeficiente de
+  exportação, Valor e volume e Visão geral da PAM, e o recorte territorial do Pará na Visão geral
+  do PEVS. Em cada cena nada pode mudar, e as frases com lista são conferidas nos dois lados.
+
+### Custo (BigQuery)
+- A busca das respostas faturou 130,0 MiB: 31 consultas, 18 delas achadas no cache do BigQuery.
+  As medições sobre as respostas e os testes não leem a base.
+
+### Notas
+- **Duas listas ficam com o seu "e" próprio**, porque hoje nunca passam de um item:
+  - a nota "Fora desta leitura" (`CountUnitNotes.jsx`): os grupos de contagem são dois (efetivo e
+    quantidade), e a nota nomeia o que não está na tela;
+  - a nota do ano parcial do Cruzamento entre fontes (`ViewCrossSource.jsx`): só o COMEX é mensal.
+
+  Com três itens, as duas escreveriam "A e B e C". A varredura desta versão procura a forma da
+  lista em prosa (`.slice(0, -1).join(', ')`), e não um `join(' e ')`.
+
+## [1.108.47] - 2026-12-07
+
+**O endereço com a região e sem os estados passa a abrir a região, e o painel deixa de
+escrevê-lo.** Uma região só chega aos números pelos seus estados: a camada de dados filtra por
+`summary.states`, e `summary.regions` serve ao caminho de navegação da Geografia e às opções do
+menu de filtros. O endereço `?v=geo&b=mdic_comex&rg=NE`, sem `st=`, abria a Geografia com
+"Brasil › Nordeste" no caminho de navegação e os números do Brasil inteiro. A v1.108.45 registrou
+esse endereço como um que só se escreve à mão, mas o próprio painel o escrevia. Dentro de uma
+região, com um estado escolhido no mapa ou no menu de filtros, o clique no espaço vazio do mapa
+volta um nível (`stepOut`, em `geoDrill.js`), e essa volta limpava os estados e mantinha a região.
+O caminho de navegação ficava em "Brasil › Nordeste", os números passavam a ser os do país, e o
+endereço da tela, copiado ou salvo, levava `rg=NE` sem `st=`.
+
+### Corrigido
+- **Ao ler o endereço, a região sem estados recebe os estados dela** (`resolveUrlRegions`, em
+  `urlState.js`). Havia duas saídas: derivar os estados ou descartar a região. A escolha foi
+  derivar, por três razões:
+  - é o que todo caminho até uma região já faz: o clique no mapa (`enterRegion`) grava a região e
+    os estados dela, e o menu de filtros, ao restringir as regiões, restringe os estados a
+    elas;
+  - o endereço pede a região, e o caminho de navegação e o zoom do mapa já a mostravam. Descartar
+    a região abriria o Brasil, contrariando o endereço;
+  - os endereços que o painel escreveu com a região e sem os estados passam a abrir o que o
+    caminho de navegação já dizia.
+- Os casos de borda:
+  - um `st=` ao lado do `rg=` é um recorte dentro da região e fica como está escrito, `st=-`
+    incluído;
+  - uma região desconhecida sai (`rg=XX` abre o Brasil), e as conhecidas ficam (`rg=NE,XX` abre o
+    Nordeste);
+  - as cinco regiões juntas são o Brasil, como o próprio painel as escreve;
+  - sem o registro das UFs, a região sai, em vez de ficar sem estados.
+- **A volta do estado para a região leva os estados da região** (`stepOut`), como `enterRegion`
+  grava. Sem a lista de UFs da região, ou com várias regiões, que não têm passo próprio no caminho
+  de navegação, a volta é para o Brasil, nunca para uma região sem estados.
+- Medido sobre a resposta de `/api/snapshot?banco=mdic_comex` (US$, sem correção), lida na
+  produção em 2026-12-06 pelo cliente de teste do Flask, depois do último build (2026-12-04) e sem
+  outro desde então. As 8 consultas vieram do cache do BigQuery (0 MiB cobrados). O pedido não leva
+  os estados, então a resposta é a mesma nos dois códigos. Sobre ela, os módulos reais de cada
+  código leram o endereço, voltaram um nível, filtraram e desenharam a Geografia:
+
+  | onde | antes | agora |
+  |---|---|---|
+  | `?v=geo&b=mdic_comex&rg=NE` | caminho "Brasil › Nordeste"; ranking "Maiores estados produtores · 2026 (parcial)": MT, PR, RS, GO, SP, MS, MG, BA, PA e MA; o mapa pinta as 27 UFs; "Soma por região" com as 5 regiões; mapa de calor das "12 maiores" UFs do país; filtro "Geografia: Brasil · 27 UFs"; o endereço reescrito continua `rg=NE`, sem `st=` | o mesmo caminho; ranking BA, MA, PI, CE, SE, PE, RN, AL e PB; o mapa pinta as 9 UFs; "Soma por região" com o Nordeste, US$ 6,52 bi, soma de 9 UFs; mapa de calor das "9 UFs"; filtro "Geografia: 1 nação · 9 UFs"; o endereço reescrito leva `st=AL,BA,CE,MA,PB,PE,PI,RN,SE` |
+  | Nordeste com Pernambuco, clique no espaço vazio do mapa | os números do Brasil sob "Brasil › Nordeste", e o endereço `rg=NE` sem `st=` | os números do Nordeste, os mesmos da linha de cima, e o endereço com os nove estados |
+  | `rg=NE` com os nove estados escritos, como `enterRegion` grava | o Nordeste | igual, com o mesmo texto inteiro da perspectiva |
+  | Brasil, sem região | o Brasil | igual |
+
+  Em valor, a diferença é de dez vezes: em 2026 (parcial), as UFs somam US$ 65,9 bi no Brasil e
+  US$ 6,52 bi no Nordeste. A correção vale para toda perspectiva aberta por um desses endereços,
+  porque todas filtram pelos estados.
+
+### Testes
+- vitest, `deepLinkRegion.test.js` (arquivo novo, 9 testes), sobre os módulos reais (`data.js`,
+  `urlState.js`, `geoDrill.js`):
+  - `rg=NE` abre os nove estados, e o caminho de navegação diz o Nordeste, como expansão da
+    própria região;
+  - várias regiões dão a união dos estados delas;
+  - o `st=` ao lado do `rg=`, a região desconhecida, as cinco regiões e o endereço sem `rg=`;
+  - o endereço reescrito leva os estados e é lido de novo igual;
+  - sem o registro das UFs, a região sai.
+- `geoDrill.test.js`:
+  - o teste que fixava a volta para a região sem os estados vira três: com a lista de UFs da
+    região, sem ela e com várias regiões;
+  - a varredura das transições ganha a invariante I5: nenhuma volta deixa uma região sem os seus
+    estados. Ela parte das 585 sequências de até três gestos que o arquivo já percorria (entrar
+    numa região, numa UF ou num município, e o menu de filtros com duas UFs, uma mesorregião ou
+    uma região intermediária) e volta um nível de cada vez até o Brasil.
+- Contraprova com o código do `main` (os testes desta versão sobre o `frontend/src/` de lá):
+  reprovam 11 dos 59 testes dos dois arquivos.
+  - Em `deepLinkRegion.test.js`, 7 dos 9. Passam os dois que guardam o que não muda: o `st=` ao
+    lado do `rg=` e o endereço sem `rg=`.
+  - Em `geoDrill.test.js`, os 3 novos do `stepOut` e a I5, que no `main` acha 108 das 585
+    sequências.
+- vitest: 2.997 passando em 122 arquivos, 12 a mais que os 2.985 do `main` em 121 (13 novos, e
+  sai o teste do `stepOut` que virou três), com a cobertura acima dos mínimos (91,38% das
+  instruções, 83,81% dos ramos, 90,21% das funções, 93,6% das linhas), numa rodada só. pytest:
+  2.827 passando (15 pulados no Windows, que só rodam no Linux), o mesmo número do `main`,
+  cobertura de 99,35%. `npm run lint`, `npm run build`, `uv lock --check`, `ruff check` e
+  `ruff format --check` passam.
+
+### Notas
+- **Os outros caminhos até uma região já gravam os estados junto.** São o `enterRegion` e o menu
+  de filtros, que restringe os estados às regiões marcadas. A I5 cobre as voltas.
+- **O filtro diz "1 nação · 9 UFs", e não "Nordeste".** O texto do filtro conta UFs: `main.jsx`
+  sempre passa as cinco regiões a `geoChipText`. É o mesmo texto de quando se entra na região
+  pelo mapa. Nomear a região no filtro e na citação fica fora desta versão.
+- O dbt e o servidor não mudam.
+
+---
+
+## [1.108.46] - 2026-12-07
+
+**A varredura das ausências passa a ver a soma crua. Os quatro lugares que ela achou somam pelas
+primitivas, e nada muda na tela.** Em JS, `0 + null === 0`. Quando só parte das parcelas falta, a
+soma pula a ausente por acaso. Quando todas faltam, ela devolve 0 onde a resposta é "sem dado". A
+varredura procurava `|| 0`, `*`, `/` e o arredondamento sobre um campo anulável, mas não
+`s + u.q_mass`. As regiões da Geografia tinham essa forma duas vezes, no valor (v1.108.25) e nas
+quantidades (v1.108.45), e as duas foram achadas na tela, não pela varredura.
+
+### Corrigido
+- **Os quatro lugares somam pelas primitivas** (`sumPresent`, `addPresent`, `ratioPresent`):
+  - a fatia "Outros" da rosca de "Participação por produto", na Visão geral
+    (`compositionSlices`, em `dataFilters.js`);
+  - "Concentração nas 5 maiores UFs" e "Concentração nos 3 maiores produtos" (`topNShare`, em
+    `ViewConcentration.jsx`);
+  - o ranking de UFs da Concentração: o total, a participação acumulada e o que somam as UFs
+    depois da décima. O `|| 1` do total nunca decidia nada, porque sem UF nenhuma as linhas não
+    são desenhadas. Ele sai, e com ele a permissão que o justificava.
+- **Nada muda na tela, como esperado.** Nos quatro lugares, a lista somada já chega filtrada a
+  valores finitos acima de zero: `compositionSlices` filtra antes de ordenar, e o ranking e o
+  `topNShare` leem `ufSorted` e `prodValues`, os dois filtrados a `> 0`. A reescrita mantém o número
+  certo se esse filtro um dia ficar mais frouxo.
+- **A hipótese do #637 não se confirmou.** Ela dizia que a fatia "Outros" lê 0 quando a cauda
+  inteira está ausente, mas o produto sem valor sai antes da soma. Com oito produtos medidos e três
+  ausentes, "Outros" soma os dois menores medidos. Com seis medidos e três ausentes, não há
+  "Outros". Com todos ausentes, não há rosca. É assim no `main` e nesta versão.
+- Medido na produção em 2026-12-06, só leitura, pelo cliente de teste do Flask: os cinco snapshots
+  (`/api/snapshot`, cada banco na sua moeda, sem correção), o da PAM com o IPCA e o
+  `/api/source-meta` da PAM e do COMEX. Foram 55 consultas, todas respondidas pelo cache do
+  BigQuery (0 MiB cobrados). Sobre as mesmas respostas, os módulos reais de cada código desenharam
+  a rosca e a perspectiva Concentração inteira. Nenhum número mudou, nem o texto inteiro da
+  perspectiva:
+
+  | onde | o que se lê, igual nos dois códigos |
+  |---|---|
+  | rosca de "Participação por produto", fatia "Outros" | PEVS 2%, PAM 8% e UN COMTRADE 5% (2025), COMEX 5% (2026, parcial), sobre as mesmas participações calculadas (1,75%, 7,58%, 5,36% e 5,18%); a PPM tem seis fatias e nenhum "Outros" |
+  | Concentração nas 5 maiores UFs | PEVS 67,2%, PAM 63,2%, PPM 63,3%, COMEX 68,4%; o UN COMTRADE não tem UFs |
+  | Concentração nos 3 maiores produtos | PEVS 87,8%, PAM 73,3%, PPM 99,3%, COMEX 87,6%, UN COMTRADE 88,7% |
+  | ranking de UFs | 10 linhas, e "As outras 17 somam" 7,9% (PEVS), 12,2% (PAM), 16,4% (PPM) e 9,4% (COMEX) |
+  | PAM com o IPCA em 1974–1979, anos que o índice não alcança | a rosca não tem fatia, e o cartão diz "Nenhum produto da cesta tem valor em 1979 na convenção escolhida."; a Concentração passa para a quantidade, em frutos: 64,6% nas 5 maiores UFs, e "As outras 17 somam 9,0%" |
+
+### Testes
+- vitest, a sétima família de `absenceGuard.test.js`: "a soma crua sobre um campo anulável". Ela
+  lê a árvore sintática do código (o mesmo `@babel/parser` do `editorialGuard`), não as linhas,
+  porque o `+` também junta texto, e um `reduce` pode quebrar a soma em várias linhas. Aponta todo
+  `+` e todo `+=` que tenha como parcela um campo anulável lido direto (`u.q_mass`, `p?.v`,
+  `(d.value)`). Isso inclui juntar o campo a um texto, que escreveria "null" na tela.
+  - 14 casos fixam o que a árvore reconhece e o que não reconhece:
+    - o nome exato do campo conta, um nome que só começa igual não;
+    - dentro de um texto ou de um comentário, não conta;
+    - o campo lido por índice fica fora do alcance, como nas outras famílias.
+  - Os arquivos passam pelo `@babel/parser` uma vez, quando a suíte é montada, como no
+    `editorialGuard`. Dentro de um teste, esse passo levou 0,2 s sozinho e 12,6 s com quatro
+    suítes rodando juntas na máquina, e o limite de um teste é 5 s.
+  - Um arquivo que o `@babel/parser` não consegue ler reprova um teste próprio, em vez de ficar de
+    fora.
+  - Ela também reprova se não encontrar soma nenhuma. Hoje encontra 465.
+- Uma permissão, com a razão:
+  - `flagShare` (`dataFilters.js`) soma o `share` das marcas de qualidade. O servidor o manda pelo
+    `_num`, então ele nunca é nulo; só o nome coincide com o campo anulável de outros contratos.
+  - Ali a soma vazia tem de dar 0: nenhuma marca selecionada quer dizer nenhuma linha.
+  - A linha 209 de `ViewProductProfile.jsx` tem a guarda na mesma linha (`d.q != null`) e fica
+    isenta, como nas outras famílias.
+- Sai de `PERMITIDOS` a permissão do `|| 1` do ranking de UFs, porque a linha deixou de existir.
+- Contraprova com o código do `main` (o `absenceGuard.test.js` desta versão sobre o `frontend/src/`
+  de lá): reprovam 2 dos 51 testes do arquivo.
+  - A soma crua aponta os quatro lugares: `dataFilters.js` L166 e `ViewConcentration.jsx` L178, L350
+    e L355.
+  - A família do total mascarado aponta o `|| 1` da L350, que perdeu a permissão.
+- vitest: 3.002 passando em 121 arquivos (os 17 novos sobre os 2.985 do `main`, todos em
+  `absenceGuard.test.js`, que vai de 34 para 51 testes), com a cobertura acima dos mínimos (91,37%
+  das instruções, 83,81% dos ramos, 90,2% das funções, 93,59% das linhas), numa rodada só. pytest:
+  2.827 passando (15 pulados no Windows, que só rodam no Linux), o mesmo número do `main` (2.842
+  coletados nos dois), cobertura de 99,35%. `npm run lint`, `npm run build`, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
+
+### Notas
+- **A metade Python não tem essa forma silenciosa.** Em Python, `None + 1` levanta `TypeError`. A
+  forma silenciosa de lá é `float(x or 0)`, que `tests/test_absence_guard.py` já varre.
+- **O que a varredura ainda não vê:**
+  - A subtração crua sobre um campo anulável aparece em 26 lugares, todos comparadores de
+    ordenação (`.sort((a, b) => b.v - a.v)`), em que a ausência só decide a posição. Fora deles,
+    nenhum.
+  - O campo lido por índice (`r[k]`) ou por um nome local (`const v = r.v`). Um levantamento pela
+    árvore, que acompanha esses nomes dentro de cada função, não achou soma crua nenhuma: as duas
+    ocorrências eram contas de anos (`ys[i - 1] + 1`).
+- O dbt e o servidor não mudam.
+
+---
+
 ## [1.108.45] - 2026-12-06
 
 **Uma família de quantidade que o lugar não tem deixa de aparecer como zero, e o zero do COMEX
