@@ -81,6 +81,18 @@ import './productOrigin.js';
       && ok('imediatas', (anc.imediata && anc.imediata.code) || '')
       && (!gf.constrained.munis || gf.sets.munis.has(anc.cityCode));
   }
+  // The municípios a selection resolves to: those clearing EVERY active facet, i.e. their
+  // intersection. Null when no facet narrows or there is no mesh to resolve it. It is the one
+  // rule the cube is read by (narrowedCities, in applyFilters) and the recorte is named by
+  // (geoDrill.recorteTerritorial, v1.108.39), so a name cannot count a município the data does
+  // not cover: a link that pairs the Marajó with Belém sums nothing, and its name says
+  // "0 municípios".
+  function municipiosDoRecorte(summary, mesh, gf = geoFacetSets(summary || {}, mesh)) {
+    return (gf.active && mesh)
+      ? mesh.filter((m) => muniPassesFacets(m, gf)).map((m) => m.cityCode)
+      : null;
+  }
+  window.municipiosDoRecorte = (summary, mesh) => municipiosDoRecorte(summary, mesh);
   // Roll the município cube up to (UF, year), summing ONLY the municípios that clear
   // every active facet (resolved via the mesh cityCode→ancestry). Output rows are
   // shape-identical to the UF cube (window.geoYearly), so they slot straight into the
@@ -329,11 +341,25 @@ import './productOrigin.js';
     const geoFacets = geoFacetSets(summary, mesh);
     // Resolve the active sub-UF/município selection to its município code set (via the
     // mesh) and pass it to the cube, so the Gold scan covers only those cities.
-    const narrowedCities = (geoFacets.active && mesh)
-      ? mesh.filter((m) => muniPassesFacets(m, geoFacets)).map((m) => m.cityCode)
-      : null;
+    const narrowedCities = municipiosDoRecorte(summary, mesh, geoFacets);
     // A sub-UF/município narrowing is active once the mesh is loaded AND a facet narrows.
     const subUfActive = narrowedCities != null;
+    // That narrowing, named (the `recorte` fields below), on a banco with a territory only. A
+    // sub-UF facet survives a banco switch, and on a banco with no UF grid (UN COMTRADE) it
+    // narrows nothing: the series stays the national one (geoDerivedTs needs geo data). Named
+    // there, it put the card over those numbers saying they summed the recorte's municípios.
+    // Gated on geo data like subUfLoadError below, and for the reason given there.
+    const recorteFormas = (hasGeoData && subUfActive && window.recorteTerritorial)
+      ? window.recorteTerritorial(summary, mesh)
+      : null;
+    // A banco whose finest grain is the UF (MDIC COMEX) does not have the recorte's municípios:
+    // the município cube answers [] by construction (/api/municipio-yearly), and the grid is
+    // EMPTY. That empty answer stays — the whole state would answer another question under the
+    // recorte's name — and the card says why, where it used to describe a sum of municípios
+    // (v1.108.39). Only when the registry SAYS the grain is the UF, since that is what the card
+    // then states: a missing registry, or a banco it does not know (null), has nothing to explain.
+    const recorteSemMunicipio = !!recorteFormas
+      && !!window.geoLevelFor && window.geoLevelFor(bancoId) === 'uf';
     // The município cube's read (window.municipioYearly): `rows` is null in flight AND after
     // a failure — `loading`/`loadError` say which — [] when it loaded empty (zero cities
     // pass the facets, or those cities produce none of the basket), [...] = rows. We MUST
@@ -875,8 +901,16 @@ import './productOrigin.js';
     // (`ts` sums every product there). MainScreen then holds the mark or shows the estimate
     // below and says it is one. The quality selection stays out by decision (MainScreen).
     // No product selected holds no row, whatever the geography.
+    //
+    // A sub-UF recorte holds the count only on a banco with a UF grid (hasGeoData), as a UF
+    // filter narrows only there (stateNarrowing): on UN COMTRADE `ts` is the national series
+    // under either, and is counted as one. Until v1.108.39 a facet carried over from an IBGE
+    // banco stopped the count there, and the hero read "Linhas ≈ 458 · Anos cobertos —" (the
+    // estimate from muniShare, below) over the series it counts at 37 mil rows and 26 years
+    // with the UF alone. Before the snapshot lands every banco looks gridless, and nothing
+    // changes then: no product is known yet, so the count is 0 either way.
     const rowsCountable = !geoComboPending && !geoComboLoadError
-      && (geoDerivedTs || (!stateNarrowing && !subUfOwnsGrid));
+      && (geoDerivedTs || (!stateNarrowing && !(hasGeoData && subUfOwnsGrid)));
     const rowsInView = !selectedProducts.length ? 0
       : rowsCountable ? ts.reduce((acc, d) => addCount(acc, d.rows), 0)
       : null;
@@ -963,8 +997,9 @@ import './productOrigin.js';
     // states) overstates it: Portel and Breves read as the whole Pará. muniShare = the
     // municípios in scope (the facets, intersected with the state filter, exactly as the
     // cube rows are) over the whole mesh. Null without a resolved recorte; the counter shows
-    // "…"/"—" while it loads or after it failed (MainScreen), never the state estimate.
-    const muniShare = (subUfActive && mesh && mesh.length)
+    // "…"/"—" while it loads or after it failed (MainScreen), never the state estimate. Null
+    // too on a banco with no UF grid, where the recorte narrows nothing (rowsCountable, above).
+    const muniShare = (hasGeoData && subUfActive && mesh && mesh.length)
       ? Math.min(1, mesh.filter(m => muniPassesFacets(m, geoFacets)
           && (!stateNarrowing || stateSet.has(m.uf))).length / mesh.length)
       : null;
@@ -1014,6 +1049,11 @@ import './productOrigin.js';
       productUfLoading,
       productUfLoadError,
       productUfUnavailable,
+      // Whether `ts` was summed from the (UF × year) grid — the selected UFs', a sub-UF
+      // recorte's or a basket cube's — rather than from the national per-product series
+      // (v1.108.38). Under a UF subset with no grid to sum, `ts` is the national series, and
+      // the aggregate file says so instead of naming the UFs over Brazil's numbers.
+      tsFromGrid: geoDerivedTs,
       // The month the UFs' corrected values are at — read off their own response (v1.105.0);
       // null with no UF subset, while it loads, or under a nominal convention. A request cached
       // on its own, so across a build it can be a month apart from the snapshot
@@ -1091,9 +1131,15 @@ import './productOrigin.js';
       // prints a UF name beside a number has to say so where the number is. The chip and
       // the citation state it for the panel; a map popup and a card need it locally, or
       // the reader takes "Pará · R$ 655 mi" for the Pará. Null when nothing narrows.
-      recorte: (subUfActive && window.subUfChipText)
-        ? window.subUfChipText(summary, mesh || [])
-        : null,
+      // Two forms of one name (geoDrill.recorteTerritorial, v1.108.39): `recorte` is the short
+      // one, for the 180-px map popup; `recorteFormas` carries both, for the card that names
+      // the recorte in full. A selection of municípios alone is a recorte too: until v1.108.39
+      // it had no name here, and the card and the popup said nothing over its numbers.
+      recorte: recorteFormas ? recorteFormas.curta : null,
+      recorteFormas,
+      // The banco has no município grain, so the recorte leaves nothing in it (above): the
+      // card says that instead of the sum of municípios it describes elsewhere.
+      recorteSemMunicipio,
       // The município code set the active sub-UF/município facets resolve to (null when
       // no facet narrows). Exported because a view that lets the researcher FOCUS on one
       // território has to offer only territories the filter actually allows — otherwise

@@ -537,3 +537,69 @@ describe('ViewProductivity — while a crop loads, the crop and the selector sta
     expect(titles(container)[0]).toBe('Soja · produtividade nacional');
   });
 });
+
+// v1.108.41: how much of the production stands behind the yield travels with each point
+// (`yieldShare`), and below window.PRICED_SHARE_MIN the screen names the year or the UF, as
+// the price coverage does. Measured on prod 2026-12-04: 1,0 in every point of the 14 crops,
+// so the note never shows today. These tests are the rule by construction.
+describe('ViewProductivity — rendimento apoiado em parte da produção (v1.108.41)', () => {
+  const renderWith = (prodData) => {
+    stubGlobals(prodData);
+    window.KpiCardSpark = ({ label, value, sub }) => (
+      <div className="kpi">
+        <span className="kpi-label">{label}</span>
+        <span className="kpi-value">{value}</span>
+        <span className="kpi-sub">{sub}</span>
+      </div>
+    );
+    return render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />).container;
+  };
+  const subRendimento = (c) => [...c.querySelectorAll('.kpi')]
+    .find((k) => k.querySelector('.kpi-label').textContent.startsWith('Rendimento'))
+    .querySelector('.kpi-sub').textContent;
+  const notas = (c) => [...c.querySelectorAll('.caption')]
+    .map((e) => e.textContent)
+    .filter((t) => t.startsWith('Rendimento apoiado em parte da produção'));
+  const pct = (x) => window.fmtPctSig(x);
+  const dados = (serieShares, ufShares) => makeData({
+    series: [
+      { y: 2019, yieldKgHa: 3000, areaHa: 2_000_000, prodT: 6_000_000, yieldShare: serieShares[0] },
+      { y: 2020, yieldKgHa: 3300, areaHa: 2_100_000, prodT: 6_930_000, yieldShare: serieShares[1] },
+    ],
+    byUF: [
+      { uf: 'MT', name: 'Mato Grosso', yieldKgHa: 3500.6, areaHa: 1_000_000, yieldShare: ufShares[0] },
+      { uf: 'PR', name: 'Paraná', yieldKgHa: 3400.2, areaHa: 1_000_000, yieldShare: ufShares[1] },
+      // Below the area floor: no yield on screen, so nothing to name for its share.
+      { uf: 'DF', name: 'Distrito Federal', yieldKgHa: 9000, areaHa: 50, yieldShare: 0.1 },
+    ],
+  });
+
+  it('names the years and the UFs whose yield stands on less than 90% of the production', () => {
+    const c = renderWith(dados([0.85, 0.6], [0.5, 1]));
+    expect(notas(c)).toEqual([
+      `Rendimento apoiado em parte da produção: ${['2019 (' + pct(0.85) + ')', '2020 (' + pct(0.6) + ')'].join(', ')}. ` +
+        'Nesses anos, parte da produção está em registros sem área colhida. O rendimento só pode ' +
+        'ser calculado onde produção e área existem juntas, e a porcentagem é quanto da produção ' +
+        'do ano sustenta o rendimento exibido. A produção e a área somam o ano inteiro.',
+      // The map and the ranking, each with its note; DF stays out of both.
+      expect.stringContaining(`produção: Mato Grosso (${pct(0.5)}). Nessas UFs, parte da produção`),
+      expect.stringContaining(`produção: Mato Grosso (${pct(0.5)}). Nessas UFs, parte da produção`),
+    ]);
+    // And the KPI, which is the latest year, says what it stands on.
+    expect(subRendimento(c)).toBe(`2020 vs. 2019 · apoiado em ${pct(0.6)} da produção`);
+  });
+
+  it('at 90% or above, or with no share at all, nothing is named', () => {
+    const c = renderWith(dados([0.9, undefined], [null, 1]));
+    expect(notas(c)).toEqual([]);
+    expect(subRendimento(c)).toBe('2020 vs. 2019');
+    expect(c.textContent).not.toContain('apoiado em');
+  });
+
+  it('a year with no yield is not named for its share: there is no yield to qualify', () => {
+    const d = dados([0.5, 1], [1, 1]);
+    d.series[0].yieldKgHa = null;
+    const c = renderWith(d);
+    expect(notas(c)).toEqual([]);
+  });
+});

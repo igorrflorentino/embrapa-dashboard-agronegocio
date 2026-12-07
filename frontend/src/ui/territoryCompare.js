@@ -117,24 +117,30 @@
     return { rows: read.rows || [], loading: !!read.loading, loadError: read.loadError || null };
   }
 
-  /** One point per year. A year with NO row for the territory produced nothing there (the
-   *  cube is sparse), so it is a measured 0. A year whose rows all carry a null value is
-   *  a year the chosen correction does not reach: that stays null (a gap), never 0. */
+  /** One point per year, and a year with NO row for the territory is a year with no data
+   *  there: null, a gap, never 0. The analytical base keeps SIDRA's "-" as a row with 0 (a
+   *  measured zero) and drops only the cell with no data ("...", "X"); a município has rows
+   *  only from the year it was installed. Measured on the production cube: Acre's soja
+   *  arrives as 878 rows with 0, while Paraíso das Águas (MS, installed in 2013) has no row
+   *  before 2013, Pinto Bandeira (RS) none from 2002 to 2012, and Roraima's soja none in
+   *  1993. Each of those years used to be drawn as 0, and a place with no row in the last
+   *  year read "-100%" of change.
+   *  Each measure is summed over the rows that carry it, so a year whose rows all lack it (a
+   *  correction that does not reach the year, a basket with none of that family there) is
+   *  null too: the quantity's `|| 0` made those years 0 t. */
   function yearly(rows, match, field, years) {
-    return years.map((y) => {
-      const hits = rows.filter((r) => r.year === y && match(r));
-      if (!hits.length) return { y, v: 0 };
-      if (field === 'value') {
-        return { y, v: hits.reduce((acc, r) => window.addPresent(acc, r.value == null ? NaN : r.value), null) };
-      }
-      return { y, v: hits.reduce((acc, r) => acc + (r[field] || 0), 0) };
-    });
+    return years.map((y) => ({
+      y,
+      v: window.sumPresent(rows.filter((r) => r.year === y && match(r)).map((r) => r[field])),
+    }));
   }
 
   /** Everything the view and the CSV need for a selection.
-   *  Returns { items, brasil, years, loading, loadError, muniCapable, priceBases,
-   *  comparedPriceBases }. An item carries `loading`, `loadError` or `unavailable` when it
-   *  has no points to show, and only an item with none of the three is a measurement. */
+   *  Returns { items, brasil, years, yearStart, yearEnd, loading, loadError, muniCapable,
+   *  priceBases, comparedPriceBases }. An item carries `loading`, `loadError` or
+   *  `unavailable` when it has no points to show, and only an item with none of the three
+   *  is a measurement. `years` are the years with a row; `yearStart`/`yearEnd` are the
+   *  window the researcher chose, which a sentence about an empty period names. */
   // `max` caps the selection (the screen's limit); the default-picking scan passes
   // Infinity, since it ranks all 27 states and must not see only the first eight.
   function build({ database, summary, selection, metric = 'value', max = MAX }) {
@@ -188,6 +194,8 @@
       items,
       brasil,
       years,
+      yearStart: y0,
+      yearEnd: y1,
       loading: items.some((it) => it.loading),
       // The first failed read, for the view's one note (each failed item is also marked).
       loadError: (items.find((it) => it.loadError) || {}).loadError || null,

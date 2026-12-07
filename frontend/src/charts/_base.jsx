@@ -63,10 +63,66 @@ export function ptBrMagnitude(v, digits = null) {
   // Up to 1 decimal for readability; drop a trailing ",0". `digits` overrides that
   // default for callers that must keep NEARBY values distinguishable (colorbarAnchors);
   // omitted everywhere else, so the shared ladder is unchanged for every other caller.
-  const txt = scaled.toLocaleString('pt-BR', {
-    maximumFractionDigits: digits ?? (Math.abs(scaled) < 10 ? 1 : 0),
-  });
+  const txt = ptBrFigure(scaled, digits ?? (Math.abs(scaled) < 10 ? 1 : 0));
   return suffix ? `${txt} ${suffix}` : txt;
+}
+
+/** The most decimals ptBrFigure asks `toLocaleString` for: 20, the limit every engine accepts.
+ *  Only a value under 10⁻²⁰ would need more, far below anything this data holds (the smallest
+ *  measured is 3,6·10⁻¹⁰). */
+const MAX_FIGURE_DIGITS = 20;
+
+/** A figure in pt-BR with at most `maxDigits` decimals (3, `toLocaleString`'s own default),
+ *  except that a value which is not zero never reads as zero: when those decimals round it
+ *  to a text with no digit but zero, it takes the decimals its first significant digit needs
+ *  ("0,001", "0,00000004"), the rule ptBrHoverNumber applies to the hover. Any other value
+ *  comes out exactly as `toLocaleString` wrote it.
+ *
+ *  Measured on 2026-12-04 in the UF ranking of PAM soja in nominal R$: the currency reforms
+ *  leave every state below R$ 0,05 from 1974 to 1981 (Rio Grande do Sul, the largest, at
+ *  R$ 0,0014 in 1974), and each of the ten bar tips read "0" beside bars of different
+ *  lengths; 9 of 10 in 1982, 7 in 1983, 2 in 1984 and 1 in 1985. */
+export function ptBrFigure(v, maxDigits = 3) {
+  const txt = v.toLocaleString('pt-BR', { maximumFractionDigits: maxDigits });
+  if (!Number.isFinite(v) || v === 0 || /[1-9]/.test(txt)) return txt;
+  return v.toLocaleString('pt-BR', {
+    maximumFractionDigits: Math.min(MAX_FIGURE_DIGITS, Math.ceil(-Math.log10(Math.abs(v)))),
+  });
+}
+
+/** `toFixed` takes no more decimals than this. Only a value under 10⁻¹⁰⁰ would need them, far
+ *  below anything this data holds (the smallest measured is 3.6·10⁻¹⁰). */
+const MAX_HOVER_DIGITS = 100;
+
+/** The figure a hover label writes, in pt-BR: `minDigits` decimals (two, as the templates'
+ *  `%{y:,.2f}` wrote them), and between zero and one the decimals its first significant digit
+ *  needs, so a value that is not zero never reads as zero. The rule is window.fmtPctSig's
+ *  (seriesUtils.js), applied to any figure. `minDigits` 0 suits a count or an area ("1.235").
+ *  An absent value is "—".
+ *
+ *  A d3 format in a hovertemplate fixes the decimals for every point, and `%{y:,.2f}` wrote
+ *  "0,00" for values that are not zero. Measured on 2026-12-04 in the Perfil do produto of
+ *  PAM soja in nominal R$: the currency reforms leave 1974 at R$ 0,0028 of value and
+ *  R$ 3,6·10⁻¹⁰ per t, and the hover read "0,00" in 2 years of the value and 17 of the price.
+ *  So a chart writes its figures through this into `hovertext` (or `customdata`), and its
+ *  template only inserts them: hoverFormatGuard.test.js fails on a template that formats a
+ *  number itself.
+ *
+ *  It rounds the way d3 did, with `toFixed` on the binary value (2,675 is 2,67499…, so
+ *  "2,67"), and groups the way d3 did, so at and above 0,01 the text is the one `,.2f` wrote,
+ *  character for character. `toLocaleString` would round the decimal 2,675 up to "2,68":
+ *  one in 26 values above 0,01 would have changed in its last digit (measured on 58.040). */
+export function ptBrHoverNumber(v, minDigits = 2) {
+  const n = v == null || v === '' ? NaN : Number(v);
+  if (!Number.isFinite(n)) return '—';
+  const a = Math.abs(n);
+  const digits = a > 0 && a < 1
+    ? Math.min(MAX_HOVER_DIGITS, Math.max(minDigits, Math.ceil(-Math.log10(a))))
+    : minDigits;
+  const [whole, frac] = Math.abs(n).toFixed(digits).split('.');
+  const text = whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (frac ? `,${frac}` : '');
+  // A sign only on a figure that is not zero: d3 wrote "0,00" for −0, not "-0,00".
+  return n < 0 && /[1-9]/.test(text) ? `-${text}` : text;
 }
 
 /** A small set of "nice" axis ticks over [0, max], labelled in pt-BR magnitude
@@ -84,7 +140,22 @@ export function ptBrValueTicks(max, count = 4) {
   const tickvals = [];
   for (let v = 0; v <= max + step * 0.5; v += step) tickvals.push(v);
   if (tickvals.length < 2) return null;
-  return { tickvals, ticktext: tickvals.map(ptBrMagnitude) };
+  return { tickvals, ticktext: tickvals.map((v) => ptBrMagnitude(v, tickDecimals(v, step))) };
+}
+
+/** The decimals a tick label needs: the ladder's own (one below 10, none above), or more when
+ *  the STEP, in the tick's unit, is finer than that, so each label is its tick's value
+ *  ("0,0005 · 0,001 · 0,0015"). The labels used to come from `tickvals.map(ptBrMagnitude)`,
+ *  which hands map's index to `digits`: tick k took up to k decimals by accident. An axis whose
+ *  step is a tenth or more of its unit read right that way and reads the same now; a finer one
+ *  did not. Measured on 2026-12-04, the UF ranking of PAM soja in nominal R$, 1974: ticks every
+ *  R$ 0,0005, read "0 · 0 · 0 · 0,002". */
+function tickDecimals(v, step) {
+  const { factor } = magnitudeParts(v);
+  const ladder = Math.abs(v / factor) < 10 ? 1 : 0;
+  const unitStep = step / factor;
+  if (!(unitStep > 0) || unitStep >= 1) return ladder;
+  return Math.max(ladder, Math.min(MAX_FIGURE_DIGITS, Math.ceil(-Math.log10(unitStep))));
 }
 
 /** Colorbar tick anchors: the LOW end, the midpoint and the HIGH end — always those

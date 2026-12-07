@@ -1047,6 +1047,110 @@ describe('AppShell — the banco level on a cross-source picker', () => {
   });
 });
 
+// ── The Cruzamento's detailed reference describes what the screen draws (v1.108.42) ─────────
+// It wrote the ACTIVE banco's period (another screen's summary) and the global convention
+// ("BRL · IPCA (…) · t · m³") over series the BFF serves in conventions of their own: the PEVS
+// value always corrected by the IPCA, the trade in dollars corrected by the US CPI (declared
+// dollars until v1.108.44) and thousands of tonnes.
+// And it named no UF, so a Cruzamento of Pará was cited as national. It now reads
+// window.crossReading, the same call the view draws with, so the reference names the window on
+// screen, the UF, and what each series is, from each series' own response.
+describe('AppShell — the Cruzamento reference reads what the screen draws (v1.108.42)', () => {
+  const PEVS = {
+    banco: 'ibge_pevs', label: 'Valor da extração vegetal', unit: 'R$ bi', bancoMeta: { short: 'IBGE PEVS' },
+    loading: false, valueColumn: 'val_real_ipca_brl',
+    priceBase: { column: 'val_real_ipca_brl', month: '2026-10', fxDate: null },
+  };
+  const COMEX = {
+    banco: 'comex', label: 'Valor exportado (FOB)', unit: 'US$ bi', bancoMeta: { short: 'COMEX' },
+    loading: false, valueColumn: 'val_real_cpi_usd',
+    priceBase: { column: 'val_real_cpi_usd', month: '2026-10', fxDate: null },
+  };
+  const leitura = (over = {}) => ({
+    refs: [{ b: 'ibge_pevs', m: 'prod_value' }, { b: 'comex', m: 'exp_value' }],
+    janela: true, y0: 1997, y1: 2025, uf: '', series: [PEVS, COMEX], ...over,
+  });
+  const picker = () => ({
+    ...baseProps(), mode: 'multi', view: 'cross_source',
+    crossState: { series: leitura().refs, mode: 'base100', y0: null, y1: null },
+  });
+  const detalhada = () => {
+    const { container, unmount } = render(<AppShell {...picker()} />);
+    fireEvent.click([...container.querySelectorAll('.util-action')].find((b) => b.textContent.includes('Citar painel')));
+    [...container.querySelectorAll('.cite-level')]
+      .find((l) => l.textContent.includes('Consulta detalhada')).querySelector('input').click();
+    const txt = container.querySelector('.cite-text:not(.cite-text-inline)').textContent;
+    unmount();
+    return txt;
+  };
+  const real = {};
+  beforeEach(async () => {
+    await import('./MonetaryNotes.jsx');
+    Object.assign(real, { anoParcial: window.anoParcial, UF_DATA: window.UF_DATA });
+  });
+  afterEach(() => {
+    delete window.crossReading;
+    window.anoParcial = real.anoParcial;
+    window.UF_DATA = real.UF_DATA;
+  });
+
+  it('the window on screen and what each series is, not the active banco’s period nor the global convention', () => {
+    window.crossReading = vi.fn(() => leitura());
+    const txt = detalhada();
+    expect(txt).toContain('Recorte: 1997–2025.');
+    expect(txt).toContain('Convenções métricas: Valor da extração vegetal (IBGE PEVS) em R$ bi, corrigido pelo '
+      + 'IPCA, a preços de outubro de 2026; Valor exportado (FOB) (COMEX) em US$ bi, corrigido pelo CPI, '
+      + 'a preços de outubro de 2026.');
+    expect(txt).not.toContain('2010–2024');   // the summary of the single-banco screens
+    expect(txt).not.toContain('BRL');
+  });
+
+  it('a series served in declared dollars is still cited as nominal: the phrase reads the column', () => {
+    // No Cruzamento series is served this way since v1.108.44; the reference still says what
+    // the response says, never a correction the series does not carry.
+    window.crossReading = vi.fn(() => leitura({
+      series: [PEVS, { ...COMEX, valueColumn: 'val_yearfx_usd', priceBase: null }],
+    }));
+    expect(detalhada()).toContain('Valor exportado (FOB) (COMEX) em US$ bi, valores nominais.');
+  });
+
+  it('a window reaching a partial year says so', () => {
+    window.crossReading = vi.fn(() => leitura({ y1: 2026 }));
+    window.anoParcial = (b, y) => (b === 'comex' && y === 2026 ? { meses: 10 } : null);
+    expect(detalhada()).toContain('Recorte: 1997–2026 (parcial).');
+  });
+
+  it('names the UF the series are cut to, and the COMTRADE series that stay national', () => {
+    window.UF_DATA = [{ uf: 'PA', name: 'Pará' }];
+    window.crossReading = vi.fn(() => leitura({ uf: 'PA' }));
+    expect(detalhada()).toContain('Recorte: 1997–2025. Território: Pará (PA). Convenções métricas:');
+    window.crossReading = vi.fn(() => leitura({
+      uf: 'PA', refs: [{ b: 'ibge_pevs', m: 'prod_value' }, { b: 'un_comtrade', m: 'exp_value' }],
+    }));
+    expect(detalhada()).toContain('Território: Pará (PA), exceto as séries do UN Comtrade, que são nacionais.');
+  });
+
+  it('a series still on its way claims nothing, and with none landed the conventions are left out', () => {
+    window.crossReading = vi.fn(() => leitura({ series: [PEVS, { ...COMEX, loading: true, unit: '' }] }));
+    expect(detalhada()).toContain('Convenções métricas: Valor da extração vegetal (IBGE PEVS) em R$ bi, '
+      + 'corrigido pelo IPCA, a preços de outubro de 2026. Brasília');
+    window.crossReading = vi.fn(() => leitura({ series: [{ ...PEVS, loading: true, unit: '' }] }));
+    expect(detalhada()).not.toContain('Convenções métricas');
+  });
+
+  it('the window not known: "Recorte: —", never another screen’s period', () => {
+    window.crossReading = vi.fn(() => leitura({ janela: false, y0: null, y1: null, series: [] }));
+    expect(detalhada()).toContain('Recorte: —. Brasília');
+  });
+
+  it('read only while the reference is open: the call asks for the series', () => {
+    window.crossReading = vi.fn(() => leitura());
+    const { unmount } = render(<AppShell {...picker()} />);
+    expect(window.crossReading).not.toHaveBeenCalled();
+    unmount();
+  });
+});
+
 // ---------------------------------------------------------------------------------
 // A referência contra a NORMA, varrida — não um caso.
 //
@@ -1195,6 +1299,57 @@ describe('citação — o eixo origem da PEVS', () => {
     window.tabelaOptionsFor = () => null;  // banco sem a dimensão
     const { container } = render(<AppShell {...pevsProps({ tabela: '291' })} />);
     expect(openAndPick(container, 'Consulta detalhada')).not.toContain('Origem');
+  });
+});
+
+// ---------------------------------------------------------------------------------
+// O recorte abaixo da UF vai INTEIRO na referência (v1.108.39). A referência citava o chip,
+// e o chip conta a partir de dois nomes: três mesorregiões saíam "3 recortes (PA)" num texto
+// de métodos, onde o leitor não tem mais nada. O chip publica ao lado dele a forma longa
+// (`geoLonga`), e é ela que a referência cita.
+// ---------------------------------------------------------------------------------
+describe('citação — o recorte abaixo da UF por inteiro', () => {
+  const openAndPick = (container, label) => {
+    fireEvent.click([...container.querySelectorAll('.util-action')]
+      .find((b) => b.textContent.includes('Citar painel')));
+    [...container.querySelectorAll('.cite-level')]
+      .find((l) => l.textContent.includes(label)).querySelector('input').click();
+    return [...container.querySelectorAll('.cite-text')]
+      .find((n) => !n.classList.contains('cite-text-inline')).textContent;
+  };
+  const pevsProps = (over = {}) => ({
+    ...baseProps(),
+    database: 'ibge_pevs',
+    summary: { startDate: '2010', endDate: '2024', products: 'Todos (7)', geoApplies: true, ...over },
+  });
+
+  it('três mesorregiões: cada uma pelo nome, não "3 recortes"', () => {
+    const { container } = render(<AppShell {...pevsProps({
+      geo: '3 recortes (PA)',
+      geoLonga: 'Marajó, Metropolitana de Belém e Nordeste Paraense (PA)',
+    })} />);
+    const txt = openAndPick(container, 'Consulta detalhada');
+    expect(txt).toContain('Território: Marajó, Metropolitana de Belém e Nordeste Paraense (PA).');
+    expect(txt).not.toContain('3 recortes');
+  });
+
+  it('mesorregião e municípios: os municípios por nome, não só a mesorregião', () => {
+    const { container } = render(<AppShell {...pevsProps({
+      geo: 'Marajó (PA) · 1 município', geoLonga: 'Marajó (PA) · Breves (PA)',
+    })} />);
+    expect(openAndPick(container, 'Consulta detalhada')).toContain('Território: Marajó (PA) · Breves (PA).');
+  });
+
+  it('sem recorte abaixo da UF, cita o chip como antes', () => {
+    const { container } = render(<AppShell {...pevsProps({ geo: 'Brasil · 27 UFs', geoLonga: null })} />);
+    expect(openAndPick(container, 'Consulta detalhada')).toContain('Território: Brasil · 27 UFs.');
+  });
+
+  it('a forma longa não fala por uma dimensão que não se aplica', () => {
+    const { container } = render(<AppShell {...pevsProps({
+      geo: 'Não se aplica', geoApplies: false, geoLonga: 'Marajó (PA)',
+    })} />);
+    expect(openAndPick(container, 'Consulta detalhada')).not.toContain('Território');
   });
 });
 

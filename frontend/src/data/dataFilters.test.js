@@ -875,5 +875,143 @@ describe('applyFilters — o recorte sub-UF sai nomeado do seam', () => {
   it('é null quando nada estreita, para o apresentador não exibir nota vazia', async () => {
     const applyFilters = await loadApplyFilters();
     expect(applyFilters({}, 'ibge_pevs').recorte).toBeNull();
+    expect(applyFilters({}, 'ibge_pevs').recorteFormas).toBeNull();
+  });
+
+  // Until v1.108.39 a selection of municípios alone had no name here: the card and the map
+  // popup said nothing over its numbers. And beside a facet the municípios were dropped.
+  const CUBO = [
+    { year: 2021, cityCode: '1', uf: 'PA', value: 7, q_mass: 3, q_vol: 0, q_count_stock: 0, q_count_flow: 0 },
+  ];
+
+  it('nomeia uma seleção só de municípios: contada no popup, por nome no cartão', async () => {
+    const applyFilters = await loadApplyFilters();
+    window.geoMeshState = meshReady(MESH);
+    window.municipioYearly = cubeReady(CUBO);
+    const f = applyFilters({ states: ['PA'], munis: ['1'] }, 'ibge_pevs');
+    expect(f.recorte).toBe('1 UF · 1 município');
+    expect(f.recorteFormas).toEqual({ curta: '1 UF · 1 município', longa: 'C1 (PA)', nomes: ['C1 (PA)'] });
+  });
+
+  it('com mesorregião e municípios, os dois: o popup conta, o cartão nomeia', async () => {
+    const applyFilters = await loadApplyFilters();
+    window.geoMeshState = meshReady(MESH);
+    window.municipioYearly = cubeReady(CUBO);
+    const f = applyFilters({ mesos: ['M1'], munis: ['1'] }, 'ibge_pevs');
+    expect(f.recorte).toBe('Marajó (PA) · 1 município');
+    expect(f.recorteFormas.longa).toBe('Marajó (PA) · C1 (PA)');
+  });
+
+  it('conta os municípios que o cubo soma (scopedCityCodes), não os que o link pede', async () => {
+    // A hand-edited link: município 2 is in the Baixo Amazonas, not the Marajó. The cube sums
+    // nothing, and the name says so instead of naming a município that is not in the numbers.
+    const applyFilters = await loadApplyFilters();
+    window.geoMeshState = meshReady(MESH);
+    window.municipioYearly = cubeReady([]);
+    const f = applyFilters({ mesos: ['M1'], munis: ['2'] }, 'ibge_pevs');
+    expect(f.scopedCityCodes).toEqual([]);
+    expect(f.recorte).toBe('Marajó (PA) · 0 municípios');
+  });
+
+  // A sub-UF facet survives a banco switch: the link keeps me=/mn=, and the switch only changes
+  // the banco. Until v1.108.39 the card over the result said its numbers summed the recorte's
+  // municípios on the two trade bancos too, where that is false for opposite reasons.
+  describe('num banco sem município', () => {
+    afterEach(() => { delete window.geoLevelFor; });
+    const NIVEL = { ibge_pevs: 'municipio', mdic_comex: 'uf', un_comtrade: null };
+
+    it('COMEX (só UF): a grade fica vazia, o recorte segue nomeado e o cartão sabe por quê', async () => {
+      const applyFilters = await loadApplyFilters();
+      window.geoLevelFor = (id) => NIVEL[id];
+      window.geoMeshState = meshReady(MESH);
+      // What /api/municipio-yearly answers for a banco with no município grain, by construction.
+      window.municipioYearly = cubeReady([]);
+      const f = applyFilters({ mesos: ['M1'] }, 'mdic_comex');
+      // The empty answer stays: the whole state would answer another question under this name.
+      expect(f.ufData).toEqual([]);
+      expect(f.regionData).toEqual([]);
+      expect(f.recorte).toBe('Marajó (PA)');
+      expect(f.recorteSemMunicipio).toBe(true);
+    });
+
+    it('num banco municipal, o mesmo recorte soma municípios e não aciona o aviso', async () => {
+      const applyFilters = await loadApplyFilters();
+      window.geoLevelFor = (id) => NIVEL[id];
+      window.geoMeshState = meshReady(MESH);
+      window.municipioYearly = cubeReady(CUBO);
+      const f = applyFilters({ mesos: ['M1'] }, 'ibge_pevs');
+      expect(f.recorte).toBe('Marajó (PA)');
+      expect(f.recorteSemMunicipio).toBe(false);
+    });
+
+    it('só diz que o banco só tem dados por UF quando o registro diz: sem ele, ou banco desconhecido, nada', async () => {
+      const applyFilters = await loadApplyFilters();
+      window.geoMeshState = meshReady(MESH);
+      window.municipioYearly = cubeReady([]);
+      expect(applyFilters({ mesos: ['M1'] }, 'mdic_comex').recorteSemMunicipio).toBe(false);
+      window.geoLevelFor = () => null;
+      expect(applyFilters({ mesos: ['M1'] }, 'mdic_comex').recorteSemMunicipio).toBe(false);
+    });
+
+    it('COMTRADE (sem território): a série segue nacional, e nada nomeia um recorte sobre ela', async () => {
+      const applyFilters = await loadApplyFilters();
+      window.dataStore = { get: () => ({ ...SNAP, ufData: [], ufYearly: [] }) };
+      window.geoLevelFor = (id) => NIVEL[id];
+      window.geoMeshState = meshReady(MESH);
+      window.municipioYearly = cubeReady([]);
+      const f = applyFilters({ mesos: ['M1'] }, 'un_comtrade');
+      // The numbers are the national ones: the facet narrows nothing here...
+      expect(f.ts.length).toBeGreaterThan(0);
+      expect(f.ts).toEqual(applyFilters({}, 'un_comtrade').ts);
+      // ...so no card may say they sum the recorte's municípios.
+      expect(f.recorte).toBeNull();
+      expect(f.recorteFormas).toBeNull();
+      expect(f.recorteSemMunicipio).toBe(false);
+    });
+
+    // "Seleção ativa" (MainScreen) counts what `ts` sums: `rowsInView`, `yearsCovered`, and the
+    // estimate's shares only when there is no count. The points carry their Gold rows, as every
+    // read has since v1.108.9: without them the count is unknown for another reason.
+    const COM_LINHAS = {
+      A: [{ y: 2020, v: 30, q: 3, family: 'mass', rows: 4 }, { y: 2021, v: 33, q: 3.3, family: 'mass', rows: 5 }],
+      B: [{ y: 2020, v: 20, q: 2, family: 'mass', rows: 2 }, { y: 2021, v: 22, q: 2.2, family: 'mass', rows: 3 }],
+      C: [{ y: 2020, v: 10, q: 1, family: 'mass', rows: 1 }, { y: 2021, v: 11, q: 1.1, family: 'mass', rows: 1 }],
+    };
+    // The link of the screen reading: st=PA&me=1502&mn=1501808, here the Marajó and one of its
+    // municípios.
+    const RECORTE = { states: ['PA'], mesos: ['M1'], munis: ['1'] };
+
+    it('COMTRADE: a seleção ativa conta a série nacional, com o recorte ou sem ele', async () => {
+      // Until v1.108.39 the facet stopped the count here, and the hero read "Linhas ≈ 458 · Anos
+      // cobertos —" (an estimate from the município share) beside "37 mil · 26 / 26" with st=PA
+      // alone, over the same national series.
+      const applyFilters = await loadApplyFilters();
+      window.dataStore = { get: () => ({ ...SNAP, productTS: COM_LINHAS, ufData: [], ufYearly: [] }) };
+      window.geoLevelFor = (id) => NIVEL[id];
+      window.geoMeshState = meshReady(MESH);
+      window.municipioYearly = cubeReady([]);
+      const soUf = applyFilters({ states: ['PA'] }, 'un_comtrade');
+      const f = applyFilters(RECORTE, 'un_comtrade');
+      expect(soUf.rowsInView).toBe(16);
+      expect(f.rowsInView).toBe(16);
+      expect(f.yearsCovered).toEqual([2020, 2021]);
+      expect(f.yearsCovered).toEqual(soUf.yearsCovered);
+      // And a payload with no count falls back to an estimate with no município share in it.
+      expect(f._shares.muniShare).toBeNull();
+    });
+
+    it('COMEX (controle): o mesmo recorte segue contando a grade vazia, 0 linhas e nenhum ano', async () => {
+      // The UF grid exists, and the recorte owns it: what the screen reading saw ("Linhas 0 de
+      // 496 mil"), before and after the COMTRADE fix.
+      const applyFilters = await loadApplyFilters();
+      window.dataStore = { get: () => ({ ...SNAP, productTS: COM_LINHAS }) };
+      window.geoLevelFor = (id) => NIVEL[id];
+      window.geoMeshState = meshReady(MESH);
+      window.municipioYearly = cubeReady([]);
+      const f = applyFilters(RECORTE, 'mdic_comex');
+      expect(f.rowsInView).toBe(0);
+      expect(f.yearsCovered).toEqual([]);
+      expect(f._shares.muniShare).toBeCloseTo(1 / MESH.length);
+    });
   });
 });

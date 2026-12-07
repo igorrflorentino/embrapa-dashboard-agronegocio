@@ -3,7 +3,7 @@
 // unchanged — but now with zoom/pan/hover (the point of the Plotly migration).
 //   data: [{ id, label, color, [valueKey], ufs }]
 
-import { Plot, baseLayout, ptBrLinearAxis, resolveColor, seriesMax, vizPalette } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette } from './_base';
 
 function RegionBars({ data = [], valueKey = 'value', label = '', height = 200 }) {
   // One bar per region, colored by d.color (falling back to the categorical
@@ -20,7 +20,9 @@ function RegionBars({ data = [], valueKey = 'value', label = '', height = 200 })
       marker: { color: colors },
       // ufs rides along as customdata so the hover can show the UF count.
       customdata: data.map((d) => d.ufs),
-      hovertemplate: '<b>%{x}</b>  %{y:,.2f}<br>%{customdata} UF<extra></extra>',
+      // Each figure written by the chart (ptBrHoverNumber), never "0,00" for a value above zero.
+      hovertext: data.map((d) => ptBrHoverNumber(d[valueKey])),
+      hovertemplate: '<b>%{x}</b>  %{hovertext}<br>%{customdata} UF<extra></extra>',
       name: label,
     },
   ];

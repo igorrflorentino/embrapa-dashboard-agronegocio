@@ -205,3 +205,104 @@ describe('EmptySelectionNote — the card in the perspective’s place', () => {
     expect(c.querySelector('strong').textContent).toBe('Editar filtros');
   });
 });
+
+// ── The card names the recorte in full (v1.108.39) ────────────────────────────────────────────
+// The card took the chip's text, which counts: three mesorregiões read "3 recortes (PA)", and a
+// selection of municípios alone had no text, so the card did not appear over its numbers. It
+// takes the long form of geoDrill.recorteTerritorial now. Past ten names that would be a wall of
+// text over the map, so the list collapses as the materiality notes do: the counted form stays in
+// view and the full one is a click away.
+const REGRA = 'Os valores por UF abaixo somam apenas os municípios desse recorte — não a produção '
+  + 'completa do estado.';
+
+describe('RecorteNote — names the recorte in full, collapsing past ten names', () => {
+  afterEach(cleanup);
+  const card = (recorte) => render(<window.RecorteNote recorte={recorte} />).container;
+
+  it('up to ten names: the long form, in full', () => {
+    const c = card({
+      curta: 'Marajó (PA) · 2 municípios',
+      longa: 'Marajó (PA) · Breves (PA) e Melgaço (PA)',
+      nomes: ['Marajó', 'Breves (PA)', 'Melgaço (PA)'],
+    });
+    expect(c.textContent.replace(/\s+/g, ' ').trim())
+      .toBe(`Recorte territorial ativo: Marajó (PA) · Breves (PA) e Melgaço (PA). ${REGRA}`);
+    expect(c.querySelector('strong').textContent).toBe('Marajó (PA) · Breves (PA) e Melgaço (PA)');
+    expect(c.querySelector('details')).toBeNull();
+  });
+
+  it('past ten names: the short form in view, the long one a click away', () => {
+    const munis = Array.from({ length: 11 }, (_, i) => `Município ${String(i + 1).padStart(2, '0')} (PA)`);
+    const c = card({
+      curta: 'Marajó (PA) · 11 municípios',
+      longa: `Marajó (PA) · ${munis.join(', ')}`,
+      nomes: ['Marajó', ...munis],
+    });
+    expect(c.querySelector('strong').textContent).toBe('Marajó (PA) · 11 municípios');
+    const details = c.querySelector('details');
+    expect(details).not.toBeNull();
+    expect(details.querySelector('summary').textContent).toBe('Ver quais');
+    expect(details.textContent).toContain(`Marajó (PA) · ${munis.join(', ')}`);
+    expect(c.textContent).toContain(REGRA);
+  });
+
+  it('exactly ten names stay in view: the materiality notes\' threshold', () => {
+    const nomes = Array.from({ length: 10 }, (_, i) => `M${i} (PA)`);
+    const c = card({ curta: '1 UF · 10 municípios', longa: nomes.join(', '), nomes });
+    expect(c.querySelector('details')).toBeNull();
+    expect(c.querySelector('strong').textContent).toBe(nomes.join(', '));
+  });
+
+  it('a recorte with no município covered is still said ("0 municípios")', () => {
+    const c = card({ curta: 'Marajó (PA) · 0 municípios', longa: 'Marajó (PA) · 0 municípios', nomes: ['Marajó'] });
+    expect(c.querySelector('strong').textContent).toBe('Marajó (PA) · 0 municípios');
+    cleanup();
+    const d = card({ curta: '0 municípios', longa: '0 municípios', nomes: [] });
+    expect(d.querySelector('strong').textContent).toBe('0 municípios');
+  });
+
+  it('a bare string is a name with one form; nothing at all renders nothing', () => {
+    expect(card('Marajó (PA)').querySelector('strong').textContent).toBe('Marajó (PA)');
+    cleanup();
+    expect(card(null).textContent).toBe('');
+  });
+});
+
+// A sub-UF recorte survives a banco switch (the link keeps me=/mn=). On a banco whose finest grain
+// is the UF (MDIC COMEX) it leaves nothing: the município cube answers [] there, and the screen is
+// empty. Until v1.108.39 the card over that empty screen said the values below summed the
+// recorte's municípios — nothing was summed, nothing was below, and a trade flow is not
+// "produção". It says why the screen is empty and where to undo it, in these exact words.
+describe('RecorteNote — on a banco with no município grain, says why nothing is shown', () => {
+  afterEach(cleanup);
+  const FORMAS = {
+    curta: 'Marajó (PA) · 1 município',
+    longa: 'Marajó (PA) · Breves (PA)',
+    nomes: ['Marajó', 'Breves (PA)'],
+  };
+  // "Só tem dados por UF", never "grão": on this panel "grão" is a product word ("Soja (em
+  // grão)"). The exact sentence below holds that too.
+  const SEM_MUNICIPIO = 'Este banco só tem dados por UF: não há como separar dele os municípios '
+    + 'desse recorte, e por isso não há valores a mostrar. Para ver o estado inteiro, tire o '
+    + 'recorte em Editar filtros.';
+
+  it('still names the recorte, and the rule is the reason the screen is empty', () => {
+    const c = render(<window.RecorteNote recorte={FORMAS} semMunicipio />).container;
+    expect(c.textContent.replace(/\s+/g, ' ').trim())
+      .toBe(`Recorte territorial ativo: Marajó (PA) · Breves (PA). ${SEM_MUNICIPIO}`);
+    // The list is still the first emphasis; the rule's own are the UF and the button.
+    expect([...c.querySelectorAll('strong')].map((s) => s.textContent))
+      .toEqual(['Marajó (PA) · Breves (PA)', 'UF', 'Editar filtros']);
+    expect(c.textContent).not.toContain('somam');
+  });
+
+  it('by default the rule is the sum of the recorte’s municípios, as before', () => {
+    const c = render(<window.RecorteNote recorte={FORMAS} />).container;
+    expect(c.textContent.replace(/\s+/g, ' ')).toContain(REGRA);
+    expect(c.textContent).not.toContain('só tem dados por UF');
+  });
+
+  it('nothing to say without a recorte, whatever the banco', () => {
+    expect(render(<window.RecorteNote recorte={null} semMunicipio />).container.textContent).toBe('');
+  });
+});

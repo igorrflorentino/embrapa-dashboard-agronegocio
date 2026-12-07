@@ -1747,6 +1747,44 @@ describe('ViewGeography — which quantities the source carries comes from the b
   });
 });
 
+// A sub-UF recorte survives a banco switch. On MDIC COMEX, whose finest grain is the UF, the view
+// stops at the UF and reads no mesh of its own, so until v1.108.39 the trail named the
+// mesorregião by its code ("Brasil › Pará › 1502"), and the card over the empty screen said its
+// values summed the recorte's municípios. The mesh is here all the same: applyFilters resolved
+// the recorte from it.
+describe('ViewGeography — a recorte carried over to a banco with no município grain', () => {
+  const MESH_MARAJO = [
+    { cityCode: '1501808', cityName: 'Breves', uf: 'PA', region: 'N', meso: { code: '1502', name: 'Marajó' } },
+  ];
+  const FORMAS = { curta: 'Marajó (PA)', longa: 'Marajó (PA)', nomes: ['Marajó'] };
+  const NO_COMEX = () => fullFixture({
+    ufData: [], regionData: [], topMunis: [], ufYearlySeries: [],
+    subUfActive: true, subUfLoaded: true,
+    recorte: FORMAS.curta, recorteFormas: FORMAS, recorteSemMunicipio: true,
+  });
+  const open = () => {
+    stubGlobals(NO_COMEX(), { geoLevel: 'uf' });
+    window.geoMeshState = () => ({ municipios: MESH_MARAJO, loading: false, loadError: null });
+    return render(
+      <ViewGeography families={['mass']} summary={{ states: ['PA'], mesos: ['1502'] }}
+                     database="mdic_comex" conventions={{ autoScale: true }} />,
+    ).container;
+  };
+
+  it('the trail names the mesorregião, not its code', () => {
+    const trail = open().querySelector('.geo-trail').textContent;
+    expect(trail).toContain('Marajó');
+    expect(trail).not.toContain('1502');
+  });
+
+  it('the card says why the screen is empty, instead of a sum of municípios', () => {
+    const txt = open().textContent.replace(/\s+/g, ' ');
+    expect(txt).toContain('Recorte territorial ativo: Marajó (PA). Este banco só tem dados por UF: '
+      + 'não há como separar dele os municípios desse recorte');
+    expect(txt).not.toContain('somam apenas os municípios desse recorte');
+  });
+});
+
 // ── Nenhuma operação registrada: a fonte que registra toda operação ─────────────────────
 // COMEX, 2026: MA, PI, DF, SE and PB exported, and none of their operations was of a product
 // measured in m³. The server sends that volume as absent; the data layer makes it a zero and

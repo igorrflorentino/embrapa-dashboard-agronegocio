@@ -1516,7 +1516,9 @@ def fetch_source_metadata(source: str | None = None):
 #   * partner_exp → partner_iso_a3 = Brazil on IMPORT rows (every OTHER country's
 #     declaration of what it imported FROM Brazil — the trade-mirror's third line);
 #   * world_exp → no Brazil filter (sum over all reporters).
-# exp_price is NOT here — the UI derives it as exp_value / exp_weight.
+# exp_price is NOT here: since v1.108.13 the BFF serves it as one price pair, the value and the
+# weight of the SAME export rows (seam_cross._exp_price_cross_points over
+# sql.cross_price_annual). It is never derived on screen from the two series below.
 _CROSS_METRICS = {
     "mdic_comex:exp_value": ("serving_comex_annual", "val_yearfx_usd", "export", "ncm_code", None),
     "mdic_comex:imp_value": ("serving_comex_annual", "val_yearfx_usd", "import", "ncm_code", None),
@@ -1561,32 +1563,83 @@ def _cross_metric(metric: str) -> tuple[str, str, str, str, str | None]:
         ) from None
 
 
+def cross_value_column(metric: str) -> str | None:
+    """The metric's OWN monetary column in :data:`_CROSS_METRICS` (the declared
+    ``val_yearfx_usd`` of every trade metric), or None for a quantity (``net_weight_kg``) and
+    for a metric this reader does not serve.
+
+    What :func:`fetch_cross_series` reads when its caller names no other column: market share,
+    the trade mirror and the export coefficient compare within one year. The Cruzamento entre
+    fontes, which compares years, names the corrected one (``seam_cross``, v1.108.44).
+    """
+    spec = _CROSS_METRICS.get(metric)
+    if spec is None:
+        return None
+    column = spec[1]
+    return column if column.startswith("val_") else None
+
+
+def _cross_measure(metric: str, value_column: str | None) -> str:
+    """The column :func:`fetch_cross_series` sums for ``metric``: the metric's own, or the one
+    its caller named.
+
+    A money metric may be read in another money column (its value corrected by an index); a
+    quantity only in its own. A corrected WEIGHT, or a weight read as money, would be a number
+    under the wrong label, so both are refused here instead of drawn.
+    """
+    own = _cross_metric(metric)[1]
+    if value_column is None or value_column == own:
+        return own
+    if not (own.startswith("val_") and value_column.startswith("val_")):
+        raise ValueError(
+            f"cross metric {metric!r} sums {own!r}; it cannot be read as {value_column!r}"
+        )
+    return value_column
+
+
 def fetch_cross_series(
     metric: str,
     year_start: int | None = None,
     year_end: int | None = None,
     codes: Sequence[str] = (),
     uf_codes: Sequence[str] = (),
+    *,
+    value_column: str | None = None,
+    with_price_base: bool = False,
 ):
     """Annual single-metric series for the cross-source view (backs crossSeries).
 
     ``codes`` optionally narrows to a commodity (per-source code) for market share.
     Brazil's COMTRADE share is exp_value (reporter=Brazil) ÷ world_exp (all reporters);
     partner_exp pins partner=Brazil instead (the mirror perspective). ``exp_price``
-    is not served here — it is derived UI-side as exp_value / exp_weight.
+    is not served here: it is one price pair over the same export rows
+    (``seam_cross._exp_price_cross_points``, ``sql.cross_price_annual``, v1.108.13).
 
     ``uf_codes`` optionally narrows to the origin UFs (cross-source per-UF scoping).
     Only the COMEX mart carries ``state_acronym``, so the filter is applied ONLY for
     COMEX metrics; for COMTRADE metrics it is dropped (its origin is a reporter
     country, not a Brazilian UF), keeping the query valid and the series national.
 
+    ``value_column`` names the column to sum; None is the metric's own
+    (:func:`cross_value_column`). A money metric read in a corrected column (the Cruzamento
+    reads the trade by the US CPI-U, v1.108.44) also returns the declared US$ it covers,
+    ``total_usd`` and ``unvalued_usd`` (``sql._declared_coverage_select``): the months whose
+    index is not out yet have no corrected value, and the sum would skip them in silence. With
+    ``with_price_base`` it carries the column's price base too, once the table has it
+    (:func:`_asks_price_base`).
+
     The uf_codes are NORMALIZED before the memoized boundary (dropped for non-COMEX
     metrics) so two UF selections that build the identical national COMTRADE query share
-    one cache entry instead of fanning out redundant keys + BigQuery round-trips.
+    one cache entry instead of fanning out redundant keys + BigQuery round-trips. So is the
+    column: the metric's own, named or not, is one entry.
     """
     table_name = _cross_metric(metric)[0]
     uf = tuple(uf_codes) if table_name == "serving_comex_annual" else ()
-    return _fetch_cross_series_cached(metric, year_start, year_end, tuple(codes), uf)
+    measure = _cross_measure(metric, value_column)
+    price_base = _asks_price_base(with_price_base, measure, "bq_serving_dataset", table_name)
+    return _fetch_cross_series_cached(
+        metric, year_start, year_end, tuple(codes), uf, measure, price_base
+    )
 
 
 @cache.memoize()
@@ -1596,9 +1649,13 @@ def _fetch_cross_series_cached(
     year_end: int | None,
     codes: tuple[str, ...],
     uf_codes: tuple[str, ...],
+    measure: str | None = None,
+    price_base: bool = False,
 ):
-    """Cached core of :func:`fetch_cross_series` — keyed on the NORMALIZED uf_codes."""
-    table_name, measure, flow, code_column, brazil_column = _cross_metric(metric)
+    """Cached core of :func:`fetch_cross_series` — keyed on the NORMALIZED uf_codes and on
+    the column summed (``measure``; None is the metric's own)."""
+    table_name, own, flow, code_column, brazil_column = _cross_metric(metric)
+    measure = measure or own
     settings = get_settings()
     table = sqlbuild.table_ref(settings, "bq_serving_dataset", table_name)
     sql, params = sqlbuild.cross_annual(
@@ -1612,6 +1669,8 @@ def _fetch_cross_series_cached(
         year_start=year_start,
         year_end=year_end,
         uf_codes=uf_codes,
+        price_base=price_base,
+        coverage=measure != own,
     )
     return run_query(sql, params)
 

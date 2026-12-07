@@ -31,6 +31,11 @@ construtores GERAM, não no molde da f-string: só no gerado a condição tem no
 O lado Python desta regra não é textual e mora em ``tests/test_gate_price_pairs_halves.py``:
 lá duas somas LENIENTES independentes (``sumPresent`` soma os presentes de propósito, e
 está certo num total) viravam as metades de uma razão.
+
+A terceira parte deste arquivo (v1.108.40) lê o servidor: nenhuma função lê as duas metades
+de um preço como duas séries cruzadas (``<banco>:<fluxo>_value`` e ``<banco>:<fluxo>_weight``),
+cada uma somando as próprias linhas. Era assim que o Valor agregado dividia o valor exportado
+de cada nível de industrialização pelo peso até a v1.108.40.
 """
 
 from __future__ import annotations
@@ -337,7 +342,29 @@ _GERADO = {
             uf_codes=("PA",),
             year_start=1997,
             year_end=2026,
-        )[0]
+        )[0],
+        # The Cruzamento's export price, on the CPI-corrected value since v1.108.44, with its
+        # base month and its declared coverage in the same select: the pair must still hold.
+        sql.cross_price_annual(
+            "p.d.t",
+            value_column="val_real_cpi_usd",
+            qty_column="net_weight_kg",
+            flow="export",
+            code_column="ncm_code",
+            uf_codes=("PA",),
+            year_start=1997,
+            year_end=2026,
+            price_base=True,
+            coverage=True,
+        )[0],
+    ],
+    # O rendimento (kg/ha) é um preço de outra coisa: produção ÷ área colhida, desde a
+    # v1.108.40 sob a mesma condição na linha da tabela pré-agregada.
+    "productivity": [
+        sql.productivity("p.d.t", product_code="40124")[0],
+        sql.productivity(
+            "p.d.t", product_code="40124", year_start=1974, year_end=2025, uf_codes=("PR",)
+        )[0],
     ],
 }
 
@@ -375,6 +402,7 @@ def test_a_varredura_de_pares_cobre_todo_construtor():
     # Âncora à mão: as três trilhas da série por produto e o par do preço de exportação.
     assert set(pares_de(_GERADO["product_timeseries"][0])) == {"_mass", "_vol", "_count"}
     assert set(pares_de(_GERADO["cross_price_annual"][0])) == {""}
+    assert set(pares_de(_GERADO["productivity"][0])) == {"_yield"}
 
 
 def test_a_varredura_de_pares_REPROVA_as_formas_defeituosas():
@@ -410,3 +438,88 @@ def test_a_varredura_de_pares_APROVA_o_par_escrito_a_mao():
     )
     lados = pares_de(certo)[""]
     assert par_coerente(lados["value"], lados["qty"])
+
+
+# ── As metades lidas como DUAS séries: a forma do Valor agregado até a v1.108.40 ─────────
+
+_WEBAPI = _RAIZ / "src" / "embrapa_dashboard" / "webapi"
+# Uma série cruzada se chama "<banco>:<métrica>" (``gateway._CROSS_METRICS``). O valor e o
+# peso de um mesmo fluxo de um mesmo banco são as duas metades de um preço.
+_SERIE = re.compile(r"^(?P<banco>[a-z_]+):(?P<fluxo>[a-z]+)_(?P<medida>value|weight)$")
+
+
+def metades_lidas_como_series(fonte: str) -> dict[str, list[str]]:
+    """Função → os preços (``<banco>:<fluxo>``) cujas DUAS metades ela lê como séries.
+
+    Cada série cruzada soma as próprias linhas (``gateway.fetch_cross_series``), então o valor
+    e o peso lidos assim cobrem populações diferentes, e o quociente deles é o defeito desta
+    regra: um embarque com valor e sem peso entra só no numerador. A forma certa é UMA leitura
+    que devolve as duas metades sob uma condição (``seam_base._export_price_by_year``, sobre
+    ``sql.cross_price_annual``). A divisão pode morar noutra função, como morava no Valor
+    agregado: o que a varredura procura é a leitura das duas séries num lugar só.
+    """
+    achados: dict[str, list[str]] = {}
+    for no in ast.walk(ast.parse(fonte)):
+        if not isinstance(no, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        medidas: dict[str, set[str]] = {}
+        for c in ast.walk(no):
+            if isinstance(c, ast.Constant) and isinstance(c.value, str):
+                m = _SERIE.match(c.value)
+                if m:
+                    medidas.setdefault(f"{m['banco']}:{m['fluxo']}", set()).add(m["medida"])
+        precos = sorted(p for p, ms in medidas.items() if ms == {"value", "weight"})
+        if precos:
+            achados[no.name] = precos
+    return achados
+
+
+@pytest.mark.parametrize("modulo", sorted(_WEBAPI.glob("*.py")), ids=lambda p: p.name)
+def test_nenhuma_funcao_le_as_duas_metades_de_um_preco_como_series(modulo):
+    achados = metades_lidas_como_series(modulo.read_text(encoding="utf-8"))
+    assert not achados, (
+        f"{modulo.name}: {achados} lê(em) o valor e o peso como duas séries — leia as duas "
+        "metades numa consulta só, sob a mesma condição (seam_base._export_price_by_year)"
+    )
+
+
+def test_a_varredura_de_series_enxerga_as_leituras_do_servidor():
+    """Guarda do instrumento: a varredura acha as séries que o servidor lê de fato — o valor
+    exportado do COMEX e, sozinho, o peso exportado do coeficiente de exportação."""
+    vistas = {
+        c.value
+        for modulo in _WEBAPI.glob("*.py")
+        for c in ast.walk(ast.parse(modulo.read_text(encoding="utf-8")))
+        if isinstance(c, ast.Constant) and isinstance(c.value, str) and _SERIE.match(c.value)
+    }
+    assert {"mdic_comex:exp_value", "mdic_comex:exp_weight"} <= vistas
+
+
+def test_a_varredura_de_series_REPROVA_a_forma_do_valor_agregado():
+    """A forma de ``_value_added_accumulate`` até a v1.108.40, como estava no main."""
+    antes = """
+def _value_added_accumulate(by_level, uf_codes=()):
+    for lvl in CUR_LEVELS:
+        val = seam_base._xyear("mdic_comex:exp_value", codes, uf_codes)
+        wt = seam_base._xyear("mdic_comex:exp_weight", codes, uf_codes)
+"""
+    assert metades_lidas_como_series(antes) == {"_value_added_accumulate": ["mdic_comex:exp"]}
+
+
+def test_a_varredura_de_series_APROVA_razao_entre_bancos_e_metade_sozinha():
+    """A participação divide séries de bancos DIFERENTES de propósito (o Brasil do COMEX sobre
+    o mundo do COMTRADE), e uma série sozinha não é metade de preço nenhum."""
+    fonte = """
+def _market_share(comex_codes, comtrade_codes):
+    br = seam_base._xyear("mdic_comex:exp_value", comex_codes)
+    world = seam_base._xyear("un_comtrade:world_exp", comtrade_codes)
+
+def _coefficient(ncms):
+    return seam_base._xyear("mdic_comex:exp_weight", ncms)
+
+def _flows(codes):
+    return seam_base._xyear("mdic_comex:exp_value", codes), seam_base._xyear(
+        "mdic_comex:imp_value", codes
+    )
+"""
+    assert metades_lidas_como_series(fonte) == {}

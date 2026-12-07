@@ -253,6 +253,40 @@ function AppShell({
   // The analytical cross perspectives have fixed sources; only the picker
   // view ('cross_source') is described by the chosen series.
   const isPickerCite = activeView2?.id === 'cross_source';
+  // What the Cruzamento draws, read through the SAME call the view draws with
+  // (window.crossReading, v1.108.42): the same series requests, so the same cached responses.
+  // Until then this reference wrote the active banco's period ("1986–2025" over a 1997–2025
+  // comparison) and the global convention ("BRL · Nominal · t · m³") over a PEVS series the
+  // BFF always serves corrected by the IPCA, beside trade series in declared dollars and in
+  // thousands of tonnes. Without the reading (the view's module not loaded), nothing is claimed.
+  // Read only while the reference is open: the call asks for the series, and an information
+  // page over the Cruzamento has no reference to write.
+  const _xl = isPickerCite && citeOpen && window.crossReading
+    ? window.crossReading(crossState || window.DEFAULT_CROSS_STATE)
+    : null;
+  const _xParcial = (y) => !!(_xl && window.anoParcial
+    && [...new Set(_xl.refs.map((r) => r.b))].some((b) => window.anoParcial(b, y)));
+  const crossPeriod = _xl && _xl.janela
+    ? `${_xl.y0}–${_xl.y1}${_xParcial(_xl.y1) ? ' (parcial)' : ''}`
+    : '—';
+  // The UF the series are cut to: a Cruzamento of Pará cited as national claimed the country.
+  const _xUfNome = _xl && _xl.uf ? (window.UF_DATA || []).find((u) => u.uf === _xl.uf)?.name : null;
+  const _xUf = _xl && _xl.uf ? (_xUfNome ? `${_xUfNome} (${_xl.uf})` : _xl.uf) : null;
+  const crossTerritorio = _xUf
+    ? `Território: ${_xUf}${_xl.refs.some((r) => r.b === 'un_comtrade')
+      ? ', exceto as séries do UN Comtrade, que são nacionais' : ''}. `
+    : '';
+  // What each series on screen is, from its own response: the unit, and the index and month of
+  // a corrected one, or "valores nominais" (window.correcaoDaSerie). A series still on its way
+  // says nothing yet, and with none landed the conventions are left out, never guessed.
+  const crossConv = _xl
+    ? _xl.series.filter((s) => s && !s.loading && s.unit)
+      .map((s) => {
+        const corr = window.correcaoDaSerie ? window.correcaoDaSerie(s) : null;
+        return `${s.label} (${s.bancoMeta?.short || s.banco}) em ${s.unit}${corr ? `, ${corr}` : ''}`;
+      })
+      .join('; ')
+    : '';
   const crossSourcesLabel = (activeView2?.sources || [])
     .map(id => window.bancoById ? window.bancoById(id)?.short : id).filter(Boolean).join(' · ');
 
@@ -323,7 +357,9 @@ function AppShell({
   if (_comparados) {
     if (_comparados.length) scopeBits.push(`Territórios comparados: ${_comparados.join(', ')}`);
   } else if (summary?.geoApplies && summary?.geo) {
-    scopeBits.push(`Território: ${summary.geo}`);
+    // The chip counts past two names. The reference leaves the screen alone, so a recorte
+    // below the UF goes in full: `geoLonga`, published beside the chip (v1.108.39).
+    scopeBits.push(`Território: ${summary.geoLonga || summary.geo}`);
   }
   if (summary?.flags && summary.flags.length && summary.quality) scopeBits.push(`Qualidade: ${summary.quality}`);
   const scopeStr = scopeBits.length ? `${scopeBits.join('. ')}. ` : '';
@@ -379,7 +415,8 @@ function AppShell({
         // perspective and claim no series (N2).
         ? ` \u2014 Cruzamento entre fontes` +
           `${crossLabel() ? ` \u2014 ${crossLabel()}` : ''}. ` +
-          `Recorte: ${period}. Conven\u00e7\u00f5es m\u00e9tricas: ${convLabel}. ` +
+          `Recorte: ${crossPeriod}. ${crossTerritorio}` +
+          `${crossConv ? `Conven\u00e7\u00f5es m\u00e9tricas: ${crossConv}. ` : ''}` +
           `${citeTail}`
         : ` \u2014 An\u00e1lise cruzada \u2014 ` +
           `${VIEW_LABEL[view] || view}${crossSourcesLabel ? ` (fontes: ${crossSourcesLabel})` : ''}. ` +

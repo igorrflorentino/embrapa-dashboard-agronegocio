@@ -230,6 +230,19 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
     expect(soAbsoluto.dropped.map((u) => u.uf).sort()).toEqual(['PI', 'RN']);
   });
 
+  it('com allowEmpty, o piso pode tirar todos: o veredito de um recorte é o do mapa (v1.108.41)', () => {
+    // Castanha-do-pará em MG, pesada contra a produção do PAÍS (936,1 mil t): 0,005 mil t é
+    // 0,0005%, abaixo de 0,01%. Sem a opção, o piso "não discrimina" e devolve MG inteira,
+    // e o recorte mostrava os 825,58% que o mapa do recorte Brasil deixa de fora.
+    const MG = [{ uf: 'MG', production: 0.005 }];
+    const base = { ...window.PRODUCAO_FLOOR, base: 936.1 };
+    expect(window.materialityFloor(MG, 'production', base).kept).toEqual(MG);
+    const recorte = window.materialityFloor(MG, 'production', { ...base, allowEmpty: true });
+    expect(recorte.kept).toEqual([]);
+    expect(recorte.dropped).toEqual(MG);
+    expect(recorte.total).toBe(936.1);
+  });
+
   it('devolve os descartados para que a tela possa NOMEÁ-LOS (nada some em silêncio)', () => {
     const { kept, dropped } = window.materialityFloor(CANA_2024, 'areaHa', window.AREA_FLOOR);
     // A regra do projeto: filtrar sem dizer é proibido. O contrato do helper é
@@ -275,6 +288,37 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
   it('entrada não-array não quebra', () => {
     expect(window.materialityFloor(null, 'areaHa', window.AREA_FLOOR).kept).toEqual([]);
     expect(window.materialityFloor(undefined, 'areaHa', window.AREA_FLOOR).dropped).toEqual([]);
+  });
+
+  // A base (v1.108.41): o coeficiente de exportação tira do ranking as UFs recusadas, mas a
+  // nota do piso fala em "% da produção do país" — e o país soma também o que elas produziram.
+  it('com base, a fração é da base e não da soma das linhas — e a decisão muda', () => {
+    const UFS = [
+      { uf: 'PA', production: 900 },
+      { uf: 'BA', production: 91 },
+      { uf: 'MG', production: 12 },
+    ];
+    const piso = { minShare: 0.01 };
+    // Against the sum of the rows (1,003), MG weighs 1.2% and stays.
+    const semBase = window.materialityFloor(UFS, 'production', piso);
+    expect(semBase.total).toBe(1003);
+    expect(semBase.dropped).toEqual([]);
+    // The country produced 1,803, 800 of it in UFs that are not in the rows: MG weighs 0.67%
+    // and is dropped.
+    const comBase = window.materialityFloor(UFS, 'production', { ...piso, base: 1803 });
+    expect(comBase.total).toBe(1803);
+    expect(comBase.shareOf(UFS[2])).toBeCloseTo(12 / 1803, 12);
+    expect(comBase.dropped.map((u) => u.uf)).toEqual(['MG']);
+    expect(comBase.kept.length + comBase.dropped.length).toBe(UFS.length);
+  });
+
+  it('base ausente, zero, negativa ou não finita: a fração volta a ser da soma', () => {
+    const UFS = [{ uf: 'PA', production: 900 }, { uf: 'MG', production: 100 }];
+    for (const base of [null, undefined, 0, -5, Number.NaN, Infinity]) {
+      const r = window.materialityFloor(UFS, 'production', { minShare: 0.01, base });
+      expect(r.total).toBe(1000);
+      expect(r.shareOf(UFS[1])).toBeCloseTo(0.1, 12);
+    }
   });
 });
 
@@ -538,5 +582,55 @@ describe('peakOf — the largest year above zero, or why there is none', () => {
   it('a negative or NaN figure never becomes the peak', () => {
     const rows = [{ y: 2015, q: -4 }, { y: 2016, q: NaN }, { y: 2017, q: 0 }];
     expect(window.peakOf(rows, q)).toEqual({ peak: null, why: 'nenhum ano acima de zero' });
+  });
+});
+
+describe('listaComE — names in a sentence', () => {
+  it('joins with commas and a final "e"', () => {
+    expect(window.listaComE([])).toBe('');
+    expect(window.listaComE(['Pará'])).toBe('Pará');
+    expect(window.listaComE(['Pará', 'Amazonas'])).toBe('Pará e Amazonas');
+    expect(window.listaComE(['Pará', 'Amazonas', 'Acre'])).toBe('Pará, Amazonas e Acre');
+  });
+});
+
+// A one-year window read "Nenhum ano de 2024 …", as if 2024 held several years.
+describe('nenhumAnoDe — a sentence about the years of a window, in the form its length asks for', () => {
+  it('over a range: "Nenhum ano de A–B …"', () => {
+    expect(window.nenhumAnoDe(2015, 2024, 'tem dados.', 'não tem dados.')).toBe('Nenhum ano de 2015–2024 tem dados.');
+  });
+
+  it('over a single year: "O ano de A não …"', () => {
+    expect(window.nenhumAnoDe(2024, 2024, 'tem dados.', 'não tem dados.')).toBe('O ano de 2024 não tem dados.');
+  });
+});
+
+// Why the common base year is the window's last one. "é o único ano da série na janela" stood for
+// every cause, and it was false for two of them: Mato Grosso has soja in each of the nine years of
+// 1985–1993, and the base is 1993 because the cruzeiro real starts there (read on the screen).
+describe('baseNoUltimoAno — the cause of a base year in the last year, in its own words', () => {
+  it('a window of one year: the sentence of v1.108.25, which is true there', () => {
+    expect(window.baseNoUltimoAno(2024, { inicio: 2024 })).toBe('é o único ano da série na janela');
+  });
+
+  it('a currency reform in the last year: the one year of the current currency', () => {
+    expect(window.baseNoUltimoAno(1993, { inicio: 1985, era: 1993, nomes: ['Mato Grosso'] }))
+      .toBe('é o único ano da janela na moeda atual');
+  });
+
+  it('places above zero together only in the last year: who, and that it is the last', () => {
+    // Paraíso das Águas (MS) beside Mato Grosso do Sul, PAM, 2005–2013: the município was
+    // installed in 2013 and has no row before it (measured on prod).
+    expect(window.baseNoUltimoAno(2013, { inicio: 2005, nomes: ['Mato Grosso do Sul', 'Paraíso das Águas (MS)'] }))
+      .toBe('é o primeiro ano em que Mato Grosso do Sul e Paraíso das Águas (MS) estão acima de zero ao mesmo tempo, '
+        + 'e o último da janela');
+    expect(window.baseNoUltimoAno(2013, { inicio: 2005, nomes: ['Paraíso das Águas (MS)'] }))
+      .toBe('é o primeiro ano em que Paraíso das Águas (MS) está acima de zero, e o último da janela');
+  });
+
+  it('with a cut before the last year, "primeiro" counts from the cut: the years before it are another currency', () => {
+    expect(window.baseNoUltimoAno(1995, { inicio: 1985, era: 1994, nomes: ['Roraima', 'Mato Grosso'] }))
+      .toBe('é o primeiro ano desde 1994 em que Roraima e Mato Grosso estão acima de zero ao mesmo tempo, '
+        + 'e o último da janela');
   });
 });

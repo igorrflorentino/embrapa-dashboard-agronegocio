@@ -943,7 +943,13 @@ def serialize_productivity(payload: dict | None) -> dict | None:
         # number, not a smaller one). Each one is None until the rows give it: an empty frame
         # has no totals, and one year has no growth rate. The 0.0 defaults that stood here
         # put "CAGR +0,0%" beside a one-year window (v1.108.25).
-        "national": {"yieldKgHa": None, "areaHa": None, "prodT": None, "yieldCagr": None},
+        "national": {
+            "yieldKgHa": None,
+            "areaHa": None,
+            "prodT": None,
+            "yieldCagr": None,
+            "yieldShare": None,
+        },
         "states": payload.get("states", []),
         "byUF": [],
     }
@@ -971,20 +977,23 @@ def serialize_productivity(payload: dict | None) -> dict | None:
             return None
         return prod * 1000.0 / area
 
+    # The yield's two halves come from the reader already paired, over the SAME rows
+    # (sql.productivity, v1.108.40): the production and the harvested area of the mart rows
+    # that carry both, so they are absent together in every (year, UF). Until then they were
+    # paired here, per (year, UF), which left one level unpaired: inside a (year, UF), a row
+    # with production and no area entered the production sum alone. None does today (0 of
+    # 18.158 PAM crop × year × UF groups lacks either, measured 2026-11-29); the pair in the
+    # SQL makes that hold by construction, at the row. The names are the price's
+    # (`_priced_pair`: numerator, denominator); here they are tonnes and hectares.
+    df = df.rename(
+        columns={"priced_value_yield": "yield_prod_t", "priced_qty_yield": "yield_area_ha"}
+    )
+
     # National series: production + harvested area summed per year (additive across
-    # UFs); yield recomputed from the two totals, never averaged. `min_count=1`: pandas sums
-    # an all-NaN group to 0.0, and a year no UF records would read "0 t" (v1.108.26). The
-    # yield's two halves are summed over the SAME rows, the UFs that record both: a UF with
-    # one of them would enter one sum and not the other, and the ratio would answer another
-    # question. None does today (0 of 18.158 PAM crop × year × UF groups lacks either,
-    # measured 2026-11-29); the pairing makes that hold by construction, not by data.
-    paired = df["production_t"].notna() & df["area_harvested_ha"].notna()
+    # UFs); yield recomputed from the two paired sums, never averaged. `min_count=1`: pandas
+    # sums an all-NaN group to 0.0, and a year no UF records would read "0 t" (v1.108.26).
     nat = (
-        df.assign(
-            yield_prod_t=df["production_t"].where(paired),
-            yield_area_ha=df["area_harvested_ha"].where(paired),
-        )
-        .groupby("reference_year")[
+        df.groupby("reference_year")[
             ["production_t", "area_harvested_ha", "yield_prod_t", "yield_area_ha"]
         ]
         .sum(min_count=1)
@@ -996,6 +1005,12 @@ def serialize_productivity(payload: dict | None) -> dict | None:
             "yieldKgHa": _yield(r.yield_prod_t, r.yield_area_ha),
             "areaHa": _measure(r.area_harvested_ha),
             "prodT": _measure(r.production_t),
+            # How much of the production stands behind the yield (v1.108.41): the rows that
+            # also carry a harvested area, over all of it. Named on screen below
+            # window.PRICED_SHARE_MIN, like the prices' pricedShare. Exactly 1 in every point
+            # of the 14 crops on prod 2026-12-04 (every one of the 15.943 year × UF cells), so
+            # the note guards by construction what the data happens to spare.
+            "yieldShare": measures.ratio_present(r.yield_prod_t, r.production_t),
         }
         for r in nat.itertuples()
     ]
@@ -1009,6 +1024,7 @@ def serialize_productivity(payload: dict | None) -> dict | None:
             yieldKgHa=latest_nat["yieldKgHa"],
             areaHa=latest_nat["areaHa"],
             prodT=latest_nat["prodT"],
+            yieldShare=latest_nat["yieldShare"],
         )
 
     # Yield CAGR over the covered span (first → last national yield).
@@ -1030,9 +1046,10 @@ def serialize_productivity(payload: dict | None) -> dict | None:
             "uf": r.state_acronym,
             "name": r.state_name,
             "region": r.region_abbrev,
-            "yieldKgHa": _yield(r.production_t, r.area_harvested_ha),
+            "yieldKgHa": _yield(r.yield_prod_t, r.yield_area_ha),
             "areaHa": _measure(r.area_harvested_ha),
             "prodT": _measure(r.production_t),
+            "yieldShare": measures.ratio_present(r.yield_prod_t, r.production_t),
         }
         for r in latest.itertuples()
     ]
@@ -1091,6 +1108,27 @@ def serialize_export_coef(d: dict) -> dict:
         "national": d.get("national", {}),
         "timeseries": d.get("timeseries", []),
         "states": d.get("states", []),
+        # The span of the cumulative figures and the years refused because a production code
+        # of the agrupamento has no quantity in them, in one of its tables
+        # (seam_cross.export_coefficient, v1.108.41). The view names both; None/[] when
+        # there is nothing to name.
+        "window": d.get("window"),
+        "incompleteYears": d.get("incomplete_years", []),
+        # The SIDRA tables each production survey of the agrupamento has a code in,
+        # {'pevs': [...], 'pam': [...]}, from which the view names the halves (v1.108.41).
+        # None when the payload has no production side to name (a refusal).
+        "sideTables": d.get("side_tables"),
+        # The years of a UF recorte's series in which it has no export row, a measured zero
+        # (seam_cross._export_coef_recorte, v1.108.41): the view says why each is 0%, or a gap
+        # where the production is zero too. [] in "Brasil", whose years are those it exported.
+        "noOperationYears": d.get("no_operation_years", []),
+        # The country's production over `window` (mil t), "Brasil"'s `national.production` in
+        # every scope: the base the ranking's floor weighs each UF against, in a recorte too
+        # (v1.108.41, decided 2026-12-05). None with no window, or from a server before it.
+        "countryProduction": d.get("country_production"),
+        # The years of the series in which the scope exported over a complete production of
+        # zero: x ÷ 0 is no coefficient, a gap the view names (v1.108.41, decided 2026-12-05).
+        "exportsWithoutProductionYears": d.get("exports_without_production_years", []),
     }
     if d.get("incompatible"):
         out["incompatible"] = True
@@ -1102,7 +1140,14 @@ def serialize_export_coef(d: dict) -> dict:
 
 
 def serialize_price_spread(d: dict) -> dict:
-    out = {"preview": False, "unit": d.get("unit", ""), "series": d.get("series", [])}
+    out = {
+        "preview": False,
+        "unit": d.get("unit", ""),
+        "series": d.get("series", []),
+        # The years a UF scope's FOB price was left out by the materiality floor
+        # (seam_cross._FOB_PRICE_FLOOR), for the view to name: nothing leaves silently.
+        "belowFloor": d.get("belowFloor", []),
+    }
     if d.get("incompatible"):
         out["incompatible"] = True
     return out
@@ -1383,7 +1428,10 @@ def serialize_partner(
             "value": _measure_scaled(r.total_value, 1e6),
             "weightKg": _num(getattr(r, "total_weight_kg", 0)),  # o piso mede em kg
             "weight": _num(getattr(r, "total_weight_kg", 0)) / 1e6,  # kg → mil t
-            "price": None if price is None or pd.isna(price) else _num(price),  # unit/kg
+            # unit/kg. `_measure` is the coercion this line spelled out by hand (None and NaN →
+            # None), and naming it lets tests/test_absence_contract_fields.py derive `price` as a
+            # nullable field: the inline form was invisible to it (v1.108.40).
+            "price": _measure(price),
             # Quanto do comércio do parceiro SUSTENTA esse preço. O COMTRADE publica
             # linhas com valor e sem peso, e o preço só pode ser calculado sobre as que
             # têm as duas metades — então ele descreve uma PARTE do que o parceiro
@@ -1575,25 +1623,48 @@ def serialize_monthly(
     }
 
 
+# The value and the weight of an industrialization level in a year with no shipment of it:
+# a measured zero, because COMEX records every export (see serialize_value_added). Named so
+# the zero is a statement about the source, not a fallback for a missing measure.
+_SEM_EMBARQUE = 0.0
+
+
 def serialize_value_added(d: dict) -> dict:
     """seam.value_added() → ValueAddedAnalysis (per-level gradient).
 
     The seam returns a per-year series where each point carries ``levels[<id>] =
-    {v (US$ bi), w (mil t), price (US$/kg)}`` for the levels present that year, plus
-    the ``levels`` present overall (ordinal order), the ``premium`` (most- ÷
+    {v (US$ bi), w (mil t), price (US$/kg), pricedShare}`` for the levels present that
+    year, plus the ``levels`` present overall (ordinal order), the ``premium`` (most- ÷
     least-processed price) and the ``predominant`` level. The view's stacked-area +
     price charts want one continuous array per level, so pivot into
-    ``byLevel``/``byLevelWeight``/``byLevelPrice`` = {<id>: [{y, v}]} — every present
-    level gets a point for every year (0 where it has no export that year)."""
+    ``byLevel``/``byLevelWeight`` = {<id>: [{y, v}]} and ``byLevelPrice`` = {<id>: [{y, v,
+    pricedShare}]} — every present level gets a point for every year.
+
+    A level with no shipment in a year has a value and a weight of 0 that year, and NO
+    price. COMEX records every export, so the absence of the level's rows is a measured
+    zero of US$ and of kg; a price is not: nothing was sold, and the lookup with a default of
+    0 that stood here until v1.108.40 drew those years as US$ 0/kg, a fall of the price line
+    to the floor that never happened (4.172 level-years across the scopes the screen
+    offers, measured on prod 2026-12-04). ``premium`` passes through as the seam computes it,
+    None when fewer than two levels have a price; its old default of 0 could only apply to a
+    payload without the key, which the seam never sends.
+    """
     series = d.get("series", [])
     years = [r["y"] for r in series]
     levels = d.get("levels", [])
 
+    def _point(r: dict, lvl: str, metric: str) -> dict:
+        cell = r["levels"].get(lvl)
+        if metric == "price":
+            return {
+                "y": r["y"],
+                "v": cell["price"] if cell else None,
+                "pricedShare": cell.get("pricedShare") if cell else None,
+            }
+        return {"y": r["y"], "v": cell[metric] if cell else _SEM_EMBARQUE}
+
     def _pivot(metric: str) -> dict:
-        return {
-            lvl: [{"y": r["y"], "v": r["levels"].get(lvl, {}).get(metric, 0)} for r in series]
-            for lvl in levels
-        }
+        return {lvl: [_point(r, lvl, metric) for r in series] for lvl in levels}
 
     return {
         "preview": False,
@@ -1603,7 +1674,8 @@ def serialize_value_added(d: dict) -> dict:
         "byLevelWeight": _pivot("w"),
         "byLevelPrice": _pivot("price"),
         "series": series,
-        "premium": d.get("premium", 0.0),
+        # None when fewer than two levels have a price (the seam's rule): the KPI says '—'.
+        "premium": d.get("premium"),
         "predominant": d.get("predominant"),
         "nCodes": d.get("n_codes", 0),
     }
