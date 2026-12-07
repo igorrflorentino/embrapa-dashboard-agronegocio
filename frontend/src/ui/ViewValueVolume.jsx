@@ -131,8 +131,22 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   // madeira, carvão e lenha em euro pré-1999 recebiam a nota do REBANHO, mandando o
   // pesquisador ver "cabeças" e a perspectiva Rebanho — para produtos florestais.
   // `hasStock` lê measure_kind, que é o sinal de verdade.
-  const semValorPorEstoque = !hasValue && hasStock;
-  const semValorPorConvencao = !hasValue && !hasStock;
+  //
+  // A banco whose finest grain is the UF (MDIC COMEX, applyFilters' recorteSemMunicipio) has none
+  // of a sub-UF recorte's municípios, so every series below is empty, and the RecorteNote above
+  // says why. Nothing else is said or drawn then (v1.108.49). Until then the screen drew two empty
+  // quantity charts under the convention's note, which blamed the convention and promised "as
+  // quantidades abaixo seguem completas" (COMEX, Marajó + Breves, measured 2026-12-07).
+  const semMunicipio = !!filtered.recorteSemMunicipio;
+  // The convention's note says the quantities stand, so it needs a quantity. A selection that
+  // produced nothing in the window — a recorte with no município, a basket the chosen UFs never
+  // grew — has neither value nor quantity, and the absence is not the convention's: the note
+  // said "Não é produção zero" over PAM's açaí × RS, whose rows are all zero (v1.108.49).
+  const temProducao = ts.some((d) => d.v > 0 || d.q_mass > 0 || d.q_vol > 0
+    || d.q_count_flow > 0 || d.q_count_stock > 0);
+  const semValorPorEstoque = !semMunicipio && !hasValue && hasStock;
+  const semValorPorConvencao = !semMunicipio && !hasValue && !hasStock && temProducao;
+  const semProducao = !semMunicipio && !hasValue && !hasStock && !temProducao;
   // Basket × UF transient: filtered.ts sums ALL products over the selected UFs (the
   // basket is silently dropped) until the product×UF cube lands. Hold the ts-derived
   // aggregate value/quantity/YoY series at an honest loading note rather than render a
@@ -159,10 +173,16 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   return (
     <>
       <window.UnitFamilyBanner families={families} />
+      {/* The recorte, named above the series it sums (v1.108.49), as Visão geral, Geografia and
+          Concentração name it above theirs. Until then only the chip and the citation said whose
+          these sums were. */}
+      <window.RecorteNote recorte={filtered.recorteFormas} semMunicipio={semMunicipio} alvo="serie" />
 
       <window.LoadErrorNote error={falha} />
 
-      {comboPending && !falha && (
+      {/* Not on a banco with UF data only: its município read answers nothing by construction,
+          so "os totais aparecem assim que os municípios carregam" would promise what never comes. */}
+      {comboPending && !falha && !semMunicipio && (
         <div className="card subtle" style={{ marginBottom: 12 }}>
           <p className="caption" style={{ padding: '10px 12px' }}>
             {recorteSubUf ? (
@@ -205,6 +225,16 @@ function ViewValueVolume({ families, conventions, summary, database }) {
         </div>
       )}
 
+      {/* The hero's "Anos cobertos 0" in this screen's words. Held while the selection loads or
+          failed: the series then is not the selection's, and the screen already says which. */}
+      {semProducao && !segura && (
+        <div className="card subtle" style={{ marginBottom: 12 }}>
+          <p className="caption" style={{ padding: '10px 12px' }}>
+            Nenhum ano do período tem valor ou quantidade acima de zero neste recorte.
+          </p>
+        </div>
+      )}
+
       {/* Value historic series — ts-derived; held during the basket×UF cube load. */}
       {hasValue && !segura && (
       <div className="card">
@@ -236,7 +266,7 @@ function ViewValueVolume({ families, conventions, summary, database }) {
 
       {/* Quantity historic series — one per family. ts-derived → held during cube load. */}
       <div className={'grid-' + (families.length === 2 ? '2' : '1')}>
-        {massFamily && !segura && (
+        {massFamily && !segura && !semMunicipio && (
           <div className="card">
             <window.SectionHeader
               overline={<>Série histórica · <window.UnitFamilyTag family="mass" conv={conv}/></>}
@@ -245,7 +275,7 @@ function ViewValueVolume({ families, conventions, summary, database }) {
             <window.LineChart data={massScaled.data} label={massScaled.label} valueKey="q_mass" color="var(--viz-2)" height={220} />
           </div>
         )}
-        {volFamily && !segura && (
+        {volFamily && !segura && !semMunicipio && (
           <div className="card">
             <window.SectionHeader
               overline={<>Série histórica · <window.UnitFamilyTag family="volume" conv={conv}/></>}
@@ -274,7 +304,8 @@ function ViewValueVolume({ families, conventions, summary, database }) {
       </div>
       )}
 
-      {recorteSubUf && (
+      {/* Under semMunicipio the card above already says nothing is shown, the composition too. */}
+      {recorteSubUf && !semMunicipio && (
         <window.NotApplicableNote note={{
           recorte: 'A composição histórica por produto não aparece com um recorte territorial '
             + 'abaixo da UF: as séries por produto existem por UF inteira, não por município, e '

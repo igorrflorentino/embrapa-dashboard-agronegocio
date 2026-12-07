@@ -191,6 +191,29 @@ window.decodeCrossSeries = (xs) => {
   return { series, ignored };
 };
 
+// ── A region with no states (?rg= without ?st=) ──────────────────────────────────
+// A region reaches the data only THROUGH its states (dataFilters.js: "cascade parents; their
+// effect reaches the data through `states`"), so every way into a region writes both:
+// geoDrill.enterRegion, and the filter menu, whose cascade trims the states to the chosen
+// regions'. A link with `rg` and no `st` reached the panel as a region with no states: the
+// Geografia trail read "Brasil › Nordeste" while every number on the screen was the country's.
+// Such a link was not only hand-written: the panel wrote it itself, when a click on empty map
+// space stepped out of a UF back to its region (geoDrill.stepOut, fixed with this).
+// Here the states come from the regions, as the menu and the map write them. A region the
+// registry does not know is dropped, since it would ask for a recorte with no UF. The five
+// together are Brasil, with no narrowing, as the encoder treats them. A `st` given beside `rg`
+// is left alone: it is a narrowing inside the region. Without the registries this fails
+// closed: the region is dropped rather than left with no states.
+window.resolveUrlRegions = (regions, states) => {
+  if (!Array.isArray(regions)) return { regions, states };
+  const known = (window.REGIONS || []).map((r) => r.id);
+  const kept = known.filter((id) => regions.includes(id));
+  if (!kept.length || kept.length === known.length) return { regions: null, states };
+  if (states != null) return { regions: kept, states };
+  const ufs = (window.UF_DATA || []).filter((u) => kept.includes(u.region)).map((u) => u.uf).sort();
+  return ufs.length ? { regions: kept, states: ufs } : { regions: null, states };
+};
+
 // ── SINGLE decoder: the URL → app state, read once by main.jsx at startup ──────
 // The inverse of buildUrlState above. It lived inside main.jsx until v1.107.1, and main.jsx
 // mounts the app when imported, so no test could reach it: the function that turns a shared
@@ -256,6 +279,8 @@ window.readStateFromURL = (search = location.search) => {
     reporters: q.get('rp') === 'ALL' ? '__all__' : window.urlDecodeArr(q, 'rp'),
     partners: window.urlDecodeArr(q, 'pt'),
   };
+  // `rg` with no `st` gets the region's states (see resolveUrlRegions above).
+  Object.assign(summary, window.resolveUrlRegions(summary.regions, summary.states));
   let crossState = window.DEFAULT_CROSS_STATE;
   const xs = q.get('xs');
   // Any of the five opens the link's comparison, not only `xs`: until v1.108.42 the mode and the

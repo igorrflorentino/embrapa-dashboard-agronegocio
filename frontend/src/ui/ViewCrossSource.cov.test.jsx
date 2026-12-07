@@ -25,6 +25,10 @@ const REAL_GROWTH = {
   accumPct: window.accumPct, cagrPct: window.cagrPct, spanYears: window.spanYears,
   fmtSigned: window.fmtSigned,
 };
+// The REAL correlation, for the tests of a series with no year above zero (v1.108.50): its
+// cells read '—' because no pair of years has a growth to correlate, which the stand-in below
+// (always 0,42) cannot show.
+const REAL_PEARSON = window.pearsonByYear;
 
 let multiLineProps, dualAxisProps, stackedProps;
 
@@ -940,8 +944,10 @@ describe('ViewCrossSource — the series on their way (v1.108.42)', () => {
       : { ...emVoo(b, m), loading: false });
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
     expect(container.textContent).not.toContain('Lendo as séries…');
-    expect(container.textContent).toContain('Não há ano em que');
-    expect(multiLineProps).toBeTruthy();
+    // Since v1.108.50 it is named, and it no longer takes the other series' base 100 with it.
+    expect(container.textContent).toContain('Sem dados na janela: Valor exportado · MDIC.');
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da produção · IBGE']);
+    expect(multiLineProps.series[0].data[0]).toEqual({ y: 2018, v: 100 });
   });
 });
 
@@ -1156,5 +1162,156 @@ describe('ViewCrossSource — séries do link que ficaram de fora (v1.108.36)', 
     expect(multiLineProps.series.length).toBe(2);
     const ligado = [...container.querySelectorAll('.seg-opt.on')].map((b) => b.textContent);
     expect(ligado).toEqual(['Base 100']);
+  });
+});
+
+// ── A series with no year above zero leaves the base search, by name (v1.108.50) ──────────────
+// commonBaseYear asks a year above zero of every series it is given. A series with none (no
+// point in the window, or every point at zero) took the base 100 of every other series with it,
+// and the screen said only "Não há ano em que todas as séries tenham medida". Measured on prod
+// (2026-12-06, /api/cross/series): Amapá's Massa da silvicultura is 0 in each of the 29 years of
+// 1997–2025; Acre's silviculture has no row at all; the landing comparison cut to the Distrito
+// Federal up to 2016 has no extraction point (it starts in 2017). The COMEX series beside each
+// had a value every year, and lost its line. The other two comparisons (products, territories)
+// already took such a series out of the search (v1.108.43); the Cruzamento now does too.
+describe('ViewCrossSource — a série sem ano acima de zero sai da busca do ano-base (v1.108.50)', () => {
+  // Replace the points of some series, inside the window the view asks for.
+  const comPontos = (porChave) => {
+    const orig = window.crossSeries;
+    window.crossSeries = (b, m, opts = {}) => {
+      const s = orig(b, m, opts);
+      const k = `${b}:${m}`;
+      if (!s || !(k in porChave)) return s;
+      const { y0, y1 } = opts;
+      return { ...s, points: porChave[k].filter((p) => (y0 == null || p.y >= y0) && (y1 == null || p.y <= y1)) };
+    };
+  };
+  const linhas = (c) => [...c.querySelectorAll('.pc-table tbody tr')]
+    .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+  const corr = (c) => [...c.querySelectorAll('.pc-corr tbody td')].map((td) => td.textContent);
+  const nota = (c) => c.querySelector('.xs-mode-note').textContent;
+  const zeros = [{ y: 2018, v: 0 }, { y: 2019, v: 0 }, { y: 2020, v: 0 }];
+  beforeEach(() => { Object.assign(window, REAL_GROWTH); window.pearsonByYear = REAL_PEARSON; });
+
+  it('a série toda em zero (o Amapá) sai do gráfico e da busca, e a tela a nomeia', () => {
+    comPontos({ 'ibge_pevs:prod_value': zeros });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    // The other series keeps its base 100: its own first year above zero.
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor exportado · MDIC']);
+    expect(multiLineProps.series[0].data.map((d) => d.v)).toEqual([100, 112.5, 150]);
+    expect(multiLineProps.label).toBe('índice (2018=100)');
+    expect(nota(container)).toBe('Cada série do gráfico reindexada a 100 em 2018 — compara trajetórias '
+      + 'independentemente da unidade (US$ mil).');
+    expect(container.textContent).toContain('Nenhum ano acima de zero na janela: Valor da produção · IBGE. '
+      + 'De zero a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, '
+      + 'do CAGR e da correlação.');
+    expect(container.textContent).not.toContain('Não há ano em que');
+    expect(container.textContent).not.toContain('Sem dados na janela');
+    // What the note says it costs: its row reads 0 at both ends and '—' in both growth columns,
+    // and its correlation cells '—' (from zero to zero no year has a growth).
+    expect(linhas(container)[0]).toEqual(['Valor da produção', 'IBGE', '0 R$ mil', '0 R$ mil', '—', '—']);
+    expect(corr(container)).toEqual(['—', '—', '—', '—']);
+  });
+
+  it('a série sem nenhum ponto (o Acre, o DF até 2016) sai do gráfico e da busca, e a tela a nomeia', () => {
+    comPontos({ 'ibge_pevs:prod_value': [] });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor exportado · MDIC']);
+    expect(multiLineProps.series[0].data[0]).toEqual({ y: 2018, v: 100 });
+    expect(container.textContent).toContain('Sem dados na janela: Valor da produção · IBGE. Nenhum ano da '
+      + 'janela selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada, '
+      + 'do CAGR e da correlação.');
+    expect(container.textContent).not.toContain('Nenhum ano acima de zero');
+    expect(linhas(container)[0]).toEqual(['Valor da produção', 'IBGE', '—', '—', '—', '—']);
+  });
+
+  it('com zeros e lacunas, duas séries em zero e uma sem dados: cada lista no plural, e a base fica com a que sobra', () => {
+    const value = {
+      series: [{ b: 'ibge_pevs', m: 'prod_value' }, { b: 'un_comtrade', m: 'world_qty' },
+        { b: 'mdic_comex', m: 'exp_value' }, { b: 'mdic_comex', m: 'exp_price' }],
+      mode: 'base100', y0: null, y1: null,
+    };
+    comPontos({
+      'ibge_pevs:prod_value': [{ y: 2018, v: 0 }, { y: 2019, v: null }, { y: 2020, v: 0 }],
+      'un_comtrade:world_qty': zeros,
+      'mdic_comex:exp_price': [{ y: 2019, v: null }],
+    });
+    const { container } = render(<ViewCrossSource value={value} onChange={vi.fn()} />);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor exportado · MDIC']);
+    expect(container.textContent).toContain('Nenhum ano acima de zero na janela: Valor da produção · IBGE, '
+      + 'Quantidade mundial · Comtrade. De zero a zero não há variação a medir, por isso elas ficam fora');
+    expect(container.textContent).toContain('Sem dados na janela: Preço médio (US$/kg) · MDIC. Nenhum ano da '
+      + 'janela selecionada tem dados dessa série, por isso ela fica fora');
+  });
+
+  it('sem ano comum entre as séries acima de zero: uma frase no lugar do gráfico, com os nomes', () => {
+    comPontos({ 'ibge_pevs:prod_value': [{ y: 2018, v: 5 }], 'mdic_comex:exp_value': [{ y: 2020, v: 9 }] });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(multiLineProps, 'eixos em volta de nada').toBeUndefined();
+    expect(nota(container)).toBe('Nenhum ano de 2018–2020 serve de base 100: o índice precisa de um ano em que '
+      + 'Valor da produção · IBGE e Valor exportado · MDIC estejam acima de zero ao mesmo tempo.');
+    expect(container.textContent).not.toContain('Sem dados na janela');
+    expect(container.textContent).not.toContain('Nenhum ano acima de zero');
+  });
+
+  it('nenhuma série acima de zero: a frase diz o que o índice pede, e cada série é nomeada', () => {
+    comPontos({ 'ibge_pevs:prod_value': zeros, 'mdic_comex:exp_value': [] });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(multiLineProps).toBeUndefined();
+    expect(nota(container)).toBe('Nenhum ano de 2018–2020 serve de base 100: o índice precisa de um ano acima de zero.');
+    expect(container.textContent).toContain('Sem dados na janela: Valor exportado · MDIC.');
+    expect(container.textContent).toContain('Nenhum ano acima de zero na janela: Valor da produção · IBGE.');
+  });
+
+  it('numa janela de um ano a frase fala do ano, não de "nenhum ano de 2019–2019"', () => {
+    comPontos({ 'ibge_pevs:prod_value': zeros, 'mdic_comex:exp_value': zeros });
+    const { container } = render(<ViewCrossSource value={{ ...defaultState(), y0: 2019, y1: 2019 }} onChange={vi.fn()} />);
+    expect(nota(container)).toBe('O ano de 2019 não serve de base 100: o índice precisa de um ano acima de zero.');
+  });
+
+  it('as listas valem em todo modo, e no eixo duplo e nos painéis a série em zero segue desenhada', () => {
+    for (const [mode, props] of [['dual', () => dualAxisProps], ['panels', () => stackedProps]]) {
+      comPontos({ 'ibge_pevs:prod_value': zeros });
+      const { container } = render(<ViewCrossSource value={{ ...defaultState(), mode }} onChange={vi.fn()} />);
+      expect(container.textContent, mode).toContain('Nenhum ano acima de zero na janela: Valor da produção · IBGE.');
+      // In its native unit a line at 0 is a measurement, so these modes keep it.
+      expect(props().series.map((s) => s.label), mode).toEqual(['Valor da produção', 'Valor exportado']);
+      cleanup();
+      stubGlobals();
+      Object.assign(window, REAL_GROWTH);
+    }
+  });
+
+  it('a série cuja leitura falhou sai da busca sem lista: a nota de erro do alto já diz o que houve', () => {
+    const orig = window.crossSeries;
+    window.crossSeries = (b, m, opts) => (b === 'mdic_comex'
+      ? { ...orig(b, m, opts), points: [], unit: '', loading: false, loadError: 'HTTP 500' }
+      : orig(b, m, opts));
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(container.querySelector('.load-err')).toBeTruthy();
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da produção · IBGE']);
+    expect(nota(container)).toBe('Cada série do gráfico reindexada a 100 em 2018 — compara trajetórias '
+      + 'independentemente da unidade (R$ mil).');
+    expect(container.textContent).not.toContain('Sem dados na janela');
+  });
+
+  it('controle: uma série com lacunas mas com ano acima de zero fica na busca (o DF de 1997–2025)', () => {
+    comPontos({ 'ibge_pevs:prod_value': [{ y: 2019, v: 3 }, { y: 2020, v: 6 }] });
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da produção · IBGE', 'Valor exportado · MDIC']);
+    expect(multiLineProps.label).toBe('índice (2019=100)');
+    expect(nota(container)).toBe('Cada série reindexada a 100 em 2019 — compara trajetórias '
+      + 'independentemente da unidade (R$ mil · US$ mil).');
+    expect(container.textContent).not.toContain('Sem dados na janela');
+    expect(container.textContent).not.toContain('Nenhum ano acima de zero');
+  });
+
+  it('controle: com toda série acima de zero, nada muda', () => {
+    const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da produção · IBGE', 'Valor exportado · MDIC']);
+    expect(nota(container)).toBe('Cada série reindexada a 100 em 2018 — compara trajetórias '
+      + 'independentemente da unidade (R$ mil · US$ mil).');
+    expect(container.textContent).not.toContain('Sem dados na janela');
+    expect(container.textContent).not.toContain('Nenhum ano acima de zero');
   });
 });
