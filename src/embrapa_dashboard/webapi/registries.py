@@ -288,7 +288,7 @@ _COMTRADE_METRICS = (
         "label": "Exportação mundial",
         "family": "currency",
         "unit": "US$",
-        "agg": "Total mundial do produto (todos reporters)",
+        "agg": "Total mundial do produto (todos os países declarantes)",
     },
 )
 
@@ -382,7 +382,7 @@ BANCOS: list[Banco] = [
         base_currency="USD",
         geo_level=None,
         dimensions={
-            "origin": {"label": "país reporter", "kind": "country"},
+            "origin": {"label": "país declarante", "kind": "country"},
             "dest": {"label": "país parceiro", "kind": "country"},
             "partner": {"label": "país parceiro", "kind": "country"},
             "product": {"codeLabel": "Código HS6"},

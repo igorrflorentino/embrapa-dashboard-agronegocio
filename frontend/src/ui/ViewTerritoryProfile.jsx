@@ -482,7 +482,7 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
         <window.NotApplicableNote note={{
           grao: (
             <>
-              Este banco tem grão geográfico apenas por <strong>UF</strong>, então não há
+              Este banco só tem dados por <strong>UF</strong>, então não há
               raio-x municipal aqui. O recorte por UF abaixo é completo.
             </>
           ),

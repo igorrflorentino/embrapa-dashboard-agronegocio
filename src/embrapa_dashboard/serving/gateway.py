@@ -1746,6 +1746,17 @@ _GRAIN_SPLIT_NOTE = (
     "(absent_measures)."
 )
 
+# What "append-only" means to the researcher reading a raw copy, said ONCE and in Portuguese
+# (the editorial vocabulary refuses the English term on screen): a load only adds rows, stamped
+# with the collection date, so a value the source revised sits beside the earlier one. It does
+# not claim that nothing is ever deleted: the 2026-09-26 pruning removed identical re-fetches
+# of PEVS and PAM and kept every revision (docs/operations_runbook.md § Pruning superseded
+# Bronze rows). The words are the Bronze layer's own in "Estrutura de dados" (ViewDados.jsx).
+_RAW_COPY_NOTE = (
+    "Cada extração só acrescenta linhas, com a data de coleta; um valor que a fonte revisa "
+    "entra ao lado do anterior."
+)
+
 # Allowlist of inspectable tables per banco, now spanning ALL FOUR medallion layers
 # (Bronze → Silver → Gold → Serving) for the "Estrutura de dados" perspective. Each entry is
 # (table, dataset_attr, label, grain, layer); `table` is BOTH the BigQuery table name and the
@@ -1760,7 +1771,7 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "sidra_t289_raw",
             "bq_bronze_ibge_dataset",
             "SIDRA 289 — extração vegetal (bruto)",
-            "Cópia fiel do IBGE/SIDRA (PEVS), append-only, todas as colunas como texto.",
+            "Cópia fiel do IBGE/SIDRA (PEVS), todas as colunas como texto. " + _RAW_COPY_NOTE,
             "bronze",
         ),
         (
@@ -1792,7 +1803,7 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "sidra_t5457_raw",
             "bq_bronze_pam_dataset",
             "SIDRA 5457 — produção agrícola (bruto)",
-            "Cópia fiel do IBGE/SIDRA (PAM), append-only, todas as colunas como texto.",
+            "Cópia fiel do IBGE/SIDRA (PAM), todas as colunas como texto. " + _RAW_COPY_NOTE,
             "bronze",
         ),
         (
@@ -1824,14 +1835,16 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "sidra_t3939_raw",
             "bq_bronze_ppm_dataset",
             "SIDRA 3939 — efetivo dos rebanhos (bruto)",
-            "Cópia fiel do IBGE/SIDRA (PPM, rebanhos/cabeças), append-only, colunas como texto.",
+            "Cópia fiel do IBGE/SIDRA (PPM, rebanhos/cabeças), todas as colunas como texto. "
+            + _RAW_COPY_NOTE,
             "bronze",
         ),
         (
             "sidra_t74_raw",
             "bq_bronze_ppm_dataset",
             "SIDRA 74 — produção animal (bruto)",
-            "Cópia fiel do IBGE/SIDRA (PPM, leite/ovos/mel/lã), append-only, colunas como texto.",
+            "Cópia fiel do IBGE/SIDRA (PPM, leite/ovos/mel/lã), todas as colunas como texto. "
+            + _RAW_COPY_NOTE,
             "bronze",
         ),
         (
@@ -1863,7 +1876,8 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "comex_flows_raw",
             "bq_bronze_comex_dataset",
             "Comex Stat — fluxos (bruto)",
-            "Cópia fiel do CSV do MDIC/SECEX (EXP/IMP), append-only, colunas como texto.",
+            "Cópia fiel do CSV do MDIC/SECEX (EXP/IMP), todas as colunas como texto. "
+            + _RAW_COPY_NOTE,
             "bronze",
         ),
         (
@@ -1893,8 +1907,8 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "serving_comex_seasonality",
             "bq_serving_dataset",
             "Tabela de sazonalidade pré-agregada",
-            "Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva Sazonalidade. "
-            + _GRAIN_SPLIT_NOTE,
+            "Derivada — agregado mensal (ano × mês × NCM × UF × fluxo) da perspectiva "
+            "Sazonalidade. " + _GRAIN_SPLIT_NOTE,
             "serving",
         ),
     ],
@@ -1903,7 +1917,7 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "comtrade_flows_raw",
             "bq_bronze_comtrade_dataset",
             "UN Comtrade — fluxos (bruto)",
-            "Cópia fiel da API da ONU, append-only, todas as colunas como texto.",
+            "Cópia fiel da API da ONU, todas as colunas como texto. " + _RAW_COPY_NOTE,
             "bronze",
         ),
         (
@@ -1918,15 +1932,15 @@ _INSPECT_TABLES: dict[str, list[tuple[str, str, str, str, str]]] = {
             "gold_comtrade_flows",
             "bq_gold_dataset",
             "Fluxos COMTRADE",
-            "Tabela principal — fluxos (ano, HS, declarante, parceiro, fluxo).",
+            "Tabela principal — fluxos (ano, HS, país declarante, parceiro, fluxo).",
             "gold",
         ),
         (
             "serving_comtrade_annual",
             "bq_serving_dataset",
             "Tabela anual pré-agregada",
-            "Derivada — agregado anual (ano × HS × declarante × parceiro × fluxo). Cada linha "
-            "vem de uma só linha da base analítica.",
+            "Derivada — agregado anual (ano × HS × país declarante × parceiro × fluxo). Cada "
+            "linha vem de uma só linha da base analítica.",
             "serving",
         ),
     ],
@@ -2211,7 +2225,7 @@ _SEED_CATALOG: list[tuple[str, str, bool, str]] = [
         "comtrade_country",
         "Áreas/países (COMTRADE)",
         False,
-        "Dimensão de área M49 da ONU → ISO-3 + nome (reporter e parceiro).",
+        "Dimensão de área M49 da ONU → ISO-3 + nome (país declarante e parceiro).",
     ),
     (
         "comtrade_unit",

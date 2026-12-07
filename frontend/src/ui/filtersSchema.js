@@ -272,7 +272,7 @@ window.FILTER_SCHEMAS = {
       // snapshot filter axes.
       { id: 'reporter', tier: 'specific',  type: 'multi-search',
         requires: 'partner', backed: true, serverParam: 'reporters',
-        label: 'País reporter',            column: 'reporter',
+        label: 'País declarante',          column: 'reporter',
         hint: 'País cujo comércio é analisado (quem declarou à UNSD). Padrão: Brasil.' },
       { id: 'partner',  tier: 'specific',  type: 'multi-search',
         requires: 'partner', backed: true, serverParam: 'partners',

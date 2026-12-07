@@ -7,6 +7,177 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.52] - 2026-12-07
+
+**Três termos que o pesquisador lia sem o modelo de dados por trás saem da tela, e o vocabulário
+editorial passa a recusá-los.**
+- "append-only", nas seis descrições das cópias brutas da Estrutura de dados.
+- "grão" no sentido do modelo de dados ("grão geográfico", "grão mensal"), em quatro frases. Neste
+  painel, "grão" é palavra de produto: "Soja (em grão)", "Milho (em grão)", "Café (em grão)", os
+  nomes que vêm da SIDRA.
+- "reporter", o nome que o filtro, o glossário, a seleção ativa e a citação do UN COMTRADE davam ao
+  país que a Estrutura de dados e a perspectiva Parceiros chamavam de "declarante". O mesmo
+  conceito tinha dois nomes, e o par dele, "parceiro", já estava em português. O Igor decidiu em
+  2026-12-07: "país declarante".
+
+### Corrigido
+- **A cópia bruta diz em português o que "append-only" dizia.** As seis descrições (PEVS, PAM, as
+  duas do PPM, COMEX e UN COMTRADE) terminam com a mesma frase, escrita num lugar só
+  (`_RAW_COPY_NOTE`, em `serving/gateway.py`). No PEVS:
+  - antes: "Cópia fiel do IBGE/SIDRA (PEVS), append-only, todas as colunas como texto.";
+  - agora: "Cópia fiel do IBGE/SIDRA (PEVS), todas as colunas como texto. Cada extração só
+    acrescenta linhas, com a data de coleta; um valor que a fonte revisa entra ao lado do
+    anterior."
+
+  A frase não diz que nada é apagado: a limpeza de 2026-09-26 tirou do Bronze as recargas
+  idênticas do PEVS e da PAM e manteve cada revisão. As duas do PPM e a do COMEX diziam "colunas
+  como texto" e passam a dizer "todas as colunas como texto", como as outras três.
+- **O "grão" do modelo de dados sai das quatro frases que o usavam**, com a forma decidida no #634
+  ("só tem dados por UF"):
+  - no Perfil do território de um banco que só vai até a UF (o COMEX): "Este banco tem grão
+    geográfico apenas por UF, então não há raio-x municipal aqui." → "Este banco só tem dados por
+    UF, então não há raio-x municipal aqui.";
+  - no item planejado do Perfil do território: "Principais municípios (quando o banco tem grão
+    municipal)" → "(quando o banco tem dados por município)";
+  - no glossário, em `gold_comtrade_flows`: "…mas a coluna faz parte do grão." → "…mas o regime
+    continua entre as colunas que identificam cada linha.";
+  - na Estrutura de dados do COMEX, na tabela mensal: "Derivada — grão mensal (ano × mês × NCM × UF
+    × fluxo)…" → "Derivada — agregado mensal (…)…".
+
+  O "grão" de produto não muda: os nomes da SIDRA, a definição do arroz no glossário ("Lavoura
+  temporária de grão…") e o capítulo 12 do Sistema Harmonizado ("…grãos e plantas industriais").
+- **O país que declara a operação à ONU tem um nome só: "país declarante".** Nos rótulos e no
+  glossário, "País declarante"; na prosa, "o país declarante" e "os países declarantes". Mudam 17
+  textos que diziam "reporter" e 3 que diziam "declarante" sozinho, em 9 arquivos:
+  - o filtro, na seção Países: o título da lista, "País declarante"; a dica, "País declarante = de
+    quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)"; a contagem no alto
+    da seção, "2 países declarantes · todos os parceiros" (era "2 reporters"); e a nota da lista
+    vazia, "Nenhum país declarante selecionado — o padrão (Brasil) será aplicado.";
+  - a seleção ativa e a citação: "País declarante: Brasil" (era "Reporter: Brasil");
+  - o glossário: o termo "País reporter" vira "País declarante", e as definições de "País
+    declarante", "País parceiro", "Flow" e `gold_comtrade_flows` usam o mesmo nome;
+  - a dimensão de origem do banco (`bancos.js`, com o espelho em `registries.py`), que a perspectiva
+    Fluxos escreve em "Maior origem · país declarante" e "Diagrama de fluxo · país declarante →
+    país parceiro"; a descrição da métrica no Cruzamento entre fontes, "Total mundial do produto
+    (todos os países declarantes)"; e o rótulo do filtro em `filtersSchema.js`;
+  - as Referências, na dimensão de áreas da ONU: "Dimensão de área M49 da ONU → ISO-3 + nome (país
+    declarante e parceiro).";
+  - a Estrutura de dados do UN COMTRADE, nas duas tabelas que diziam "declarante" sozinho ("fluxos
+    (ano, HS, país declarante, parceiro, fluxo)" e o agregado anual), e a nota da perspectiva
+    Parceiros, "O país declarante registrou essas transações sem quantidade…".
+
+  Ficam como estão a coluna `reporter_iso_a3` e as outras da base analítica, o parâmetro `rp` do
+  endereço e o parâmetro `reporters` da API: são chaves de dado e de código, que o pesquisador não
+  lê. Um endereço salvo antes desta versão abre igual.
+
+### Adicionado
+- **Três regras no vocabulário editorial** (`frontend/src/ui/editorialVocabulary.json`), lidas pelas
+  duas varreduras:
+  - "append-only" (`append[- ]only`) → "só acrescenta linhas (cada extração entra com a data de
+    coleta, e um valor revisado fica ao lado do anterior)";
+  - "grão (dados)", estreita de propósito: pega "grão geográfico", "grão municipal", "grão mensal",
+    "grão por UF", "faz parte do grão" e "compõe o grão", e não a palavra. "Soja (em grão)" passa;
+  - "reporter" (`reporters?`) → "país declarante". A fronteira de palavra deixa de fora nomes de
+    coluna como `reporter_iso`.
+- **O `PERMITIDOS` continua vazio.** A coluna `reporter` e os parâmetros `rp` e `reporters` não
+  entram nele, porque a varredura nunca os lê: ela só pega texto com marca de português, e a
+  fronteira de palavra corta `reporter_iso`. Uma entrada que não corresponde a nenhuma violação
+  reprova como obsoleta ("PERMITIDO obsoleto (nada mais casa)"), o que foi medido com uma entrada
+  provisória. O motivo fica no `why` da regra.
+
+### Testes
+- vitest, 20 testes novos:
+  - `editorialGuard.test.js` (16): os textos de antes reprovam (1 com "append-only", 4 com "grão",
+    4 com "reporter"), e passam o "grão" de produto (4 textos), a frase nova do Perfil do
+    território, a dica nova do filtro e o nome de coluna `reporter_iso`;
+  - `FilterMenu.cov.test.jsx` (4, grupo novo "o país declarante do UN COMTRADE"): a contagem no
+    alto da seção com dois países e com um ("2 países declarantes", "1 país declarante"), o
+    controle com o mundo ("mundo · todos os parceiros"), e a dica e a lista dizendo "País
+    declarante", sem "reporter" em nenhum texto da seção.
+- pytest, 9 testes novos em `tests/test_editorial_guard.py`: 4 textos de antes reprovam (as
+  descrições da PAM e da tabela mensal, a dimensão M49 e a métrica), e passam 5 (o "grão" de
+  produto, a frase da cópia bruta, o "agregado mensal", a dimensão M49 nova e `reporter_iso`).
+- Alterados:
+  - 2 testes de `AppShell.cov.test.jsx` (a citação diz "País declarante: Brasil");
+  - uma linha de `csvExport.cov.test.js` (a chave do item da seleção ativa), que 7 testes usam;
+  - o teste de `ViewTerritoryProfile.cov.test.jsx` que procurava "apenas por" na frase do banco
+    que só vai até a UF: pede a frase nova e recusa "grão" nela. O primeiro commit o deixou para
+    trás, e o vitest inteiro o achou.
+- Contraprova em dois passos, um para cada commit de código:
+  - "append-only" e "grão", contra o `main`. Os testes novos sobre o vocabulário de lá reprovam só
+    os 7 casos novos de reprovação (5 no vitest, 2 no pytest). O vocabulário novo sobre os textos
+    de lá acha 7 textos no Python (as seis descrições com "append-only" e a do "grão mensal") e 3
+    no painel (o Perfil do território, o item planejado e o glossário), e nenhum "grão" de produto.
+    O teste alterado do Perfil do território reprova sobre a `ViewTerritoryProfile.jsx` de lá
+    (1 de 70).
+  - "país declarante", contra o primeiro commit. O vocabulário de antes sobre o código e os testes
+    novos reprova só os 6 casos novos de reprovação (4 no vitest, 2 no pytest). O código de antes
+    (os 9 arquivos) sob os testes e o vocabulário novos reprova 13 testes no vitest e 1 no pytest:
+    - a varredura do painel, com 13 textos em 6 arquivos;
+    - 3 do `FilterMenu`, enquanto o controle com o mundo passa;
+    - 2 do `AppShell` e 7 do `csvExport`;
+    - no pytest, a varredura, com 3 textos (a dimensão M49 e os dois de `registries.py`).
+- vitest: 3.005 passando em 121 arquivos, 20 a mais que no `main` (2.985), com a cobertura acima
+  dos mínimos (91,41% das instruções, 83,97% dos ramos, 90,33% das funções, 93,62% das linhas).
+  pytest: 2.836 passando (15 pulados no Windows, que só rodam no Linux), 9 a mais que no `main`
+  (2.827), com cobertura de 99,35%. `npm run lint`, `npm run build`, `uv lock --check`,
+  `ruff check` e `ruff format --check` passam.
+
+### Validação
+- Lido com o app real em jsdom, nos dois códigos, cada um sobre o seu servidor, contra a
+  produção (só leitura), em 2026-12-07 entre 12h52 e 12h58 UTC: o `main` (6f672ec) e o código
+  desta versão (246006e). O que cada lado desenhou, célula a célula, é o modelo do kit de leituras
+  que o coordenador roda no navegador.
+
+  | cena | antes | agora | mudam |
+  |---|---|---|---|
+  | Estrutura de dados do IBGE PEVS | "…(PEVS), append-only, todas as colunas como texto.", na dica da cópia bruta e na descrição da tabela aberta | "…(PEVS), todas as colunas como texto. Cada extração só acrescenta linhas, com a data de coleta; …" | 2 células |
+  | Estrutura de dados do MDIC COMEX | a mesma cópia bruta, e "Derivada — grão mensal (…)" na tabela mensal | a frase nova, e "Derivada — agregado mensal (…)" | 3 células |
+  | Estrutura de dados do UN COMTRADE | a mesma cópia bruta, e "declarante" sozinho nas tabelas principal e anual | a frase nova, e "país declarante" nas duas | 4 células |
+  | Referências, a tabela de áreas M49 | "…(reporter e parceiro).", na dica e na descrição | "…(país declarante e parceiro)." | 2 células |
+  | Perfil do território do COMEX | "Este banco tem grão geográfico apenas por UF, …" | "Este banco só tem dados por UF, …" | 1 célula |
+  | UN COMTRADE com o Brasil, o padrão: a seleção ativa, a seção Países do filtro, aberta e depois de Limpar, e a citação | "Reporter Brasil", "1 reporter", "País reporter", "Buscar em país reporter…", "0 reporters", "Nenhum reporter selecionado…" e "Reporter: Brasil" | "País declarante Brasil", "1 país declarante", "País declarante", "Buscar em país declarante…", "0 países declarantes", "Nenhum país declarante selecionado…" e "País declarante: Brasil" | 14 células |
+  | UN COMTRADE com dois países declarantes (`rp=ARG,BRA`) | "Reporter 2 países" e "2 reporters" | "País declarante 2 países" e "2 países declarantes" | 14 células |
+  | Glossário do UN COMTRADE, e as buscas por "reporter" e por "declarante" | o termo "País reporter", quatro definições com "reporter", uma delas com "faz parte do grão"; a busca "reporter" acha 4 termos, e "declarante", nenhum | "País declarante", e as definições com "país declarante" e "o regime continua entre as colunas que identificam cada linha"; "reporter" não acha nenhum termo, e "declarante" acha os 4 | 56 células |
+  | Fluxos territoriais do UN COMTRADE | "Maior origem · país reporter", e "país reporter → país parceiro" no diagrama e nas rotas | "país declarante" nos três | 3 células |
+  | Parceiros comerciais por preço médio, com o mundo como país declarante (`rp=ALL`) | "Reporter Mundo (203)", e "O declarante registrou essas transações sem quantidade…" | "País declarante Mundo (203)", e "O país declarante registrou…" | 2 células |
+  | Cruzamento entre fontes, a dica da exportação mundial | "(todos reporters)" | "(todos os países declarantes)" | 1 célula |
+  | Glossário do IBGE PEVS, o controle | — | igual | nenhuma |
+
+  Mudam 102 células em 11 cenas, e o controle não muda nada. Das 56 do glossário, 50 são as duas
+  buscas, porque cada linha de resultado é uma célula. A citação é lida parte a parte, e cada
+  parte pelo seu rótulo: "Reporter: Brasil" → "País declarante: Brasil" conta como uma parte que
+  sai e outra que entra.
+- Com o Brasil como país declarante, o padrão, nenhum parceiro tem o preço apoiado em menos de 90%
+  do comércio, em cesta nenhuma: sem cesta, o menor é 99,96%, e com os 63 códigos de madeira
+  nenhum fica abaixo de 90%. Por isso a nota do preço parcial é lida com o mundo como declarante,
+  onde ela nomeia ALADI, nep (68,5%) e Camboja (87,9%).
+- Mudam e nenhuma tela mostra hoje: o item planejado do Perfil do território e o rótulo do filtro
+  em `filtersSchema.js`. O primeiro só aparece na tela de uma perspectiva em breve, e o segundo, na
+  prévia de um banco em breve. As cópias brutas da PAM e do PPM levam a mesma frase, do mesmo
+  lugar, e a leitura do PEVS vale por elas.
+- As leituras de tela no navegador ficam com o coordenador, pelo kit (cada cena com o que se
+  espera ler nos dois lados e a contagem de mudanças).
+- Custo na produção, só leitura:
+  - 845 MiB para achar a cesta que mostra a nota do preço parcial: a cena dos parceiros nos dois
+    lados e quatro leituras diretas da rota, com cinco rankings de parceiros fora do cache, de 160
+    a 175 MiB cada um;
+  - 700 MiB para as 24 leituras em jsdom (431 consultas, 425 respondidas pelo cache). Das 6 fora
+    do cache, 5 são do UN COMTRADE com outro declarante que não o Brasil (o mundo, e a Argentina
+    com o Brasil), de 97 a 166 MiB cada uma.
+
+### Notas
+- Versão provisória: o coordenador renumera no merge.
+- **O que a varredura não vê, trocado à mão.** Ela só lê o texto que tem marca de português. A
+  contagem do filtro era uma template literal (`` `${n} reporter${s}` ``), cujos pedaços não têm
+  português, e passava por ela. O teste novo do `FilterMenu` a guarda.
+- **Quem procura "reporter" no glossário não acha nada, visto e não corrigido.** É o nome que o
+  portal da ONU usa, e o glossário não tem sinônimos. Dizer na definição que a ONU chama o país
+  declarante de *reporter* pediria uma entrada no `PERMITIDOS`, com o motivo. Fica para outra
+  decisão.
+
+---
+
 ## [1.108.51] - 2026-12-07
 
 **O `CLAUDE.md` ganha três registros que o Igor aprovou em 2026-12-07 ("Aceito todas").** Uma
