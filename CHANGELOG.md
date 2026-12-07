@@ -7,6 +7,107 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.49] - 2026-12-07
+
+**A Valor e volume nomeia o recorte territorial e, no COMEX, diz por que fica vazia; no UN
+COMTRADE, "UFs cobertas" diz que a contagem não se aplica.** Fecha duas Notas da v1.108.39:
+- a Valor e volume soma o recorte abaixo da UF e não o nomeava. O cartão "Recorte territorial
+  ativo", que a Visão geral, a Geografia e a Concentração montam, não aparecia nela. No MDIC COMEX,
+  que só tem dados por UF, a série agregada sob o recorte não tem linha nenhuma, e sobre ela a tela
+  dizia que a convenção métrica não alcançava a janela e que "as quantidades abaixo seguem
+  completas", desenhava dois gráficos de quantidade vazios e explicava por que não mostrava a
+  composição por produto. Enquanto a leitura dos municípios estava a caminho, prometia que "os
+  totais de valor e quantidade aparecem assim que os municípios escolhidos carregam", o que nesse
+  banco nunca acontece;
+- no UN COMTRADE, a seleção ativa dizia "UFs cobertas 0 / 27", com o recorte ou sem ele. O banco
+  não tem UF, e a conta dizia zero onde não há o que contar.
+
+Ao medir a primeira, apareceu um terceiro caso da mesma nota da convenção: uma seleção que nada
+produziu. Na PAM, com açaí e o Rio Grande do Sul, a grade por UF tem o RS em 11 anos (2015 a
+2025), com 495 ou 496 linhas da base analítica em cada um e valor e quantidade 0 em todas (o `-`
+do SIDRA). A tela dizia "Não é produção zero: as quantidades abaixo seguem completas", acima de um
+gráfico de quantidade em zero.
+
+### Corrigido
+- **O cartão do recorte, na Valor e volume.** Aparece acima das séries, nos bancos com dados
+  territoriais (PEVS, PAM, PPM e COMEX). Nos três do IBGE, a regra diz o que a perspectiva mostra:
+  "As séries abaixo somam apenas os municípios desse recorte." A regra de sempre, "Os valores por
+  UF abaixo somam apenas os municípios desse recorte — não a produção completa do estado", fala de
+  uma divisão por UF que a Valor e volume não desenha, e segue nas três perspectivas que a
+  desenham (`RecorteNote`, propriedade `alvo`). A regra nova não nomeia estado: um recorte pode
+  cruzar UFs ("2 UFs · 3 municípios"), e a soma dele não é a de nenhuma.
+- **No COMEX, o cartão diz por que a tela está vazia, e a tela não diz mais nada.** A regra é a da
+  v1.108.39: "Este banco só tem dados por UF: não há como separar dele os municípios desse
+  recorte, e por isso não há valores a mostrar. Para ver o estado inteiro, tire o recorte em
+  Editar filtros." Saem a nota da convenção métrica, os dois gráficos de quantidade vazios, a nota
+  da composição por produto e, com a leitura dos municípios a caminho, a nota "Carregando o recorte
+  territorial…". Só onde o registro dos bancos diz que o banco só tem dados por UF
+  (`applyFilters.recorteSemMunicipio`).
+- **O que nada produziu deixa de ser culpa da convenção.** A nota da convenção aparecia sempre que
+  não havia valor, também sem quantidade nenhuma acima de zero, e então dizia duas coisas falsas:
+  que o índice ou a moeda não alcançam a janela e que as quantidades seguem completas. Agora ela
+  pede uma quantidade acima de zero. Sem valor e sem quantidade, a tela diz "Nenhum ano do período
+  tem valor ou quantidade acima de zero neste recorte.", as palavras do título de "Anos cobertos"
+  na seleção ativa. A frase fica retida enquanto a seleção carrega ou se a leitura falhou, porque
+  então a série na mão não é a da seleção. O rebanho, um estoque sem valor, segue com a sua nota.
+- **No UN COMTRADE, "UFs cobertas" diz "não se aplica"**, com o título "Este banco não tem dados
+  por UF.", com o recorte ou sem ele. A linha fica, como ficam "Linhas" e "Anos cobertos". Decide
+  o registro dos bancos (`geoLevelFor` nulo, hoje só o UN COMTRADE), não os dados: num banco com
+  UF, uma seleção sem UF coberta segue dizendo "0 / 27". A contagem é a mesma (`applyFilters`, em
+  `dataFilters.js`); só a seleção ativa (`MainScreen.jsx`) a mostra de outro jeito. A Visão geral
+  já trocava, num banco sem UF, o título "Cobertura geográfica da seleção: … UFs" do cartão de
+  qualidade por "Distribuição das marcas de qualidade".
+- Medido na produção em 2026-12-07, só leitura, com o mesmo roteiro nos dois códigos: o servidor
+  respondeu pelas rotas reais (o cliente de teste do Flask, sem porta aberta), e o painel real
+  (`applyFilters`, a seleção ativa, a Valor e volume e o cartão), do `main` (6f672ec) e desta
+  versão, leu essas respostas, com cada gráfico trocado por um registro do que recebeu. As
+  leituras faturaram 703,0 MiB em 37 consultas ao BigQuery, 32 delas achadas no cache.
+
+  | cena | antes | agora | mudam |
+  |---|---|---|---|
+  | Valor e volume do COMEX, Marajó e Breves (US$, nominal) | a nota da convenção, os gráficos de massa e de volume (30 anos, nenhum ponto) e a nota da composição | só o cartão, com a regra do banco só com UF | 4 → 1 |
+  | a mesma, com a leitura dos municípios a caminho | "Carregando o recorte territorial…" e a nota da composição | só o cartão | 2 → 1 |
+  | Valor e volume do PEVS, Marajó e Breves (R$, nominal) | sem cartão | o cartão, com a regra das séries; os 4 gráficos, iguais | +1 |
+  | a mesma, com a leitura dos municípios a caminho | a nota de carga | o cartão e a nota de carga | +1 |
+  | Valor e volume da PAM, Marajó e Breves (R$, nominal) | sem cartão | o cartão, com a regra das séries; os 3 gráficos, iguais | +1 |
+  | Valor e volume da PAM, açaí e RS (R$, nominal) | a nota da convenção | "Nenhum ano do período tem valor ou quantidade acima de zero neste recorte."; o gráfico da massa (11 anos em 0) e a composição, iguais | 1 |
+  | seleção ativa do UN COMTRADE, sem recorte | "UFs cobertas 0 / 27" | "não se aplica" | 1 |
+  | a mesma, com Marajó e Breves | "UFs cobertas 0 / 27" | "não se aplica" | 1 |
+  | COMEX e PEVS sem recorte (controles) | — | iguais | 0 |
+
+  Nas dez cenas, os números não mudam: as séries (anos, valor, massa e volume), as marcas do
+  `applyFilters` e as outras linhas da seleção ativa são as mesmas nos dois códigos.
+- O servidor e o dbt não mudam: o merge publica só o painel, sem reconstruir a base analítica.
+
+### Testes
+- vitest, 15 testes novos:
+  - `ViewValueVolume.cov.test.jsx` (9): no COMEX com recorte, o cartão e nada mais (nem a nota da
+    convenção, nem gráfico, nem a nota da composição), também com a leitura a caminho; num banco
+    do IBGE, o cartão com a regra das séries, resolvido e carregando; sem recorte, nenhum cartão;
+    a seleção que nada produziu, com zeros e com tudo ausente; e dois controles: a quantidade sem
+    valor segue com a nota da convenção, e a frase nova fica retida enquanto a seleção carrega.
+  - `RecorteNote.test.jsx` (3): a regra das séries, sem UF nem estado; a do banco só com UF vence
+    a das séries; e a de sempre, sem `alvo`.
+  - `MainScreen.cov.test.jsx` (3): o UN COMTRADE, sem e com o recorte; e o controle, um banco com
+    UF que mantém a contagem, com o zero.
+- Contraprova com o código do `main` (os três arquivos de código de 6f672ec sob os testes desta
+  versão): reprovam 9 dos 127 testes dos três arquivos, os 9 novos que descrevem a mudança.
+  Passam os 6 controles e os 112 que já existiam.
+- vitest: 3.000 passando em 121 arquivos, os 15 novos a mais e nenhum a menos, numa rodada só,
+  com a cobertura acima dos mínimos (91,38% das instruções, 83,84% dos ramos, 90,20% das funções,
+  93,60% das linhas). As linhas de código que mudam estão 100% cobertas. `npm run lint`,
+  `npm run build` e `uv lock --check` passam, e as duas varreduras editoriais também
+  (`editorialGuard.test.js` e `tests/test_editorial_guard.py`, com `test_release.py` e
+  `test_doc_file_references.py`: 32 no pytest). O Python não muda.
+
+### Notas
+- **"Neste recorte", na frase nova, também sem recorte territorial.** Aqui "recorte" é a seleção
+  do pesquisador (cesta, território e período), como no título de "Anos cobertos" e na citação.
+- **No COMEX, a tela vazia fica**, como a v1.108.39 decidiu para as outras três perspectivas: o
+  estado inteiro responderia outra pergunta com o nome do recorte.
+
+---
+
 ## [1.108.45] - 2026-12-06
 
 **Uma família de quantidade que o lugar não tem deixa de aparecer como zero, e o zero do COMEX
