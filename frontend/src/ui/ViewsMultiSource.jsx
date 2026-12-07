@@ -100,8 +100,6 @@ function metadesDaProducao(sideTables) {
   };
 }
 
-const listaE = (itens) => (itens.length <= 1 ? itens.join('')
-  : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`);
 // "Extração vegetal (nativa)" → "extração vegetal (nativa)"; an acronym ("PEVS") stays.
 const minuscula = (s) => (s.length > 1 && s[1] !== s[1].toUpperCase()
   ? s[0].toLowerCase() + s.slice(1) : s);
@@ -109,9 +107,9 @@ const quantidadeDa = (n) => `a quantidade da ${minuscula(n.label)}`;
 // The series label ("Extração vegetal (nativa) e silvicultura (plantada)"), the short name for
 // the KPI and the title ("extração e silvicultura"), and the table names with their article,
 // for prose ("a extração vegetal (nativa)", "da silvicultura (plantada)").
-const rotuloDa = (m) => listaE(m.nomes.map((n, i) => (i ? minuscula(n.label) : n.label)));
-const curtoDa = (m, artigo = '') => listaE(m.nomes.map((n, i) => (i ? artigo : '') + n.short));
-const reaisDa = (m, artigo) => listaE(m.nomes.filter((n) => n.real)
+const rotuloDa = (m) => window.listaComE(m.nomes.map((n, i) => (i ? minuscula(n.label) : n.label)));
+const curtoDa = (m, artigo = '') => window.listaComE(m.nomes.map((n, i) => (i ? artigo : '') + n.short));
+const reaisDa = (m, artigo) => window.listaComE(m.nomes.filter((n) => n.real)
   .map((n) => `${artigo} ${minuscula(n.label)}`));
 const temReais = (m) => m.nomes.some((n) => n.real);
 // "a extração vegetal (nativa) na PEVS", or just "a PEVS" when no table can be named.
