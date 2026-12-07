@@ -33,17 +33,20 @@ quantidades (v1.108.45), e as duas foram achadas na tela, não pela varredura.
   inteira está ausente, mas o produto sem valor sai antes da soma. Com oito produtos medidos e três
   ausentes, "Outros" soma os dois menores medidos. Com seis medidos e três ausentes, não há
   "Outros". Com todos ausentes, não há rosca. É assim no `main` e nesta versão.
-- Medido na produção em 2026-12-06, só leitura. Os cinco snapshots (`/api/snapshot`, cada banco na
-  sua moeda, sem correção) vieram pelo cliente de teste do Flask, em 39 consultas, todas respondidas
-  pelo cache do BigQuery (0 MiB cobrados). Sobre as mesmas respostas rodaram o `applyFilters` e a
-  perspectiva Concentração de cada código. Nenhum número mudou, nem o texto inteiro da perspectiva:
+- Medido na produção em 2026-12-06, só leitura, pelo cliente de teste do Flask: os cinco snapshots
+  (`/api/snapshot`, cada banco na sua moeda, sem correção), o da PAM com o IPCA e o
+  `/api/source-meta` da PAM e do COMEX. Foram 55 consultas, todas respondidas pelo cache do
+  BigQuery (0 MiB cobrados). Sobre as mesmas respostas, os módulos reais de cada código desenharam
+  a rosca e a perspectiva Concentração inteira. Nenhum número mudou, nem o texto inteiro da
+  perspectiva:
 
   | onde | o que se lê, igual nos dois códigos |
   |---|---|
-  | rosca de "Participação por produto", fatia "Outros" | PEVS 1,75% (2025), PAM 7,58% (2025), COMEX 5,18% (2026), UN COMTRADE 5,36% (2025); a PPM tem seis fatias e nenhum "Outros" |
+  | rosca de "Participação por produto", fatia "Outros" | PEVS 2%, PAM 8% e UN COMTRADE 5% (2025), COMEX 5% (2026, parcial), sobre as mesmas participações calculadas (1,75%, 7,58%, 5,36% e 5,18%); a PPM tem seis fatias e nenhum "Outros" |
   | Concentração nas 5 maiores UFs | PEVS 67,2%, PAM 63,2%, PPM 63,3%, COMEX 68,4%; o UN COMTRADE não tem UFs |
   | Concentração nos 3 maiores produtos | PEVS 87,8%, PAM 73,3%, PPM 99,3%, COMEX 87,6%, UN COMTRADE 88,7% |
   | ranking de UFs | 10 linhas, e "As outras 17 somam" 7,9% (PEVS), 12,2% (PAM), 16,4% (PPM) e 9,4% (COMEX) |
+  | PAM com o IPCA em 1974–1979, anos que o índice não alcança | a rosca não tem fatia, e o cartão diz "Nenhum produto da cesta tem valor em 1979 na convenção escolhida."; a Concentração passa para a quantidade, em frutos: 64,6% nas 5 maiores UFs, e "As outras 17 somam 9,0%" |
 
 ### Testes
 - vitest, a sétima família de `absenceGuard.test.js`: "a soma crua sobre um campo anulável". Ela
