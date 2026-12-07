@@ -28,7 +28,7 @@ import './filtersSchema.js';
 // pt-BR-ish stubs for the import-time-captured formatters.
 const numBR = (v, d = 0) => (v == null ? '—' : Number(v).toFixed(d));
 const pctBR = (v) => (v == null ? '—' : Number(v).toFixed(1) + '%');
-// The export coefficient below 100% is not written through them (v1.108.54): it goes through the
+// The export coefficient below 100% is not written through them (v1.108.53): it goes through the
 // REAL window.fmtPctPart, which writes through the real window.fmtPct that vitest.setup.js loads,
 // so it reads with a comma ("0,02%") beside these stubs' dots.
 
@@ -713,7 +713,7 @@ describe('ViewExportCoef', () => {
     });
   });
 
-  // v1.108.54: the composition draws one slice per TABLE where the server splits the production
+  // v1.108.53: the composition draws one slice per TABLE where the server splits the production
   // by table (`productionByTable`). Carvão vegetal's PEVS half is its extração (289) and its
   // silvicultura (291), until then one series, "Extração vegetal (nativa) e silvicultura
   // (plantada)". An agrupamento with one table per survey draws as its halves did.
@@ -897,7 +897,7 @@ describe('ViewExportCoef', () => {
     });
   });
 
-  // v1.108.54: no figure of the perspective reads as zero above zero, nor as the whole short of
+  // v1.108.53: no figure of the perspective reads as zero above zero, nor as the whole short of
   // it. The coefficient goes through window.fmtPctPart, every mass through msMassa, and the map
   // gets the same rule through BrazilTileMap's `fmt`. The figures are carvão vegetal's, mandioca's
   // and açaí's as measured on prod 2026-12-07, 1997–2025.
@@ -942,7 +942,7 @@ describe('ViewExportCoef', () => {
     it('carvão vegetal: each coefficient above zero keeps its first significant digit, and SC\'s export too', () => {
       window.exportCoefficient = () => carvao();
       const { container } = render(<ViewExportCoef />);
-      // Until v1.108.54 São Paulo, Pará, Santa Catarina, Mato Grosso do Sul and Maranhão read
+      // Until v1.108.53 São Paulo, Pará, Santa Catarina, Mato Grosso do Sul and Maranhão read
       // "0,0%", SC's export (0,039 mil t) read "0,0", and Minas Gerais and the country "0,1%".
       expect(linhas(container)).toEqual([
         ['Espírito Santo ES', '895.7', '13.3', '1,5%'],
@@ -969,7 +969,7 @@ describe('ViewExportCoef', () => {
       window.exportCoefficient = () => carvao();
       const { container } = render(<ViewExportCoef />);
       const doMapa = (v) => `mapa:${v}`;
-      // Until v1.108.54 the map wrote the whole number of each, and so 0 on ten UFs above zero.
+      // Until v1.108.53 the map wrote the whole number of each, and so 0 on ten UFs above zero.
       expect(Object.fromEntries(mapa.data.map((u) => [u.uf, mapa.fmt(u.coefPct, doMapa)]))).toEqual({
         ES: '1', PR: '0,3', RS: '0,2', BA: '0,2', MG: '0,08', SP: '0,02', PA: '0,01', SC: '0,009',
         MS: '0,009', MA: '0,0004', CE: '0,0002', AP: '0', GO: '0', MT: '0', AC: '0',

@@ -550,7 +550,7 @@ def test_serialize_export_coef_leva_a_janela_e_os_anos_recusados():
 
 
 def test_serialize_export_coef_leva_a_producao_por_tabela_como_vem():
-    """``productionByTable`` (v1.108.54) rides in ``national`` and in each ``byUf`` row, which
+    """``productionByTable`` (v1.108.53) rides in ``national`` and in each ``byUf`` row, which
     the serializer passes as they come: the keys are SIDRA table ids, and a None stays None
     (a UF refused, a pseudo-code)."""
     ec = s.serialize_export_coef(
@@ -2807,7 +2807,7 @@ def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
     assert linhas["productionExtractive"] == 90.0
     assert linhas["productionCrop"] == 10.0
     assert linhas["productionExtractive"] + linhas["productionCrop"] == linhas["production"]
-    # And so does the composition by table (v1.108.54): here each survey has one table.
+    # And so does the composition by table (v1.108.53): here each survey has one table.
     assert linhas["productionByTable"] == {"289": 90.0, "5457": 10.0}
     assert sum(linhas["productionByTable"].values()) == linhas["production"]
     assert linhas["ufs"] == 1

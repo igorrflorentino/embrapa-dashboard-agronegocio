@@ -64,7 +64,7 @@ const msMassa = (v, d = 1) => {
   return msNum(v, Math.min(20, Math.ceil(-Math.log10(Math.abs(v)))));
 };
 // An export coefficient (`coefPct`, already a percentage: pctBR's unit) with `d` decimals, through
-// window.fmtPctPart (v1.108.54): one above zero never reads as zero, since below 1% it keeps the
+// window.fmtPctPart (v1.108.53): one above zero never reads as zero, since below 1% it keeps the
 // first significant digit (window.fmtPctSig's rule), and one short of 100% never reads as the
 // whole (window.fmtPctCum's). From 100% on it is msPct, which separates the thousands: a
 // coefficient may pass the whole (processed forms, re-exports, stock). A measured zero stays
@@ -97,7 +97,7 @@ const METADES = [
   { lado: 'pevs', id: 'productionExtractive', pesquisa: 'PEVS', color: 'var(--viz-2)' },
   { lado: 'pam', id: 'productionCrop', pesquisa: 'PAM', color: 'var(--viz-6)' },
 ];
-// The color of each table in the composition (v1.108.54): the extração (289) keeps the PEVS
+// The color of each table in the composition (v1.108.53): the extração (289) keeps the PEVS
 // half's and the lavoura (5457) the PAM half's, so an agrupamento with one table per survey draws
 // as before; the silvicultura (291) takes its own. Any other table takes its survey's.
 const COR_DA_TABELA = { 289: 'var(--viz-2)', 291: 'var(--viz-3)', 5457: 'var(--viz-6)' };
@@ -149,7 +149,7 @@ const naPesquisa = (m) => (temReais(m)
   ? <>{reaisDa(m, 'a')} na <strong>{m.pesquisa}</strong></>
   : <>a <strong>{m.pesquisa}</strong></>);
 
-// The composition's slices (v1.108.54): one per TABLE of the halves, the PEVS's before the PAM's,
+// The composition's slices (v1.108.53): one per TABLE of the halves, the PEVS's before the PAM's,
 // each with its table's name and color, its figure read from `productionByTable`. Carvão
 // vegetal's PEVS half is its extração (289) and its silvicultura (291), drawn apart; an
 // agrupamento with one table per survey gets the slices its halves were, in name, color and
@@ -530,7 +530,7 @@ function ViewExportCoef() {
   // in their row, as before.
   const nUfs = Number.isFinite(nat.ufs) ? nat.ufs : comProducao.length;
   // The halves this agrupamento has, named by their tables (v1.108.41), and the composition's
-  // slices, one per table where the server splits the production by table (v1.108.54): the
+  // slices, one per table where the server splits the production by table (v1.108.53): the
   // chart draws them, and the KPI and the title count them. The legend and the map's caption
   // keep counting halves: they speak of what IBGE measures in each survey.
   const { metades, nome } = metadesDaProducao(data.sideTables);

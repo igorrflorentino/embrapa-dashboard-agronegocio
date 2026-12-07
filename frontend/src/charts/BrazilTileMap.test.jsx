@@ -47,7 +47,7 @@ describe('BrazilTileMap — a measured zero is not an absent value', () => {
   });
 });
 
-// v1.108.54: a view may pass `fmt(v, fmtTile)`, which writes the tiles and the legend's ranges
+// v1.108.53: a view may pass `fmt(v, fmtTile)`, which writes the tiles and the legend's ranges
 // and receives the map's own formatter to fall back on. The Coeficiente de exportação does: the
 // map's whole numbers read 0 for a coefficient above zero, and carvão vegetal's map wrote 0 on
 // ten UFs that export (Minas Gerais, 0,08%, among them). Without it, nothing changes.

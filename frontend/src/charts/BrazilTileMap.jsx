@@ -74,7 +74,7 @@ function BrazilTileMap({ data = [], valueKey = 'value', label = 'R$ mi', height 
     }
     return v.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
   };
-  // A view that must write its figures its own way passes `fmt(v, fmtTile)` (v1.108.54), which
+  // A view that must write its figures its own way passes `fmt(v, fmtTile)` (v1.108.53), which
   // receives this map's formatter to fall back on and writes the tiles and the legend's ranges
   // alike. The Coeficiente de exportação does, so that a coefficient above zero never reads "0"
   // there. Without it, every view's map reads exactly as before.

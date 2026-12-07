@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.54] - 2026-12-07
+## [1.108.53] - 2026-12-07
 
 **A composição do Coeficiente de exportação separa a extração e a silvicultura do carvão
 vegetal.** A produção que o coeficiente soma vinha em duas metades, uma por pesquisa do IBGE: a

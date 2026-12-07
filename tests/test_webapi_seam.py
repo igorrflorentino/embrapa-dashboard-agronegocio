@@ -1771,7 +1771,7 @@ def test_export_coef_by_uf_devolve_as_duas_metades_que_somam_o_total(monkeypatch
 
 def test_export_coefficient_producao_por_tabela_separa_a_extracao_e_a_silvicultura(monkeypatch):
     """Carvão vegetal: a PEVS half of TWO tables, 3433 in the extração (289) and 3455 in the
-    silvicultura (291), which the composition draws apart since v1.108.54
+    silvicultura (291), which the composition draws apart since v1.108.53
     (``productionByTable``). ANCHOR, measured on prod 2026-12-07: of the 165.307,4 mil t of
     1997–2025, 36.793,9 are the extração and 128.513,5 the silvicultura; AP's silvicultura is a
     zero in every year (SIDRA '-'), a measured 0, never an absence.
@@ -1827,7 +1827,7 @@ def test_export_coef_producao_por_tabela_de_pesquisa_de_uma_tabela_e_a_metade_at
     """Where a survey has one table — the PAM always; the PEVS of every mass agrupamento but
     carvão vegetal — that table's figure IS the half: the same terms summed in the same order,
     the same float (==, not approx), in "Brasil", in each row and in a recorte. The screen draws
-    those 11 agrupamentos from ``productionByTable`` since v1.108.54, and a figure off in its last
+    those 11 agrupamentos from ``productionByTable`` since v1.108.53, and a figure off in its last
     bit could round apart from the half it replaces. Two codes in the PAM table, and decimals
     that do not add exactly in binary, make the order matter: summed by UF row instead, the PAM
     of "Brasil" here would be 1642.62 and not 1642.6200000000001."""

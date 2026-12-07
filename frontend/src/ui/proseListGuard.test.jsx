@@ -197,7 +197,7 @@ describe('each former caller writes its list through window.listaComE', () => {
       expect(texto).toContain('«1997|2003», sem a quantidade da silvicultura (plantada)');
     });
 
-    it('split by table (v1.108.54): the title asks of each slice, in one list', () => {
+    it('split by table (v1.108.53): the title asks of each slice, in one list', () => {
       const d = carvao();
       window.exportCoefficient = () => ({
         ...d,

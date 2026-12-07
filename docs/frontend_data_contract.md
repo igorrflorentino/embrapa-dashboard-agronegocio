@@ -1109,7 +1109,7 @@ summed and what is checked for completeness are the same rows.
   8 PAM-only agrupamentos `{pevs: [], pam: ['5457']}`. Until then the view named the PEVS half
   "extração nativa" for every agrupamento, drew it for the PAM-only ones, and their KPI read
   "extração 0,0".
-- `productionByTable: {tabela: mil t}` (v1.108.54), in `national` and in each `byUf` row, splits
+- `productionByTable: {tabela: mil t}` (v1.108.53), in `national` and in each `byUf` row, splits
   the same production by SIDRA table, from the same components and with no read of its own. Its
   keys are the tables of `sideTables`, and it is `null` exactly where the halves are (a refused
   UF or recorte, a COMEX origin that is no UF). A survey of one table sums there the terms of its
