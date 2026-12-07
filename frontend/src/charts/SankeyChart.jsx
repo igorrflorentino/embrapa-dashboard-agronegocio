@@ -4,7 +4,7 @@
 //   nodes : [{ id, label, side:'origin'|'dest', value }]   (id is a string e.g. "o0")
 //   links : [{ source, target, value }]                    (source/target are node ids)
 
-import { Plot, baseLayout, resolveColor, vizPalette } from './_base';
+import { Plot, baseLayout, ptBrHoverNumber, resolveColor, vizPalette } from './_base';
 
 function SankeyChart({ nodes = [], links = [], unit = '', height = 420, formatValue = null }) {
   // Guard empty/degenerate input — never throw, just render an empty plot.
@@ -41,11 +41,12 @@ function SankeyChart({ nodes = [], links = [], unit = '', height = 420, formatVa
   // Hover value formatter. Callers pass an autoScaleNum-based fmt so the hover
   // shows the right magnitude: the serializer pre-scales flow values to millions,
   // so a bare "%{value}" would read 2.07 instead of "2,07 mi US$". Default keeps a
-  // simple "value + unit".
+  // simple "value + unit", the figure written by ptBrHoverNumber like every other hover:
+  // `maximumFractionDigits: 2` wrote "0" for a value below 0,005.
   const fmtVal = formatValue || ((v) => {
     const n = v == null ? NaN : Number(v);
     return Number.isFinite(n)
-      ? `${n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
+      ? `${ptBrHoverNumber(n)}${unit ? ` ${unit}` : ''}`
       : 'sem dado';
   });
 

@@ -8,10 +8,36 @@
 
 import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
 
+/** The layers, each with a point at every year some layer has: a year a layer lacks gets a
+ *  null there, so its hover reads "—". Plotly stacks a year a layer lacks as zero either way
+ *  (stackgaps 'infer zero'), and a null as the same zero, so the drawing does not change. What
+ *  changes is the hover: a point Plotly inserts by itself has no index into the layer's arrays,
+ *  and `%{hovertext}` fell back to Plotly's "-", with a console warning ("Variable 'hovertext'
+ *  in hovertemplate could not be found!"). Measured on 2026-12-04 over the snapshots, the whole
+ *  history with every product: in Valor e volume, Plotly inserted 1.349 such points in 73 of
+ *  the 118 MDIC COMEX layers, 936 in 56 of the 90 UN Comtrade layers and 55 in 2 of the 14 PAM
+ *  layers, and none in PEVS or PPM. Qualidade and the Curadas give every layer every year.
+ *
+ *  A layer that already has every year comes back as the same object, and so does every layer
+ *  when an x is not a number (Plotly would not stack it by year). */
+export function withEveryYear(series, valueKey) {
+  const layers = series || [];
+  const xs = layers.flatMap((sr) => (sr.data || []).map((d) => d.y));
+  if (!xs.every((x) => typeof x === 'number' && Number.isFinite(x))) return layers;
+  const years = [...new Set(xs)].sort((a, b) => a - b);
+  return layers.map((sr) => {
+    const data = sr.data || [];
+    const own = new Set(data.map((d) => d.y));
+    if (own.size === years.length) return sr;
+    const at = new Map(data.map((d) => [d.y, d]));
+    return { ...sr, data: years.map((y) => at.get(y) || { y, [valueKey]: null }) };
+  });
+}
+
 function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, showLegend = true }) {
   const palette = vizPalette();
   // One scatter trace per series, all sharing a stackgroup → Plotly stacks them.
-  const traces = (series || []).map((sr, i) => {
+  const traces = withEveryYear(series, valueKey).map((sr, i) => {
     const color = resolveColor(sr.color || palette[i % palette.length]);
     return {
       x: (sr.data || []).map((d) => d.y),

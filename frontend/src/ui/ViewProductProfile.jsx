@@ -147,8 +147,13 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // formatCountQty whatever the family, so a crop that reached them (a window with no value,
   // see isStock) was multiplied as a count and labelled "un".
   const fmtQty = (q) => window.formatProductQty(prod, q, conv);
-  // A sparkline draws an absent point as a zero (Sparkline.jsx reads `Math.min(null, …)` as
-  // 0), so each card gets only the points that exist; with fewer than two, no line at all.
+  // Each card gets only the years that carry the measure. The filter was born when the
+  // sparkline drew an absent point as a zero; it no longer does (Sparkline.jsx leaves the
+  // point out and keeps an empty slot for a year missing inside the series), so what the
+  // filter still changes is the ends: absent first and last years are trimmed, the line spans
+  // the card from the first year with a value to the last, and the dot on the right marks the
+  // last year WITH a value, which is not always the year the card's number is about (`last`,
+  // whose number may read "—"). With fewer than two values, the card shows no line.
   const presentes = (serie, chave) => serie.filter(d => Number.isFinite(d[chave]));
   // The price's denominator: ONE of the unit the quantity is shown in — "R$ por ovo", "R$/kg".
   // It was the family's base unit (prod.unit), so every count read "/un", and with kg chosen
@@ -327,9 +332,10 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // A flow with no value in ANY year of the window: the value, price and share charts would be
   // empty plots with an axis that measures nothing ("0 a 4 R$"). Each card says so instead.
   const semValorNaJanela = !isStock && !win.some(d => Number.isFinite(d.v));
+  // A window of one year reads "O ano de 2024 não tem …", never "Nenhum ano de 2024" (nenhumAnoDe).
   const graficoSemValor = (
     <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
-      Nenhum ano de {periodo} tem valor nesta convenção.
+      {window.nenhumAnoDe(yearStart, yearEnd, 'tem valor nesta convenção.', 'não tem valor nesta convenção.')}
     </p>
   );
   // A window with no year of the series has nothing to draw in ANY card, and each one drew an
@@ -337,7 +343,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // comes before the convention's sentence: there the convention is not what is missing.
   const graficoSemAnos = (
     <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
-      Nenhum ano de {periodo} tem dados de {prod.name}.
+      {window.nenhumAnoDe(yearStart, yearEnd, `tem dados de ${prod.name}.`, `não tem dados de ${prod.name}.`)}
     </p>
   );
   // A share needs a basket total above zero. With none in any year there is no share to draw:
@@ -347,8 +353,10 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   const graficoSemParticipacao = (
     <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
       {isStock
-        ? `Nenhum ano de ${periodo} tem efetivo acima de zero na cesta, e sem efetivo não há participação.`
-        : `Nenhum ano de ${periodo} tem valor acima de zero na cesta, e sem valor não há participação.`}
+        ? window.nenhumAnoDe(yearStart, yearEnd, 'tem efetivo acima de zero na cesta, e sem efetivo não há participação.',
+          'não tem efetivo acima de zero na cesta, e sem efetivo não há participação.')
+        : window.nenhumAnoDe(yearStart, yearEnd, 'tem valor acima de zero na cesta, e sem valor não há participação.',
+          'não tem valor acima de zero na cesta, e sem valor não há participação.')}
     </p>
   );
   const ufScaled = window.scaleSeries(

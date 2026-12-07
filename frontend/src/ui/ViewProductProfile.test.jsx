@@ -637,3 +637,40 @@ describe('ViewProductProfile — the UF ranking names the year it measures (v1.1
     expect(rotulo(c)).toBe('Ranking de UFs criadoras');
   });
 });
+
+// ── A window of one year says "O ano de", never "Nenhum ano de" ──────────────────────────────
+// The sentences in place of an empty chart read "Nenhum ano de 2024 …" over a one-year window,
+// as if 2024 held several years. The comparativos write theirs through the same helper
+// (window.nenhumAnoDe), so a window of one year reads the same on every screen.
+describe('ViewProductProfile — a window of one year says "O ano de" (nenhumAnoDe)', () => {
+  const SOJA = { code: '40124', name: 'Soja (em grão)', family: 'mass', unit: 't', unit_native: 'Toneladas', tabela: '5457' };
+  const CODORNAS = { code: '2680', name: 'Codornas', family: 'count', unit: 'un', measure_kind: 'stock', unit_native: 'Cabeças' };
+  // The sentences drawn where a chart would be, once each: the UF read re-renders the screen.
+  const frases = (c) => [...new Set([...c.querySelectorAll('p.caption')].map((e) => e.textContent)
+    .filter((t) => /^(Nenhum ano|O ano) de /.test(t)))];
+
+  it('no value in the convention', () => {
+    // PAM under IPCA in 1979: the tonnage is there, the corrected value is not (IPCA starts in 1980).
+    const c = renderProfile(SOJA, [{ y: 1979, v: null, q: 10240.306, vPriced: null, qPriced: null }],
+      { ...conv(), currency: 'BRL', correction: 'IPCA' }, 'ibge_pam');
+    expect(frases(c)).toEqual(['O ano de 1979 não tem valor nesta convenção.']);
+  });
+
+  it('no year of the series in the window', () => {
+    stubWidgets({ ...profileOf(BOVINO, BOVINO_TS), yearStart: 1950, yearEnd: 1950 });
+    const c = render(<window.ViewProductProfile summary={{}} database="ibge_ppm" conventions={conv()} />).container;
+    expect(frases(c)).toEqual(['O ano de 1950 não tem dados de Bovino.']);
+  });
+
+  it('no herd above zero in the basket', () => {
+    // Codornas × AP: 0 heads (measured on prod), and the basket is codornas alone.
+    const c = renderProfile(CODORNAS, [{ y: 2024, v: 0, q: 0 }]);
+    expect(frases(c)).toEqual(['O ano de 2024 não tem efetivo acima de zero na cesta, e sem efetivo não há participação.']);
+  });
+
+  it('control: a window of more than one year keeps "Nenhum ano de"', () => {
+    stubWidgets({ ...profileOf(BOVINO, BOVINO_TS), yearStart: 1950, yearEnd: 1960 });
+    const c = render(<window.ViewProductProfile summary={{}} database="ibge_ppm" conventions={conv()} />).container;
+    expect(frases(c)).toEqual(['Nenhum ano de 1950–1960 tem dados de Bovino.']);
+  });
+});
