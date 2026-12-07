@@ -7,6 +7,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.51] - 2026-12-07
+
+**O `CLAUDE.md` ganha três registros que o Igor aprovou em 2026-12-07 ("Aceito todas").** Uma
+contagem do GCP que tinha ficado no passado volta a valer, as tabelas pré-agregadas passam a dizer o
+que garantem por construção, e entram as três regras da revisão do #636. Cada fato foi conferido de
+novo, no código e no GCP, antes de ser escrito. Um número não se confirmou: a conta do `= None` é
+39, não 42 (Corrigido, abaixo). Só documentação: nenhuma tela, nenhum número do painel e nenhum
+comportamento muda (sem tag, pela política de release).
+
+### Documentação
+- **Renomear o repositório mexe hoje em CINCO lugares do GCP, não em seis.**
+  - O texto dizia "SIX", no presente, com a medida de 2026-09-07.
+  - Medido de novo em 2026-12-07, só leitura, no projeto `embrapa-dashboard-commodities`:
+    - o vínculo `roles/iam.workloadIdentityUser` com `attribute.repository` está nas quatro contas
+      de serviço de CI que restam (`sa-ingest-deploy-ci`, `sa-release-ci`, `sa-dbt-build-ci` e
+      `sa-webapi-deploy-ci`), com um membro cada, o nome atual do repositório;
+    - o `attributeCondition` do provedor `github-provider` aceita só o nome atual;
+    - uma busca do Cloud Asset em todas as políticas IAM do projeto não acha nenhum outro
+      `principalSet`.
+  - O sexto lugar de 2026-09-07 era o vínculo da `sa-dashboard-smoke-ci`, apagada nesse mesmo dia.
+    O registro de 2026-09-07 continua no texto, e a ordem segura da renomeação não muda.
+  - O `docs/iam_setup.md` já dizia cinco (medido em 2026-11-29) e concorda com a medida de hoje.
+  - De onde veio: a nota do #619 (v1.108.32) deixou a frase pendente, para o Igor decidir.
+- **As tabelas pré-agregadas são homogêneas por construção desde a v1.108.33 (#620)**, registrado na
+  regra "The two halves of a ratio must cover the same rows".
+  - O que o `tests/test_serving_presence_grain.py` garante: toda tabela que soma um valor e uma
+    quantidade com o próprio nome agrupa por `absent_measures`. A lista da coluna é exatamente a
+    das medidas somadas, e a coluna está no GROUP BY e no teste de unicidade (salvo o COMTRADE, em
+    que cada grupo é uma linha da base analítica).
+  - O que fica de fora:
+    - a soma renomeada (`sum(x) as y`);
+    - o leitor que divide duas somas independentes sobre as linhas da tabela;
+    - os leitores que vão direto à base analítica (o cubo por município e os produtos por
+      município), que não passam por essas tabelas.
+  - De onde veio: a nota do #620, que deixou a frase para o `CLAUDE.md`.
+- **As três regras da revisão do #636 (v1.108.41).**
+  - **SIDRA:** o `-` é um zero medido e vira linha com 0,0 na base analítica. O `...` (e também
+    `..` e `X`) é dado que não existe e não vira linha. Uma (UF, ano) sem linha é ausência, nunca
+    zero: medido em 2026-12-04 no acumulado do coeficiente de exportação. Conferido na macro
+    `safe_numeric` (`dash_is_zero=true` nos quatro `silver_ibge_*`) e no `HAVING` dos três modelos
+    de produção da base analítica.
+  - **O coeficiente de exportação** só divide por uma produção em que todo `(código, tabela)` do
+    agrupamento tem quantidade. A pesquisa sem código no agrupamento não tem aquele lado. A regra
+    está escrita como é no `main` (`seam_cross`): todo recorte de UF usa os anos e a janela do
+    país, e, dentro deles, o ano sem linha de exportação é zero medido.
+  - **`tests/test_absence_contract_fields.py`** reconhece a ausência que sai de `measures.present`,
+    `ratio_present` e afins, não a de um `= None`. Uma recusa escrita como `x = None` fica fora da
+    lista de campos anuláveis, e a varredura do painel não a vê. Reconhecer o `None` traria 39
+    chaves que não são medidas (medido em 2026-12-07 sobre o `6f672ec`). A primeira contagem, 42,
+    incluía três recusas reais escritas `= None`, o próprio caso que a regra descreve.
+  - De onde veio: as três sugestões para o `CLAUDE.md` da revisão do #636, que ficaram na lista do
+    Igor.
+
+### Corrigido (documentação)
+- **A frase da v1.108.41 "Reconhecer `= None` em geral traria 42 chaves que não são medidas" erra
+  por três.** Eram 39 chaves que não são medidas, mais `production`, `productionCrop` e
+  `productionExtractive`, que são medidas.
+  - A contagem foi feita no meio daquele trabalho (2026-12-05), quando os três campos ainda eram
+    recusas escritas `= None` e a derivação tinha 22 chaves. A mesma versão os reescreveu com
+    `measures.present`: a derivação passou a 25, e a conta do `None` caiu de 42 para 39.
+  - A mesma sonda (aceitar o `None` literal na derivação) dá 39 em cada ponto medido: na última
+    cabeça do #636 (`9ddcf4c`), no merge dele (`ca28b39`), em cada merge seguinte e no `6f672ec`.
+  - A entrada da v1.108.41 fica como está, por ser registro histórico.
+
+---
+
 ## [1.108.50] - 2026-12-07
 
 **Cruzamento entre fontes: uma série sem ano acima de zero na janela não tira o índice das
