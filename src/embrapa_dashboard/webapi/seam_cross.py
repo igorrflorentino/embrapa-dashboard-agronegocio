@@ -909,7 +909,14 @@ def _export_coef_recorte(
         y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, uf_codes).items()
     }
     # The recorte's rows, a NULL weight included: the read `_xyear` just made, from the cache.
-    linhas = gateway.fetch_cross_series("mdic_comex:exp_weight", codes=ncms, uf_codes=uf_codes)
+    # The same call as `_xyear`'s, the column named alike (v1.108.44): the gateway resolves an
+    # unnamed column to the same cache entry today, and this keeps it one read by construction.
+    linhas = gateway.fetch_cross_series(
+        "mdic_comex:exp_weight",
+        codes=ncms,
+        uf_codes=uf_codes,
+        value_column=gateway.cross_value_column("mdic_comex:exp_weight"),
+    )
     com_linha = {int(r.reference_year) for r in linhas.itertuples()}
     timeseries, incomplete, sem_operacao, sem_producao = [], [], [], []
     for y in pais.anos:
