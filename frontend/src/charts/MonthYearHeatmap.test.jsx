@@ -103,8 +103,15 @@ describe('MonthYearHeatmap — what moving the unit must not change', () => {
     render(<MonthYearHeatmap matrix={matrix} years={years} unit="US$" />);
     const t = trace();
     expect(t.y).toEqual([2025, 2024]);
-    expect(t.customdata[0][0]).toBe('2 US$');
+    expect(t.customdata[0][0]).toBe('2,00 US$');
     expect(t.customdata[0][4]).toBe('sem dado');
+  });
+
+  // The default figure is ptBrHoverNumber's, as in every other hover: with
+  // `maximumFractionDigits: 2` a month below 0,005 read "0 US$".
+  it('the default hover writes the figure with ptBrHoverNumber, never "0" for a value above zero', () => {
+    render(<MonthYearHeatmap matrix={{ 2024: [0.0028, 2.675, 0] }} years={[2024]} unit="US$" />);
+    expect(trace().customdata[0].slice(0, 3)).toEqual(['0,003 US$', '2,67 US$', '0,00 US$']);
   });
 
   it('renders an empty plot, at the default height, when there is no year', () => {

@@ -978,9 +978,13 @@ describe('exportActiveTableCSV — comparativo entre territórios', () => {
       `2020;Norte;região;N;3000000;4000;500000;ambas as metades;${CORRECAO_CSV}`,
       // The deflator gap leaves the value cell EMPTY, not 0; the tonnes were measured.
       `2021;Norte;região;N;;4000;0;ambas as metades;${CORRECAO_CSV}`,
-      // No row for Belém in 2020: the cube is sparse, so that is a measured 0.
-      `2020;Belém (PA);município;1501402;0;0;0;ambas as metades;${CORRECAO_CSV}`,
-      `2021;Belém (PA);município;1501402;500000;1000;0;ambas as metades;${CORRECAO_CSV}`,
+      // No row for Belém in 2020: a year with no row is absence, so every metric cell is EMPTY,
+      // the quantities too (`celulaQtd` leaves an absent quantity empty).
+      `2020;Belém (PA);município;1501402;;;;ambas as metades;${CORRECAO_CSV}`,
+      // The 2021 cube row has no q_vol: an absent quantity is written EMPTY, never 0. The live
+      // cube sends both quantities as numbers today (`_num` turns a null into 0), so this row
+      // models the absence on purpose.
+      `2021;Belém (PA);município;1501402;500000;1000;;ambas as metades;${CORRECAO_CSV}`,
     ]);
     expect(lastDownloadName).toBe('ibge_pevs_comparativo_territorios_2020-2021.csv');
   });

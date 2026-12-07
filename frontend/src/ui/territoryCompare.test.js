@@ -3,8 +3,9 @@
 // The rules pinned here are the ones that would read fine while being wrong:
 //   - the geography FILTER is ignored on purpose (the places are chosen on the screen), so
 //     a state outside the filter still shows its own number, not a zero;
-//   - a year with no row is a measured 0 (the cube is sparse), but a year whose value the
-//     chosen correction does not reach stays ABSENT — never painted as 0;
+//   - a year with no row is a year with no data there (a município not yet installed, a
+//     cell IBGE did not publish): ABSENT, like a year the chosen correction does not reach,
+//     and never painted as 0. A measured zero (SIDRA's "-") arrives as a row with 0;
 //   - a região is the sum of its states, inside the selected period only;
 //   - a município on a banco without that grain is declared unavailable, not zeroed;
 //   - mixing levels is allowed, and the overlaps (Belém inside Pará inside Norte) are found.
@@ -128,7 +129,7 @@ describe('build — the numbers per territory', () => {
     expect(out.brasil.map((p) => p.v)).toEqual([220, 350, 540]);
   });
 
-  it('a year with no row is a measured 0; a year the correction does not reach stays absent', () => {
+  it('a year with no row is absent, like a year the correction does not reach', () => {
     stub({ rows: [
       { year: 2019, uf: 'PA', value: null, q_mass: 10 },   // deflator gap
       { year: 2019, uf: 'AM', value: null, q_mass: 2 },
@@ -138,12 +139,57 @@ describe('build — the numbers per territory', () => {
     const out = tc().build({ database: 'ibge_pevs', summary: {}, selection: [
       { level: 'uf', code: 'AM' }, { level: 'regiao', code: 'N' },
     ] });
-    expect(pts(out.items[0])).toEqual([null, 0, 40]);
+    expect(pts(out.items[0])).toEqual([null, null, 40]);
     expect(pts(out.items[1])).toEqual([null, 200, 40]);
-    // The quantity has no such gap: the tonnes were measured.
-    const mass = tc().build({ database: 'ibge_pevs', summary: {}, metric: 'mass',
-      selection: [{ level: 'regiao', code: 'N' }] });
-    expect(pts(mass.items[0])).toEqual([12, 20, 4]);
+    // The quantity has no deflator gap: the tonnes were measured. AM's 2020 still has none.
+    const mass = tc().build({ database: 'ibge_pevs', summary: {}, metric: 'mass', selection: [
+      { level: 'uf', code: 'AM' }, { level: 'regiao', code: 'N' },
+    ] });
+    expect(pts(mass.items[0])).toEqual([2, null, 4]);
+    expect(pts(mass.items[1])).toEqual([12, 20, 4]);
+  });
+
+  // The analytical base keeps SIDRA's "-" as a row with 0 and has no row where there is no
+  // data. Measured on the production cube: Acre's soja arrives as 878 rows with value 0 and
+  // mass 0; Paraíso das Águas (MS), installed in 2013, has no row before 2013.
+  it('a row with 0 is a measured zero, and stays 0', () => {
+    stub({ rows: [
+      { year: 2019, uf: 'AC', value: 0, q_mass: 0 },
+      { year: 2020, uf: 'AC', value: 0, q_mass: 0 },
+      { year: 2021, uf: 'AC', value: 3, q_mass: 1 },
+    ] });
+    const sel = [{ level: 'uf', code: 'AC' }];
+    expect(pts(tc().build({ database: 'ibge_pam', summary: {}, selection: sel }).items[0])).toEqual([0, 0, 3]);
+    expect(pts(tc().build({ database: 'ibge_pam', summary: {}, metric: 'mass', selection: sel }).items[0]))
+      .toEqual([0, 0, 1]);
+  });
+
+  it('a município has no point before it was installed: a gap, not years of 0', () => {
+    stub({ muni: () => [
+      { year: 2020, cityCode: '1501402', uf: 'PA', value: 5, q_mass: 1 },
+      { year: 2021, cityCode: '1501402', uf: 'PA', value: 6, q_mass: 2 },
+    ] });
+    const sel = [{ level: 'uf', code: 'PA' }, { level: 'municipio', code: '1501402' }];
+    const value = tc().build({ database: 'ibge_pam', summary: {}, selection: sel });
+    const mass = tc().build({ database: 'ibge_pam', summary: {}, metric: 'mass', selection: sel });
+    expect(value.years).toEqual([2019, 2020, 2021]);
+    expect(pts(value.items[1])).toEqual([null, 5, 6]);
+    expect(pts(mass.items[1])).toEqual([null, 1, 2]);
+  });
+
+  it('a quantity that no row of the year carries is absent, not 0 t', () => {
+    // The year has rows (the value of a product in another family), and none of them weighs
+    // anything in tonnes: the mass of that year was never measured.
+    stub({ rows: [
+      { year: 2019, uf: 'PA', value: 50, q_mass: null, q_vol: 3 },
+      { year: 2020, uf: 'PA', value: 60, q_mass: 20, q_vol: null },
+      { year: 2021, uf: 'PA', value: 70, q_mass: 30, q_vol: 4 },
+    ] });
+    const sel = [{ level: 'uf', code: 'PA' }];
+    expect(pts(tc().build({ database: 'ibge_pevs', summary: {}, metric: 'mass', selection: sel }).items[0]))
+      .toEqual([null, 20, 30]);
+    expect(pts(tc().build({ database: 'ibge_pevs', summary: {}, metric: 'volume', selection: sel }).items[0]))
+      .toEqual([3, null, 4]);
   });
 
   it('reads a município from the city cube, scoped to the chosen cities', () => {
@@ -152,7 +198,7 @@ describe('build — the numbers per territory', () => {
     ] });
     expect(calls.muni).toEqual([['1501402']]);
     expect(out.items[1].label).toBe('Belém (PA)');
-    expect(pts(out.items[1])).toEqual([10, 0, 30]);
+    expect(pts(out.items[1])).toEqual([10, null, 30]);   // no 2020 row: a gap, not 0
     expect(out.loading).toBe(false);
   });
 
@@ -190,14 +236,14 @@ describe('build — the numbers per territory', () => {
     expect(out.items[1].loadError).toBe('HTTP 503');
   });
 
-  it('a município measured with no rows is a row of zeros, neither loading nor failed', () => {
+  it('a município whose cube came back with no rows has no point, neither loading nor failed', () => {
     stub({ muni: () => [] });
     const out = tc().build({ database: 'ibge_pevs', summary: {}, selection: [
       { level: 'uf', code: 'PA' }, { level: 'municipio', code: '1501402' },
     ] });
     expect(out.items[1].loading).toBeFalsy();
     expect(out.items[1].loadError).toBeUndefined();
-    expect(pts(out.items[1]).every((v) => v === 0)).toBe(true);
+    expect(pts(out.items[1])).toEqual([null, null, null]);
     expect(out.loadError).toBeNull();
   });
 
