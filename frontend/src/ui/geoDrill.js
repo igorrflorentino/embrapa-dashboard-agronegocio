@@ -224,10 +224,6 @@ export function subUfChipText(summary, mesh) {
 }
 
 const comparaPt = (a, b) => a.localeCompare(b, 'pt-BR');
-/** A list as Portuguese prose writes it: "A", "A e B", "A, B e C". */
-const listaPt = (nomes) => (nomes.length < 2
-  ? nomes.join('')
-  : `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`);
 const municipiosContados = (n) => `${n} ${n === 1 ? 'município' : 'municípios'}`;
 
 /** The whole recorte below the UF, every part of it, in its two forms (v1.108.39).
@@ -275,7 +271,7 @@ export function recorteTerritorial(summary, mesh) {
       .filter((grupo) => grupo.length);
     for (const grupo of niveis) nomes.push(...grupo);
     const ufs = ufsDasFacetas(picked, malha);
-    const texto = niveis.map(listaPt).join(' · ');
+    const texto = niveis.map((grupo) => window.listaComE(grupo)).join(' · ');
     facetasLonga = ufs.length ? `${texto} (${ufs.join(', ')})` : texto;
   }
   const facetasCurta = picked.length ? subUfChipText(s, malha || []) : null;
@@ -317,7 +313,7 @@ export function recorteTerritorial(summary, mesh) {
   const curta = picked.length
     ? contados
     : `${nUf} ${nUf === 1 ? 'UF' : 'UFs'} · ${contados}`;
-  return comFacetas(curta, listaPt(nomesMunicipios));
+  return comFacetas(curta, window.listaComE(nomesMunicipios));
 }
 
 /** How many sub-UF narrowings are in play — the number the trail must account for.
@@ -378,10 +374,16 @@ export function stepOut(summary, regionUfs) {
         mesos: null, micros: null, inters: null, imediatas: null, munis: null,
       };
     }
-    // Back to the region that contains it when we came through one; else to Brasil.
-    return regions.length
-      ? { states: null, mesos: null, micros: null, inters: null, imediatas: null, munis: null }
-      : { states: null, regions: null, mesos: null, micros: null, inters: null, imediatas: null, munis: null };
+    // Back to the region that contains it when we came through ONE, as that region's own
+    // expansion, which is what enterRegion writes. A region reaches the data only through its
+    // states: keeping `regions` and clearing `states` left the trail on the region while every
+    // number was the country's, and the URL then carried `rg` with no `st`. Without the
+    // region's UF list, or with several regions (which have no crumb of their own), the way
+    // back is Brasil, never a region with no states.
+    if (regions.length === 1 && Array.isArray(regionUfs) && regionUfs.length) {
+      return { states: [...regionUfs], mesos: null, micros: null, inters: null, imediatas: null, munis: null };
+    }
+    return { states: null, regions: null, mesos: null, micros: null, inters: null, imediatas: null, munis: null };
   }
   if (regions.length) return { regions: null, states: null };
   return null; // already at Brasil — nothing above to step out to

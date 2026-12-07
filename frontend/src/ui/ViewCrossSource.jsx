@@ -274,12 +274,44 @@ function ViewCrossSource({ value, onChange }) {
   // ── Chart series in the shape each chart expects ──────────────────────
   // Ano-base COMUM às séries exibidas (ver seriesUtils.commonBaseYear): indexar cada
   // uma pelo seu próprio primeiro ponto achatava tudo em zero quando esse ponto faltava.
-  const csBaseYear = window.commonBaseYear(items.map(it => it.points));
-  const base100 = items.map(it => ({
-    name: `${it.label} · ${it.bancoShort}`,
+  //
+  // Only the series with a year above zero in the window take part in the search (v1.108.50).
+  // commonBaseYear asks a year above zero of EVERY series it is given, so a series with none
+  // took the base 100 of every other series with it, and the screen said only that no year had
+  // a measure in all of them. Two shapes, both measured on prod (2026-12-06, through
+  // /api/cross/series): no point at all (the silviculture of Acre, with no row in any year; the
+  // landing comparison in the Distrito Federal up to 2016, whose native extraction starts in
+  // 2017), and every point at zero (the Massa da silvicultura of Amapá, 0 in each of the 29
+  // years of 1997–2025). Each leaves the search and the chart and is named under it, as a
+  // product does in the Comparativo entre produtos and a place in the Comparativo entre
+  // territórios. Only a series that ANSWERED is judged: one on its way, or whose read failed,
+  // has no points yet, and the screen already says why ("Lendo as séries…", LoadErrorNote).
+  const respondeu = (it) => !it.loading && !it.loadError;
+  const semDados = (it) => respondeu(it) && !it.points.some((p) => Number.isFinite(p.v));
+  const zerada = (it) => respondeu(it) && !semDados(it) && !it.points.some((p) => p.v > 0);
+  const naBase = items.filter((it) => respondeu(it) && !semDados(it) && !zerada(it));
+  const csBaseYear = window.commonBaseYear(naBase.map(it => it.points));
+  const nomeDaSerie = (it) => `${it.label} · ${it.bancoShort}`;
+  const semDadosNomes = items.filter(semDados).map(nomeDaSerie);
+  const zeradaNomes = items.filter(zerada).map(nomeDaSerie);
+  // The sentence above the chart says "do gráfico" when the chart does not draw every series.
+  const algumaFora = naBase.length < items.length;
+  const base100 = naBase.map(it => ({
+    name: nomeDaSerie(it),
     color: it.color,
     data: window.indexTo100(it.points, csBaseYear),
   }));
+  // The units of the series the chart draws, for the sentence above it.
+  const unidadesBase = [...new Set(naBase.map(it => it.unit).filter(Boolean))];
+  // No base 100: the series above zero have no year in common, or there is none. A sentence
+  // takes the chart's place, which would draw its axes around nothing, and says what the index
+  // asks for. One series above zero is always its own base, so `naBase` here is empty or holds
+  // at least two.
+  const fraseSemBase = csBaseYear != null || !janela ? null
+    : window.nenhumAnoDe(effY0, effY1, 'serve de base 100: ', 'não serve de base 100: ')
+      + (naBase.length > 0
+        ? `o índice precisa de um ano em que ${window.listaComE(naBase.map(nomeDaSerie))} estejam acima de zero ao mesmo tempo.`
+        : 'o índice precisa de um ano acima de zero.');
   const axisSeries = items.map(it => ({
     label: it.label, color: it.color, unit: it.unit, bancoShort: it.bancoShort, data: it.points,
   }));
@@ -463,8 +495,8 @@ function ViewCrossSource({ value, onChange }) {
         ) : (
         <div className="xs-mode-note">
           {mode === 'base100' && (csBaseYear
-            ? <>Cada série reindexada a <strong>100 em {csBaseYear}</strong> — compara trajetórias independentemente da unidade ({units.join(' · ')}).</>
-            : <>Não há ano em que <strong>todas</strong> as séries tenham medida, então não existe base 100 comparável entre elas.</>)}
+            ? <>{algumaFora ? 'Cada série do gráfico reindexada' : 'Cada série reindexada'} a <strong>100 em {csBaseYear}</strong> — compara trajetórias independentemente da unidade ({unidadesBase.join(' · ')}).</>
+            : fraseSemBase)}
           {mode === 'dual' && !dualTooManyUnits && <>Cada unidade no seu próprio eixo: <strong>{units[0]}</strong> à esquerda{units[1] ? <> · <strong>{units[1]}</strong> à direita</> : ''}. Escalas independentes — compare formato, não nível.</>}
           {mode === 'dual' && dualTooManyUnits && <>Eixo duplo comporta 2 unidades; a seleção tem {units.length} ({units.join(' · ')}). Use <strong>Base 100</strong> ou <strong>Painéis</strong> para ver todas com fidelidade.</>}
           {mode === 'panels' && <>Um painel por série, alinhados no eixo de tempo — leitura fiel das unidades nativas, sem forçar escala comum.</>}
@@ -478,7 +510,7 @@ function ViewCrossSource({ value, onChange }) {
           </div>
         )}
 
-        {!lendoSeries && mode === 'base100' && <window.MultiLineChart series={base100} label={`índice (${csBaseYear ?? '—'}=100)`} valueKey="v" height={320} trend showLegend={false} />}
+        {!lendoSeries && mode === 'base100' && csBaseYear != null && <window.MultiLineChart series={base100} label={`índice (${csBaseYear}=100)`} valueKey="v" height={320} trend showLegend={false} />}
         {!lendoSeries && mode === 'dual' && <window.DualAxisLineChart series={axisSeries} height={320} showLegend={false} />}
         {!lendoSeries && mode === 'panels' && <window.StackedPanels series={axisSeries} />}
 
@@ -500,6 +532,27 @@ function ViewCrossSource({ value, onChange }) {
             </span>
           ))}
         </div>
+        {/* The series out of the base 100, by name (v1.108.50): with no year above zero in the
+            window they have no base of their own, and their rows in the table and the
+            correlation matrix read "—". Said in every mode, since the table and the matrix are. */}
+        {!lendoSeries && (
+          <>
+            <window.CollapsingNameList
+              titulo="Sem dados na janela"
+              itens={semDadosNomes}
+              substantivo="séries"
+              regra={semDadosNomes.length === 1
+                ? 'Nenhum ano da janela selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada, do CAGR e da correlação.'
+                : 'Nenhum ano da janela selecionada tem dados dessas séries, por isso elas ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
+            <window.CollapsingNameList
+              titulo="Nenhum ano acima de zero na janela"
+              itens={zeradaNomes}
+              substantivo="séries"
+              regra={zeradaNomes.length === 1
+                ? 'De zero a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, do CAGR e da correlação.'
+                : 'De zero a zero não há variação a medir, por isso elas ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
+          </>
+        )}
         {/* The two caveats of the other screens, for the series that need them (v1.108.42):
             corrected values of years up to 1994 are indicative (a Brazilian index: the PEVS
             value), and a nominal dollar series compares years in dollars of different years. */}
