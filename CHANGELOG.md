@@ -113,6 +113,19 @@ sempre". O comércio do COMEX e do COMTRADE passa a vir em US$ corrigidos pelo C
   98%): 2.798 coletados contra 2.778 na base, com 21 casos novos e 1 que virou parametrizado (a
   varredura do seam, agora com as metades declaradas e as corrigidas). `npm run lint`, `npm run
   build`, `uv lock --check`, `ruff check` e `ruff format --check` passam.
+- Na árvore integrada, depois do merge do `main` `b14d6c7` (com o #632, o #636 e o #628): vitest
+  2.908 passando em 119 arquivos, com a cobertura acima dos mínimos (91,25% das instruções, 83,57%
+  dos ramos, 89,96% das funções, 93,5% das linhas); pytest 2.816 passando (15 pulados no Windows),
+  cobertura de 99,35%. `npm run lint`, `uv lock --check`, `ruff check` e `ruff format --check`
+  passam.
+- **Integração com o #636.** `_export_coef_recorte` passa a reler a série do recorte pela mesma
+  chamada de `seam_base._xyear`, com `value_column` nomeado (`None` para o peso). Na produção já
+  era uma leitura só, porque `fetch_cross_series` resolve a coluna antes da chave do cache. O fake
+  do teste exige a mesma chamada, e sem a correção 21 testes do coeficiente por recorte reprovam.
+  Pelo cliente de teste do Flask, na produção e só leitura, as 7 respostas de
+  `/api/cross/export-coef` das cenas do #636 (milho na PB, castanha-de-caju no RJ e no DF, açaí no
+  AC e em GO, castanha-do-pará em MG, soja em PE) saem byte a byte iguais no `main` e nesta versão,
+  com o mesmo SQL e os mesmos parâmetros nas 29 consultas de cada lado.
 
 ### Validação
 - **Lido na tela, em 2026-12-06, de 20:53 a 21:01 UTC**, numa prévia local contra a produção (só
@@ -176,6 +189,8 @@ sempre". O comércio do COMEX e do COMTRADE passa a vir em US$ corrigidos pelo C
 - **As leituras de tela (Validação) faturaram 0,0 MB**: elas e as do #628, de 20:52 a 21:02 UTC de
   2026-12-06, fizeram 545 consultas, todas achadas no cache do BigQuery. O custo de prepará-las,
   para as duas versões, está na entrada do #628.
+- **A comparação do coeficiente com o `main` (Verificação) faturou 0,0 MB**: 58 consultas, 29 de
+  cada lado, todas achadas no cache.
 
 ### Notas
 - Escrita sobre a v1.108.41 (#636) e a v1.108.42 (#628), que já estão no `main`. O número conta
