@@ -167,14 +167,14 @@ def test_permitidos_tem_razao_e_nao_estao_obsoletos() -> None:
         ("Valor real (IPCA · inflação do Brasil, ao câmbio de hoje) — US$", "câmbio de hoje"),
         ("Valor real (IPCA), em reais de hoje", "de hoje (moeda)"),
         ("Valores trazidos a valor presente pela inflação", "valor presente"),
-        # As descrições da "Estrutura de dados" até a v1.108.50, congeladas: o jargão da cópia
+        # As descrições da "Estrutura de dados" até a v1.108.51, congeladas: o jargão da cópia
         # bruta e o "grão" do modelo de dados, que neste painel é palavra de produto.
         (
             "Cópia fiel do IBGE/SIDRA (PAM), append-only, todas as colunas como texto.",
             "append-only",
         ),
         ("Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva", "grão (dados)"),
-        # E o país do UN COMTRADE, que até a v1.108.50 tinha dois nomes na tela.
+        # E o país do UN COMTRADE, que até a v1.108.51 tinha dois nomes na tela.
         ("Dimensão de área M49 da ONU → ISO-3 + nome (reporter e parceiro).", "reporter"),
         ("Total mundial do produto (todos reporters)", "reporter"),
     ],

@@ -287,7 +287,7 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     ['Principais municípios (quando o banco tem grão municipal)', 'grão (dados)'],
     ['O Brasil declara hoje apenas no regime de totais C00, mas a coluna faz parte do grão.', 'grão (dados)'],
     ['Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva Sazonalidade.', 'grão (dados)'],
-    // E o filtro do UN COMTRADE até a v1.108.50: o conceito tinha dois nomes na tela.
+    // E o filtro do UN COMTRADE até a v1.108.51: o conceito tinha dois nomes na tela.
     ['País reporter', 'reporter'],
     ['Reporter = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)', 'reporter'],
     ['Nenhum reporter selecionado — o padrão (Brasil) será aplicado.', 'reporter'],
