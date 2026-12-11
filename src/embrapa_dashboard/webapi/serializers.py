@@ -24,8 +24,8 @@ import pandas as pd
 from embrapa_dashboard import __version__ as _APP_VERSION
 from embrapa_dashboard import release
 
+from . import comex_period, measures
 from . import format as fmt
-from . import measures
 from . import price_base as pbase
 
 # Sentinel so a genuine "no release date" (None) is cached instead of re-read forever.
@@ -322,6 +322,10 @@ def serialize_snapshot(snap: dict) -> dict:
         "valueEraBreaks": [int(y) for y in (snap.get("value_era_breaks") or [])],
         "preview": False,
         "_synthetic": False,
+        # COMEX only: `codePeriods` and `hiddenCells`, the two halves of the single zero rule
+        # (comex_period; data contract §3.9). Both or neither: without them the client reads
+        # COMEX as it did before the rule.
+        **comex_period.payload(snap.get("comex_rule")),
     }
 
 
@@ -1120,8 +1124,16 @@ def serialize_export_coef(d: dict) -> dict:
         "sideTables": d.get("side_tables"),
         # The years of a UF recorte's series in which it has no export row, a measured zero
         # (seam_cross._export_coef_recorte, v1.108.41): the view says why each is 0%, or a gap
-        # where the production is zero too. [] in "Brasil", whose years are those it exported.
+        # where the production is zero too. Under COMEX's single zero rule "Brasil" lists its
+        # own; without the rule [] in "Brasil", whose years are then those it exported.
         "noOperationYears": d.get("no_operation_years", []),
+        # The years the guard of that rule keeps as gaps: the scope exported only under a code
+        # the Curadoria hid, an operation the marts do not carry and a zero would deny. The view
+        # names them. [] without the rule, or where no hidden code holds such a year.
+        "hiddenCodeYears": d.get("hidden_code_years", []),
+        # The COUNTRY's such years, in every scope: the series skips them, so a UF recorte, whose
+        # series is the country's, names them too. In "Brasil" the same as `hiddenCodeYears`.
+        "countryHiddenCodeYears": d.get("country_hidden_code_years", []),
         # The country's production over `window` (mil t), "Brasil"'s `national.production` in
         # every scope: the base the ranking's floor weighs each UF against, in a recorte too
         # (v1.108.41, decided 2026-12-05). None with no window, or from a server before it.
@@ -1534,6 +1546,7 @@ def serialize_monthly(
     value_column: str | None = None,
     value_label: str | None = None,
     price_base: dict | None = None,
+    census: dict | None = None,
 ) -> dict:
     """seam.monthly_data() → MonthlyData. year→12 monthly values + the 12-month avg,
     for BOTH Capital (value, millions of ``unit``) and Volume (net weight, mil t), so the
@@ -1542,7 +1555,11 @@ def serialize_monthly(
     ``unit`` is the symbol of the column the seam ACTUALLY summed (``value_column``;
     default the US$-native nominal one) and ``valueLabel`` names the convention — the
     same rule as :func:`serialize_partner` / :func:`serialize_flow` — and ``priceBase`` the
-    month a corrected value is at."""
+    month a corrected value is at.
+
+    ``census`` is the single zero rule of COMEX (``seam._monthly_census``; data contract §4.3),
+    and :func:`_monthly_under_census` builds the payload from it. Without it (a reader of the
+    rule failed) the payload is the one from before the rule."""
     currency = fmt.column_currency(value_column or "val_yearfx_usd") or "USD"
     base = {
         "preview": False,
@@ -1553,6 +1570,8 @@ def serialize_monthly(
         "weightUnit": "mil t",
         "months": list(range(1, 13)),
     }
+    if census is not None and (census.get("zero_years") or not _empty(df)):
+        return _monthly_under_census(base, df, census)
     if _empty(df):
         # Always 12 values, even with no data: ViewSeasonality computes peak/low/
         # amplitude over monthlyAvg and would crash on an empty list (indexOf max of
@@ -1573,22 +1592,7 @@ def serialize_monthly(
     # whose rows exist and the convention cannot value (€ sem correção before 1999):
     # drawn as 0.0, that was a zero nobody measured, pulling every monthly average down
     # (v1.78.0). Those months stay out of `monthlyAvg`, and `valueGap` names their years.
-    v_matrix: dict[int, list[float | None]] = {}
-    w_matrix: dict[int, list[float | None]] = {}
-    unvalued: set[tuple[int, int]] = set()
-    gap_years: set[int] = set()
-    series: list[dict] = []
-    for r in df.itertuples():
-        y, m = int(r.reference_year), int(r.reference_month)
-        v = _measure_scaled(r.total_value, 1e6)  # unit mi; None = the convention cannot value it
-        w = _num(getattr(r, "total_weight_kg", 0)) / 1e6  # kg → mil t
-        if v is None:
-            unvalued.add((y, m))
-        if v is None or (_measure(getattr(r, "unvalued_usd", None)) or 0) > 0:
-            gap_years.add(y)
-        v_matrix.setdefault(y, [None] * 12)[m - 1] = v
-        w_matrix.setdefault(y, [None] * 12)[m - 1] = w
-        series.append({"ym": f"{y}-{m:02d}", "y": y, "m": m, "v": v, "w": w})
+    v_matrix, w_matrix, unvalued, gap_years, series = _monthly_rows(df)
     years = sorted(v_matrix)
 
     def fill(mx: dict[int, list[float | None]], keep: set[tuple[int, int]]) -> dict:
@@ -1620,6 +1624,104 @@ def serialize_monthly(
         "weightMatrix": fill(w_matrix, set()),
         "weightMonthlyAvg": _monthly_avg(w_matrix, years),
         "series": series,
+    }
+
+
+def _monthly_rows(df: pd.DataFrame | None) -> tuple[dict, dict, set, set, list]:
+    """The rows of the monthly read, as :func:`serialize_monthly` and
+    :func:`_monthly_under_census` take them: the value and weight matrices (None where the
+    month has no row, and in the value where the convention cannot value it), the
+    ``(year, month)`` cells with rows and no value, the years of the value gap, and the flat
+    ``series`` of the months with rows."""
+    v_matrix: dict[int, list[float | None]] = {}
+    w_matrix: dict[int, list[float | None]] = {}
+    unvalued: set[tuple[int, int]] = set()
+    gap_years: set[int] = set()
+    series: list[dict] = []
+    for r in () if _empty(df) else df.itertuples():
+        y, m = int(r.reference_year), int(r.reference_month)
+        v = _measure_scaled(r.total_value, 1e6)  # unit mi; None = the convention cannot value it
+        w = _num(getattr(r, "total_weight_kg", 0)) / 1e6  # kg → mil t
+        if v is None:
+            unvalued.add((y, m))
+        if v is None or (_measure(getattr(r, "unvalued_usd", None)) or 0) > 0:
+            gap_years.add(y)
+        v_matrix.setdefault(y, [None] * 12)[m - 1] = v
+        w_matrix.setdefault(y, [None] * 12)[m - 1] = w
+        series.append({"ym": f"{y}-{m:02d}", "y": y, "m": m, "v": v, "w": w})
+    return v_matrix, w_matrix, unvalued, gap_years, series
+
+
+def _monthly_under_census(base: dict, df: pd.DataFrame | None, census: dict) -> dict:
+    """The Sazonalidade under the single zero rule of COMEX (data contract §4.3).
+
+    ``census`` is ``{zero_years, latest_year, latest_months, unvalued_years}``
+    (``seam._monthly_census``). Inside the period a month with no row is 0, and it ENTERS
+    ``monthlyAvg``: the average left it out until this rule, and so was pulled up by every
+    month in which nothing was traded. A year of the period with no row at all
+    (``zero_years``) is a row of zeros. In a year the convention values in no month
+    (``unvalued_years``: € before 1999) every value is None, a gap of the convention, in the
+    months with rows and in those without, and the weight follows the rule there as anywhere
+    else: a 0 of value would be one the convention cannot give, a 0 of weight is measured. The
+    months after ``latest_months`` in ``latest_year`` are None in both
+    matrices: the source has not published them yet, and they were drawn as 0. A month with
+    rows that the convention cannot value stays None, as before. ``series`` keeps listing the
+    months with rows."""
+    v_matrix, w_matrix, unvalued, gap_years, series = _monthly_rows(df)
+    zero_years = {int(y) for y in census.get("zero_years") or ()}
+    sem_valor = {int(y) for y in census.get("unvalued_years") or ()}
+    latest, published = census.get("latest_year"), census.get("latest_months")
+
+    def published_month(y: int, m: int) -> bool:
+        return latest is None or published is None or y != latest or m <= published
+
+    years = sorted(set(v_matrix) | zero_years)
+    vazio: list[float | None] = [None] * 12
+    v_out: dict[int, list[float | None]] = {}
+    w_out: dict[int, list[float | None]] = {}
+    for y in years:
+        no_value = y in sem_valor
+        if no_value:
+            gap_years.add(y)
+        v_out[y] = [
+            None
+            if not published_month(y, i + 1) or (y, i + 1) in unvalued or no_value
+            else (0.0 if c is None else c)
+            for i, c in enumerate(v_matrix.get(y, vazio))
+        ]
+        w_out[y] = [
+            None if not published_month(y, i + 1) else (0.0 if c is None else c)
+            for i, c in enumerate(w_matrix.get(y, vazio))
+        ]
+    share = (
+        None
+        if _empty(df)
+        else measures.ratio_present(
+            _present_sum(df.get("unvalued_usd")), _present_sum(df.get("total_usd"))
+        )
+    )
+    return {
+        **base,
+        "valueGap": {
+            "years": sorted(gap_years),
+            # A year with SOME valued month is missing only in part; a year of zeros the
+            # convention cannot value is missing whole.
+            "partial": sorted(
+                y for y in gap_years if any(c is not None for c in v_matrix.get(y, ()))
+            ),
+            "share": share,
+        }
+        if gap_years
+        else None,
+        "years": years,
+        "matrix": {str(y): v_out[y] for y in years},
+        "monthlyAvg": _monthly_avg(v_out, years),
+        "weightMatrix": {str(y): w_out[y] for y in years},
+        "weightMonthlyAvg": _monthly_avg(w_out, years),
+        "series": series,
+        # The months above follow the rule: the view says that an empty month is one the source
+        # has not published, and that a month with no operation is 0 and enters the average.
+        "zeroRule": True,
     }
 
 

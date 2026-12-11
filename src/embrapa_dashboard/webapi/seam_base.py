@@ -27,7 +27,7 @@ from embrapa_dashboard.serving import gateway
 from embrapa_dashboard.serving import sql as sqlbuild
 from embrapa_dashboard.serving.cache import cache
 
-from . import measures
+from . import comex_period, measures
 
 logger = logging.getLogger(__name__)
 
@@ -148,12 +148,64 @@ def _xyear(metric: str, codes: tuple, uf_codes: tuple = ()) -> dict:
     reader also serves a corrected one (v1.108.44). Every caller compares within one year:
     market share and the export coefficient divide two series of the same year, and the trade
     mirror sets two declarations of the same year side by side, so inflation cancels. Only the
-    Cruzamento entre fontes, which compares years, reads the trade corrected (``seam_cross``)."""
+    Cruzamento entre fontes, which compares years, reads the trade corrected (``seam_cross``).
+
+    A COMEX metric follows the single zero rule (:func:`_xyear_census`): a year with no row
+    inside the period of ``codes``, with no hidden code holding a cell of its origins, is 0."""
+    return _xyear_census(metric, codes, uf_codes).values
+
+
+class XYear(NamedTuple):
+    """A cross metric's annual series under the single zero rule of COMEX (``comex_period``).
+
+    ``values`` is :func:`_xyear`'s map; ``zeros`` the years the rule wrote as 0 there (no
+    row, inside the period of the codes, no guarded cell among the origins); ``census`` says
+    whether the rule ruled the read: a COMEX metric, with both of its readers up. A caller
+    that must tell a written zero from an operation of 0 kg reads ``zeros``; one that must
+    keep its own reading where the rule is off reads ``census``. ``guarded`` are the years the
+    guard alone keeps out of ``values`` (no row, inside the period, a hidden code holding a
+    cell of the origins: ``comex_period.guarded_gap_years``), for a caller that names them."""
+
+    values: dict
+    zeros: frozenset
+    census: bool
+    guarded: frozenset = frozenset()
+
+
+def _xyear_census(metric: str, codes: tuple, uf_codes: tuple = ()) -> XYear:
+    """:func:`_xyear`, with the years the zero rule wrote (:class:`XYear`).
+
+    A year with rows whose sum is NULL keeps out of ``values`` (a gap of the convention, not a
+    zero), and so does a year outside the period, or one in which a hidden code of the
+    agrupamento has a cell among ``uf_codes`` (any origin, nationally). COMTRADE has no rule."""
     df = gateway.fetch_cross_series(
         metric, codes=codes, uf_codes=uf_codes, value_column=gateway.cross_value_column(metric)
     )
     out = {int(r.reference_year): measures.present(r.value) for r in df.itertuples()}
-    return {y: v for y, v in out.items() if v is not None}
+    values = {y: v for y, v in out.items() if v is not None}
+    flow = gateway.comex_cross_flow(metric)
+    rule = comex_period.load() if flow else None
+    if rule is None:
+        return XYear(values, frozenset(), False)
+    zeros = comex_period.zero_years(rule, codes, flow, out, uf_codes=uf_codes)
+    guarded = comex_period.guarded_gap_years(rule, codes, flow, out, uf_codes=uf_codes)
+    return XYear(
+        {**values, **dict.fromkeys(zeros, 0.0)}, frozenset(zeros), True, frozenset(guarded)
+    )
+
+
+def _xyear_rule(metric: str, codes: tuple, uf_codes: tuple = ()) -> XYear:
+    """:func:`_xyear_census` for a caller that reads the values through :func:`_xyear` and must
+    tell a written zero from an operation of 0 kg (``zeros``), keep its own reading where the
+    rule is off (``census``) and name the years the guard keeps as gaps (``guarded``).
+
+    The rule is loaded FIRST: without it (COMTRADE, or a reader of the rule down) nothing is
+    read, and the answer is empty with ``census`` False. With it, the series is :func:`_xyear`'s
+    own read, from the gateway's cache."""
+    flow = gateway.comex_cross_flow(metric)
+    if not flow or comex_period.load() is None:
+        return XYear({}, frozenset(), False)
+    return _xyear_census(metric, codes, uf_codes)
 
 
 class PricedYear(NamedTuple):
@@ -286,3 +338,56 @@ def _export_price_by_year(
     ``tests/test_cross_empty_codes_guard.py``).
     """
     return _priced_years(_export_price_halves(tuple(codes), tuple(uf_codes), year_start, year_end))
+
+
+# The column each banco's value is DECLARED in — it never goes missing, so asking which
+# periods it cannot value would be a query that always answers "none".
+_NATIVE_VALUE_COLUMN = {"mdic_comex": "val_yearfx_usd", "un_comtrade": "val_yearfx_usd"}
+
+
+def _value_gap_rows(banco_id: str, value_col: str):
+    """Where the active convention cannot value the banco's history (the snapshot's
+    ``valueGap``), per period, unfiltered — or None when there is nothing to ask.
+
+    COMEX month by month: its Gold deflates per month and the annual marts behind every
+    view SUM the months, so the latest month before its index is ingested vanished inside
+    a "2026" total (measured 2026-09-13; v1.79.0). Skipped while the monthly mart lacks the
+    column (it deploys in parallel with the app; see monthly_data).
+
+    The annual bancos year by year: IBGE and COMTRADE deflate by the MEAN of the year's
+    monthly indices (v1.103.0; December's before), and only when the index covers its twelve
+    months, so where the index series does not reach, the whole year has no corrected value —
+    PAM and PPM have no R$ · IPCA, the first index offered for R$, in 1974–1979 (v1.80.0), and
+    no IGP-M in 1974–1989 (the series starts in 1989-06).
+
+    Global in both cases: a missing index nulls every row of its period, so the list holds
+    for any product/UF/flow the browser selects.
+    """
+    if value_col == _NATIVE_VALUE_COLUMN.get(banco_id, "val_yearfx_brl"):
+        return None
+    if banco_id == "mdic_comex":
+        if value_col not in gateway.fetch_comex_seasonality_columns():
+            return None
+        return gateway.fetch_comex_value_gap_by_month(value_column=value_col)
+    return gateway.fetch_annual_value_gap(banco_id, value_column=value_col)
+
+
+def _comex_years_without_value(value_col: str) -> set[int] | None:
+    """The years in which ``value_col`` values no month of COMEX (the snapshot's ``valueGap``
+    read, cached): a 0 there, in a month with no row or a year with none, would be a value the
+    convention cannot give. Empty for the native US$, which values every row.
+
+    None when the read fails: the years are then unknown, and a caller writes no new zero in a
+    money series, as when a reader of the rule fails (data contract §3.9)."""
+    try:
+        gap = _value_gap_rows("mdic_comex", value_col)
+    except Exception:
+        logger.warning("comex zero rule: the years %s cannot value could not be read", value_col)
+        return None
+    if gap is None or gap.empty:
+        return set()
+    anos = pd.to_numeric(gap["reference_year"], errors="coerce")
+    com = pd.to_numeric(gap["rows_with_value"], errors="coerce").fillna(0) > 0
+    sem = pd.to_numeric(gap["rows_without_value"], errors="coerce").fillna(0) > 0
+    valued = {int(y) for y in anos[com].dropna()}
+    return {int(y) for y in anos[sem].dropna()} - valued

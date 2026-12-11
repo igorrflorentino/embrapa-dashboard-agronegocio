@@ -28,7 +28,7 @@ from google.api_core.exceptions import NotFound
 from embrapa_dashboard.serving import gateway
 from embrapa_dashboard.serving.cache import cache
 
-from . import measures, seam_base, seam_curation
+from . import comex_period, measures, seam_base, seam_curation
 
 # The 8 industrialization levels, ORDERED least→most processed. Mirrors the frontend
 # window.ENRICH_LEVELS ids. The order is the ordinal the value-added analysis uses to draw
@@ -256,14 +256,23 @@ def value_added(agrupamento_id: str | None = None, uf_codes: tuple = ()) -> dict
 
     ``uf_codes`` optionally narrows the export side to one origin UF(s) (cross-source
     per-UF scoping). Returns the per-year per-level series, the levels present (in
-    ordinal order), the latest-year processing premium (price of the most-processed
-    present level ÷ the least-processed present level) and the predominant level.
+    ordinal order), the processing premium (price of the most-processed present level ÷
+    the least-processed present level) and the predominant level, both at the latest year
+    WITH exports.
+
+    COMEX follows the single zero rule (``comex_period``; data contract §3.9): a year inside
+    the period of the classified codes, with no export of any level and no hidden code holding
+    a cell of the scope, is a point with every level at 0 (:func:`_value_added_zero_years`).
+    The indicators skip it: nothing exported has no predominant level and no premium, and the
+    card names the year they read.
     """
     by_level = _value_added_codes_by_level(agrupamento_id)
     acc, n = _value_added_accumulate(by_level, uf_codes)
+    for y in _value_added_zero_years(by_level, acc, uf_codes):
+        acc[y] = {}
     series = [_value_added_series_point(y, acc[y]) for y in sorted(acc)]
     present = [lvl for lvl in CUR_LEVELS if any(lvl in pt["levels"] for pt in series)]
-    last = series[-1] if series else None
+    last = next((pt for pt in reversed(series) if pt["levels"]), None)
     return {
         "series": series,
         "levels": present,
@@ -335,10 +344,36 @@ def _value_added_accumulate(
     return acc, n
 
 
+def _value_added_zero_years(
+    by_level: dict[str, list[str]], acc: dict, uf_codes: tuple = ()
+) -> set[int]:
+    """The years the single zero rule of COMEX writes as a point with every level at 0: inside
+    the period of the classified codes (``comex_period``), with no export row of any level among
+    ``uf_codes`` (any origin with none), and no hidden code holding a cell of them in the export
+    flow. A year whose rows the convention cannot value has rows: it is not one of them.
+
+    No classified code, no series and no period: an empty code list would read as the WHOLE
+    banco there. Empty when a reader of the rule fails."""
+    codes = sorted({c for lvl_codes in by_level.values() for c in lvl_codes})
+    if not codes:
+        return set()
+    rule = comex_period.load()
+    if rule is None:
+        return set()
+    com_linha = set(acc)
+    for lvl in CUR_LEVELS:
+        lvl_codes = by_level.get(lvl) or []
+        if lvl_codes:
+            # The very read _value_added_accumulate made (same arguments: one cache entry).
+            com_linha |= set(seam_base._export_price_by_year(tuple(sorted(lvl_codes)), uf_codes))
+    return comex_period.zero_years(rule, codes, "export", com_linha, uf_codes=uf_codes)
+
+
 def _value_added_series_point(y: int, slot: dict) -> dict:
     """One year: per-level value (US$ bi), weight (mil t), unit price (US$/kg) and the share
     of the value behind that price, plus the year totals. Only levels present that year
-    appear in ``levels``.
+    appear in ``levels``; an empty ``slot`` is a year with no export at all
+    (:func:`_value_added_zero_years`).
     """
     weights = [d["w"] for d in slot.values() if d["w"] is not None]
     return {
@@ -346,8 +381,9 @@ def _value_added_series_point(y: int, slot: dict) -> dict:
         "levels": {lvl: dict(d) for lvl, d in slot.items()},
         "totalV": sum(d["v"] for d in slot.values()),
         # A level whose weight is absent adds nothing here, and a year with no weight at all
-        # has no total weight: None, never a measured 0 kg.
-        "totalW": sum(weights) if weights else None,
+        # has no total weight: None, never a measured 0 kg. A year with no export of any level
+        # (the zero rule) weighs a measured 0 kg: nothing was shipped.
+        "totalW": sum(weights) if weights else (0.0 if not slot else None),
     }
 
 
