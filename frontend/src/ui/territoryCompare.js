@@ -127,12 +127,22 @@
    *  year read "-100%" of change.
    *  Each measure is summed over the rows that carry it, so a year whose rows all lack it (a
    *  correction that does not reach the year, a basket with none of that family there) is
-   *  null too: the quantity's `|| 0` made those years 0 t. */
+   *  null too: the quantity's `|| 0` made those years 0 t.
+   *
+   *  In COMEX the grid carries the single zero rule (data contract §3.9): a UF-year with no row
+   *  inside the period of the codes is a created row at 0 (`noRow`), so a place with no operation
+   *  in a year reads 0 there, and the axis runs over the period. A point summed only from
+   *  created rows says so (`noRow`), and is a gap when a guarded cell of that year falls inside
+   *  the place (comexPeriod.guardedZeroTotal): a hidden code operated there. */
   function yearly(rows, match, field, years) {
-    return years.map((y) => ({
-      y,
-      v: window.sumPresent(rows.filter((r) => r.year === y && match(r)).map((r) => r[field])),
-    }));
+    return years.map((y) => {
+      const rs = rows.filter((r) => r.year === y && match(r));
+      const created = rs.length > 0 && rs.every((r) => r.noRow);
+      const guarded = !!(window.guardedZeroTotal
+        && window.guardedZeroTotal(rs, (o) => match({ uf: o })));
+      const v = guarded ? null : window.sumPresent(rs.map((r) => r[field]));
+      return created && !guarded ? { y, v, noRow: true } : { y, v };
+    });
   }
 
   /** Everything the view and the CSV need for a selection.

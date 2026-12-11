@@ -77,8 +77,9 @@ function ViewSeasonality({ summary, conventions, database }) {
 
   return (
     <>
-      {/* The seasonality mart collapses the UF away, so an origin-UF filter cannot
-          narrow it on any banco — say so honestly above the (unfiltered) charts. */}
+      {/* A filter the read cannot apply comes back in `notApplicable`, said above the charts.
+          The origin UF is not one of them: the seasonality mart keeps the origin in its grain,
+          and the BFF reads it by the selected UFs. */}
       <window.NotApplicableNote note={data.notApplicable} />
 
       <div className="kpi-row">
@@ -98,6 +99,14 @@ function ViewSeasonality({ summary, conventions, database }) {
           action={<span className="caption season-valuation">{data.valueLabel || data.unit}</span>}
         />
         <window.ValueGapNote gap={data.valueGap} unit={data.unit} alvo="médias" />
+        {/* COMEX's single zero rule (data contract §4.3): the months the source has not published
+            are empty, and a month with no operation is 0 and enters the averages below. */}
+        {data.zeroRule && (
+          <p className="caption">
+            Os meses que a fonte ainda não publicou ficam vazios; um mês sem operação registrada é
+            zero e entra na média.
+          </p>
+        )}
         <window.MonthYearHeatmap matrix={matrix} years={years} unit={data.unit} formatValue={fmt} />
       </div>
 

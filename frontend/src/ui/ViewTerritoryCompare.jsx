@@ -73,6 +73,10 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
   const semDado = (it) => ready.includes(it) && !it.points.some((p) => Number.isFinite(p.v));
   // The measured places with the metric in some year of the window: the ones with a line.
   const comDado = ready.filter((it) => !semDado(it));
+  // A point COMEX's single zero rule wrote (territoryCompare.yearly `noRow`): a year with no
+  // operation of the place inside the period of the products. The note under the chart says why
+  // it is a zero and not a gap.
+  const zeroDaRegra = ready.some((it) => it.points.some((p) => p.noRow));
 
   // ── Series, index base and metrics (same primitives as the product comparison) ──────
   const firstYear = data.years.length ? data.years[0] : null;
@@ -381,6 +385,13 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
                   </span>
                 ))}
               </div>
+            )}
+            {zeroDaRegra && (
+              <p className="caption tc-note">
+                Um ano sem registro do território, entre o primeiro e o último ano em que os
+                produtos escolhidos aparecem na fonte, conta como zero: a fonte registra toda
+                operação.
+              </p>
             )}
             {mixedLevels && mode === 'abs' && (
               <p className="caption tc-note">

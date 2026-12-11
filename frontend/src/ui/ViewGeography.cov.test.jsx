@@ -36,6 +36,9 @@ import './RecorteNote.jsx';
 // name what a count reading leaves out: the defect they fix lived in a hand-written label.
 import './countUnits.js';
 import './CountUnitNotes.jsx';
+// The REAL guard of COMEX's single zero rule (guardedZeroTotal), registered on window as
+// main.jsx loads it: a stub would let the view and the rule disagree about which total is a gap.
+import '../data/comexPeriod.js';
 
 // Captured props from the stubbed chart widgets, so we can assert what each branch fed.
 let choroProps, tileMapProps, heatmapProps, barChartCalls, productsByUfCalls, muniMapProps, regionBarsProps;
@@ -243,6 +246,37 @@ describe('ViewGeography — smoke + main branches', () => {
     window.dataStore.get = () => ({ ufYearly: [] }); // a stale/decoy snapshot field
     render(<ViewGeography families={['mass']} summary={AT_UF} database="ibge_pevs" conventions={{ autoScale: true }} />);
     expect(heatmapProps.rows.length).toBe(2); // came from ufYearlySeries, not the decoy
+  });
+
+  // COMEX's guard in the region heat map (comexPeriod.guardedZeroTotal; data contract §3.9): a
+  // region-year summed only from rows the single zero rule created, with a hidden code's cell in a
+  // UF of that region, is absent and not 0. The guarded UF has no row that year, so in the map's
+  // own year it is not among the UFs the map draws: the guard must not depend on them.
+  it('the region heat map leaves the guarded region-year blank, in the map\'s year too', () => {
+    const criada = (uf, year) => ({
+      uf, year, value: 0, q_mass: 0, rows: 0, noRow: true, guardedOrigins: ['AM'],
+      noOperation: ['value', 'q_mass'],
+    });
+    stubGlobals(fullFixture({
+      // 2020, the map's year: nobody exported, and AM's hidden code operated (no row for AM).
+      ufData: [{ ...criada('PA', 2020), real: true }, { ...criada('SP', 2020), real: true }],
+      ufYearlySeries: [
+        { uf: 'PA', year: 2019, value: 60, q_mass: 24 },
+        { uf: 'SP', year: 2019, value: 20, q_mass: 8 },
+        criada('PA', 2020),
+        criada('SP', 2020),
+      ],
+    }));
+    window.UF_DATA = [...window.UF_DATA, { uf: 'AM', name: 'Amazonas', region: 'N' }];
+    window.isCanonicalUf = (uf) => ['PA', 'SP', 'MT', 'AM'].includes(uf);
+    render(<ViewGeography families={['mass']} summary={AT_REGIAO} database="mdic_comex" conventions={{ autoScale: false }} />);
+    const regiao = (id) => heatmapProps.rows.find((r) => r.id === id);
+    const em2020 = (id) => regiao(id).values.find((p) => p.y === 2020).v;
+    expect(em2020('N')).toBeNull(); // a hidden code operated in AM, a UF of the Norte
+    expect(regiao('N').rankValue).toBeNull();
+    expect(em2020('SE')).toBe(0); // nothing hidden in the Sudeste: a measured zero
+    // A year with a real row sums as before (the view scales it to its display unit).
+    expect(regiao('N').values.find((p) => p.y === 2019).v).toBeGreaterThan(0);
   });
 
   // CONF-3: a non-state pseudo-origin (a trade banco's ND/EX/ZN…) must never inflate
@@ -1842,5 +1876,23 @@ describe('ViewGeography — nenhuma operação registrada (a fonte que registra 
     ] }, {}, 'massa');
     expect(txt).not.toContain('Nenhuma operação registrada');
     expect(lastRankedUfs().sort()).toEqual(['MA', 'PA']);
+  });
+
+  // The single zero rule of COMEX (data contract §3.9): a UF with no row in the year, inside the
+  // period of the products, is created at value 0 with `noOperation` naming the value too. The
+  // value's sentence says there was no operation at all, or, under a basket, none of its products.
+  it('no valor, a UF sem operação no ano tem a frase do valor, e a cesta é nomeada', () => {
+    const criada = linha('AM', 'N', 0, {
+      value: 0, q_mass: 0, noOperation: ['value', 'q_mass', 'q_vol'], noRow: true, guardedOrigins: [],
+    });
+    const semCesta = abrir({ ufData: [linha('PA', 'N', 8), criada] }, {}, 'Valor');
+    expect(semCesta).toContain('Nenhuma operação registrada em 2020: AM. A fonte registra toda '
+      + 'operação, e não há operação dela nesse ano. O valor é zero, por isso não entra no ranking.');
+    cleanup();
+    const comCesta = abrir({ ufData: [linha('PA', 'N', 8), criada], basketActive: true }, {}, 'Valor');
+    expect(comCesta).toContain('Nenhuma operação registrada em 2020: AM. A fonte registra toda '
+      + 'operação, e nenhuma operação dela nesse ano é de produto da cesta. O valor é zero, por '
+      + 'isso não entra no ranking.');
+    expect(lastRankedUfs()).toEqual(['PA']);
   });
 });

@@ -308,7 +308,10 @@ function AnosForaDoCoeficiente({ anos, janela, nome, semOperacao, recorte }) {
 // cumulative figures (açaí: from 2018). One sentence says so, so that a series that starts in
 // 2018 is read for what it is, and the recorte's figure is not taken for another than the
 // map's. With no production over the window there is no coefficient, and it says that too.
-function AnosDoPais({ serie, janela, nacional, plural }) {
+// Under COMEX's single zero rule (data contract §3.9) the series also skips the years in which
+// the country exported the agrupamento only under codes the Curadoria hid (`ocultos`, the
+// server's `countryHiddenCodeYears`: carvão vegetal, 2008–2017), and one more sentence names them.
+function AnosDoPais({ serie, janela, nacional, plural, ocultos }) {
   if (!serie || !serie.length) return null;
   const a = serie[0].y;
   const b = serie[serie.length - 1].y;
@@ -341,9 +344,16 @@ function AnosDoPais({ serie, janela, nacional, plural }) {
         : 'Nesse período esta UF não produziu nem exportou nada: não há coeficiente.';
     }
   }
+  let fora = null;
+  if (ocultos && ocultos.length) {
+    const um = ocultos.length === 1;
+    fora = `Em ${window.faixasAnosBR(ocultos)} o país só exportou códigos do agrupamento que a `
+      + `Curadoria marcou como indisponíveis, e ${um ? 'esse ano fica' : 'esses anos ficam'} `
+      + 'fora da série.';
+  }
   return (
     <p className="caption coef-anos-pais" style={{ padding: '10px 4px 2px' }}>
-      {cobre}{semProducao ? ` ${semProducao}` : ''}
+      {cobre}{fora ? ` ${fora}` : ''}{semProducao ? ` ${semProducao}` : ''}
     </p>
   );
 }
@@ -355,15 +365,18 @@ function AnosDoPais({ serie, janela, nacional, plural }) {
 // em …"). Each year is 0% over a production above zero, a gap over a production of zero
 // (0 ÷ 0), and refused where the production is incomplete and what IBGE published sums to
 // zero, which `AnosForaDoCoeficiente` names. The server decides each point; this note reads
-// `timeseries` and never re-derives it.
-function AnosSemOperacao({ anos, serie, recusados, plural }) {
+// `timeseries` and never re-derives it. "Brasil" has such years too under COMEX's single zero
+// rule (data contract §3.9): a year of the agrupamento's period in which the country exported
+// none of its codes (`recorte` false).
+function AnosSemOperacao({ anos, serie, recusados, plural, recorte = true }) {
   if (!anos || !anos.length) return null;
   const v = new Map((serie || []).map((p) => [p.y, p.v]));
   const fora = new Set((recusados || []).map((p) => p.y));
   const zero = anos.filter((y) => v.get(y) === 0);
   const lacuna = anos.filter((y) => v.get(y) == null && !fora.has(y));
   const um = anos.length === 1;
-  const quem = plural ? 'as UFs do recorte não exportaram' : 'esta UF não exportou';
+  const quem = !recorte ? 'o país não exportou'
+    : plural ? 'as UFs do recorte não exportaram' : 'esta UF não exportou';
   const partes = [];
   if (zero.length) {
     let quais = `em ${window.faixasAnosBR(zero)}`;
@@ -407,6 +420,27 @@ function AnosExportacaoSemProducao({ anos, recorte, plural }) {
       <strong>Exportação sem produção em {window.faixasAnosBR(anos)}</strong>:{' '}
       {um ? 'nesse ano' : 'nesses anos'} {quem} algum código do agrupamento, mas a produção que
       o IBGE publicou {para} é zero. Exportação dividida por produção zero não é coeficiente:{' '}
+      {um ? 'esse ano fica' : 'esses anos ficam'} como lacuna no gráfico.
+    </p>
+  );
+}
+
+// The years the guard of COMEX's single zero rule keeps as gaps (data contract §3.9, decided
+// 2026-12-07): the scope exported the agrupamento only under codes the Curadoria hid. The source
+// registered those operations, the pre-aggregated tables do not carry them, and a 0% would deny
+// them, so the year is a gap, and a gap is never silent. The server lists the years
+// (`hiddenCodeYears`): carvão vegetal 2008–2017 in "Brasil", every export under the hidden
+// 44029000, and the years of the UFs that exported carvão only under it.
+function AnosComCodigoIndisponivel({ anos, recorte, plural }) {
+  if (!anos || !anos.length) return null;
+  const um = anos.length === 1;
+  let quem = 'o país só exportou';
+  if (recorte) quem = plural ? 'as UFs do recorte só exportaram' : 'esta UF só exportou';
+  return (
+    <p className="caption coef-codigo-indisponivel" style={{ padding: '10px 4px 2px' }}>
+      <strong>Exportação só em código indisponível em {window.faixasAnosBR(anos)}</strong>:{' '}
+      {um ? 'nesse ano' : 'nesses anos'} {quem} códigos do agrupamento que a Curadoria marcou
+      como indisponíveis, e o painel não soma essas operações. Um zero as negaria:{' '}
       {um ? 'esse ano fica' : 'esses anos ficam'} como lacuna no gráfico.
     </p>
   );
@@ -635,11 +669,14 @@ function ViewExportCoef() {
 
       {paisNoRecorte && (
         <AnosDoPais serie={data.timeseries} janela={data.window} nacional={nat}
-          plural={estados.length > 1} />
+          plural={estados.length > 1} ocultos={data.countryHiddenCodeYears} />
       )}
       <AnosSemOperacao anos={data.noOperationYears} serie={data.timeseries}
-        recusados={data.incompleteYears} plural={estados.length > 1} />
+        recusados={data.incompleteYears} plural={estados.length > 1}
+        recorte={estados.length > 0} />
       <AnosExportacaoSemProducao anos={data.exportsWithoutProductionYears}
+        recorte={estados.length > 0} plural={estados.length > 1} />
+      <AnosComCodigoIndisponivel anos={data.hiddenCodeYears}
         recorte={estados.length > 0} plural={estados.length > 1} />
       <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} nome={nome}
         semOperacao={data.noOperationYears} recorte={estados.length > 0} />

@@ -99,6 +99,20 @@ describe('ViewSeasonality — smoke + main branches', () => {
     expect(container.textContent).toContain('colapsa a UF de origem');
   });
 
+  // COMEX's single zero rule (data contract §4.3): the BFF marks a payload that follows it, and the
+  // view says what an empty month and a zero month are.
+  it('names the rule when the payload follows it, and only then', () => {
+    const REGRA = 'Os meses que a fonte ainda não publicou ficam vazios; um mês sem operação '
+      + 'registrada é zero e entra na média.';
+    stubGlobals({ ...FULL_FIXTURE, zeroRule: true });
+    const { container } = render(<ViewSeasonality summary={{}} conventions={{}} database="mdic_comex" />);
+    expect(container.textContent.replace(/\s+/g, ' ')).toContain(REGRA);
+    cleanup();
+    stubGlobals(FULL_FIXTURE);
+    const { container: semRegra } = render(<ViewSeasonality summary={{}} conventions={{}} database="mdic_comex" />);
+    expect(semRegra.textContent).not.toContain('um mês sem operação registrada');
+  });
+
   it('renders the single bar-chart profile when no weight profile is present', () => {
     stubGlobals({ ...FULL_FIXTURE, weightMonthlyAvg: Array(12).fill(0), notApplicable: null });
     render(<ViewSeasonality summary={{}} conventions={{}} database="mdic_comex" />);

@@ -1141,6 +1141,84 @@ describe('ViewExportCoef', () => {
       };
     }
 
+    // "Brasil" has years with no operation too under COMEX's single zero rule (data contract
+    // §3.9): a year of the agrupamento's period in which the country exported none of its codes.
+    it('in "Brasil" the year with no operation is the country\'s, never "esta UF"', () => {
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        timeseries: [{ y: 2008, v: 1.5 }, { y: 2009, v: 0 }, { y: 2010, v: 2 }],
+        incompleteYears: [],
+        noOperationYears: [2009],
+      });
+      const { container } = render(<ViewExportCoef />);
+      const texto = semOperacao(container).textContent;
+      expect(texto).toContain('o país não exportou nenhum código do agrupamento');
+      expect(texto).not.toMatch(/esta UF|as UFs do recorte/);
+    });
+
+    // The guard of that rule keeps a year as a gap where the scope exported only under codes the
+    // Curadoria hid (carvão vegetal: 2008–2017 in the country, every export under the hidden
+    // 44029000). The source registered those operations, and a gap is never silent.
+    const codigoIndisponivel = (container) => container.querySelector('.coef-codigo-indisponivel');
+    const NEGARIA = 'que a Curadoria marcou como indisponíveis, e o painel não soma essas '
+      + 'operações. Um zero as negaria: esses anos ficam como lacuna no gráfico.';
+
+    it('in "Brasil" names the years the country exported only under a hidden code', () => {
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        timeseries: [...anos(1997, 2007), ...anos(2018, 2024)].map((y) => ({ y, v: 0.5 })),
+        incompleteYears: [],
+        noOperationYears: [],
+        hiddenCodeYears: anos(2008, 2017),
+        countryHiddenCodeYears: anos(2008, 2017),
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(codigoIndisponivel(container).textContent).toBe(
+        'Exportação só em código indisponível em 2008–2017: nesses anos o país só exportou '
+        + `códigos do agrupamento ${NEGARIA}`);
+    });
+
+    // Carvão vegetal in AL: it exported carvão only under the hidden 44029000, from 2018 on.
+    // Before the guard those years read 0% with "Nenhuma operação registrada"; the source
+    // registered operations there. And the country's own guarded years break the series too.
+    function carvaoAL() {
+      const serie = [...anos(1997, 2007), ...anos(2018, 2024)];
+      return {
+        ...goodData(),
+        states: ['AL'],
+        sideTables: { pevs: ['289', '291'], pam: [] },
+        national: { coefPct: 0, production: 100, productionExtractive: 40, productionCrop: 0,
+          exportV: 0, ufs: 1 },
+        byUf: [{ uf: 'AL', name: 'Alagoas', production: 100, productionExtractive: 40,
+          productionCrop: 0, exportV: 0, coefPct: 0, missing: [] }],
+        timeseries: serie.map((y) => ({ y, v: y < 2018 ? 0 : null })),
+        window: { y0: 1997, y1: 2024 },
+        incompleteYears: [],
+        noOperationYears: anos(1997, 2007),
+        hiddenCodeYears: anos(2018, 2024),
+        countryHiddenCodeYears: anos(2008, 2017),
+      };
+    }
+
+    it('in a UF recorte names its own years under a hidden code, and the country\'s', () => {
+      const container = noRecorte('AL', carvaoAL());
+      expect(codigoIndisponivel(container).textContent).toBe(
+        'Exportação só em código indisponível em 2018–2024: nesses anos esta UF só exportou '
+        + `códigos do agrupamento ${NEGARIA}`);
+      expect(frase(container).textContent).toBe(
+        `A série e o acumulado cobrem ${PAIS}, de 1997 a 2024: ${MESMO}. Em 2008–2017 o país só `
+        + 'exportou códigos do agrupamento que a Curadoria marcou como indisponíveis, e esses '
+        + 'anos ficam fora da série.');
+      // The guarded years are not among the years with no operation.
+      expect(semOperacao(container).textContent).toMatch(/^Nenhuma operação registrada em 1997–2007:/);
+    });
+
+    it('without guarded years there is no such note, nor the country\'s sentence', () => {
+      const container = noRecorte('PB', milhoPB());
+      expect(codigoIndisponivel(container)).toBeNull();
+      expect(frase(container).textContent).not.toMatch(/indisponíve/);
+    });
+
     it('says the series and the cumulative figure are the country\'s, and the coefficient the map\'s', () => {
       const container = noRecorte('PB', milhoPB());
       expect(frase(container).textContent).toBe(

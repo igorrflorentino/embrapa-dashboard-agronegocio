@@ -147,3 +147,23 @@ describe('ViewValueAdded · o preço por nível', () => {
     expect(linha.data.map((p) => p.v)).toEqual([null, 0.36, 0.4]);
   });
 });
+
+// COMEX's single zero rule (data contract §3.9): a year of the classified codes' period with no
+// export of any level is a point with every level at 0. The indicators read the latest year WITH
+// exports, and the card names that year, never the zero after it.
+describe('ViewValueAdded · o ano dos indicadores', () => {
+  it('names the latest year with exports, not a year of zeros after it', () => {
+    const nivel = { commodity_pura: { v: 1, w: 1, price: 1 } };
+    window.valueAddedAnalysis = () => ({
+      ...analise({}),
+      series: [
+        { y: 2019, levels: nivel, totalV: 1, totalW: 1 },
+        { y: 2020, levels: nivel, totalV: 1, totalW: 1 },
+        { y: 2021, levels: {}, totalV: 0, totalW: 0 },
+      ],
+    });
+    const { container } = render(<window.ViewValueAdded />);
+    const sub = container.querySelector('[data-label="Nível predominante"] .kpi-sub').textContent;
+    expect(sub).toMatch(/do valor em 2020$/);
+  });
+});
