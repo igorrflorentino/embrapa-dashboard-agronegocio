@@ -21,7 +21,7 @@ from embrapa_dashboard.serving import gateway
 from embrapa_dashboard.serving import sql as sqlbuild
 from embrapa_dashboard.serving.cache import cache
 
-from . import measures, price_base, seam_base
+from . import comex_period, measures, price_base, seam_base
 from .registries import Banco, banco_by_id
 from .seam_base import _LIVE_SOURCES
 
@@ -185,15 +185,50 @@ def _cross_points(
     df, base = price_base.take(df)
     scale = 1e9 if unit.endswith("bi") else (1e6 if unit == "mil t" else 1.0)
     # An absent year is a gap (v = None), never a point drawn at zero.
+    points = [
+        {"y": int(r.reference_year), "v": measures.scale_present(r.value, scale)}
+        for r in df.itertuples()
+    ]
     return (
-        [
-            {"y": int(r.reference_year), "v": measures.scale_present(r.value, scale)}
-            for r in df.itertuples()
-        ],
+        sorted(
+            points + _comex_zero_points(banco_id, metric_id, points, y0, y1, uf_codes, column),
+            key=lambda p: p["y"],
+        ),
         # A quantity is at no month's prices, whatever came back with it.
         price_base.payload(column, base) if column else None,
         _value_gap(df, "value"),
     )
+
+
+def _comex_zero_points(
+    banco_id: str,
+    metric_id: str,
+    points: list[dict],
+    y0: int,
+    y1: int,
+    uf_codes: tuple,
+    column: str | None = None,
+) -> list[dict]:
+    """The years the single zero rule of COMEX writes as 0 in a Cruzamento series (data
+    contract §3.9): inside ``[y0, y1]`` and the period of the whole banco (the Cruzamento reads
+    every code), with no row among the selected UFs, and no hidden code holding a cell of them
+    in the metric's flow. Only a UF recorte has such a year: nationally every year has rows.
+    The export price has none: 0 kg sold has no price (``_exp_price_cross_points``).
+
+    A money series (``column``, the corrected column it sums) skips a year in which that column
+    values no row of COMEX, as the Sazonalidade does (``_comex_years_without_value``): the
+    country's point is a gap there, and a 0 beside it would be a value the convention cannot
+    give. It happens while a new year's only published months wait for their CPI-U. When those
+    years cannot be read, the money series gets no zero, as when a reader of the rule fails."""
+    flow = gateway.comex_cross_flow(f"{banco_id}:{metric_id}")
+    rule = comex_period.load() if flow else None
+    zeros = comex_period.zero_years(
+        rule, (), flow, {p["y"] for p in points}, y0=y0, y1=y1, uf_codes=uf_codes
+    )
+    if zeros and column:
+        sem_valor = seam_base._comex_years_without_value(column)
+        zeros = set() if sem_valor is None else zeros - sem_valor
+    return [{"y": y, "v": 0.0} for y in sorted(zeros)]
 
 
 def _value_gap(df, corrected: str) -> dict | None:
@@ -516,20 +551,46 @@ class _SeriePais(NamedTuple):
     cache key), ``anos`` the years of the series (:func:`_anos_da_serie`), sorted, ``completos``
     those whose production is complete in the country, and ``window`` the cumulative window
     (:func:`_complete_window`), None when no year is complete.
+
+    ``zeros`` are the years the single zero rule of COMEX wrote as 0 in ``exportado`` — inside
+    the agrupamento's COMEX period, no export row anywhere, no hidden code holding a cell
+    (``seam_base._xyear_census``) — and ``census`` says whether the rule ruled the read.
+    ``guarded`` are the years of the period the guard keeps out of ``exportado``: no row of a
+    visible code anywhere, and a hidden code of the agrupamento with a cell (carvão vegetal,
+    2008–2017, every export under the hidden 44029000). ``regra`` is the rule that read it
+    (None when it was off), which a UF recorte reads its own series with.
     """
 
     exportado: dict
     anos: list
     completos: list
     window: dict | None
+    zeros: frozenset = frozenset()
+    census: bool = False
+    guarded: frozenset = frozenset()
+    regra: comex_period.Rule | None = None
 
 
 def _serie_do_pais(componentes: list, ncms: tuple) -> _SeriePais:
-    """The country's export series, years and window (:class:`_SeriePais`)."""
-    exportado = {y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, ()).items()}
+    """The country's export series, years and window (:class:`_SeriePais`).
+
+    The rule first, then ONE read of the series under it (``seam_base._xyear_census``): the
+    values and the years the rule wrote come from the same load."""
+    regra = comex_period.load()
+    serie = seam_base._xyear_census("mdic_comex:exp_weight", ncms, (), rule=regra)
+    exportado = {y: v / 1e6 for y, v in serie.values.items()}
     anos = sorted(_anos_da_serie(exportado, componentes))
     completos = [y for y in anos if not _faltam(y, componentes)]
-    return _SeriePais(exportado, anos, completos, _complete_window(completos, componentes))
+    return _SeriePais(
+        exportado,
+        anos,
+        completos,
+        _complete_window(completos, componentes),
+        serie.zeros,
+        serie.census,
+        serie.guarded,
+        regra if serie.census else None,
+    )
 
 
 def _coeficiente(exportado: float | None, publicada: float, completa: bool) -> float | None:
@@ -845,7 +906,7 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     if uf_codes:
         # Every UF recorte takes the country's years and window (decided 2026-12-05).
         return _export_coef_recorte(componentes, ncms, uf_codes, lados, pais)
-    timeseries, incomplete, sem_producao = [], [], []
+    timeseries, incomplete, sem_producao, sem_operacao = [], [], [], []
     for y in pais.anos:
         faltam = _faltam(y, componentes)
         if faltam:
@@ -857,9 +918,13 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
         # gráfico deve mostrar lacuna, não um ponto colado no eixo.
         producao = _producao(y, componentes)
         v = measures.pct_present(pais.exportado[y], producao)
-        if v is None:
-            # Exported (a registered operation, 0 kg included: a year here always has one)
-            # over a complete production of zero, the recorte's rule.
+        if y in pais.zeros:
+            # No export row anywhere, inside the agrupamento's COMEX period and with no hidden
+            # code holding a cell: the single zero rule (0% over a production above zero).
+            sem_operacao.append(y)
+        elif v is None:
+            # Exported (a registered operation, 0 kg included) over a complete production of
+            # zero, the recorte's rule.
             sem_producao.append(y)
         timeseries.append({"y": y, "v": v})
     # The by-UF/national ratios must compare the SAME window on both sides:
@@ -868,7 +933,7 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     # which already intersects the two sources' years). And every year inside it must be
     # complete (:func:`_complete_window`).
     by_uf, national = _acumulado(componentes, ncms, pais.window)
-    return {
+    out = {
         "unit": "mil t",
         "by_uf": by_uf,
         "national": national,
@@ -880,6 +945,22 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
         "country_production": _producao_na_janela(componentes, pais.window),
         "exports_without_production_years": sem_producao,
     }
+    if pais.census:
+        # Under the zero rule "Brasil" names its years with no operation too, as a recorte
+        # does. Without it, the payload keeps the shape it had (no key; the serializer sends []).
+        out["no_operation_years"] = sem_operacao
+        # And the years the guard keeps out of the series inside its span: the line breaks
+        # there (the chart turns a year the series skips into a gap), and a gap is named.
+        out["hidden_code_years"] = out["country_hidden_code_years"] = _anos_guardados(pais)
+    return out
+
+
+def _anos_guardados(pais: _SeriePais) -> list[int]:
+    """The country's years the guard keeps out of its series, inside the series' span: every
+    export of the agrupamento under codes the Curadoria hid (carvão vegetal, 2008–2017). The
+    series skips them in every scope, so every scope names them (`country_hidden_code_years`).
+    """
+    return [y for y in sorted(pais.guarded) if pais.anos[0] <= y <= pais.anos[-1]]
 
 
 def _export_coef_recorte(
@@ -901,7 +982,12 @@ def _export_coef_recorte(
     (açaí: from 2018). Inside them, a year in which the recorte has NO export row is a measured
     zero — the source registers every operation — and a point of the series like any other,
     listed in ``no_operation_years``: 0% over a published production above zero, inside the
-    recorte's own span or before or after it. The window is the country's too, and the rows
+    recorte's own span or before or after it. Under the single zero rule of COMEX
+    (``comex_period``, decided 2026-12-07) the zero holds only where no hidden code of the
+    agrupamento has a cell in the recorte's UFs that year: there the marts lost an operation
+    the source registered, and the year is a gap, listed in ``hidden_code_years`` (62 points of
+    carvão vegetal in 15 of the 27 UF recortes on prod, 2026-12-07, every one a 0% until the
+    rule). The window is the country's too, and the rows
     of ``by_uf`` are those of "Brasil", from the same read (:func:`_acumulado`): each recorte of
     one UF has, on screen, the coefficient the map of "Brasil" gives it.
 
@@ -909,8 +995,9 @@ def _export_coef_recorte(
     the recorte is refused and named in ``incomplete_years`` unless the recorte exported nothing
     over a published part above zero (then 0%), and a complete production of zero gives no
     coefficient (0 ÷ 0). A year whose rows all lack a weight is an unknown, not a zero: a gap,
-    out of ``no_operation_years``. Its rows are read from the cache of :func:`seam_base._xyear`'s
-    read, the same SQL and key. None today (no COMEX row lacks a weight): immunity by data, held
+    out of ``no_operation_years``. Its rows are read from the cache of the series' own read
+    (:func:`seam_base._xyear_census`), the same SQL and key. None today (no COMEX row lacks a
+    weight): immunity by data, held
     here by construction. A national point in which the country exported nothing (a refused
     year there, its production incomplete) is refused here too. A year in which the recorte
     exported over a complete production of zero (x ÷ 0) is a gap too, and it is listed in
@@ -925,12 +1012,14 @@ def _export_coef_recorte(
     window, same SQL and cache keys) and the recorte's own series, which it always read. The
     country's production comes from the components already in memory.
     """
-    exportado = {
-        y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, uf_codes).items()
-    }
-    # The recorte's rows, a NULL weight included: the read `_xyear` just made, from the cache.
-    # The same call as `_xyear`'s, the column named alike (v1.108.44): the gateway resolves an
-    # unnamed column to the same cache entry today, and this keeps it one read by construction.
+    # ONE read of the recorte's series, under the rule the country's was read with: the values,
+    # the zeros and the guarded years agree with each other and with the country's series.
+    serie = seam_base._xyear_census("mdic_comex:exp_weight", ncms, uf_codes, rule=pais.regra)
+    exportado = {y: v / 1e6 for y, v in serie.values.items()}
+    zeros, census, guarded = serie.zeros, serie.census, serie.guarded
+    # The recorte's rows, a NULL weight included: the read `_xyear_census` just made, from the
+    # cache. The same call, the column named alike (v1.108.44): the gateway resolves an unnamed
+    # column to the same cache entry today, and this keeps it one read by construction.
     linhas = gateway.fetch_cross_series(
         "mdic_comex:exp_weight",
         codes=ncms,
@@ -938,19 +1027,27 @@ def _export_coef_recorte(
         value_column=gateway.cross_value_column("mdic_comex:exp_weight"),
     )
     com_linha = {int(r.reference_year) for r in linhas.itertuples()}
-    timeseries, incomplete, sem_operacao, sem_producao = [], [], [], []
+    timeseries, incomplete, sem_operacao, sem_producao, guardados = [], [], [], [], []
     for y in pais.anos:
         faltam = _faltam(y, componentes, uf_codes)
         operou = False  # an operation registered, with a known weight (0 kg included)
         if y not in pais.exportado:
             e = None  # a refused national point in which the country exported nothing
+        elif y in zeros or (not census and y not in exportado and y not in com_linha):
+            # No operation registered: a measured zero. Under the single zero rule of COMEX only
+            # inside the agrupamento's period and where no hidden code holds a cell of the
+            # recorte's UFs (seam_base._xyear_census); without the rule, as before it.
+            e = 0.0
+            sem_operacao.append(y)
         elif y in exportado:
             e, operou = exportado[y], True
-        elif y in com_linha:
-            e = None  # rows with no weight: an unknown, not a zero
+        elif y in guarded:
+            # Under the rule, the recorte exported only under a hidden code of the agrupamento:
+            # an operation the marts do not carry, so a gap, named (`hidden_code_years`).
+            e = None
+            guardados.append(y)
         else:
-            e = 0.0  # no operation registered: a measured zero
-            sem_operacao.append(y)
+            e = None  # rows with no weight: an unknown, not a zero
         v = _coeficiente(e, _producao(y, componentes, uf_codes), not faltam)
         if faltam and v is None:
             incomplete.append({"y": y, "missing": faltam})
@@ -960,7 +1057,7 @@ def _export_coef_recorte(
             sem_producao.append(y)
         timeseries.append({"y": y, "v": v})
     by_uf, national = _acumulado(componentes, ncms, pais.window, uf_codes)
-    return {
+    out = {
         "unit": "mil t",
         "by_uf": by_uf,
         "national": national,
@@ -973,6 +1070,12 @@ def _export_coef_recorte(
         "country_production": _producao_na_janela(componentes, pais.window),
         "exports_without_production_years": sem_producao,
     }
+    if census:
+        # The recorte's own guarded years (points of its series), and the country's, which the
+        # series skips in every scope (`AnosDoPais` names them).
+        out["hidden_code_years"] = guardados
+        out["country_hidden_code_years"] = _anos_guardados(pais)
+    return out
 
 
 def _producao_na_janela(componentes: list, window: dict | None) -> float | None:

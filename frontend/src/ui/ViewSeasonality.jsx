@@ -17,6 +17,34 @@ const _toRaw = (v) => {
   return Number.isFinite(n) ? n * _MI : null;
 };
 
+// The years in which the guard of COMEX's single zero rule acted here (data contract §4.3,
+// `guardedYears`): a code the Curadoria hid operated in them, among the selected UFs and in the
+// flow, in months the annual cells do not say, and some month there has no visible row. The source
+// registered those operations and the panel does not sum them, so a month with no operation in the
+// other codes is empty and out of the averages, and a year with none is not drawn. A gap is never
+// silent: this names them. With a basket the hidden code belongs to the agrupamento of one of its
+// products; with none (`summary.basket == null`, no `codes` sent), to any agrupamento.
+function AnosComCodigoIndisponivel({ anos, desenhados, comCesta }) {
+  if (!Array.isArray(anos) || !anos.length) return null;
+  const noMapa = new Set(desenhados || []);
+  const fora = anos.filter((y) => !noMapa.has(y));
+  const um = anos.length === 1;
+  const mes = 'o mês sem operação nos demais códigos fica vazio e fora das médias';
+  const foraDoMapa = (lista, sujeito) => `${sujeito} ${lista.length === 1 ? 'fica' : 'ficam'}`
+    + ' fora do mapa de calor';
+  let efeito = mes;
+  if (fora.length === anos.length) efeito = foraDoMapa(fora, um ? 'esse ano' : 'esses anos');
+  else if (fora.length) efeito = `${mes}, e ${foraDoMapa(fora, window.faixasAnosBR(fora))}`;
+  const codigos = comCesta ? 'códigos do agrupamento de um produto da cesta' : 'códigos';
+  return (
+    <p className="caption season-codigo-indisponivel">
+      <strong>Código indisponível em {window.faixasAnosBR(anos)}</strong>:{' '}
+      {um ? 'nesse ano' : 'nesses anos'} houve operações com {codigos} que a Curadoria marcou como
+      indisponíveis, e o painel não soma essas operações. Um zero as negaria: {efeito}.
+    </p>
+  );
+}
+
 function ViewSeasonality({ summary, conventions, database }) {
   const data  = window.monthlyData(database, summary);
 
@@ -38,6 +66,10 @@ function ViewSeasonality({ summary, conventions, database }) {
   const hasWeight = wavg.some(v => v > 0);
   const years = Array.isArray(data.years) ? data.years : [];
   const hasData = avg.some(v => v > 0);
+  // The years in which the guard acted (COMEX's single zero rule), named under the heat map's
+  // header, and whether the profile is a basket's: the request sends `codes` only then.
+  const guardados = data.zeroRule && Array.isArray(data.guardedYears) ? data.guardedYears : [];
+  const comCesta = !!(summary && summary.basket != null);
 
   const peakIdx = Math.max(0, avg.indexOf(Math.max(...avg)));
   const lowIdx  = Math.max(0, avg.indexOf(Math.min(...avg)));
@@ -69,6 +101,9 @@ function ViewSeasonality({ summary, conventions, database }) {
               Não há série mensal disponível para o banco e os filtros atuais. Ajuste o período ou a
               cesta de produtos, ou selecione um banco com granularidade mensal.
             </p>
+            {/* A window whose every year a hidden code holds has no month to draw: say why. Here
+                no year is drawn, so each one the guard holds is out of the heat map. */}
+            <AnosComCodigoIndisponivel anos={guardados} desenhados={[]} comCesta={comCesta} />
           </div>
         )}
       </>
@@ -77,8 +112,9 @@ function ViewSeasonality({ summary, conventions, database }) {
 
   return (
     <>
-      {/* The seasonality mart collapses the UF away, so an origin-UF filter cannot
-          narrow it on any banco — say so honestly above the (unfiltered) charts. */}
+      {/* A filter the read cannot apply comes back in `notApplicable`, said above the charts.
+          The origin UF is not one of them: the seasonality mart keeps the origin in its grain,
+          and the BFF reads it by the selected UFs. */}
       <window.NotApplicableNote note={data.notApplicable} />
 
       <div className="kpi-row">
@@ -98,6 +134,16 @@ function ViewSeasonality({ summary, conventions, database }) {
           action={<span className="caption season-valuation">{data.valueLabel || data.unit}</span>}
         />
         <window.ValueGapNote gap={data.valueGap} unit={data.unit} alvo="médias" />
+        {/* COMEX's single zero rule (data contract §4.3): the months the source has not published
+            are empty, and a month with no operation is 0 and enters the averages below — except
+            in the years the guard holds, which the note after it names. */}
+        {data.zeroRule && (
+          <p className="caption">
+            Os meses que a fonte ainda não publicou ficam vazios; um mês sem operação registrada é
+            zero e entra na média{guardados.length ? ', exceto nos anos com código indisponível' : ''}.
+          </p>
+        )}
+        <AnosComCodigoIndisponivel anos={guardados} desenhados={years} comCesta={comCesta} />
         <window.MonthYearHeatmap matrix={matrix} years={years} unit={data.unit} formatValue={fmt} />
       </div>
 

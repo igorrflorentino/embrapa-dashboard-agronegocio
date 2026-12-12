@@ -864,7 +864,7 @@ describe('ViewOverview — the composition is one year, and names what it leaves
     .find((k) => (k.querySelector('.sh-ov') || {}).textContent?.startsWith('Composição'));
   const rotulo = (c) => cartao(c).querySelector('.sh-ov').textContent;
   const FORA = { zero: [], semValor: [], semDado: [], rebanho: [] };
-  const renderWith = (extra, database = 'ibge_pam', meta = null) => {
+  const renderWith = (extra, database = 'ibge_pam', meta = null, summary = {}) => {
     stubGlobals({ ...FIXTURE, ...extra });
     // stubGlobals installs a dataStore with no meta; a test that needs a partial year says so.
     if (meta) window.dataStore = { meta: () => meta };
@@ -876,7 +876,7 @@ describe('ViewOverview — the composition is one year, and names what it leaves
       </div>
     );
     return render(
-      <ViewOverview families={['mass']} summary={{}} database={database} conventions={{}} />,
+      <ViewOverview families={['mass']} summary={summary} database={database} conventions={{}} />,
     ).container;
   };
 
@@ -910,6 +910,65 @@ describe('ViewOverview — the composition is one year, and names what it leaves
       + 'por isso não entra na composição.');
     expect(t).toContain('Sem dado em 2020: Juta (fibra). A fonte não traz esse produto nesse ano, '
       + 'por isso não entra na composição.');
+  });
+
+  // COMEX, with a basket: a code with no row in the composition's year, inside its period, is at
+  // the rule's zero. It was named under "Valor zero", whose sentence says the source registers
+  // it that year with value zero, and the source has no row of it. Import, 2026, the agrupamento
+  // castanha-de-caju: 08013100 with no operation, 08013200 a slice (measured 2026-12-12).
+  it('a product at COMEX\'s rule zero: no operation in the year, never "a fonte o registra"', () => {
+    const c = renderWith({
+      topProducts: [{ code: '08013200', name: 'Castanha de caju, sem casca', share: 1 }],
+      topProductsLeftOut: {
+        ...FORA,
+        semOperacao: [{ code: '08013100', name: 'Castanha de caju, com casca', value: 0, noRow: true }],
+      },
+    }, 'mdic_comex');
+    const t = cartao(c).textContent;
+    expect(t).toContain('Nenhuma operação registrada em 2020: Castanha de caju, com casca. A fonte '
+      + 'registra toda operação, e não há operação dele nesse ano. O valor é zero, por isso não entra '
+      + 'na composição.');
+    expect(t).not.toContain('Valor zero');
+  });
+
+  it('under a UF subset the sentence names the place, and a year with no slice reads zero', () => {
+    const c = renderWith({
+      productUfRequested: true,
+      topProducts: [],
+      topProductsLeftOut: {
+        ...FORA,
+        zero: [{ code: 'C', name: 'Coco', value: 0 }],
+        semOperacao: [
+          { code: 'A', name: 'Cupuaçu', value: 0, noRow: true },
+          { code: 'B', name: 'Açaí', value: 0, noRow: true },
+        ],
+      },
+    }, 'mdic_comex', null, { states: ['BA', 'ES'] });
+    const t = cartao(c).textContent;
+    expect(t).toContain('Nenhum produto da cesta tem valor acima de zero em 2020.');
+    expect(t).toContain('Valor zero em 2020: Coco. A fonte o registra nesse ano com valor zero, '
+      + 'por isso não entra na composição.');
+    expect(t).toContain('Nenhuma operação registrada em 2020: Açaí, Cupuaçu. A fonte registra toda '
+      + 'operação, e não há operação deles nas UFs escolhidas nesse ano. O valor é zero, por isso não '
+      + 'entram na composição.');
+  });
+
+  it('one UF chosen: the sentence says "na UF escolhida", never UFs nobody chose', () => {
+    const c = renderWith({
+      productUfRequested: true,
+      topProductsLeftOut: { ...FORA, semOperacao: [{ code: 'A', name: 'Cupuaçu', value: 0, noRow: true }] },
+    }, 'mdic_comex', null, { states: ['ES'] });
+    expect(cartao(c).textContent).toContain('Nenhuma operação registrada em 2020: Cupuaçu. A fonte '
+      + 'registra toda operação, e não há operação dele na UF escolhida nesse ano.');
+  });
+
+  it('every product at the rule\'s zero: the year still reads zero, never "sem valor"', () => {
+    const c = renderWith({
+      topProducts: [],
+      topProductsLeftOut: { ...FORA, semOperacao: [{ code: 'A', name: 'Cupuaçu', value: 0, noRow: true }] },
+    }, 'mdic_comex');
+    expect(cartao(c).textContent).toContain('Nenhum produto da cesta tem valor acima de zero em 2020.');
+    expect(cartao(c).textContent).not.toContain('na convenção escolhida');
   });
 
   it('the rules agree in number with the names', () => {

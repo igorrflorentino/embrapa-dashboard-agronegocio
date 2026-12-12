@@ -82,6 +82,28 @@ window.peakOf = (rows, valueOf) => {
   return { peak: null, why: anyFigure ? 'nenhum ano acima de zero' : 'sem dados na janela' };
 };
 
+// The latest point of a per-product series with a row behind it, or undefined. COMEX's single
+// zero rule writes points with none (`noRow`, comexPeriod.censusProductSeries).
+window.lastRecordedPoint = (series) => [...(series || [])].reverse().find((p) => p && !p.noRow);
+
+// The order Perfil do produto and the Comparativo entre produtos open in: the largest products by
+// the LAST point of their series, COMEX's rule zero counting — a code with no operation in the
+// last year is not among the largest of it. A tie there (every code at zero) goes to the larger
+// latest point with a row. Measured on ES's imports (2026-12-12): before the rule the screens
+// opened on Milho em grão (10059010) by its 2016 value, the last year ES imported it, and they now
+// open on 10063021, 08011100 and 10063029, the largest of 2026; 31 of the 39 codes ES imported
+// end at zero, 23 of them in 2026. The key only sorts: an absent value goes to the end with the
+// zeros, and no number of it reaches the screen.
+window.openingOrder = (codes, tsMap) => {
+  const key = (c) => {
+    const s = (tsMap || {})[c] || [];
+    return [s.slice(-1)[0]?.v || 0, window.lastRecordedPoint(s)?.v || 0];
+  };
+  return (codes || []).map((c) => [c, ...key(c)])
+    .sort((a, b) => (b[1] - a[1]) || (b[2] - a[2]))
+    .map(([c]) => c);
+};
+
 // Piso de materialidade sobre uma razão. Uma razão (rendimento = t/ha, preço =
 // valor/quantidade) mede INTENSIDADE, e intensidade medida sobre uma base minúscula
 // não é uma medida — é o arredondamento da fonte. Medido na PAM 2024: o DF aparecia

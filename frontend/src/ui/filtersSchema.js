@@ -394,6 +394,12 @@ window.labelProductRows = (rows, bancoId) => {
   });
 };
 
+// The place a sentence about the products of a UF subset names, from the selection itself
+// (summary.states): "na UF escolhida" for one UF, "nas UFs escolhidas" for several, as the
+// Rebanho says it. With ES alone, the plural named UFs nobody chose.
+window.naUfEscolhida = (summary) =>
+  (((summary && summary.states) || []).length === 1 ? ' na UF escolhida' : ' nas UFs escolhidas');
+
 // Nível de industrialização — a CURATED per-code axis (Engenharia de Atributos), offered
 // wherever codes have been classified. The 8 levels themselves live in ENRICH_LEVELS
 // (data/enrichment.js), which is the editor's own registry: one source of truth for the

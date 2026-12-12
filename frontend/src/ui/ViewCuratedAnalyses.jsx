@@ -45,7 +45,11 @@ function ViewValueAdded() {
   const [uf, setUf] = useCaState('');
   const data = window.valueAddedAnalysis(group, uf ? [uf] : undefined);
   const levels = data.levels || [];
-  const last = data.series[data.series.length - 1];
+  // The year the indicators read: the latest one WITH exports (seam_attribute_engineering
+  // value_added). A later year of COMEX's single zero rule, with no export of any level, is a
+  // point of the charts at 0, and has no predominant level to name.
+  const last = [...(data.series || [])].reverse()
+    .find((pt) => pt.levels && Object.keys(pt.levels).length) || null;
 
   // One chart series per PRESENT level, in ordinal order (least→most processed),
   // coloured + labelled from the shared ENRICH_LEVELS registry.

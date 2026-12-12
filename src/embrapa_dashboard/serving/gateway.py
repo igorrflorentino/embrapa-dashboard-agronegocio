@@ -576,6 +576,41 @@ def fetch_comex_months_per_year():
 
 
 @cache.memoize()
+def fetch_comex_code_periods():
+    """The period of every COMEX code — its first and last year with a row in the annual
+    mart, any flow and origin (:func:`sqlbuild.comex_code_periods`). Backs the single zero
+    rule (``webapi.comex_period``). Cheap two-column aggregate of a mart, cached."""
+    settings = get_settings()
+    table = sqlbuild.table_ref(settings, "bq_serving_dataset", "serving_comex_annual")
+    sql, params = sqlbuild.comex_code_periods(table)
+    return run_query(sql, params)
+
+
+# The ceiling of the one direct Gold read the zero rule makes (fetch_comex_hidden_cells).
+# Measured on 2026-12-07: its job processed 16,37 MB (four columns of gold_comex_flows, one
+# of the annual mart, the COMEX rows of the bridge) and billed 30 MiB, the 10 MiB minimum of
+# each of the three tables. 128 MiB is ~8x the bytes processed: decades of COMEX months
+# before it trips. When it does, BigQuery fails the job, the snapshot drops BOTH fields of the
+# rule (webapi.comex_period.load) and every screen reads COMEX as before the rule: no zero is
+# written without its guard.
+COMEX_HIDDEN_CELLS_MAX_BYTES = 128 * 1024**2
+
+
+@cache.memoize()
+def fetch_comex_hidden_cells():
+    """The cells where a hidden COMEX code has a row, with its agrupamento and that
+    agrupamento's visible codes (:func:`sqlbuild.comex_hidden_cells`) — the guard of the
+    single zero rule (``webapi.comex_period``). A DIRECT Gold read, so it carries its own
+    byte ceiling (:data:`COMEX_HIDDEN_CELLS_MAX_BYTES`), as the raw-table readers do."""
+    settings = get_settings()
+    gold = sqlbuild.table_ref(settings, "bq_gold_dataset", "gold_comex_flows")
+    mart = sqlbuild.table_ref(settings, "bq_serving_dataset", "serving_comex_annual")
+    bridge = sqlbuild.table_ref(settings, "bq_gold_dataset", "gold_produto_agrupamento")
+    sql, params = sqlbuild.comex_hidden_cells(gold, mart, bridge)
+    return run_query(sql, params, max_bytes=COMEX_HIDDEN_CELLS_MAX_BYTES)
+
+
+@cache.memoize()
 def fetch_comtrade_reporters_per_year():
     """Distinct exporting reporters present per year in the COMTRADE annual mart (backs
     the world-panel completeness clamp for market share — reporters file with a ~1-2y
@@ -1577,6 +1612,16 @@ def cross_value_column(metric: str) -> str | None:
         return None
     column = spec[1]
     return column if column.startswith("val_") else None
+
+
+def comex_cross_flow(metric: str) -> str | None:
+    """The flow ('export'/'import') a COMEX metric of :data:`_CROSS_METRICS` sums, or None for
+    any other metric: the single zero rule of COMEX (``webapi.comex_period``) reaches the
+    COMEX reads only, and guards each one with the hidden cells of its own flow."""
+    spec = _CROSS_METRICS.get(metric)
+    if spec is None or spec[0] != "serving_comex_annual":
+        return None
+    return spec[2]
 
 
 def _cross_measure(metric: str, value_column: str | None) -> str:

@@ -103,10 +103,12 @@ function fmtCompact(v) {
 // `genero` agrees the pronouns with the place: 'f' for UF and região, 'm' for município.
 // `soma` marks a place that is a SUM of UFs (a região): the source wrote no zero for it.
 // `noOperation` is a third list: places at zero because the banco records every operation
-// and theirs had none of this family (decorate.applyOperationCensus, COMEX). The source wrote
-// no zero there either, so they are never put under "a fonte as registra com quantidade zero".
-// CollapsingNameList draws nothing for an empty list.
-function ForaDoRanking({ zero, semMedida, noOperation = [], dim, ano, genero, substantivo, soma = false }) {
+// and theirs had none of this family (decorate.applyOperationCensus, COMEX), or none at all in the
+// year, inside the period of the products (the single zero rule, data contract §3.9): their value
+// is zero too. The source wrote no zero there either, so they are never put under "a fonte as
+// registra com quantidade zero". `cesta` says whether a basket narrows the products, which the
+// value's sentence names. CollapsingNameList draws nothing for an empty list.
+function ForaDoRanking({ zero, semMedida, noOperation = [], dim, ano, genero, substantivo, soma = false, cesta = false }) {
   const um = (lista) => lista.length === 1;
   const entra = (lista) => (um(lista) ? 'entra' : 'entram');
   const pron = (lista) => (genero === 'm' ? (um(lista) ? 'o' : 'os') : (um(lista) ? 'a' : 'as'));
@@ -137,7 +139,9 @@ function ForaDoRanking({ zero, semMedida, noOperation = [], dim, ano, genero, su
         titulo={`Nenhuma operação registrada em ${ano}`}
         itens={noOperation}
         substantivo={substantivo}
-        regra={`A fonte registra toda operação, e nenhuma operação ${dele(noOperation)} nesse ano é de produto medido em ${medidaDaFamilia}. A quantidade é zero, por isso não ${entra(noOperation)} no ranking.`} />
+        regra={porValor
+          ? `A fonte registra toda operação, e ${cesta ? `nenhuma operação ${dele(noOperation)} nesse ano é de produto da cesta` : `não há operação ${dele(noOperation)} nesse ano`}. O valor é zero, por isso não ${entra(noOperation)} no ranking.`
+          : `A fonte registra toda operação, e nenhuma operação ${dele(noOperation)} nesse ano é de produto medido em ${medidaDaFamilia}. A quantidade é zero, por isso não ${entra(noOperation)} no ranking.`} />
       <window.CollapsingNameList
         titulo={porValor ? 'Sem valor nesta convenção' : `Sem dado em ${ano}`}
         itens={semMedida}
@@ -526,15 +530,29 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
         if (r.year < yearStart || r.year > yearEnd) return;
         const reg = regionOf[r.uf];
         if (!reg) return;
-        const row = byRegion[reg] || (byRegion[reg] = { values: new Map() });
+        const row = byRegion[reg] || (byRegion[reg] = { values: new Map(), rows: new Map() });
         // addPresent: a region-year whose UFs all lack the measure stays absent, not 0.
         row.values.set(r.year, window.addPresent(row.values.get(r.year) ?? null,
           window.scalePresent(r[valueKey], mul)));
+        if (!row.rows.has(r.year)) row.rows.set(r.year, []);
+        row.rows.get(r.year).push(r);
       });
+      // COMEX's guard (comexPeriod.guardedZeroTotal): a region-year with a guarded UF in the region
+      // whose rows carry no measure of the heat map's own field (every one a zero the single zero
+      // rule wrote) is absent (a hidden code operated there) and not 0. It covers EVERY UF of the
+      // region, not only those in `keepUf`: this scope has no geography narrowing
+      // (geoDrill.drillLevel), and a guarded UF has no created row in its year, so in the map's own
+      // year it is never among the UFs the map draws.
+      const regionYear = (id, y) => {
+        const rows = byRegion[id].rows.get(y) || [];
+        const guarded = window.guardedZeroTotal
+          && window.guardedZeroTotal(rows, (o) => regionOf[o] === id, valueKey);
+        return guarded ? null : (byRegion[id].values.get(y) ?? null);
+      };
       // Every região of the selection fits, so nothing is cut.
       return heatCut(Object.keys(byRegion).map(id => {
-        const values = [...byRegion[id].values.entries()].map(([y, v]) => ({ y, v })).sort((a, b) => a.y - b.y);
-        return { id, label: regionLabel[id] || id, rankValue: byRegion[id].values.get(latestYear) ?? null, values };
+        const values = [...byRegion[id].values.keys()].map((y) => ({ y, v: regionYear(id, y) })).sort((a, b) => a.y - b.y);
+        return { id, label: regionLabel[id] || id, rankValue: regionYear(id, latestYear), values };
       }), Infinity);
     }
 
@@ -1238,7 +1256,8 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                   {top10ufs.length
                     ? <window.BarChart data={top10Scaled.data} valueKey={valueKey} color="var(--viz-2)" height={320} />
                     : nenhumAcimaDeZero('Nenhuma UF do recorte')}
-                  <ForaDoRanking {...ufFora} dim={activeDim} ano={mapYearTag} genero="f" substantivo="UFs" />
+                  <ForaDoRanking {...ufFora} dim={activeDim} ano={mapYearTag} genero="f" substantivo="UFs"
+                    cesta={!!filtered.basketActive} />
                 </>
               )}
             </div>

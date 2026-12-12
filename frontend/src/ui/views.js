@@ -34,7 +34,7 @@ window.VIEW_GROUPS = [
     hint: 'produto individual',
     views: [
       { id: 'product_profile', label: 'Perfil do produto', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
-        desc: 'Mergulho em um único produto: série de valor e quantidade, preço médio implícito (valor ÷ quantidade), evolução da participação na cesta e ranking histórico de UFs produtoras.',
+        desc: 'Mergulho em um único produto: série de valor e quantidade, preço médio implícito (valor ÷ quantidade), evolução da participação no total do recorte e ranking histórico de UFs produtoras.',
         planned: ['Preço médio implícito por ano', 'Participação do produto na cesta', 'Ranking de UFs produtoras ao longo do tempo', 'Ficha técnica (código, unidade, espécie, cobertura)'] },
       { id: 'product_compare', label: 'Comparativo entre produtos', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
         desc: 'Selecione 2 a 4 produtos e compare lado a lado: séries normalizadas (base 100), variação acumulada, CAGR e correlação cruzada.',
