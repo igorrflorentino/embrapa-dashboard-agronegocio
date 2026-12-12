@@ -163,6 +163,80 @@ Duas varreduras passam a impor a regra, uma no código do painel e outra no do s
   que lê todo texto, com os testes e com as cenas do kit (a PPM em € e a Sazonalidade do COMEX de
   1990 a 1995).
 
+## [1.108.55] - 2026-12-12
+
+**O Cadastro de produtos volta a gravar as edições de produtos do COMEX, do COMTRADE e da PAM.**
+Desde a v1.47.1 (2026-08-30), toda edição feita na linha de um produto desses três bancos voltava
+com o erro "tabela só se aplica aos bancos ['pevs', 'ppm'] (recebido para 'comex')." e não gravava
+nada: Exibição, Ingestão, agrupamento, anotação e a ação em lote de um agrupamento. A leitura do
+catálogo preenche a tabela padrão do banco (`ncm`, `hs`, `5457`) para a tela identificar o produto
+pelo trio (banco, tabela, código); a tela devolve a linha inteira ao gravar; e o gravador recusava
+qualquer tabela fora da PEVS e do PPM, regra que entrou um dia antes, na v1.35.4. Achado em
+2026-12-12, ao desocultar o código 44029000 do COMEX no painel em produção.
+
+Agora o gravador reconhece a tabela padrão do próprio banco e a grava nula, como o registro desses
+bancos sempre a guardou. Nula, e não `ncm`: a chave do registro é `ifnull(tabela, '-')`, e gravar
+`ncm` abriria uma segunda identidade para o mesmo produto. A edição cairia nela, e a linha guardada
+continuaria valendo sob `'-'`: o desocultar responderia que gravou e não mudaria nada.
+
+### Corrigido
+- **O gravador do catálogo aceita a tabela padrão que a leitura preencheu** (`_sem_tabela_padrao`,
+  em `serving/curation.py`, chamada em `record_produto_catalog` antes de toda validação):
+  - a tabela padrão do banco vira nula. Qualquer outro valor segue para `_validate_tabela`, que o
+    recusa como antes: `289` ou `hs` no COMEX, `ncm` no COMTRADE, `3939` na PAM;
+  - nos bancos de duas tabelas (PEVS e PPM) nada muda: a tabela é gravada como chegou.
+- **A leitura e o gravador tiram o padrão de um mapa só** (`tabela_padrao_por_banco`, em
+  `serving/sql.py`). O SQL da leitura (`tabela_com_padrao`) é montado dele e sai igual ao da
+  v1.108.54, caractere a caractere.
+- Não mudam:
+  - a remoção, que nunca foi afetada: a rota não repassa a tabela que a tela manda, e o gravador lê
+    a guardada;
+  - a classificação de industrialização e os eventos do ciclo de vida, que leem a tabela do próprio
+    registro (`tabela_do_produto`), não da tela.
+
+### Testes
+- pytest, 20 testes novos em `tests/test_cadastro_tabela_padrao.py`, de 2.921 para 2.941 (contados
+  pela lista de testes de cada árvore):
+  - 2 do mapa: o SQL da leitura sai dele, igual ao da v1.108.54; e ele cobre exatamente os bancos de
+    tabela única, nas duas grafias (`comex` e `mdic_comex`);
+  - 3 do gravador: a tabela padrão de cada banco é gravada nula;
+  - 4 de valor errado, que continua recusado;
+  - 1 de banco de duas tabelas, que grava a tabela como chegou;
+  - 4 de ida e volta pelas rotas de verdade, `GET /api/catalog/entries` e depois
+    `POST /api/catalog/entry` como a tela grava, com o cliente do BigQuery simulado: desocultar o
+    44029000 e o 10061091 do COMEX (este, oculto pelo texto antigo do ciclo de vida), um código do
+    COMTRADE e um da PAM;
+  - 3 das outras ações da linha (Ingestão, agrupamento, anotação e ocultar), uma por banco;
+  - 3 da remoção, uma por banco.
+- Contraprova, no código do `main` (as três fontes trocadas pelas do `main`, com os testes novos):
+  12 dos 20 falham, cada um pelo motivo certo, lido um a um:
+  - os 2 do mapa, porque ele não existe (`AttributeError`). O do SQL falha depois de conferir o
+    texto literal, o que prova que a saída da leitura não mudou;
+  - os 3 do gravador, com o `ValueError` "tabela só se aplica aos bancos ['pevs', 'ppm']";
+  - os 4 de ida e volta, com o 400 e a mesma mensagem;
+  - os 3 das outras ações, com o 400 e a mesma mensagem já na primeira, a Ingestão.
+
+  Os 8 que passam fixam o que já valia: os 4 de valor errado, o de duas tabelas e os 3 da remoção.
+
+### Validação
+- `ruff check` e `ruff format --check` limpos.
+- pytest: 2.926 passando (15 pulados no Windows, que só rodam no Linux). A lista de testes vai
+  de 2.921 no `main` para 2.941: os 20 a mais são todos do arquivo novo, e nenhum some. As linhas
+  novas de `curation.py` e `sql.py` estão todas cobertas pelos testes novos.
+- **Leitura de tela**, pendente: depois do deploy, os três desocultamentos que esta correção
+  destrava (44029000, 10061091 e 44011200, do COMEX), feitos pelo seletor de Exibição de cada linha
+  no painel em produção, e conferidos no registro do catálogo: a tabela gravada nula, na mesma chave
+  do histórico, e a lista de produtos ocultos (`dim_produto_visibility`) vazia.
+
+### Custo (BigQuery)
+- Nenhum: a correção acontece antes da gravação, que é a mesma inserção de sempre.
+
+### Notas
+- Desde a v1.47.1, nenhuma edição desses bancos chegou ao registro pela tela: as últimas são de
+  2026-08-19 (COMEX), 2026-08-18 (COMTRADE) e 2026-08-15 (PAM), todas antes dela. Nos 30 dias de
+  registro de requisições do Cloud Run, a única gravação tentada no catálogo foi a que achou o
+  defeito.
+
 ## [1.108.54] - 2026-12-11
 
 **No COMEX, a falta de linha é zero dentro do período de cada código, e só ali.** O COMEX registra
