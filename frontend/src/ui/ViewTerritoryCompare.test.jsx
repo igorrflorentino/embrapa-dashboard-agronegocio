@@ -698,7 +698,7 @@ describe('ViewTerritoryCompare — a place with no data since the currency cut',
 // the chart says why it is a zero and not a gap, and only when there is one.
 describe('ViewTerritoryCompare — the zero of the single rule of COMEX', () => {
   const ZERO = 'Um ano sem registro do território, entre o primeiro e o último ano em que os '
-    + 'produtos escolhidos aparecem na fonte, conta como zero: a fonte registra toda operação.';
+    + 'produtos do recorte aparecem na fonte, conta como zero: a fonte registra toda operação.';
 
   it('names the zero a year without a row became, and says nothing when there is none', () => {
     const rows = UF_ROWS.map((r) => (r.year === 2020 && r.uf === 'AM'

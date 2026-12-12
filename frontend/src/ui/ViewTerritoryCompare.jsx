@@ -389,7 +389,7 @@ function ViewTerritoryCompare({ summary, conventions, database, territoryCompare
             {zeroDaRegra && (
               <p className="caption tc-note">
                 Um ano sem registro do território, entre o primeiro e o último ano em que os
-                produtos escolhidos aparecem na fonte, conta como zero: a fonte registra toda
+                produtos do recorte aparecem na fonte, conta como zero: a fonte registra toda
                 operação.
               </p>
             )}

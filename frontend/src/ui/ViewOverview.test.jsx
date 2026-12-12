@@ -98,6 +98,8 @@ const FIXTURE = {
   ufDataFull: [{ uf: 'PA', value: 5, real: true }],
   selectedProducts: ['P1'],
   productsTotal: 3,
+  // One product of three: a basket that narrows the banco, as applyFilters says it (2026-12-12).
+  basketNarrows: true,
   topProducts: [{ code: 'P1', name: 'Açaí', share: 1 }],
   yearStart: 2019,
   yearEnd: 2020,
@@ -627,6 +629,21 @@ describe('ViewOverview — under a sub-UF recorte the composition and the map ar
     expect(mapa.textContent).toContain('Não foi possível carregar o recorte territorial.');
     expect(mapa.querySelector('.sh-action').textContent).toBe('—');
   });
+
+  // With no basket, the recorte's products are every product of the banco (basketProducts), and
+  // until 2026-12-12 these sentences named "produto da cesta" all the same.
+  it('with no basket, a recorte with no product read names no basket', () => {
+    const t = cartao(renderWith({ basketNarrows: false }, LIDO([])), 'Composição').textContent;
+    expect(t).toContain('Os municípios do recorte não registram nenhum produto no período.');
+    expect(t).not.toMatch(/\bcesta\b/);
+  });
+
+  it('with no basket, a recorte that records only the herd of a banco with products of value', () => {
+    const banco = { products: [LEITE, BOV], selectedProducts: ['L', 'B'], basketNarrows: false };
+    const t = cartao(renderWith(banco, LIDO([{ ...BOV, value: null }])), 'Composição').textContent;
+    expect(t).toContain('Os municípios do recorte não registram em 2020 nenhum produto com valor monetário.');
+    expect(t).not.toMatch(/\bcesta\b/);
+  });
 });
 
 // ── O cubo produto × UF da cesta: a caminho, falhou (v1.108.2) ───────────────────────────
@@ -1023,6 +1040,24 @@ describe('ViewOverview — the composition is one year, and names what it leaves
     expect(rotulo(c)).toBe('Composição');
     expect(cartao(c).textContent).toContain('Os produtos selecionados não têm valor registrado no período.');
     expect(cartao(c).textContent).not.toContain('Sem dado');
+  });
+
+  // With no basket the composition's products are the banco's. Until 2026-12-12 these sentences
+  // still named a basket ("Nenhum produto da cesta…", "Os produtos selecionados…") nobody chose.
+  it.each([
+    ['every product at zero in the year', 'mdic_comex',
+      { topProducts: [], topProductsLeftOut: { ...FORA, semOperacao: [{ code: 'A', name: 'Cupuaçu', value: 0, noRow: true }] } },
+      'Nenhum produto tem valor acima de zero em 2020.'],
+    ['no product with value in the convention', 'ibge_pam',
+      { topProducts: [], topProductsLeftOut: { ...FORA, semValor: [{ code: 'P3', name: 'Milho (em grão)', value: null }] } },
+      'Nenhum produto tem valor em 2020 na convenção escolhida.'],
+    ['no product of value in the window', 'ibge_pam',
+      { topProducts: [], compositionYear: null, topProductsLeftOut: { ...FORA, semDado: [{ code: 'P1', name: 'Soja (em grão)', value: null }] } },
+      'Os produtos do banco não têm valor registrado no período.'],
+  ])('with no basket, %s: the sentence names no basket', (_caso, database, extra, frase) => {
+    const t = cartao(renderWith({ ...extra, basketNarrows: false }, database)).textContent;
+    expect(t).toContain(frase);
+    expect(t).not.toMatch(/\bcesta\b|selecionados/);
   });
 });
 

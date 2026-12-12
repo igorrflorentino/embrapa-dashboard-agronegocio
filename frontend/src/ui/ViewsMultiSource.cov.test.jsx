@@ -263,7 +263,7 @@ describe('ViewExportCoef', () => {
     });
     const { container } = render(<ViewExportCoef />);
     expect(container.textContent).toContain('correspondência na NCM');
-    expect(container.textContent).not.toContain('cesta mista');
+    expect(container.textContent).not.toContain('mistura famílias de unidade');
     expect(container.querySelector('.line')).toBeNull(); // sem gráficos em branco
   });
 

@@ -133,6 +133,10 @@ function ViewConcentration({ summary, conventions, database }) {
   const selected = filtered.selectedProducts || [];
   const soRebanho = onCount && selected.length > 0 && selected.every(
     c => (filtered.products.find(p => p.code === c) || {}).measure_kind === 'stock');
+  // Whose value is missing: the basket's when one narrows the banco, else the recorte's. With no
+  // basket, `selected` is the whole banco, and until 2026-12-12 a convention with no value (eggs
+  // in € before 1999) read "Esta cesta não tem valor" over a basket nobody chose.
+  const quemNaoTem = filtered.basketNarrows ? 'Esta cesta não tem' : 'O recorte não tem';
   const measureLabel = onCount ? countGroup.plural : 'valor';
   const ufMeasure   = u => (onCount ? (u[countGroup.key] || 0) : u.value);
   // The quantity as it came: an absent one is dropped by the `> 0` filter below, exactly as the
@@ -351,9 +355,9 @@ function ViewConcentration({ summary, conventions, database }) {
         <div style={{ margin: '0 2px 4px' }}>
           <p className="caption" style={{ margin: 0 }}>
             {soRebanho
-              ? <>ⓘ Esta cesta não tem valor monetário (efetivo dos rebanhos) — a concentração
+              ? <>ⓘ {quemNaoTem} valor monetário (efetivo dos rebanhos) — a concentração
                   é calculada sobre as <strong>cabeças</strong>.</>
-              : <>ⓘ Esta cesta não tem valor nesta convenção — a concentração é calculada sobre
+              : <>ⓘ {quemNaoTem} valor nesta convenção — a concentração é calculada sobre
                   {countGroup.total === 'stock' ? ' o efetivo' : ' a quantidade'}, em{' '}
                   <strong>{countGroup.plural}</strong>.</>}
           </p>

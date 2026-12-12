@@ -17,12 +17,12 @@ window.VIEW_GROUPS = [
   {
     id: 'aggregate',
     label: 'Análise agregada',
-    hint: 'cesta de produtos',
+    hint: 'conjunto de produtos',
     views: [
       { id: 'overview', label: 'Visão geral',   status: 'live', readsBasket: true, exportable: true, requires: [],
         desc: 'Resumo consolidado: KPIs, série de valor, composição e distribuição geográfica resumida.' },
       { id: 'value',    label: 'Valor e volume', status: 'live', readsBasket: true, exportable: true, requires: [],
-        desc: 'Séries históricas de valor e quantidade da cesta, segregadas por família de unidades.' },
+        desc: 'Séries históricas de valor e quantidade dos produtos do recorte, segregadas por família de unidades.' },
       { id: 'rebanho',  label: 'Rebanho', status: 'live', readsBasket: true, exportable: false, requires: ['herd'],
         desc: 'O efetivo dos rebanhos (estoque em cabeças, por espécie): composição do efetivo, evolução de 50 anos por espécie e distribuição por UF da espécie em foco. Exclusivo da Pesquisa da Pecuária Municipal (IBGE PPM) — cabeças não têm valor monetário e não se somam entre espécies.',
         planned: ['Composição do efetivo por espécie', 'Evolução de 50 anos por espécie', 'Mapa de cabeças por UF', 'Pico histórico e UF líder'] },
@@ -35,7 +35,7 @@ window.VIEW_GROUPS = [
     views: [
       { id: 'product_profile', label: 'Perfil do produto', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
         desc: 'Mergulho em um único produto: série de valor e quantidade, preço médio implícito (valor ÷ quantidade), evolução da participação no total do recorte e ranking histórico de UFs produtoras.',
-        planned: ['Preço médio implícito por ano', 'Participação do produto na cesta', 'Ranking de UFs produtoras ao longo do tempo', 'Ficha técnica (código, unidade, espécie, cobertura)'] },
+        planned: ['Preço médio implícito por ano', 'Participação do produto no total do recorte', 'Ranking de UFs produtoras ao longo do tempo', 'Ficha técnica (código, unidade, espécie, cobertura)'] },
       { id: 'product_compare', label: 'Comparativo entre produtos', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
         desc: 'Selecione 2 a 4 produtos e compare lado a lado: séries normalizadas (base 100), variação acumulada, CAGR e correlação cruzada.',
         planned: ['Séries normalizadas base 100', 'CAGR por produto', 'Correlação cruzada entre produtos', 'Tabela comparativa de métricas'] },

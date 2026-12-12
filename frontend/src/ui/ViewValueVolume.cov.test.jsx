@@ -262,6 +262,57 @@ describe('ViewValueVolume — value-less herd + combo-pending branches', () => {
     expect(container.textContent).toContain('quantidades abaixo');
   });
 
+  // PPM with no basket is every product of the banco: herds beside milk and eggs, which have
+  // value. In a window the convention cannot value (US$ before 1994, € before 1999) the absence
+  // is the convention's, and until 2026-12-12 the screen blamed the herd ("Esta cesta é um
+  // estoque sem valor monetário"), because ONE herd in the selection was enough.
+  it('a herd beside products of value: no value in the window is the convention’s, not the herd’s', () => {
+    stubGlobals(valueFixture({
+      ts: [
+        { y: 1985, v: null, q_mass: 0, q_vol: 30, q_count_stock: 120, q_count_flow: 5 },
+        { y: 1990, v: null, q_mass: 0, q_vol: 35, q_count_stock: 125, q_count_flow: 6 },
+      ],
+      products: [
+        { code: 'B1', name: 'Bovino', measure_kind: 'stock' },
+        { code: 'L1', name: 'Leite', measure_kind: 'flow' },
+        { code: 'O1', name: 'Ovos de galinha', measure_kind: 'flow' },
+      ],
+      selectedProducts: ['B1', 'L1', 'O1'],
+      basketNarrows: false,
+      productTS: {},
+    }));
+    const { container } = render(
+      <ViewValueVolume
+        families={['count', 'volume']}
+        summary={{}}
+        database="ibge_ppm"
+        conventions={{ currency: 'USD', correction: 'Nominal', autoScale: false }}
+      />
+    );
+    expect(container.textContent).not.toContain('estoque sem valor monetário');
+    expect(container.textContent).toContain('não alcançam esta janela');
+    expect(container.textContent).not.toMatch(/\bcesta\b/);
+  });
+
+  it('a basket of herds alone is still the herd’s, and says “cesta” because there is one', () => {
+    stubGlobals(valueFixture({
+      ts: [{ y: 2018, v: 0, q_mass: 0, q_vol: 0, q_count_stock: 120 }],
+      products: [
+        { code: 'B1', name: 'Bovino', measure_kind: 'stock' },
+        { code: 'S1', name: 'Suíno', measure_kind: 'stock' },
+        { code: 'L1', name: 'Leite', measure_kind: 'flow' },
+      ],
+      selectedProducts: ['B1', 'S1'],
+      basketNarrows: true,
+      productTS: {},
+    }));
+    const { container } = render(
+      <ViewValueVolume families={['count']} summary={{ basket: ['B1', 'S1'] }} database="ibge_ppm"
+                       conventions={{ currency: 'BRL', correction: 'Nominal', autoScale: false }} />
+    );
+    expect(container.textContent).toContain('Esta cesta é um estoque sem valor monetário');
+  });
+
   it('redirects to Rebanho only when a herd STOCK is in a value-bearing count basket', () => {
     // A value-bearing basket whose count family includes a STOCK (herd head-count) → the
     // cross-species "veja Rebanho" note (heads are not summable across species).
@@ -447,14 +498,20 @@ describe('ViewValueVolume — under a UF subset the compositions are the UFs’ 
 
   it('“a composição já reflete as UFs” is said only once it does', () => {
     const ja = 'A composição por produto abaixo já reflete a cesta e as UFs selecionadas.';
-    let c = renderWith({ geoComboPending: true });
+    let c = renderWith({ geoComboPending: true, basketNarrows: true });
     expect(c.textContent).toContain(ja);
     cleanup();
-    c = renderWith({ geoComboPending: true, productUfLoading: true, productTS: {} });
+    c = renderWith({ geoComboPending: true, basketNarrows: true, productUfLoading: true, productTS: {} });
     expect(c.textContent).not.toContain(ja);
     cleanup();
-    c = renderWith({ geoComboPending: true, productUfUnavailable: true });
+    c = renderWith({ geoComboPending: true, basketNarrows: true, productUfUnavailable: true });
     expect(c.textContent).not.toContain(ja);
+  });
+
+  it('with no basket the sentence names the UFs alone, never a basket', () => {
+    const c = renderWith({ geoComboPending: true, basketNarrows: false });
+    expect(c.textContent).toContain('A composição por produto abaixo já reflete as UFs selecionadas.');
+    expect(c.textContent).not.toMatch(/\bcesta\b/);
   });
 });
 
