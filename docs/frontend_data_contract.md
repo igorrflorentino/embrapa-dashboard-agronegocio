@@ -311,12 +311,45 @@ with a row (no `noRow`), as before the rule. In the window, its points keep thei
 zeros when one of them has a row, and are the empty window otherwise. `allProductTS` is that
 set. With a basket nothing changes: a code the researcher chose reads its zero. Measured on
 prod 2026-12-12, ES, import, no basket: the Valor e volume stack draws the 39 codes ES
-imported (31 in mass, 8 in volume), not the banco's 118. The Perfil do produto and the
-Comparativo entre produtos open on the products with the largest value at their latest point
-with a row (`window.lastRecordedPoint`), because the zero the rule writes at the end of a
-code's period is not the product's latest value. A reading of the window's last point (the
-Perfil's cards, the Comparativo's magnitude, the Concentração's cross-section) does read that
-zero: it is the code's value in that year.
+imported (31 in mass, 8 in volume), not the banco's 118.
+
+**The Perfil do produto and the Comparativo entre produtos open on the products with the
+largest value at the series' last point, the rule's zero counting** (`window.openingOrder`).
+A code whose period outlives the recorte's last row of it has a measured zero there, so the
+screen opens on what the recorte operated in the window's last year. Among products tied at
+that point (all at zero), the latest point with a row decides (`window.lastRecordedPoint`).
+Measured on prod 2026-12-12, ES, import, no basket: `main` opened the Perfil on Milho em grão
+(10059010) by its 2016 value, its last year with a row (R$ 41.641.367). The Perfil now opens on
+10063021 (R$ 7.683.321 in 2026), and the Comparativo on 10063021, 08011100 (R$ 6.125.703) and
+10063029 (R$ 513.889). Milho em grão, at the rule's zero in 2026, comes 9th, the first of the
+31 codes that end at zero. A reading of the window's last point (the Perfil's cards, the
+Comparativo's magnitude, the Concentração's cross-section) reads that zero too: it is the
+code's value in that year.
+
+**What a cross-section leaves out, it names** (`CollapsingNameList`, one list per reason):
+- **The Concentração's product half.** It keeps the products above zero at their last point
+  in the window. Under the curve it lists the rest:
+  - "Nenhuma operação registrada": the rule's zero (`noRow`);
+  - "Valor zero": a row at zero;
+  - "Sem valor nesta convenção": a value the convention cannot give;
+  - "Sem registro na janela": no point in the window.
+
+  On a count, the titles speak of the count, not the value. A list names its year when its
+  products share one. Otherwise it says "no ano mais recente de cada um na janela". In ES,
+  import, no basket (2026-12-12): 8 products above zero and 31 in the first list, 23 of them
+  at 2026 and 8 at the last year of their code's period. With no basket the KPI counts "de N
+  produtos com valor acima de zero" (quantidade or efetivo on a count), never "na cesta".
+- **The Visão geral's composition, with a basket.** A product at the rule's zero in the
+  composition's year gets a list of its own, "Nenhuma operação registrada em ANO", with the
+  Geografia's sentence: "A fonte registra toda operação, e não há operação dele nesse ano. O
+  valor é zero, por isso não entra na composição." A UF subset names its place: "na UF
+  escolhida" for one UF, "nas UFs escolhidas" for several (`window.naUfEscolhida`). A row the
+  source published at zero stays under "Valor zero", whose sentence says the source records it
+  at zero; for a year with no row that sentence would be false. Without a basket the
+  composition reads only the points with a row, as on `main`. Measured with the client over
+  the prod snapshots of 2026-12-12: with a basket of one agrupamento, the rule's zero reaches
+  the composition's year (2026) in 9 of the 19 agrupamentos on import (castanha-de-caju:
+  08013100), in 1 on export (madeira), and in none over all flows.
 
 ### 3.4 `ufData` — COMEX + PEVS only (`geo` capability)
 `[{ uf, name, region, col, row, value, q_mass, q_vol, q_count_stock, q_count_flow }]`,
