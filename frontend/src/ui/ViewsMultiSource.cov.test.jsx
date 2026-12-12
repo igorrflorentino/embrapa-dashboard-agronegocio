@@ -274,6 +274,11 @@ describe('ViewExportCoef', () => {
     const { container } = render(<ViewExportCoef />);
     expect(container.textContent).toContain('Indicador indisponível para esta seleção');
     expect(container.querySelector('.tilemap')).toBeFalsy(); // no charts in the refusal state
+    // An agrupamento is not the researcher's basket: until 2026-12-12 the refusal called a
+    // mixed one "cesta mista".
+    expect(container.textContent).toContain('A seleção atual inclui agrupamento de volume (m³) ou que '
+      + 'mistura famílias de unidade, para o qual a razão não é interpretável.');
+    expect(container.textContent).not.toMatch(/\bcesta\b/i);
   });
 
   it('changing the commodity re-queries (picker onChange)', () => {
@@ -1756,6 +1761,10 @@ describe('ViewPriceSpread', () => {
     window.priceSpread = () => ({ incompatible: true });
     const { container } = render(<ViewPriceSpread />);
     expect(container.textContent).toContain('Indicador indisponível para esta seleção');
+    // Until 2026-12-12 this said "cesta mista" of an agrupamento, which is no basket.
+    expect(container.textContent).toContain('A seleção atual inclui agrupamento de volume (m³) ou que '
+      + 'mistura famílias de unidade. Escolha um agrupamento de massa para ver a diferença de preço.');
+    expect(container.textContent).not.toMatch(/\bcesta\b/i);
     expect(container.querySelector('.mlc')).toBeFalsy();
     // The UF picker is still offered in the refusal state.
     expect(container.querySelector('.uf-picker')).toBeTruthy();

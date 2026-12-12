@@ -382,6 +382,36 @@ Brasil, Leite's from "14 produtos na cesta" to "6 produtos com valor acima de ze
 69,9%, and Bovino's from "14 produtos na cesta" to "8 produtos com efetivo acima de zero em 2025",
 at 12,0%.
 
+**Every other text that names the basket reads the same flag** (2026-12-12). With no basket the
+products on screen are the whole banco's, and a "cesta" there names a choice nobody made:
+- the unit-family banner (`UnitFamilyBanner`, on Visão geral, Geografia and Valor e volume) takes
+  `comCesta={filtered.basketNarrows}`. With none, its families are the whole banco's
+  (`familiesInBasket(null, …)`), the mixed label reads "Famílias de unidades" instead of "Cesta
+  mista", and a single family says "Todos os produtos do banco…". No banco is single-family with
+  no basket (prod snapshots, 2026-12-12: PEVS 5 mass + 5 volume of 10 products; PAM 12 mass + 2
+  count of 14; PPM 10 count + 3 mass + 1 volume of 14; COMEX 63 mass + 55 volume of 118 codes, in
+  every flow; UN Comtrade 50 mass + 49 volume of 100, plus 1 of unknown family, which the banner
+  drops), so every banco opens on the mixed banner;
+- Visão geral's composition sentences: "Nenhum produto[ da cesta] tem valor…", "Os produtos
+  selecionados|do banco não têm valor registrado…", the herd-only sentence ("A cesta|O recorte
+  só tem efetivo de rebanho…") and the two sub-UF ones;
+- the Concentração's count note: "Esta cesta|O recorte não tem valor…";
+- Valor e volume's UF sentence ("…já reflete [a cesta e ]as UFs selecionadas") and its stock
+  note. That note also needs EVERY selected product to be a stock now (`soEstoque`; `hasStock`,
+  SOME stock, still gates the "veja Rebanho" note): beside milk or eggs, which have value, a
+  window with no value is the convention's (PPM in € before 1999), and the convention note says
+  so. Until 2026-12-12 one herd was enough to blame the herd;
+- the CSV column `escopo_produto` of the Geografia and Concentração exports: "cesta selecionada"
+  with a basket, "todos os produtos" with none.
+
+A text that holds with a basket or without names the products instead (Sazonalidade: "Ajuste o
+período ou os produtos"; Comparativo entre territórios: "os produtos do recorte"), and an
+agrupamento of the cross-source views is never a "cesta" (their refusal: "agrupamento … que
+mistura famílias de unidade"). Two sweeps impose it: `frontend/src/ui/cestaGuard.test.js` (every
+on-screen string of the SPA with the word sits under a condition that holds only with a basket,
+read from the syntax tree) and `tests/test_cesta_guard_backend.py` (no server string has it: the
+server cannot tell whether a basket narrows the banco).
+
 ### 3.4 `ufData` — COMEX + PEVS only (`geo` capability)
 `[{ uf, name, region, col, row, value, q_mass, q_vol, q_count_stock, q_count_flow }]`,
 grouped by UF. The two count totals are §3.1's: the herd and every other count, never
