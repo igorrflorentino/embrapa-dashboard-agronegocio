@@ -370,7 +370,7 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
 - Contraprovas da segunda e da terceira revisão, rodadas de novo sobre os testes desta versão,
   com os arquivos de teste inteiros. Em cada caso, reprovam só os listados:
   - as leituras por produto sem cesta: com `listsOperated` sempre falso, o que punha todo código
-    do banco nelas, reprovam os 4 testes dela que leem sem cesta, entre os 90 de
+    do banco nelas, reprovam os 4 testes da segunda revisão que leem sem cesta, entre os 90 de
     `comexZeroRule.test.js` e `ViewOverview.test.jsx`. Os 2 da cesta passam nos dois lados de
     propósito: com cesta nada muda;
   - a abertura, em `window.openingOrder`, entre os 60 testes do Perfil do produto e do
@@ -476,7 +476,8 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
     antes dela (as 118 camadas da revisão no ES, o valor do Perfil do produto e a contagem da
     Concentração como no `main`), também não grava, cada vez nomeando as diferenças: 6, 2 e 2.
     Na terceira, com duas mudanças anunciadas erradas de propósito, também não grava, e nomeia
-    as 3 diferenças. As duas eram o Perfil do produto abrindo no Milho em grão, como na segunda
+    as 4 diferenças: de cada uma, a mudança anunciada que a tela não leu e a lida que ninguém
+    anunciou. As duas eram o Perfil do produto abrindo no Milho em grão, como na segunda
     revisão, e a frase da Concentração com "nas UFs escolhidas", como antes da UF no singular.
 - **Leitura de tela**, pendente, com o `main` ao lado deste ramo, cada um com o seu servidor,
   contra a produção.
