@@ -279,6 +279,38 @@ describe('ViewGeography — smoke + main branches', () => {
     expect(regiao('N').values.find((p) => p.y === 2019).v).toBeGreaterThan(0);
   });
 
+  // The same guard, per measure: in a basket that mixes families, Pará's real row of the guarded year
+  // carries timber (volume) and no carvão, its mass a 0 the rule wrote. The heat map's value sums
+  // that row; its mass, measured by no row of a region where the hidden carvão code operated, is
+  // blank and not 0.
+  it('the region heat map guards each measure on its own: the mass blank, the value summed', () => {
+    const pa = { uf: 'PA', year: 2020, value: 30, q_mass: 0, q_vol: 5, rows: 1,
+      guardedOrigins: ['AM'], noOperation: ['q_mass'] };
+    const sp = { uf: 'SP', year: 2020, value: 0, q_mass: 0, q_vol: 0, rows: 0, noRow: true,
+      guardedOrigins: ['AM'], noOperation: ['value', 'q_mass', 'q_vol'] };
+    stubGlobals(fullFixture({
+      ufData: [{ ...pa, real: true }, { ...sp, real: true }],
+      ufYearlySeries: [
+        { uf: 'PA', year: 2019, value: 60, q_mass: 24, q_vol: 6 },
+        { uf: 'SP', year: 2019, value: 20, q_mass: 8, q_vol: 2 },
+        pa,
+        sp,
+      ],
+    }));
+    window.UF_DATA = [...window.UF_DATA, { uf: 'AM', name: 'Amazonas', region: 'N' }];
+    window.isCanonicalUf = (uf) => ['PA', 'SP', 'MT', 'AM'].includes(uf);
+    const { container } = render(<ViewGeography families={['mass', 'volume']} summary={AT_REGIAO} database="mdic_comex" conventions={{ autoScale: false }} />);
+    const em2020 = (id) => heatmapProps.rows.find((r) => r.id === id).values.find((p) => p.y === 2020).v;
+    const metrica = (nome) => fireEvent.click(
+      [...container.querySelectorAll('.seg-opt')].find((b) => b.textContent.includes(nome)));
+    expect(em2020('N')).toBeGreaterThan(0); // the value: Pará's real row
+    metrica('massa');
+    expect(em2020('N')).toBeNull(); // the mass: no row measured it where the hidden code operated
+    expect(em2020('SE')).toBe(0); // nothing hidden in the Sudeste: a measured zero
+    metrica('volume');
+    expect(em2020('N')).toBeGreaterThan(0); // Pará's timber
+  });
+
   // CONF-3: a non-state pseudo-origin (a trade banco's ND/EX/ZN…) must never inflate
   // the map's shared scale, the Top-N ranking, or the heatmap's UF keep-set — mirrors
   // the SAME isRealUf guard ViewOverview/ViewConcentration already apply.

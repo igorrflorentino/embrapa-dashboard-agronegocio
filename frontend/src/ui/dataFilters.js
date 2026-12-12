@@ -465,16 +465,16 @@ import './productOrigin.js';
         qFlow  = window.addPresent(qFlow, r.q_count_flow);   // already mi un — eggs, fruits
         nRows = addCount(nRows, r.rows);
       }
-      // The guard of COMEX's single zero rule (comexPeriod.guardedZeroTotal): a year whose rows are
-      // all ones the rule created, with a guarded cell among the origins summed, is a gap and not a
-      // 0 — a hidden code operated there, and the gate took it out of every number.
-      if (window.guardedZeroTotal
-          && window.guardedZeroTotal(summed, stateNarrowing ? (o) => stateSet.has(o) : null)) {
-        return { v: null, q_mass: null, q_vol: null, q_count_stock: null, q_count_flow: null,
-                 rows: nRows };
-      }
-      return { v, q_mass: qMass, q_vol: qVol, q_count_stock: qStock, q_count_flow: qFlow,
-               rows: nRows };
+      // The guard of COMEX's single zero rule (comexPeriod.guardedZeroTotal), measure by measure: in
+      // a year with a guarded cell among the origins summed, a measure no row carries is a gap and
+      // not a 0 — a hidden code operated there, and the gate took it out of every number. The value
+      // needs every row created; a family needs only that none of its rows measured it.
+      const covers = stateNarrowing ? (o) => stateSet.has(o) : null;
+      const gap = (k) => !!(window.guardedZeroTotal && window.guardedZeroTotal(summed, covers, k));
+      return { v: gap('value') ? null : v, q_mass: gap('q_mass') ? null : qMass,
+               q_vol: gap('q_vol') ? null : qVol,
+               q_count_stock: gap('q_count_stock') ? null : qStock,
+               q_count_flow: gap('q_count_flow') ? null : qFlow, rows: nRows };
     };
     // Engage the geo-derived series only when it adds correctness the national series
     // can't: a real state narrowing, OR a basket whose territorial cube has loaded —
@@ -552,6 +552,9 @@ import './productOrigin.js';
       let anyPoint = false;
       // Whether every point of the year is one COMEX's rule created (no row behind any of them).
       let allCreated = true;
+      // The families a point of the year falls in, and those a real point measured.
+      const touched = new Set();
+      const measured = new Set();
       selectedProducts.forEach(code => {
         const series = PRODUCT_TS_T[code];
         if (!series) return;
@@ -561,7 +564,11 @@ import './productOrigin.js';
         if (!pt.noRow) allCreated = false;
         v = window.addPresent(v, pt.v == null ? NaN : pt.v / 1000);  // productTS.v is mi → ts.v is bi
         const k = familyKey(code, pt.family);
-        if (k) qty[k] = window.addPresent(qty[k], pt.q);
+        if (k) {
+          qty[k] = window.addPresent(qty[k], pt.q);
+          touched.add(k);
+          if (!pt.noRow && Number.isFinite(pt.q)) measured.add(k);
+        }
         nRows = addCount(nRows, pt.rows);
       });
       // A year with no point at all stays a gap in every family, as its value does.
@@ -572,6 +579,10 @@ import './productOrigin.js';
         return { y, v: null, q: null, q_mass: null, q_vol: null, q_count_stock: null,
                  q_count_flow: null, rows: nRows };
       }
+      // And family by family: in that year a family made only of created zeros is a gap, even
+      // beside another family's real points (a basket of carvão vegetal and a timber code, say).
+      // The value follows the rule above: a real point makes it a measure.
+      if (nationalGuard.has(y)) touched.forEach(k => { if (!measured.has(k)) qty[k] = null; });
       return { y, v, q: qty.q_mass, ...qty, rows: nRows };
     });
 
@@ -687,8 +698,10 @@ import './productOrigin.js';
                      // and the UF had none of that family (decorate.applyOperationCensus).
                      ...(r.noOperation ? { noOperation: r.noOperation } : {}),
                      // A row COMEX's rule created (no row in the source), and the year's guarded
-                     // origins, which a total over it reads (comexPeriod.guardedZeroTotal).
-                     ...(r.noRow ? { noRow: true, guardedOrigins: r.guardedOrigins } : {}) })),
+                     // origins, which a total over it reads (comexPeriod.guardedZeroTotal); a real
+                     // row carries them too in a year with a guarded cell.
+                     ...(r.noRow ? { noRow: true } : {}),
+                     ...(r.guardedOrigins ? { guardedOrigins: r.guardedOrigins } : {}) })),
     );
     // The snapshot's per-UF rows (`ufData`) are the banco's LATEST year, whatever the period:
     // the snapshot request carries no period. Until v1.108.21 they stood for every map year,
@@ -792,12 +805,12 @@ import './productOrigin.js';
     const regionData = REGIONS_T.map(r => {
       const ufs = ufData.filter(u => u.region === r.id);
       const unfiltered = ufDataNoStateFilter.filter(u => u.region === r.id);
-      // COMEX's guard (comexPeriod.guardedZeroTotal): a region whose rows are all ones the rule
-      // created, with a guarded UF of the region (and of the state filter) that year, has no total:
-      // a hidden code operated there. Its measures are absent, not 0.
-      const guarded = !!(window.guardedZeroTotal && window.guardedZeroTotal(ufs,
-        (o) => regionOfUf(o) === r.id && (!stateSet || stateSet.has(o))));
-      const sum = (k) => (guarded ? null : ufs.reduce((s, u) => window.addPresent(s, u[k]), null));
+      // COMEX's guard (comexPeriod.guardedZeroTotal), measure by measure: with a guarded UF of the
+      // region (and of the state filter) that year, a measure no row of the region carries has no
+      // total — a hidden code operated there. It is absent, not 0.
+      const covers = (o) => regionOfUf(o) === r.id && (!stateSet || stateSet.has(o));
+      const sum = (k) => ((window.guardedZeroTotal && window.guardedZeroTotal(ufs, covers, k))
+        ? null : ufs.reduce((s, u) => window.addPresent(s, u[k]), null));
       return {
         ...r,
         // addPresent, not `s + u.value`: in JS `0 + null === 0`, so a region whose UFs all had

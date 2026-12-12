@@ -144,6 +144,37 @@ describe('censusGrid — the (UF × year) grid under the rule', () => {
   it('without the rule the grid is the one it got', () => {
     expect(censusGrid(rows, null, { ufs: UFS })).toBe(rows);
   });
+
+  it('a real row in a guarded cell keeps the family it lacks absent; the year\'s real rows name '
+    + 'the guarded origins', () => {
+    // A basket of carvão (mass) and a timber code (volume). In 2008 the hidden carvão code exported
+    // from AM, and AM and PA exported timber, none of the visible carvão.
+    const rule = comexRule({
+      codePeriods: { 44021000: [2007, 2010], 44032000: [2007, 2010] },
+      hiddenCells: CARVAO.hidden,
+    });
+    const products = [...MASSA, { code: '44032000', family: 'volume' }];
+    const g = censusGrid([
+      { year: 2008, uf: 'AM', value: 2, q_mass: null, q_vol: 1 },
+      { year: 2008, uf: 'PA', value: 3, q_mass: null, q_vol: 1.5 },
+      { year: 2009, uf: 'PA', value: 4, q_mass: null, q_vol: 2 },
+    ], rule, { codes: ['44021000', '44032000'], flow: 'export', products, ufs: UFS });
+    // AM: the hidden code operated there, in a family the client does not know; a 0 would deny it.
+    expect(cell(g, 2008, 'AM')).toEqual(
+      { year: 2008, uf: 'AM', value: 2, q_mass: null, q_vol: 1, guardedOrigins: ['AM'] },
+    );
+    // PA, the same year: nothing hidden there, so its missing mass is a 0 the rule wrote, and the
+    // row names AM for the totals that cover it.
+    expect(cell(g, 2008, 'PA')).toEqual({
+      year: 2008, uf: 'PA', value: 3, q_mass: 0, q_vol: 1.5, noOperation: ['q_mass'],
+      guardedOrigins: ['AM'],
+    });
+    expect(cell(g, 2008, 'SP')).toMatchObject({ value: 0, q_mass: 0, q_vol: 0, guardedOrigins: ['AM'] });
+    // A year with no guarded cell, as before.
+    expect(cell(g, 2009, 'PA')).toEqual(
+      { year: 2009, uf: 'PA', value: 4, q_mass: 0, q_vol: 2, noOperation: ['q_mass'] },
+    );
+  });
 });
 
 describe('guardedZeroTotal — a total over created rows in a guarded year is a gap', () => {
@@ -160,6 +191,23 @@ describe('guardedZeroTotal — a total over created rows in a guarded year is a 
     expect(guardedZeroTotal([criada('PA', ['AM']), { uf: 'SP', value: 5 }])).toBe(false);
     expect(guardedZeroTotal([criada('PA', [])])).toBe(false);
     expect(guardedZeroTotal([])).toBe(false);
+  });
+
+  it('a quantity is guarded on its own: no row measures it, beside another family\'s real row', () => {
+    // 2008, carvão (mass) and timber (volume): PA exported timber and no carvão, SP nothing.
+    const pa = { uf: 'PA', value: 3, q_mass: 0, q_vol: 1.5, noOperation: ['q_mass'], guardedOrigins: ['AM'] };
+    const sp = { uf: 'SP', value: 0, q_mass: 0, q_vol: 0, noRow: true,
+      noOperation: ['value', 'q_mass', 'q_vol'], guardedOrigins: ['AM'] };
+    expect(guardedZeroTotal([pa, sp], null, 'q_mass')).toBe(true); // only zeros the rule wrote
+    expect(guardedZeroTotal([pa, sp], null, 'q_vol')).toBe(false); // PA measured the timber
+    expect(guardedZeroTotal([pa, sp], null, 'value')).toBe(false); // a real row: the value sums
+    expect(guardedZeroTotal([pa, sp])).toBe(false); // the value is the default field
+    expect(guardedZeroTotal([pa], (o) => o === 'AM' || o === 'PA', 'q_mass')).toBe(true); // the Norte
+    expect(guardedZeroTotal([sp], (o) => o === 'SP', 'q_mass')).toBe(false); // the Sudeste
+    // A family a row measured, a measured 0 included, is no gap.
+    expect(guardedZeroTotal([{ ...pa, noOperation: [] }], null, 'q_mass')).toBe(false);
+    // Without the year's guarded origins on any row, nothing is guarded.
+    expect(guardedZeroTotal([{ ...pa, guardedOrigins: undefined }], null, 'q_mass')).toBe(false);
   });
 });
 

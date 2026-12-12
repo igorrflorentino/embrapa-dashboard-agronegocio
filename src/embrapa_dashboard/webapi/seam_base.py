@@ -172,40 +172,41 @@ class XYear(NamedTuple):
     guarded: frozenset = frozenset()
 
 
-def _xyear_census(metric: str, codes: tuple, uf_codes: tuple = ()) -> XYear:
+# The default of :func:`_xyear_census`'s ``rule``: load the rule there. ``None`` is a rule
+# already known to be off, which reads the series without it.
+_CARREGAR_REGRA = object()
+
+
+def _xyear_census(
+    metric: str, codes: tuple, uf_codes: tuple = (), *, rule: object = _CARREGAR_REGRA
+) -> XYear:
     """:func:`_xyear`, with the years the zero rule wrote (:class:`XYear`).
 
     A year with rows whose sum is NULL keeps out of ``values`` (a gap of the convention, not a
     zero), and so does a year outside the period, or one in which a hidden code of the
-    agrupamento has a cell among ``uf_codes`` (any origin, nationally). COMTRADE has no rule."""
+    agrupamento has a cell among ``uf_codes`` (any origin, nationally). COMTRADE has no rule.
+
+    The rule is loaded FIRST, and ONCE: ``values``, ``zeros``, ``census`` and ``guarded`` come
+    from the same load. A caller that needs both a series and the years the rule wrote in it
+    reads them from ONE call: two calls load the rule twice, and a load that failed between them
+    (a failure is not cached) gave zeros of the rule beside ``census`` False. A caller that
+    reads several series of one view passes the rule it loaded (``rule``; None when it is off),
+    so that every series of the view follows the same one."""
+    flow = gateway.comex_cross_flow(metric)
+    if rule is _CARREGAR_REGRA:
+        rule = comex_period.load() if flow else None
     df = gateway.fetch_cross_series(
         metric, codes=codes, uf_codes=uf_codes, value_column=gateway.cross_value_column(metric)
     )
     out = {int(r.reference_year): measures.present(r.value) for r in df.itertuples()}
     values = {y: v for y, v in out.items() if v is not None}
-    flow = gateway.comex_cross_flow(metric)
-    rule = comex_period.load() if flow else None
-    if rule is None:
+    if not flow or rule is None:
         return XYear(values, frozenset(), False)
     zeros = comex_period.zero_years(rule, codes, flow, out, uf_codes=uf_codes)
     guarded = comex_period.guarded_gap_years(rule, codes, flow, out, uf_codes=uf_codes)
     return XYear(
         {**values, **dict.fromkeys(zeros, 0.0)}, frozenset(zeros), True, frozenset(guarded)
     )
-
-
-def _xyear_rule(metric: str, codes: tuple, uf_codes: tuple = ()) -> XYear:
-    """:func:`_xyear_census` for a caller that reads the values through :func:`_xyear` and must
-    tell a written zero from an operation of 0 kg (``zeros``), keep its own reading where the
-    rule is off (``census``) and name the years the guard keeps as gaps (``guarded``).
-
-    The rule is loaded FIRST: without it (COMTRADE, or a reader of the rule down) nothing is
-    read, and the answer is empty with ``census`` False. With it, the series is :func:`_xyear`'s
-    own read, from the gateway's cache."""
-    flow = gateway.comex_cross_flow(metric)
-    if not flow or comex_period.load() is None:
-        return XYear({}, frozenset(), False)
-    return _xyear_census(metric, codes, uf_codes)
 
 
 class PricedYear(NamedTuple):

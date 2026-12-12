@@ -554,10 +554,11 @@ class _SeriePais(NamedTuple):
 
     ``zeros`` are the years the single zero rule of COMEX wrote as 0 in ``exportado`` — inside
     the agrupamento's COMEX period, no export row anywhere, no hidden code holding a cell
-    (``seam_base._xyear_rule``) — and ``census`` says whether the rule ruled the read.
+    (``seam_base._xyear_census``) — and ``census`` says whether the rule ruled the read.
     ``guarded`` are the years of the period the guard keeps out of ``exportado``: no row of a
     visible code anywhere, and a hidden code of the agrupamento with a cell (carvão vegetal,
-    2008–2017, every export under the hidden 44029000).
+    2008–2017, every export under the hidden 44029000). ``regra`` is the rule that read it
+    (None when it was off), which a UF recorte reads its own series with.
     """
 
     exportado: dict
@@ -567,12 +568,17 @@ class _SeriePais(NamedTuple):
     zeros: frozenset = frozenset()
     census: bool = False
     guarded: frozenset = frozenset()
+    regra: comex_period.Rule | None = None
 
 
 def _serie_do_pais(componentes: list, ncms: tuple) -> _SeriePais:
-    """The country's export series, years and window (:class:`_SeriePais`)."""
-    exportado = {y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, ()).items()}
-    regra = seam_base._xyear_rule("mdic_comex:exp_weight", ncms, ())
+    """The country's export series, years and window (:class:`_SeriePais`).
+
+    The rule first, then ONE read of the series under it (``seam_base._xyear_census``): the
+    values and the years the rule wrote come from the same load."""
+    regra = comex_period.load()
+    serie = seam_base._xyear_census("mdic_comex:exp_weight", ncms, (), rule=regra)
+    exportado = {y: v / 1e6 for y, v in serie.values.items()}
     anos = sorted(_anos_da_serie(exportado, componentes))
     completos = [y for y in anos if not _faltam(y, componentes)]
     return _SeriePais(
@@ -580,9 +586,10 @@ def _serie_do_pais(componentes: list, ncms: tuple) -> _SeriePais:
         anos,
         completos,
         _complete_window(completos, componentes),
-        regra.zeros,
-        regra.census,
-        regra.guarded,
+        serie.zeros,
+        serie.census,
+        serie.guarded,
+        regra if serie.census else None,
     )
 
 
@@ -988,8 +995,9 @@ def _export_coef_recorte(
     the recorte is refused and named in ``incomplete_years`` unless the recorte exported nothing
     over a published part above zero (then 0%), and a complete production of zero gives no
     coefficient (0 ÷ 0). A year whose rows all lack a weight is an unknown, not a zero: a gap,
-    out of ``no_operation_years``. Its rows are read from the cache of :func:`seam_base._xyear`'s
-    read, the same SQL and key. None today (no COMEX row lacks a weight): immunity by data, held
+    out of ``no_operation_years``. Its rows are read from the cache of the series' own read
+    (:func:`seam_base._xyear_census`), the same SQL and key. None today (no COMEX row lacks a
+    weight): immunity by data, held
     here by construction. A national point in which the country exported nothing (a refused
     year there, its production incomplete) is refused here too. A year in which the recorte
     exported over a complete production of zero (x ÷ 0) is a gap too, and it is listed in
@@ -1004,14 +1012,14 @@ def _export_coef_recorte(
     window, same SQL and cache keys) and the recorte's own series, which it always read. The
     country's production comes from the components already in memory.
     """
-    exportado = {
-        y: v / 1e6 for y, v in seam_base._xyear("mdic_comex:exp_weight", ncms, uf_codes).items()
-    }
-    regra = seam_base._xyear_rule("mdic_comex:exp_weight", ncms, uf_codes)
-    zeros, census, guarded = regra.zeros, regra.census, regra.guarded
-    # The recorte's rows, a NULL weight included: the read `_xyear` just made, from the cache.
-    # The same call as `_xyear`'s, the column named alike (v1.108.44): the gateway resolves an
-    # unnamed column to the same cache entry today, and this keeps it one read by construction.
+    # ONE read of the recorte's series, under the rule the country's was read with: the values,
+    # the zeros and the guarded years agree with each other and with the country's series.
+    serie = seam_base._xyear_census("mdic_comex:exp_weight", ncms, uf_codes, rule=pais.regra)
+    exportado = {y: v / 1e6 for y, v in serie.values.items()}
+    zeros, census, guarded = serie.zeros, serie.census, serie.guarded
+    # The recorte's rows, a NULL weight included: the read `_xyear_census` just made, from the
+    # cache. The same call, the column named alike (v1.108.44): the gateway resolves an unnamed
+    # column to the same cache entry today, and this keeps it one read by construction.
     linhas = gateway.fetch_cross_series(
         "mdic_comex:exp_weight",
         codes=ncms,
@@ -1028,7 +1036,7 @@ def _export_coef_recorte(
         elif y in zeros or (not census and y not in exportado and y not in com_linha):
             # No operation registered: a measured zero. Under the single zero rule of COMEX only
             # inside the agrupamento's period and where no hidden code holds a cell of the
-            # recorte's UFs (seam_base._xyear_rule); without the rule, as before it.
+            # recorte's UFs (seam_base._xyear_census); without the rule, as before it.
             e = 0.0
             sem_operacao.append(y)
         elif y in exportado:

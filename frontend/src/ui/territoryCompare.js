@@ -132,14 +132,15 @@
    *  In COMEX the grid carries the single zero rule (data contract §3.9): a UF-year with no row
    *  inside the period of the codes is a created row at 0 (`noRow`), so a place with no operation
    *  in a year reads 0 there, and the axis runs over the period. A point summed only from
-   *  created rows says so (`noRow`), and is a gap when a guarded cell of that year falls inside
-   *  the place (comexPeriod.guardedZeroTotal): a hidden code operated there. */
+   *  created rows says so (`noRow`), and a point whose rows carry no measure of `field` is a gap
+   *  when a guarded cell of that year falls inside the place (comexPeriod.guardedZeroTotal): a
+   *  hidden code operated there. */
   function yearly(rows, match, field, years) {
     return years.map((y) => {
       const rs = rows.filter((r) => r.year === y && match(r));
       const created = rs.length > 0 && rs.every((r) => r.noRow);
       const guarded = !!(window.guardedZeroTotal
-        && window.guardedZeroTotal(rs, (o) => match({ uf: o })));
+        && window.guardedZeroTotal(rs, (o) => match({ uf: o }), field));
       const v = guarded ? null : window.sumPresent(rs.map((r) => r[field]));
       return created && !guarded ? { y, v, noRow: true } : { y, v };
     });

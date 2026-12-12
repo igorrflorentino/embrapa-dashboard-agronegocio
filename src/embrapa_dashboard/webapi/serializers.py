@@ -1570,7 +1570,9 @@ def serialize_monthly(
         "weightUnit": "mil t",
         "months": list(range(1, 13)),
     }
-    if census is not None and (census.get("zero_years") or not _empty(df)):
+    if census is not None and (
+        census.get("zero_years") or census.get("guarded_years") or not _empty(df)
+    ):
         return _monthly_under_census(base, df, census)
     if _empty(df):
         # Always 12 values, even with no data: ViewSeasonality computes peak/low/
@@ -1655,7 +1657,7 @@ def _monthly_rows(df: pd.DataFrame | None) -> tuple[dict, dict, set, set, list]:
 def _monthly_under_census(base: dict, df: pd.DataFrame | None, census: dict) -> dict:
     """The Sazonalidade under the single zero rule of COMEX (data contract §4.3).
 
-    ``census`` is ``{zero_years, latest_year, latest_months, unvalued_years}``
+    ``census`` is ``{zero_years, guarded_years, latest_year, latest_months, unvalued_years}``
     (``seam._monthly_census``). Inside the period a month with no row is 0, and it ENTERS
     ``monthlyAvg``: the average left it out until this rule, and so was pulled up by every
     month in which nothing was traded. A year of the period with no row at all
@@ -1666,9 +1668,21 @@ def _monthly_under_census(base: dict, df: pd.DataFrame | None, census: dict) -> 
     months after ``latest_months`` in ``latest_year`` are None in both
     matrices: the source has not published them yet, and they were drawn as 0. A month with
     rows that the convention cannot value stays None, as before. ``series`` keeps listing the
-    months with rows."""
+    months with rows.
+
+    In a year of ``guarded_years`` a hidden code operated among the selected UFs, in a month the
+    annual cells do not say: a month with no visible row is None in both matrices and out of
+    the averages, like a month not yet published, and a month with one keeps its value, as a
+    year with a visible row does in the annual series. A guarded year with no visible row at all
+    is no zero year, and stays out. ``guardedYears`` lists the guarded years in which the guard
+    ACTED, for the view to name: a year that stays out, and a year with a published month with
+    no visible row. A guarded year whose every published month has a visible row changes
+    nothing on screen: with no basket and no UF chosen that is every guarded year, in every
+    flow (measured on prod 2026-12-11), and naming them would send the reader after an empty
+    month that is not there."""
     v_matrix, w_matrix, unvalued, gap_years, series = _monthly_rows(df)
     zero_years = {int(y) for y in census.get("zero_years") or ()}
+    guarded = {int(y) for y in census.get("guarded_years") or ()}
     sem_valor = {int(y) for y in census.get("unvalued_years") or ()}
     latest, published = census.get("latest_year"), census.get("latest_months")
 
@@ -1679,18 +1693,32 @@ def _monthly_under_census(base: dict, df: pd.DataFrame | None, census: dict) -> 
     vazio: list[float | None] = [None] * 12
     v_out: dict[int, list[float | None]] = {}
     w_out: dict[int, list[float | None]] = {}
+    # A guarded year that is not drawn has no visible row: the guard kept it from being a year
+    # of zeros, so it acted there.
+    acted = guarded - set(years)
     for y in years:
         no_value = y in sem_valor
         if no_value:
             gap_years.add(y)
+        # A guarded year writes no zero: its month with no visible row (c None) is a gap.
+        guarda = y in guarded
+        if guarda and any(
+            c is None and published_month(y, i + 1) for i, c in enumerate(w_matrix.get(y, vazio))
+        ):
+            acted.add(y)
         v_out[y] = [
             None
-            if not published_month(y, i + 1) or (y, i + 1) in unvalued or no_value
+            if not published_month(y, i + 1)
+            or (y, i + 1) in unvalued
+            or no_value
+            or (guarda and c is None)
             else (0.0 if c is None else c)
             for i, c in enumerate(v_matrix.get(y, vazio))
         ]
         w_out[y] = [
-            None if not published_month(y, i + 1) else (0.0 if c is None else c)
+            None
+            if not published_month(y, i + 1) or (guarda and c is None)
+            else (0.0 if c is None else c)
             for i, c in enumerate(w_matrix.get(y, vazio))
         ]
     share = (
@@ -1722,6 +1750,9 @@ def _monthly_under_census(base: dict, df: pd.DataFrame | None, census: dict) -> 
         # The months above follow the rule: the view says that an empty month is one the source
         # has not published, and that a month with no operation is 0 and enters the average.
         "zeroRule": True,
+        # The years in which the guard acted: the view names them, and says why a month there
+        # is empty and a year may be missing.
+        "guardedYears": sorted(acted),
     }
 
 

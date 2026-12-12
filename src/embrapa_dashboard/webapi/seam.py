@@ -1499,12 +1499,14 @@ def _monthly_census(
 
     ``zero_years``: the years of ``[y0, y1]`` inside the period of the codes the profile sums,
     with no row among the selected UFs (any origin with none selected) and no hidden code
-    holding a cell of them in the flow — the guard is per YEAR here: the hidden cells are
-    annual, and a month inside a year with a visible row is not guarded (it was 0 already).
-    ``latest_year`` and ``latest_months``: the most recent year of the monthly mart and how
-    many of its months the source has published. ``unvalued_years``: the years of
-    ``[y0, y1]`` in which the convention values no month of the banco (€ before 1999), with
-    rows or without: a 0 in them would be a value the convention cannot give.
+    holding a cell of them in the flow. ``guarded_years``: the years of ``[y0, y1]`` inside the
+    period in which a hidden code does hold such a cell, with visible rows or without. The
+    hidden cells are annual, so the guard cannot tell which months the hidden code operated:
+    in those years a month with no visible row is a gap, never a 0, and a year with no visible
+    row at all stays out. ``latest_year`` and ``latest_months``: the most recent year of the
+    monthly mart and how many of its months the source has published. ``unvalued_years``: the
+    years of ``[y0, y1]`` in which the convention values no month of the banco (€ before 1999),
+    with rows or without: a 0 in them would be a value the convention cannot give.
 
     None when a reader fails, and the Sazonalidade is then the one before the rule."""
     rule = comex_period.load()
@@ -1529,8 +1531,14 @@ def _monthly_census(
         else {int(y) for y in pd.to_numeric(rows["reference_year"], errors="coerce").dropna()}
     )
     zeros = comex_period.zero_years(rule, codes, flow, com_linha, y0=y0, y1=y1, uf_codes=states)
+    guarded = comex_period.guarded_years(
+        comex_period.guarded_cells(rule.hidden, codes, flow), states
+    ) & comex_period.period_years(rule.periods, codes)
     return {
         "zero_years": sorted(zeros),
+        "guarded_years": sorted(
+            y for y in guarded if (y0 is None or y >= y0) and (y1 is None or y <= y1)
+        ),
         "latest_year": latest,
         "latest_months": n_months,
         "unvalued_years": sorted(

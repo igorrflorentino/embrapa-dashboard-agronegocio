@@ -23,7 +23,7 @@ pytest.importorskip("flask_caching")
 # run after this one would read them.
 import embrapa_dashboard.webapi.seam  # noqa: F401
 from embrapa_dashboard.serving import gateway
-from embrapa_dashboard.webapi import serializers
+from embrapa_dashboard.webapi import comex_period, serializers
 from tests.test_webapi_routes import _client
 from tests.test_webapi_seam import (
     _SEAS_COLS,
@@ -220,20 +220,27 @@ def test_cross_money_series_gets_no_zero_when_the_years_without_value_cannot_be_
     assert [p["y"] for p in pts] == [2007, 2008, 2009, 2010, 2011, 2012]
 
 
-def test_the_zero_years_read_nothing_without_the_rule(monkeypatch):
-    """Without the rule (COMTRADE, or a reader down: conftest leaves both down) the caller that
-    asks which years were written reads NO series: the rule is loaded first."""
-    lidas = []
-
-    def fake(*a, **k):
-        lidas.append(a)
-        return pd.DataFrame(columns=["reference_year", "value"])
-
-    monkeypatch.setattr(_base().gateway, "fetch_cross_series", fake)
-    vazio = _base().XYear({}, frozenset(), False, frozenset())
-    assert _base()._xyear_rule("mdic_comex:exp_weight", ("44021000",)) == vazio
-    assert _base()._xyear_rule("un_comtrade:world_exp", ("440210",)) == vazio
-    assert lidas == []
+def test_a_series_and_the_years_the_rule_wrote_in_it_come_from_one_load(monkeypatch):
+    """``_xyear_census`` loads the rule first and once, and reads the series once: the values,
+    the zeros, ``census`` and the guarded years all come from that load. A caller that already
+    has the rule passes it and loads nothing; ``rule=None`` reads the series without it. COMTRADE
+    has no rule, and loads none."""
+    _regra(monkeypatch, _CARVAO)
+    _serie(monkeypatch, {2007: 5.0, 2009: 2.0})
+    real = comex_period.load
+    cargas = []
+    monkeypatch.setattr(comex_period, "load", lambda: cargas.append(1) or real())
+    xyear_census = _base()._xyear_census
+    out = xyear_census("mdic_comex:exp_weight", ("44021000",))
+    assert len(cargas) == 1
+    assert out.census and out.zeros == {2008, 2010, 2011, 2012}
+    assert out.values == {2007: 5.0, 2008: 0.0, 2009: 2.0, 2010: 0.0, 2011: 0.0, 2012: 0.0}
+    assert xyear_census("mdic_comex:exp_weight", ("44021000",), rule=real()) == out
+    assert xyear_census("mdic_comex:exp_weight", ("44021000",), rule=None) == _base().XYear(
+        {2007: 5.0, 2009: 2.0}, frozenset(), False
+    )
+    xyear_census("un_comtrade:world_exp", ("440210",))
+    assert len(cargas) == 1
 
 
 # ── the export coefficient ──────────────────────────────────────────────────────
@@ -319,6 +326,38 @@ def test_export_coefficient_names_the_years_the_country_exported_only_under_a_hi
     assert ce["no_operation_years"] == [2007]
     assert ce["hidden_code_years"] == []
     assert ce["country_hidden_code_years"] == [2008, 2009, 2010]
+
+
+@pytest.mark.parametrize(("escopo", "sem_operacao"), [((), [2009]), (("CE",), [2008, 2009, 2010])])
+def test_export_coefficient_reads_the_rule_once_for_the_whole_view(
+    monkeypatch, escopo, sem_operacao
+):
+    """The country's series and a recorte's are read under ONE load of the rule: the country's
+    read loads it, and the recorte's takes it from there. Each series used to load it two or three
+    times, its values in one call and the years the rule wrote in another, and a load that failed
+    after one that worked (a failure is not cached, so a cache entry that expired between two
+    reads could fail) gave values with the rule's zeros beside ``census`` False: the year with no
+    operation read as an export of 0 kg, a 0% nobody named, or, over a production of zero, an
+    export without production. Here every second load fails."""
+    _regra(monkeypatch, {"44021000": (2007, 2026)})
+    _carvao_coef(
+        monkeypatch,
+        {"PA": {2007: 2e6, 2008: 1e6, 2010: 1e6, 2011: 1e6}, "CE": {2007: 1e6, 2011: 1e6}},
+    )
+    real = comex_period.load
+    cargas = []
+
+    def instavel():
+        cargas.append(len(cargas) + 1)
+        return real() if len(cargas) % 2 else None
+
+    monkeypatch.setattr(comex_period, "load", instavel)
+    out = _seam().export_coefficient("x", escopo)
+    assert cargas == [1]
+    pontos = {d["y"]: d["v"] for d in out["timeseries"]}
+    assert [pontos[y] for y in sem_operacao] == [0.0] * len(sem_operacao)
+    assert out.get("no_operation_years") == sem_operacao
+    assert out["exports_without_production_years"] == []
 
 
 def test_the_serializer_carries_the_guarded_years_and_defaults_them_empty():
@@ -449,6 +488,82 @@ def test_monthly_keeps_a_guarded_year_out(monkeypatch, fluxo, anos):
     fevereiro = {2019: 6.0, 2020: 0.0, 2021: 0.0, 2022: 0.0}
     assert out["monthlyAvg"][0] == pytest.approx(sum(janeiro[y] for y in anos) / len(anos))
     assert out["monthlyAvg"][1] == pytest.approx(sum(fevereiro[y] for y in anos) / len(anos))
+
+
+@pytest.mark.parametrize(("fluxo", "guardados"), [("", [2021]), ("&flow=export", [])])
+def test_monthly_leaves_a_month_with_no_row_of_a_guarded_year_out_of_the_average(
+    monkeypatch, fluxo, guardados
+):
+    """A hidden code of the basket's agrupamento imported in 2021, a year with a visible row in
+    January only. The hidden cells are annual and cannot say in which months the hidden code
+    operated: a month of 2021 with no visible row is empty in both matrices and stays out of the
+    averages, like a month not yet published, and January keeps its value. Each of those months
+    was a 0 that entered the average, denying the operation the gate took out. With the export
+    flow alone, the import cell guards nothing."""
+    client = _sazonalidade(monkeypatch)
+    _regra(
+        monkeypatch,
+        {"0801": (2019, 2026)},
+        [("caju", "0802", 2021, "import", "SP")],
+        [("caju", "0801")],
+    )
+    out = client.get(_MENSAL + fluxo).get_json()
+    assert out["years"] == [2019, 2020, 2021, 2022]
+    assert out["guardedYears"] == guardados
+    assert out["monthlyAvg"][0] == pytest.approx((12 + 0 + 4 + 8) / 4)
+    if guardados:
+        assert out["matrix"]["2021"] == [4.0] + [None] * 11
+        assert out["weightMatrix"]["2021"] == [1.0] + [None] * 11
+        # February over 2019, 2020 and 2022; March over 2019 and 2020 (2022 not yet published).
+        assert out["monthlyAvg"][1] == pytest.approx((6 + 0 + 0) / 3)
+        assert out["weightMonthlyAvg"][1] == pytest.approx((1 + 0 + 0) / 3)
+    else:
+        assert out["matrix"]["2021"] == [4.0] + [0.0] * 11
+        assert out["monthlyAvg"][1] == pytest.approx((6 + 0 + 0 + 0) / 4)
+        assert out["weightMonthlyAvg"][1] == pytest.approx((1 + 0 + 0 + 0) / 4)
+
+
+def test_monthly_a_window_the_guard_holds_whole_still_names_its_years(monkeypatch):
+    """A window whose every year a hidden code holds, with no visible row: nothing to draw, and
+    the payload still says why — the rule's payload with ``guardedYears``, for the view's note,
+    and not the empty one from before the rule, which says nothing."""
+    client = _sazonalidade(monkeypatch)
+    vazio = pd.DataFrame(
+        columns=["reference_year", "reference_month", "total_value", "total_weight_kg"]
+    )
+    monkeypatch.setattr(gateway, "fetch_comex_seasonality", lambda **_k: vazio)
+    _regra(
+        monkeypatch,
+        {"0801": (2019, 2026)},
+        [("caju", "0802", 2020, "import", "SP")],
+        [("caju", "0801")],
+    )
+    out = client.get(_MENSAL.replace("y0=2019&y1=2022", "y0=2020&y1=2020")).get_json()
+    assert out["zeroRule"] is True
+    assert out["guardedYears"] == [2020]
+    assert out["years"] == []
+    assert out["monthlyAvg"] == [0.0] * 12
+
+
+def test_monthly_names_only_the_years_in_which_the_guard_acted(monkeypatch):
+    """The hidden code imported in 2020, 2021 and 2022. The guard acts in 2020, which has no
+    visible row and stays out, and in 2021, whose months after January have none: the view names
+    both. In 2022 the source has published January alone, and January has a visible row: the
+    guard changes nothing there, and naming the year would send the reader after an empty month
+    that is not there. With no basket and no UF chosen, that is every guarded year of COMEX, in
+    every flow (measured on prod 2026-12-11)."""
+    client = _sazonalidade(monkeypatch, publicados=1)
+    _regra(
+        monkeypatch,
+        {"0801": (2019, 2026)},
+        [("caju", "0802", y, "import", "SP") for y in (2020, 2021, 2022)],
+        [("caju", "0801")],
+    )
+    out = client.get(_MENSAL).get_json()
+    assert out["years"] == [2019, 2021, 2022]
+    assert out["guardedYears"] == [2020, 2021]
+    assert out["matrix"]["2021"] == [4.0] + [None] * 11
+    assert out["matrix"]["2022"] == [8.0] + [None] * 11
 
 
 @pytest.mark.parametrize("modo", ["raise", "empty"])

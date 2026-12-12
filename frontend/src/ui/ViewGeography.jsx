@@ -537,15 +537,16 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
         if (!row.rows.has(r.year)) row.rows.set(r.year, []);
         row.rows.get(r.year).push(r);
       });
-      // COMEX's guard (comexPeriod.guardedZeroTotal): a region-year summed only from rows the
-      // single zero rule created, with a guarded UF in the region, is absent (a hidden code
-      // operated there) and not 0. It covers EVERY UF of the region, not only those in `keepUf`:
-      // this scope has no geography narrowing (geoDrill.drillLevel), and a guarded UF has no row in
-      // its year, so in the map's own year it is never among the UFs the map draws.
+      // COMEX's guard (comexPeriod.guardedZeroTotal): a region-year with a guarded UF in the region
+      // whose rows carry no measure of the heat map's own field (every one a zero the single zero
+      // rule wrote) is absent (a hidden code operated there) and not 0. It covers EVERY UF of the
+      // region, not only those in `keepUf`: this scope has no geography narrowing
+      // (geoDrill.drillLevel), and a guarded UF has no created row in its year, so in the map's own
+      // year it is never among the UFs the map draws.
       const regionYear = (id, y) => {
         const rows = byRegion[id].rows.get(y) || [];
         const guarded = window.guardedZeroTotal
-          && window.guardedZeroTotal(rows, (o) => regionOf[o] === id);
+          && window.guardedZeroTotal(rows, (o) => regionOf[o] === id, valueKey);
         return guarded ? null : (byRegion[id].values.get(y) ?? null);
       };
       // Every região of the selection fits, so nothing is cut.

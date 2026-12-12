@@ -1619,9 +1619,9 @@ def _gold_exportacao(monkeypatch, por_ano, por_uf=None):
     for. A recorte reads its own series too, from the same rows: :func:`_comex`."""
     janelas = []
 
-    def fake_xyear(metric, codes, uf_codes=()):
+    def fake_xyear(metric, codes, uf_codes=(), *, rule=None):
         assert not uf_codes, "a recorte reads its own series: use _comex"
-        return dict(por_ano)
+        return _base().XYear(dict(por_ano), frozenset(), False)
 
     def fake_uf(**kw):
         janelas.append((kw["year_start"], kw["year_end"]))
@@ -1632,7 +1632,7 @@ def _gold_exportacao(monkeypatch, por_ano, por_uf=None):
         assert tuple(kw["uf_codes"]) == ()
         return _linhas_por_uf(por_uf)
 
-    monkeypatch.setattr(_base(), "_xyear", fake_xyear)
+    monkeypatch.setattr(_base(), "_xyear_census", fake_xyear)
     monkeypatch.setattr(_cross().gateway, "fetch_comex_by_uf", fake_uf)
     return janelas
 

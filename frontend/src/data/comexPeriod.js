@@ -125,12 +125,15 @@ const QUANTITY_FIELDS = ['q_mass', 'q_vol', 'q_count_stock', 'q_count_flow'];
 
 /** One (UF × year) grid under the rule (rows with `year`), as a new array:
  *  - in a row that exists, a quantity field the row does not carry is 0 inside that field's period,
- *    named in `noOperation`; outside it, it stays null (a family whose codes did not exist then);
+ *    named in `noOperation`; outside it, it stays null (a family whose codes did not exist then).
+ *    In a guarded cell it stays null too: a hidden code operated there, in a family the client
+ *    does not know, and a 0 would deny it. A row that exists in a year with a guarded cell carries
+ *    `guardedOrigins`, the year's guarded origins, which guardedZeroTotal reads per field;
  *  - each of the 27 UFs with no row in a year of the series' period, and no guarded cell, gets a
  *    created row: value 0 (null in a year the convention values in no row, `gapYears`, which a
  *    total must not turn into a 0), each quantity field 0 inside its own period, `rows: 0` (no Gold
  *    row behind it: the hero's "Linhas" adds it as 0), `noRow: true`, `noOperation` naming the
- *    zeroed fields, and `guardedOrigins`, the year's guarded origins, which guardedZeroTotal reads.
+ *    zeroed fields, and `guardedOrigins`, the year's guarded origins.
  *  The pseudo-origins (MN, ND, RE, ZN) are not places: their rows count, but none is created.
  *  `ctx`: { codes (null = whole banco), flow, products, gapYears (Set), ufs (the UF registry) }. */
 export function censusGrid(rows, rule, ctx = {}) {
@@ -138,17 +141,23 @@ export function censusGrid(rows, rule, ctx = {}) {
   if (!rule) return list;
   const { codes = null, flow = null, products = [], gapYears = new Set(), ufs = [] } = ctx;
   const periods = fieldPeriods(rule, codes, products);
+  const cells = guardedCells(rule.hidden, codes, flow);
   const zeroFields = (r) => {
-    const missing = QUANTITY_FIELDS.filter((k) => !Number.isFinite(r[k])
-      && periods.has(k) && periods.get(k).has(r.year));
-    if (!missing.length) return r;
-    const out = { ...r, noOperation: [...(r.noOperation || []), ...missing] };
-    missing.forEach((k) => { out[k] = 0; });
+    const guarded = cells.get(r.year);
+    const tag = guarded && guarded.size ? { guardedOrigins: [...guarded].sort() } : null;
+    const missing = guarded && guarded.has(String(r.uf)) ? []
+      : QUANTITY_FIELDS.filter((k) => !Number.isFinite(r[k])
+        && periods.has(k) && periods.get(k).has(r.year));
+    if (!missing.length && !tag) return r;
+    const out = { ...r, ...tag };
+    if (missing.length) {
+      out.noOperation = [...(r.noOperation || []), ...missing];
+      missing.forEach((k) => { out[k] = 0; });
+    }
     return out;
   };
   const out = list.map(zeroFields);
   const seen = new Set(list.map((r) => `${r.uf}|${r.year}`));
-  const cells = guardedCells(rule.hidden, codes, flow);
   [...periodYears(rule.periods, codes)].sort((a, b) => a - b).forEach((y) => {
     const guarded = cells.get(y) || new Set();
     const guardedOrigins = [...guarded].sort();
@@ -168,14 +177,26 @@ export function censusGrid(rows, rule, ctx = {}) {
   return out;
 }
 
-/** Whether a total over these rows (all of ONE year) must stay a gap under the guard: every row is
- *  one the rule created (`noRow`), and a guarded origin of that year is among the origins the total
- *  covers (`covers(origin)`; any origin when it is null). A total with a real row sums as before:
- *  the gate took the hidden code out of every number, and the rows that remain are what they are. */
-export function guardedZeroTotal(rows, covers = null) {
-  if (!rows || !rows.length || !rows.every((r) => r && r.noRow)) return false;
-  const origins = rows[0].guardedOrigins || [];
-  return origins.some((o) => !covers || covers(o));
+/** Whether a total of `field` over these rows (all of ONE year) must stay a gap under the guard: a
+ *  guarded origin of that year is among the origins the total covers (`covers(origin)`; any origin
+ *  when it is null), and no row measures what the total sums.
+ *  - The value ('value', the default): every row is one the rule created (`noRow`). A total with a
+ *    real row sums as before: the gate took the hidden code out of every number, and the rows that
+ *    remain are what they are.
+ *  - A quantity field: no row carries it as a measure, every one a 0 the rule wrote (`noOperation`)
+ *    or empty. A family is guarded on its own: a basket's real rows of one family do not make the
+ *    others' written zeros a measure. The client does not know a hidden code's family, so it guards
+ *    every family (conservative, like a basket of only the visible codes). */
+export function guardedZeroTotal(rows, covers = null, field = 'value') {
+  if (!rows || !rows.length) return false;
+  if (field === 'value') {
+    if (!rows.every((r) => r && r.noRow)) return false;
+    return (rows[0].guardedOrigins || []).some((o) => !covers || covers(o));
+  }
+  const tagged = rows.find((r) => r && Array.isArray(r.guardedOrigins) && r.guardedOrigins.length);
+  if (!tagged || !tagged.guardedOrigins.some((o) => !covers || covers(o))) return false;
+  return !rows.some((r) => r && Number.isFinite(r[field])
+    && !(Array.isArray(r.noOperation) && r.noOperation.includes(field)));
 }
 
 /** Per-product series ({code: [{y, v, q, vPriced, qPriced, family, rows}]}) under the rule: each

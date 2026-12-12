@@ -169,6 +169,112 @@ describe('Comparativo entre territórios — a place with no row inside the peri
   });
 });
 
+// A basket that mixes families (data contract §3.9): carvão vegetal (mass) and a timber code
+// (volume), beside soja, which the basket leaves out, so the basket reads its own cube. In 2008 the
+// hidden carvão code exported from AM, nobody exported the visible carvão, and Pará exported
+// timber. The guard is per family: the year's mass is made only of zeros the rule wrote, in a year
+// a hidden code of the basket operated, and a 0 t would deny those exports. Measured in production
+// (2026-12-11, Brasil, export): this basket read 0 t of mass in 2009–2016, every year in which the
+// hidden 44029000 exported from 2 to 7 UFs.
+const CESTA = ['44021000', '44032000'];
+const MISTA = {
+  ...RULE_FIELDS,
+  codePeriods: { 44021000: [2007, 2010], 44032000: [2007, 2010], 12019000: [2007, 2010] },
+};
+function mista() {
+  return {
+    ...rawSnapshot(MISTA),
+    products: [
+      { code: '44021000', name: 'Carvão vegetal', family: 'mass' },
+      { code: '44032000', name: 'Madeira', family: 'volume' },
+      { code: '12019000', name: 'Soja', family: 'mass' },
+    ],
+    productTS: {
+      44021000: [
+        { y: 2007, v: 10, q: 5, family: 'mass', rows: 3 },
+        { y: 2009, v: 12, q: 6, family: 'mass', rows: 2 },
+      ],
+      44032000: [
+        { y: 2007, v: 4, q: 2, family: 'volume', rows: 1 },
+        { y: 2008, v: 3, q: 1.5, family: 'volume', rows: 1 },
+        { y: 2009, v: 5, q: 2.5, family: 'volume', rows: 1 },
+      ],
+      12019000: [2007, 2008, 2009, 2010].map((y) => ({ y, v: 100, q: 50, family: 'mass', rows: 9 })),
+    },
+    overviewTS: [{ y: 2007 }, { y: 2008 }, { y: 2009 }, { y: 2010 }],
+  };
+}
+// The basket's own (UF × year) cube, as the server sends it: Pará alone.
+const CUBO = [
+  { year: 2007, uf: 'PA', value: 14, q_mass: 5, q_vol: 2, rows: 4 },
+  { year: 2008, uf: 'PA', value: 3, q_mass: null, q_vol: 1.5, rows: 1 },
+  { year: 2009, uf: 'PA', value: 17, q_mass: 6, q_vol: 2.5, rows: 3 },
+];
+
+describe('a basket that mixes families: the guard is per family, not per year', () => {
+  const ano = (out, y) => out.ts.find((p) => p.y === y);
+  // The basket cube through the real producer (window.geoYearly), which applies the rule to it.
+  async function comCubo(summary) {
+    const snap = decorateSnapshot(mista(), 'mdic_comex', { flow: 'export' });
+    globalThis.fetch = vi.fn(() => jsonRes({ ufYearly: CUBO, priceBase: null }));
+    vi.resetModules();
+    await import('./producers.js');
+    inStore(snap);
+    const read = () => window.applyFilters({ ...summary, basket: CESTA }, 'mdic_comex');
+    read();
+    await tick();
+    return read();
+  }
+
+  it('the national series before the cube: the family made only of created zeros is a gap', () => {
+    inStore(decorateSnapshot(mista(), 'mdic_comex', { flow: 'export' }));
+    const out = window.applyFilters({ ...SUMMARY, basket: CESTA }, 'mdic_comex');
+    expect(ano(out, 2008)).toMatchObject({ v: 0.003, q_mass: null, q_vol: 1.5 });
+    // A year a real point measured each family, and one with no guard, as before.
+    expect(ano(out, 2007).q_mass).toBe(5);
+    expect(ano(out, 2010)).toMatchObject({ v: 0, q_mass: 0, q_vol: 0 });
+  });
+
+  it('the national series from the basket cube: the same gap, summed over the UFs', async () => {
+    const out = await comCubo(SUMMARY);
+    const cubo = window.geoYearly('mdic_comex', { ...SUMMARY, basket: CESTA }).rows;
+    // The cube engaged: Pará's real row of 2008 names the guarded origin.
+    expect(cubo.find((r) => r.year === 2008 && r.uf === 'PA'))
+      .toMatchObject({ q_mass: 0, noOperation: ['q_mass'], guardedOrigins: ['AM'] });
+    expect(ano(out, 2008)).toMatchObject({ v: 0.003, q_mass: null, q_vol: 1.5 });
+    expect(ano(out, 2010)).toMatchObject({ v: 0, q_mass: 0, q_vol: 0 });
+  });
+
+  it('a UF recorte: the mass is a gap with the UF where the hidden code operated, 0 without it',
+    async () => {
+      const comAm = await comCubo({ ...SUMMARY, states: ['PA', 'AM'] });
+      expect(ano(comAm, 2008)).toMatchObject({ v: 0.003, q_mass: null, q_vol: 1.5 });
+      const semAm = await comCubo({ ...SUMMARY, states: ['PA', 'SP'] });
+      expect(ano(semAm, 2008)).toMatchObject({ v: 0.003, q_mass: 0, q_vol: 1.5 });
+    });
+
+  it('the regions: the Norte\'s mass is a gap beside its real timber; the Sudeste is 0', async () => {
+    const out = await comCubo({ startDate: '2007-01-01', endDate: '2008-12-31' });
+    const region = (id) => out.regionData.find((r) => r.id === id);
+    expect(region('N')).toMatchObject({ value: 3, q_mass: null, q_vol: 1.5 });
+    expect(region('SE')).toMatchObject({ value: 0, q_mass: 0, q_vol: 0 });
+  });
+
+  it('Comparativo entre territórios: the Norte\'s mass is a gap in 2008, its value and volume are '
+    + 'not', async () => {
+    await comCubo(SUMMARY);
+    const pontos = (metric) => window.territoryCompare.build({
+      database: 'mdic_comex',
+      summary: { ...SUMMARY, basket: CESTA },
+      selection: [{ level: 'regiao', code: 'N' }],
+      metric,
+    }).items[0].points.map((p) => p.v);
+    expect(pontos('mass')).toEqual([5, null, 6, 0]);
+    expect(pontos('volume')).toEqual([2, 1.5, 2.5, 0]);
+    expect(pontos('value')).toEqual([14, 3, 17, 0]);
+  });
+});
+
 describe('the basket cube and the per-UF product lines', () => {
   it('geoYearly: the basket\'s zeros and guard, one array per response and snapshot', async () => {
     const snap = decorated();
