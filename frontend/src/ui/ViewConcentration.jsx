@@ -181,7 +181,7 @@ function ViewConcentration({ summary, conventions, database }) {
   // What the product half measures, in words: the value, or the count it falls back to.
   const medidaProd = !onCount ? 'valor' : countGroup.total === 'stock' ? 'efetivo' : 'quantidade';
   // Under a UF subset the products are the selected UFs' (seriesPorUf): the sentence names them.
-  const ondeProd = !recorteProds && filtered.productUfRequested ? ' nas UFs escolhidas' : '';
+  const ondeProd = !recorteProds && filtered.productUfRequested ? window.naUfEscolhida(summary) : '';
   const notasForaDaCurva = () => {
     const um = (l) => l.length === 1;
     const entra = (l) => (um(l) ? 'entra' : 'entram');

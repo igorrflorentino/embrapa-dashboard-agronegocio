@@ -506,13 +506,15 @@ describe('ViewConcentration — the products the curve leaves out are named', ()
     { code: 'P4', name: 'Soja' }, { code: 'P5', name: 'Trigo' }, { code: 'P6', name: 'Cacau' },
   ];
   const zeroDaRegra = (y) => ({ y, v: 0, q: 0, noRow: true });
-  const renderWith = (extra, database = 'mdic_comex') => {
+  const renderWith = (extra, database = 'mdic_comex', summary = {}) => {
     stubGlobals({ ...FIXTURE, products: PRODUTOS, yearEnd: 2026, ...extra });
     // 2026 is partial, as in COMEX.
     window.dataStore = {
       meta: () => ({ latest: { yearComplete: false, completeYear: 2025, monthsInLatestYear: 10 } }),
     };
-    return render(<ViewConcentration summary={{}} conventions={{}} database={database} />).container;
+    return render(
+      <ViewConcentration summary={summary} conventions={{}} database={database} />,
+    ).container;
   };
 
   it('each with its reason: no operation, a registered zero, no point in the window', () => {
@@ -556,11 +558,20 @@ describe('ViewConcentration — the products the curve leaves out are named', ()
       basketActive: true,
       productUfRequested: true,
       productTS: { P1: [{ y: 2026, v: 8 }], P2: [{ y: 2026, v: 2 }], P3: [zeroDaRegra(2026)] },
-    });
+    }, 'mdic_comex', { states: ['BA', 'ES'] });
     expect(c.textContent).toContain('Nenhuma operação registrada em 2026 (parcial): Milho. A fonte '
       + 'registra toda operação, e não há operação dele nas UFs escolhidas nesse ano. O valor é zero, '
       + 'por isso não entra na curva.');
     expect(sub(c)).toBe('de 2 produtos na cesta');
+  });
+
+  it('one UF chosen: the sentence says "na UF escolhida", never UFs nobody chose', () => {
+    const c = renderWith({
+      productUfRequested: true,
+      productTS: { P1: [{ y: 2026, v: 8 }], P3: [zeroDaRegra(2026)] },
+    }, 'mdic_comex', { states: ['ES'] });
+    expect(c.textContent).toContain('não há operação dele na UF escolhida nesse ano.');
+    expect(c.textContent).not.toContain('UFs escolhidas');
   });
 
   it('control: every product above zero, and no list is drawn', () => {

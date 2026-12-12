@@ -441,7 +441,7 @@ function ViewOverview({ families, summary, database, conventions }) {
                       ? aviso(semFatias)
                       : composicao(filtered.topProducts, fora, compAno,
                         semFatiaNoAno(fora, compAno), '',
-                        filtered.productUfRequested ? ' nas UFs escolhidas' : '')}
+                        filtered.productUfRequested ? window.naUfEscolhida(summary) : '')}
                   {porUf && porUf.estado === 'nacional' && (
                     <window.NotApplicableNote note={{ porUf: porUf.texto }} />
                   )}

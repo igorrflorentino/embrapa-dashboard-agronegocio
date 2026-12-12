@@ -864,7 +864,7 @@ describe('ViewOverview — the composition is one year, and names what it leaves
     .find((k) => (k.querySelector('.sh-ov') || {}).textContent?.startsWith('Composição'));
   const rotulo = (c) => cartao(c).querySelector('.sh-ov').textContent;
   const FORA = { zero: [], semValor: [], semDado: [], rebanho: [] };
-  const renderWith = (extra, database = 'ibge_pam', meta = null) => {
+  const renderWith = (extra, database = 'ibge_pam', meta = null, summary = {}) => {
     stubGlobals({ ...FIXTURE, ...extra });
     // stubGlobals installs a dataStore with no meta; a test that needs a partial year says so.
     if (meta) window.dataStore = { meta: () => meta };
@@ -876,7 +876,7 @@ describe('ViewOverview — the composition is one year, and names what it leaves
       </div>
     );
     return render(
-      <ViewOverview families={['mass']} summary={{}} database={database} conventions={{}} />,
+      <ViewOverview families={['mass']} summary={summary} database={database} conventions={{}} />,
     ).container;
   };
 
@@ -943,7 +943,7 @@ describe('ViewOverview — the composition is one year, and names what it leaves
           { code: 'B', name: 'Açaí', value: 0, noRow: true },
         ],
       },
-    }, 'mdic_comex');
+    }, 'mdic_comex', null, { states: ['BA', 'ES'] });
     const t = cartao(c).textContent;
     expect(t).toContain('Nenhum produto da cesta tem valor acima de zero em 2020.');
     expect(t).toContain('Valor zero em 2020: Coco. A fonte o registra nesse ano com valor zero, '
@@ -951,6 +951,15 @@ describe('ViewOverview — the composition is one year, and names what it leaves
     expect(t).toContain('Nenhuma operação registrada em 2020: Açaí, Cupuaçu. A fonte registra toda '
       + 'operação, e não há operação deles nas UFs escolhidas nesse ano. O valor é zero, por isso não '
       + 'entram na composição.');
+  });
+
+  it('one UF chosen: the sentence says "na UF escolhida", never UFs nobody chose', () => {
+    const c = renderWith({
+      productUfRequested: true,
+      topProductsLeftOut: { ...FORA, semOperacao: [{ code: 'A', name: 'Cupuaçu', value: 0, noRow: true }] },
+    }, 'mdic_comex', null, { states: ['ES'] });
+    expect(cartao(c).textContent).toContain('Nenhuma operação registrada em 2020: Cupuaçu. A fonte '
+      + 'registra toda operação, e não há operação dele na UF escolhida nesse ano.');
   });
 
   it('every product at the rule\'s zero: the year still reads zero, never "sem valor"', () => {
