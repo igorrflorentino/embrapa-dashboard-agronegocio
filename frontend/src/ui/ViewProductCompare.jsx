@@ -19,9 +19,10 @@ function ViewProductCompare({ summary, conventions, database }) {
   const COLORS = ['var(--viz-1)', 'var(--viz-3)', 'var(--viz-5)', 'var(--viz-7)'];
   const MAX = 4;
 
-  // Default: top 3 by latest value
+  // Default: top 3 by latest recorded value (a zero COMEX's rule wrote is no latest value,
+  // window.lastRecordedPoint)
   const defaultSel = available
-    .map(c => ({ c, v: filtered.allProductTS[c].slice(-1)[0]?.v || 0 }))
+    .map(c => ({ c, v: window.lastRecordedPoint(filtered.allProductTS[c])?.v || 0 }))
     .sort((a, b) => b.v - a.v)
     .slice(0, 3)
     .map(x => x.c);

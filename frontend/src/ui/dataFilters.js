@@ -614,12 +614,28 @@ import './productOrigin.js';
       : productUfUnavailable ? PRODUCT_TS_T
       : (productUfState.productTS || {});
 
+    // ── With no basket, the products the recorte operated (COMEX's rule) ──
+    // The rule gives every code of the banco a series with its period's zeros, even a code the
+    // recorte never traded in this flow (decorate.censusProductSeries), and the totals above need
+    // them all: a year in which no code has a row is a measured 0, not a gap. A per-product
+    // reading with no basket drew them all, each a layer at zero from end to end: Valor e volume,
+    // ES, import, 118 layers where main drew the 39 codes ES imported. So with no basket a product
+    // enters the per-product readings as on main, only where the recorte has a row of it: its
+    // series when it has a real point, keeping its own period's zeros; in the window, its points
+    // when one of them is real, else the empty window main had. With a basket nothing changes:
+    // a code the researcher chose reads its zero.
+    const listsOperated = !!comexRule && !basketActive;
+    const operated = (series) => Array.isArray(series) && series.some(pt => !pt.noRow);
+    const PRODUCT_LISTED = !listsOperated ? PRODUCT_SERIES
+      : Object.fromEntries(Object.entries(PRODUCT_SERIES).filter(([, s]) => operated(s)));
+
     // ── Per-product time series, restricted to basket + window ───────
     const productTS = {};
     selectedProducts.forEach(code => {
-      const series = PRODUCT_SERIES[code];
+      const series = PRODUCT_LISTED[code];
       if (!series) return;
-      productTS[code] = series.filter(d => d.y >= yearStart && d.y <= yearEnd);
+      const win = series.filter(d => d.y >= yearStart && d.y <= yearEnd);
+      productTS[code] = listsOperated && !operated(win) ? [] : win;
     });
 
     // ── UF / region / municipio data ─────────────────────────────────────
@@ -887,11 +903,15 @@ import './productOrigin.js';
     // card labelled with the window's end; and a product with no point, or no value in this
     // convention, left the card unnamed. Every basket product now lands in ONE place: a slice,
     // or a list the card names with its reason (compositionLeftOut).
+    // With no basket under COMEX's rule (listsOperated, above), main's composition: only the points
+    // with a row. A zero the rule wrote is no slice either way, and the card would name its product
+    // under "Valor zero", whose sentence says the source registers it at zero.
     const compBasket = selectedProducts
       .map(code => {
         const prod = PRODUCTS_T.find(p => p.code === code);
         if (!prod) return null;
-        return { prod, win: (PRODUCT_SERIES[code] || []).filter(d => d.y >= yearStart && d.y <= yearEnd) };
+        const win = (PRODUCT_SERIES[code] || []).filter(d => d.y >= yearStart && d.y <= yearEnd);
+        return { prod, win: listsOperated ? win.filter(d => !d.noRow) : win };
       })
       .filter(Boolean);
     // A herd is a stock with no money value in any convention (the SQL sums value over flow
@@ -1106,7 +1126,8 @@ import './productOrigin.js';
       emptySelection,
       // Every product's series over the whole history — unfiltered by basket and period, but
       // the selected UFs' under a UF subset (PRODUCT_SERIES), like productTS and topProducts.
-      allProductTS:    PRODUCT_SERIES,
+      // With no basket under COMEX's rule, only the products the recorte operated (listsOperated).
+      allProductTS:    PRODUCT_LISTED,
       // Where the per-product series of a UF subset stand (v1.108.3). Requested: a UF subset
       // narrows them (an empty selection included). Loading / failed: productTS, allProductTS
       // and topProducts are EMPTY, held, and the screens say which — an empty series here is

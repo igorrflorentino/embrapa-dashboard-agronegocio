@@ -451,3 +451,24 @@ describe('ViewProductProfile — under a UF subset the series are the UFs’ own
     expect(notas).toContain('Carregando as séries por produto das UFs escolhidas…');
   });
 });
+
+describe('ViewProductProfile — the product it opens on', () => {
+  it('the largest by its latest point with a row, never by a zero COMEX\'s rule wrote', () => {
+    // P1 was last recorded in 2019, at 9; the rule wrote its 2020, the end of its period, at 0.
+    // P2 has a row in 2020, at 3. Main opens on P1. Ordered by the rule's zero, the screen opened
+    // on P2 (ES, import: 10063021 instead of 10059010, measured 2026-12-12).
+    stubGlobals({
+      ...FLOW_FIXTURE,
+      allProductTS: {
+        P1: [{ y: 2019, v: 9, q: 100 }, { y: 2020, v: 0, q: 0, rows: 0, noRow: true }],
+        P2: [{ y: 2019, v: 2, q: 50 }, { y: 2020, v: 3, q: 70 }],
+      },
+    });
+    stubFetch([]);
+    render(
+      <ViewProductProfile families={['mass']} database="mdic_comex" conventions={CONV}
+                          summary={{ startDate: '2019-01-01', endDate: '2020-12-31' }} />
+    );
+    expect(global.fetch.mock.calls[0][0]).toContain('code=P1');
+  });
+});

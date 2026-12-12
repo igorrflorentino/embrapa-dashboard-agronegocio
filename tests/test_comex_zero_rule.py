@@ -551,7 +551,7 @@ def test_monthly_names_only_the_years_in_which_the_guard_acted(monkeypatch):
     both. In 2022 the source has published January alone, and January has a visible row: the
     guard changes nothing there, and naming the year would send the reader after an empty month
     that is not there. With no basket and no UF chosen, that is every guarded year of COMEX, in
-    every flow (measured on prod 2026-12-11)."""
+    every flow (measured on prod 2026-12-12)."""
     client = _sazonalidade(monkeypatch, publicados=1)
     _regra(
         monkeypatch,

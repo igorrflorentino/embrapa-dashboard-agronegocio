@@ -840,3 +840,22 @@ describe('ViewProductCompare — a product with no value since the currency cut'
     expect(notas(c).filter((t) => t.includes('único ano'))).toEqual([]);
   });
 });
+
+describe('ViewProductCompare — the products it opens on', () => {
+  it('the three largest by their latest point with a row, not by the rule\'s zero', () => {
+    // P4 was last recorded in 2018, at 500; the rule wrote its 2019 and 2020, the end of its
+    // period, at 0. Main opens on P4, P1 and P2. Ordered by the rule's zero, the screen opened on
+    // P1, P2 and P3.
+    const fx = flowFixture();
+    fx.selectedProducts = ['P1', 'P2', 'P3', 'P4'];
+    fx.allProductTS.P4 = [
+      { y: 2018, v: 500, q: 50 },
+      { y: 2019, v: 0, q: 0, rows: 0, noRow: true },
+      { y: 2020, v: 0, q: 0, rows: 0, noRow: true },
+    ];
+    fx.products = [...fx.products, { code: 'P4', name: 'Milho', family: 'mass' }];
+    stubGlobals(fx);
+    render(<ViewProductCompare summary={{}} conventions={{}} database="mdic_comex" />);
+    expect(multiLineProps.series.map((s) => s.name).sort()).toEqual(['Açaí', 'Castanha', 'Milho']);
+  });
+});

@@ -28,11 +28,12 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // not branched on bancoId here.
   const codeLabel = window.bancoDim(database, 'product').codeLabel || 'Código';
 
-  // Selected product (default = largest by latest value within basket)
+  // Selected product (default = largest by latest recorded value within basket: a zero COMEX's
+  // rule wrote is no latest value, window.lastRecordedPoint)
   const defaultCode = (() => {
     if (!available.length) return null;
     return available
-      .map(c => ({ c, v: filtered.allProductTS[c].slice(-1)[0]?.v || 0 }))
+      .map(c => ({ c, v: window.lastRecordedPoint(filtered.allProductTS[c])?.v || 0 }))
       .sort((a, b) => b.v - a.v)[0].c;
   })();
   const [code, setCode] = usePPState(defaultCode);

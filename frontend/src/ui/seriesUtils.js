@@ -82,6 +82,14 @@ window.peakOf = (rows, valueOf) => {
   return { peak: null, why: anyFigure ? 'nenhum ano acima de zero' : 'sem dados na janela' };
 };
 
+// The latest point of a per-product series with a row behind it, or undefined. COMEX's single
+// zero rule writes points with none (`noRow`, comexPeriod.censusProductSeries), and the zero it
+// writes at the end of a code's period is not the product's latest value. Perfil do produto and
+// the Comparativo entre produtos open on the largest products by that value: with the rule's
+// zero of 2026, ES's imports opened on 10063021 instead of 10059010, which ES last imported in
+// 2016, as main does (measured 2026-12-12).
+window.lastRecordedPoint = (series) => [...(series || [])].reverse().find((p) => p && !p.noRow);
+
 // Piso de materialidade sobre uma razão. Uma razão (rendimento = t/ha, preço =
 // valor/quantidade) mede INTENSIDADE, e intensidade medida sobre uma base minúscula
 // não é uma medida — é o arredondamento da fonte. Medido na PAM 2024: o DF aparecia

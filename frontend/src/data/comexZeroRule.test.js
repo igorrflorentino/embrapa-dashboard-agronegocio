@@ -311,3 +311,98 @@ describe('the basket cube and the per-UF product lines', () => {
     expect(read().productTS).toBe(productTS);
   });
 });
+
+// With no basket, the per-product readings (the layers of Valor e volume, Perfil do produto's and
+// the Comparativo entre produtos' choice, Concentração's products, the donut and the per-product
+// file) list the products main listed: the ones the recorte operated. The rule's zeros stay inside
+// a listed product's own period, and the totals still sum every code. Measured in production
+// (2026-12-12, ES, import): with every code of the banco listed, Valor e volume stacked 118 layers
+// where main stacked 39. Three codes, export: carvão vegetal exported from Pará in 2007 and 2009;
+// cupuaçu in 2009; and a timber code with a period (it was imported) and no export row anywhere.
+describe('with no basket, the per-product readings list what the recorte operated', () => {
+  const TRES = {
+    ...rawSnapshot({
+      codePeriods: { 44021000: [2007, 2010], 44032000: [2007, 2010], 20079926: [2009, 2010] },
+      hiddenCells: {},
+    }),
+    products: [
+      { code: '44021000', name: 'Carvão vegetal', family: 'mass' },
+      { code: '44032000', name: 'Madeira', family: 'volume' },
+      { code: '20079926', name: 'Cupuaçu', family: 'mass' },
+    ],
+    productTS: {
+      44021000: [
+        { y: 2007, v: 10, q: 5, family: 'mass', rows: 3 },
+        { y: 2009, v: 12, q: 6, family: 'mass', rows: 2 },
+      ],
+      20079926: [{ y: 2009, v: 4, q: 1, family: 'mass', rows: 1 }],
+    },
+    overviewTS: [{ y: 2007 }, { y: 2009 }],
+  };
+  const snap = () => decorateSnapshot(structuredClone(TRES), 'mdic_comex', { flow: 'export' });
+  const pontos = (s) => s.map((p) => [p.y, p.v]);
+  const ordem = (o) => Object.keys(o).sort();
+
+  it('Brasil: only the codes with a row, with their period\'s zeros; the total sums all', () => {
+    inStore(snap());
+    const out = window.applyFilters(SUMMARY, 'mdic_comex');
+    expect(ordem(out.productTS)).toEqual(['20079926', '44021000']);
+    expect(ordem(out.allProductTS)).toEqual(['20079926', '44021000']);
+    expect(pontos(out.productTS['44021000']))
+      .toEqual([[2007, 10], [2008, 0], [2009, 12], [2010, 0]]);
+    expect(pontos(out.productTS['20079926'])).toEqual([[2009, 4], [2010, 0]]);
+    // The total still has every code: 2010, with no row anywhere, is 0, and so is the volume
+    // the timber code's zeros give each year (taken from the series the total sums, both
+    // would be gaps).
+    expect(out.ts.map((p) => [p.y, p.v, p.q_vol])).toEqual(
+      [[2007, 0.01, 0], [2008, 0, 0], [2009, 0.016, 0], [2010, 0, 0]],
+    );
+  });
+
+  it('a window with no row of a listed code: main\'s empty window, never a layer of zeros', () => {
+    inStore(snap());
+    const out = window.applyFilters({ startDate: '2010-01-01', endDate: '2010-12-31' },
+      'mdic_comex');
+    expect(out.productTS).toEqual({ 20079926: [], 44021000: [] });
+    expect(out.ts.map((p) => [p.y, p.v])).toEqual([[2010, 0]]);
+  });
+
+  it('the donut: main\'s year and lists, read from the points with a row only', () => {
+    inStore(snap());
+    const out = window.applyFilters(SUMMARY, 'mdic_comex');
+    expect(out.compositionYear).toBe(2009);
+    expect(out.topProducts.map((p) => p.code).sort()).toEqual(['20079926', '44021000']);
+    expect(out.topProductsLeftOut.zero).toEqual([]);
+    expect(out.topProductsLeftOut.semDado.map((p) => p.code)).toEqual(['44032000']);
+  });
+
+  it('with a basket nothing changes: the chosen code with no row reads its zeros', () => {
+    inStore(snap());
+    const out = window.applyFilters({ ...SUMMARY, basket: ['44032000'] }, 'mdic_comex');
+    expect(ordem(out.productTS)).toEqual(['44032000']);
+    expect(pontos(out.productTS['44032000'])).toEqual([[2007, 0], [2008, 0], [2009, 0], [2010, 0]]);
+    expect(ordem(out.allProductTS)).toEqual(['20079926', '44021000', '44032000']);
+  });
+
+  it('a UF subset: only the UF\'s codes, and a UF with no row in any code totals 0', async () => {
+    const porUf = { PA: { 44021000: [{ y: 2009, v: 3, q: 1, family: 'mass', rows: 1 }] }, SP: {} };
+    globalThis.fetch = vi.fn((url) => jsonRes({
+      productTS: porUf[new URL(url, 'http://x').searchParams.get('states')],
+      priceBase: null,
+    }));
+    vi.resetModules();
+    await import('./producers.js');
+    inStore(snap());
+    const read = (states) => window.applyFilters({ ...SUMMARY, states }, 'mdic_comex');
+    read(['PA']);
+    read(['SP']);
+    await tick();
+    const pa = read(['PA']);
+    expect(ordem(pa.productTS)).toEqual(['44021000']);
+    expect(pontos(pa.productTS['44021000'])).toEqual([[2007, 0], [2008, 0], [2009, 3], [2010, 0]]);
+    const sp = read(['SP']);
+    expect(sp.productTS).toEqual({});
+    expect(sp.allProductTS).toEqual({});
+    expect(sp.ts.map((p) => [p.y, p.v])).toEqual([[2007, 0], [2008, 0], [2009, 0], [2010, 0]]);
+  });
+});

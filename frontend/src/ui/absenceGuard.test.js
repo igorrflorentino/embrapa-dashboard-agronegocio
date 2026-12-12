@@ -443,10 +443,10 @@ const CAMPO_ZERADO = new RegExp(`\\.(?:${_campos})\\s*\\|\\|\\s*0(?![.0-9])`);
 
 const PERMITIDOS_CAMPO_ZERADO = [
   {
-    trecho: '.map(c => ({ c, v: filtered.allProductTS[c].slice(-1)[0]?.v || 0 }))',
+    trecho: '.map(c => ({ c, v: window.lastRecordedPoint(filtered.allProductTS[c])?.v || 0 }))',
     razao: 'Comparativo e Perfil do produto: é a CHAVE que escolhe os produtos padrão, e a ' +
-           'linha seguinte ordena por ela. Um produto sem valor no último ano vai para o fim ' +
-           'da escolha; nenhum número desta linha aparece na tela.',
+           'linha seguinte ordena por ela. Um produto sem valor no último ano com linha vai ' +
+           'para o fim da escolha; nenhum número desta linha aparece na tela.',
   },
   {
     trecho: 'acc.set(r.uf, (acc.get(r.uf) || 0) + (r.value || 0));',

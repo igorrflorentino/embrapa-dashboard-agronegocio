@@ -1678,7 +1678,7 @@ def _monthly_under_census(base: dict, df: pd.DataFrame | None, census: dict) -> 
     ACTED, for the view to name: a year that stays out, and a year with a published month with
     no visible row. A guarded year whose every published month has a visible row changes
     nothing on screen: with no basket and no UF chosen that is every guarded year, in every
-    flow (measured on prod 2026-12-11), and naming them would send the reader after an empty
+    flow (measured on prod 2026-12-12), and naming them would send the reader after an empty
     month that is not there."""
     v_matrix, w_matrix, unvalued, gap_years, series = _monthly_rows(df)
     zero_years = {int(y) for y in census.get("zero_years") or ()}
