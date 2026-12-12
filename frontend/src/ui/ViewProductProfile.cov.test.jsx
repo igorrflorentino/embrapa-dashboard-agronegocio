@@ -213,11 +213,12 @@ describe('ViewProductProfile — flow product render', () => {
     expect(chips.some((t) => t.includes('Açaí'))).toBe(true);
     expect(chips.some((t) => t.includes('Castanha'))).toBe(true);
 
-    // Flow KPI strip: Valor + Quantidade + Preço médio implícito + Participação.
+    // Flow KPI strip: Valor + Quantidade + Preço médio implícito + Participação. The fixture
+    // selects every product it has, so no basket was chosen: the share is in the value total.
     const kpiLabels = [...container.querySelectorAll('.kpi-label')].map((e) => e.textContent);
     expect(kpiLabels.some((l) => l.includes('Valor'))).toBe(true);
     expect(kpiLabels.some((l) => l.includes('Preço médio implícito'))).toBe(true);
-    expect(kpiLabels.some((l) => l.includes('Participação na cesta'))).toBe(true);
+    expect(kpiLabels.some((l) => l.includes('Participação no valor total'))).toBe(true);
 
     // The ficha técnica uses the banco's code label, and names the unit as the source
     // publishes it (v1.108.19), not the family's base "t (toneladas)".

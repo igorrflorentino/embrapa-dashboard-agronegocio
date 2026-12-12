@@ -25,7 +25,7 @@
 // ones the screen prints. Only the composed widgets, applyFilters and fetch are stubbed.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 
 let lineCharts;
 let barCharts;
@@ -79,10 +79,12 @@ const conv = (units = {}) => ({
 // `vPriced`/`qPriced` in those same scales: the value and the quantity of the rows that carry
 // BOTH measures, which is what the price divides (v1.108.10).
 // Every row of the IBGE products below carries both, so the pair is the whole year.
+// `basketNarrows`: the basket applyFilters reports for one product of a banco that has more.
 const inteiro = (ts) => ts.map((p) => ({ ...p, vPriced: p.v, qPriced: p.q }));
 const profileOf = (product, series) => ({
   products: [product],
   selectedProducts: [product.code],
+  basketNarrows: true,
   allProductTS: { [product.code]: series },
   productTS: { [product.code]: series },
   ufDataFull: [{ uf: 'MG', value: 1, real: true }],
@@ -672,5 +674,133 @@ describe('ViewProductProfile — a window of one year says "O ano de" (nenhumAno
     stubWidgets({ ...profileOf(BOVINO, BOVINO_TS), yearStart: 1950, yearEnd: 1960 });
     const c = render(<window.ViewProductProfile summary={{}} database="ibge_ppm" conventions={conv()} />).container;
     expect(frases(c)).toEqual(['Nenhum ano de 1950–1960 tem dados de Bovino.']);
+  });
+});
+
+// ── "Na cesta" only where there is a basket ──────────────────────────────────────────────────
+// ES, import, no basket (measured 2026-12-12): the card read "Participação na cesta" over "118
+// produtos na cesta", and 118 is the banco's codes, a basket nobody chose. With no basket, the
+// share divides the product by the value (a herd's, by the efetivo) of every product of the
+// selection in the year, and each text says so; the card counts, in the Concentração's words, the
+// products with value above zero, the ones the total sums. With a basket, it stays "na cesta". The
+// question is basketNarrows, which also holds in a banco with no UF grid (UN Comtrade).
+describe('ViewProductProfile — "na cesta" only where a basket was chosen', () => {
+  const ARROZ = { code: '10063021', name: 'Arroz', family: 'mass', unit: 't', unit_native: 'Quilogramas' };
+  const MILHO = { code: '10059010', name: 'Milho', family: 'mass', unit: 't', unit_native: 'Quilogramas' };
+  const CAJU = { code: '08013200', name: 'Castanha-de-caju', family: 'mass', unit: 't', unit_native: 'Quilogramas' };
+  const ponto = (y, v, q) => ({ y, v, q, vPriced: v, qPriced: q });
+  // 2025: the arroz 6 and the milho 4 of a total of 10; the caju at zero adds nothing.
+  const SERIES = {
+    [ARROZ.code]: [ponto(2024, 3, 2), ponto(2025, 6, 4)],
+    [MILHO.code]: [ponto(2024, 5, 9), ponto(2025, 4, 8)],
+    [CAJU.code]: [ponto(2024, 1, 1), ponto(2025, 0, 0)],
+  };
+  const tela = (extra = {}, database = 'mdic_comex') => {
+    const series = extra.series || SERIES;
+    stubWidgets({
+      products: [ARROZ, MILHO, CAJU],
+      selectedProducts: [ARROZ.code, MILHO.code, CAJU.code],
+      allProductTS: series, productTS: series,
+      ufDataFull: [{ uf: 'ES', value: 1, real: true }], qualityByProduct: [],
+      yearStart: 2024, yearEnd: 2025,
+      ...extra,
+    });
+    return render(<window.ViewProductProfile summary={{}} database={database} conventions={conv()} />).container;
+  };
+  const sobretitulos = (c) => [...c.querySelectorAll('.sh-overline')].map((e) => e.textContent);
+  const desenhados = () => [...new Set(lineCharts.map((p) => p.label))];
+  const frase = (c) => [...c.querySelectorAll('p.caption')].map((e) => e.textContent)
+    .find((t) => /^(Nenhum ano|O ano) de /.test(t));
+
+  it('with no basket nothing on the screen says "cesta", and each text names the value total', () => {
+    const c = tela();
+    expect(kpi(c, 'Participação no valor total')).toBe('60,0%');
+    expect(kpiSub(c, 'Participação no valor total')).toBe('2 produtos com valor acima de zero em 2025');
+    expect(sobretitulos(c)).toContain('Participação no valor total · % do valor de todos os produtos');
+    expect(titulos(c)).toContain('Participação de Arroz no valor total');
+    expect(desenhados()).toContain('% do valor total');
+    expect(ficha(c, 'Participação no valor total')).toBe('60,0%');
+    expect(c.textContent).not.toContain('cesta');
+  });
+
+  it('with a basket every one of them says "na cesta", as before', () => {
+    const c = tela({ basketNarrows: true });
+    expect(kpi(c, 'Participação na cesta')).toBe('60,0%');
+    expect(kpiSub(c, 'Participação na cesta')).toBe('3 produtos na cesta');
+    expect(sobretitulos(c)).toContain('Participação na cesta · % do valor total');
+    expect(titulos(c)).toContain('Participação de Arroz na cesta');
+    expect(desenhados()).toContain('% da cesta');
+    expect(ficha(c, 'Participação na cesta')).toBe('60,0%');
+    expect(c.textContent).not.toContain('valor total ·');
+  });
+
+  it('a basket in UN Comtrade, a banco with no UF grid, is a basket all the same', () => {
+    const c = tela({ basketNarrows: true, basketActive: false, ufDataFull: [] }, 'un_comtrade');
+    expect(kpiSub(c, 'Participação na cesta')).toBe('3 produtos na cesta');
+  });
+
+  it('the count is what the year’s total sums: one product above zero, or none', () => {
+    const um = tela({
+      series: { ...SERIES, [MILHO.code]: [ponto(2024, 5, 9), ponto(2025, 0, 0)] },
+    });
+    expect(kpiSub(um, 'Participação no valor total')).toBe('1 produto com valor acima de zero em 2025');
+    cleanup();
+    const zeros = [ponto(2024, 0, 1), ponto(2025, 0, 1)];
+    const nenhum = tela({ series: { [ARROZ.code]: zeros, [MILHO.code]: zeros, [CAJU.code]: zeros } });
+    expect(kpi(nenhum, 'Participação no valor total')).toBe('—');
+    expect(kpiSub(nenhum, 'Participação no valor total')).toBe('nenhum produto com valor acima de zero em 2025');
+    expect(frase(nenhum)).toBe('Nenhum ano de 2024–2025 tem valor total acima de zero, e sem valor não há '
+      + 'participação.');
+  });
+
+  it('a window with no year of the series names no year: "sem dados na janela"', () => {
+    const c = tela({ yearStart: 1950, yearEnd: 1960 });
+    expect(kpiSub(c, 'Participação no valor total')).toBe('sem dados na janela');
+  });
+
+  describe('a herd, whose share is of the efetivo', () => {
+    const SUINO = { code: '2675', name: 'Suíno - total', family: 'count', unit: 'un', measure_kind: 'stock', unit_native: 'Cabeças' };
+    const rebanho = (extra = {}, ts = {}) => {
+      const series = {
+        [BOVINO.code]: BOVINO_TS,
+        [SUINO.code]: [{ y: 2022, v: 0, q: 40 }, { y: 2023, v: 0, q: 42 }],
+        // The eggs count too, and are no herd: the efetivo leaves them out.
+        [OVOS.code]: OVOS_TS,
+        ...ts,
+      };
+      stubWidgets({
+        products: [BOVINO, SUINO, OVOS],
+        selectedProducts: [BOVINO.code, SUINO.code, OVOS.code],
+        allProductTS: series, productTS: series,
+        ufDataFull: [{ uf: 'MG', value: 1, real: true }], qualityByProduct: [],
+        yearStart: 2022, yearEnd: 2023,
+        ...extra,
+      });
+      const c = render(<window.ViewProductProfile summary={{}} database="ibge_ppm" conventions={conv()} />).container;
+      // The screen opens on the eggs, the one with a value; the herd is a click away.
+      fireEvent.click([...c.querySelectorAll('.pp-chip')].find((b) => b.textContent === 'Bovino'));
+      return c;
+    };
+
+    it('with no basket: the herds above zero, never the eggs, and no "cesta"', () => {
+      const c = rebanho();
+      expect(kpiSub(c, 'Participação no efetivo')).toBe('2 produtos com efetivo acima de zero em 2023');
+      expect(sobretitulos(c)).toContain('Participação no efetivo · % do efetivo de todos os rebanhos');
+      expect(c.textContent).not.toContain('cesta');
+    });
+
+    it('with a basket: "na cesta", as before', () => {
+      const c = rebanho({ basketNarrows: true });
+      expect(kpiSub(c, 'Participação no efetivo')).toBe('3 produtos na cesta');
+      expect(sobretitulos(c)).toContain('Participação no efetivo · % do total da cesta');
+    });
+
+    it('no herd above zero in any year: the sentence names the total, not a basket', () => {
+      const zero = [{ y: 2022, v: 0, q: 0 }, { y: 2023, v: 0, q: 0 }];
+      const c = rebanho({}, { [BOVINO.code]: zero, [SUINO.code]: zero });
+      expect(frase(c)).toBe('Nenhum ano de 2022–2023 tem efetivo total acima de zero, e sem efetivo não há '
+        + 'participação.');
+      expect(c.textContent).not.toContain('cesta');
+    });
   });
 });

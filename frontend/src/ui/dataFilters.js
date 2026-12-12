@@ -312,10 +312,16 @@ import './productOrigin.js';
     // A basket with no product of the origin asks for no cube either: the empty selection owns an
     // empty grid (emptyOwnsGrid, below), a "nothing" known without a request. Until v1.108.31 it
     // asked, and the cube came back empty.
-    const basketActive =
-      hasGeoData && summary.basket != null &&
+    // Two questions, kept apart. `basketNarrows`: does the researcher's basket narrow the products
+    // (a proper, non-empty subset of the origin's)? It is about products alone, and it is what a
+    // sentence saying "na cesta" must ask. `basketActive`: does that basket need its (UF × year)
+    // cube? Only with a UF grid to replace. UN Comtrade has no UF grain, so a basket there narrows
+    // the products and asks for no cube, and a sentence keyed on `basketActive` read "com valor
+    // acima de zero" under a basket of three.
+    const basketNarrows = summary.basket != null &&
       basketNamesBanco && selectedProducts.length > 0 &&
       selectedProducts.length < productUniverse.length;
+    const basketActive = hasGeoData && basketNarrows;
     // A state filter genuinely narrows only below the canonical 27-UF universe (the
     // all-selected default is NOT a narrowing). Summing the (UF × year) grid over a
     // proper subset is the only case where it diverges from the national series.
@@ -1173,7 +1179,10 @@ import './productOrigin.js';
       // produced". Until v1.108.26 they drew the snapshot's all-products grid under a note
       // (`notFilteredByBasket`), and a screen read the whole banco under the basket's chip.
       basketGridPending,
-      // Whether a basket narrows the products (a proper, non-empty subset of the origin's): the
+      // Whether a basket narrows the products (a proper, non-empty subset of the origin's), in
+      // every banco: the sentences that say "na cesta" ask this (Concentração, Perfil do produto).
+      basketNarrows,
+      // The same, in a banco with a UF grid, where the basket brings its own (UF × year) cube: the
       // Geografia's sentence for a UF with no operation names "produto da cesta" then.
       basketActive,
       // True while VALOR TOTAL/YoY/série cannot honour basket × UF simultaneously

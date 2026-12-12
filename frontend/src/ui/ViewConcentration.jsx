@@ -44,13 +44,16 @@ function ViewConcentration({ summary, conventions, database }) {
   const prodFalhou = (recorteProds && recorteProds.loadError) || ufFalhou || null;
   const prodIndisponivel = !!(recorteProds && recorteProds.unavailable);
   const prodSegura = prodEspera || !!prodFalhou || prodIndisponivel;
-  // The point each product enters the cross-section with: { code, name, tabela, y, v, q, noRow }.
-  // Nationally, its latest in-window point (`y` null with none, `noRow` when COMEX's single rule
-  // wrote it); under a recorte, the recorte's year (q there is the count — the only quantity this
-  // view reads, for a value-less basket).
+  // The point each product enters the cross-section with:
+  // { code, name, tabela, measure_kind, y, v, q, noRow }. Nationally, its latest in-window point
+  // (`y` null with none, `noRow` when COMEX's single rule wrote it); under a recorte, the
+  // recorte's year (q there is the count — the only quantity this view reads, for a value-less
+  // basket). `measure_kind` travels on both paths: a herd is a stock ('stock'), and on value it
+  // is named apart instead of read as a product with no value (below).
   const prodPoints = recorteProds
     ? (recorteProds.products || []).map((p) => ({
-        code: p.code, name: p.name, tabela: p.tabela, y: recorteProds.year, v: p.value, q: p.q_count,
+        code: p.code, name: p.name, tabela: p.tabela, measure_kind: p.measure_kind,
+        y: recorteProds.year, v: p.value, q: p.q_count,
       }))
     : Object.entries(filtered.productTS).map(([code, s]) => {
         const last = s[s.length - 1];
@@ -59,6 +62,7 @@ function ViewConcentration({ summary, conventions, database }) {
           code,
           name: prod.name || code,
           tabela: prod.tabela,
+          measure_kind: prod.measure_kind,
           y: last ? last.y : null,
           v: last ? last.v : null,
           q: last ? last.q : null,
@@ -145,8 +149,14 @@ function ViewConcentration({ summary, conventions, database }) {
   // ── Product distribution (latest year, by product) ──────────────────
   // On a count, only the group's own products enter (each by its own count): the rest of
   // the basket counts something else, and is named on screen (CountLeftOutNote).
+  // On value, a herd never enters: it is a stock, with no money value in any convention (the SQL
+  // sums value over flow rows only), and it is named apart ("Efetivo de rebanho"), as the Visão
+  // geral names it beside its donut (dataFilters.js, isHerd). On the herd's own count it IS the
+  // curve. The same predicate keeps it out of the curve and puts it in the list, so the two never
+  // disagree, whatever value a stock row would carry.
+  const ehEstoque = (p) => p.measure_kind === 'stock';
   const prodValues = prodPoints
-    .filter(p => !onCount || inCountGroup.has(p.code))
+    .filter(p => (onCount ? inCountGroup.has(p.code) : !ehEstoque(p)))
     .map(p => ({ code: p.code, name: p.name, value: prodMeasure(p) }))
     .filter(p => p.value > 0)
     .sort((a, b) => b.value - a.value);
@@ -156,14 +166,18 @@ function ViewConcentration({ summary, conventions, database }) {
   // window at zero, and they left the curve unnamed (measured 2026-12-12). `semOperacao`: the
   // zero COMEX's single rule wrote (inside the code's period the source registers every
   // operation, and there was none); `zero`: a zero the source registered; `semMedida`: no
-  // measure in this convention; `semPonto`: no point in the window. Each product enters with its
-  // latest point in the window, so a list names a year only when its products share it.
-  const foraDaCurva = { semOperacao: [], zero: [], semMedida: [], semPonto: [] };
+  // measure in this convention; `semPonto`: no point in the window; `rebanho`: on value, a herd
+  // (a stock), tested FIRST, as the Visão geral does: its value is absent by nature, not for want
+  // of a convention, and "Sem valor nesta convenção" named eight herds of PPM as if another
+  // convention would give them one (Brasil, no basket, measured 2026-12-12). Each product enters
+  // with its latest point in the window, so a list names a year only when its products share it.
+  const foraDaCurva = { semOperacao: [], zero: [], semMedida: [], semPonto: [], rebanho: [] };
   prodPoints
     .filter(p => !onCount || inCountGroup.has(p.code))
     .forEach((p) => {
       const m = prodMeasure(p);
-      if (p.y == null) foraDaCurva.semPonto.push(p);
+      if (!onCount && ehEstoque(p)) foraDaCurva.rebanho.push(p);
+      else if (p.y == null) foraDaCurva.semPonto.push(p);
       else if (!Number.isFinite(m)) foraDaCurva.semMedida.push(p);
       else if (m > 0) return;
       else if (p.noRow) foraDaCurva.semOperacao.push(p);
@@ -190,7 +204,7 @@ function ViewConcentration({ summary, conventions, database }) {
     // The year in the title when the list shares one; else the sentence says whose year it is.
     const quando = (ano) => (ano ? 'nesse ano' : 'no ano mais recente de cada um na janela');
     const emAno = (ano) => (ano ? ` em ${ano}` : '');
-    const { semOperacao, zero, semMedida, semPonto } = foraDaCurva;
+    const { semOperacao, zero, semMedida, semPonto, rebanho } = foraDaCurva;
     const [anoOp, anoZero, anoSem] = [semOperacao, zero, semMedida].map(anoFora);
     return (
       <>
@@ -217,14 +231,19 @@ function ViewConcentration({ summary, conventions, database }) {
           titulo="Sem registro na janela" itens={nomesFora(semPonto)} substantivo={substantivo}
           regra={`Nenhum ano da janela selecionada traz registro ${dele(semPonto)}, por isso não `
             + `${entra(semPonto)} na curva.`} />
+        <window.CollapsingNameList
+          titulo="Efetivo de rebanho" itens={nomesFora(rebanho)} substantivo="espécies"
+          regra="O efetivo é um estoque, sem valor monetário, e não entra na curva." />
       </>
     );
   };
   // Where the products the KPI counts come from: the recorte's, the basket's, or, with no
   // basket, every product above zero (the subtitle said "na cesta" with no basket chosen).
+  // `basketNarrows`, the Perfil do produto's question too: a basket in UN Comtrade, a banco with
+  // no UF grid, narrows the products all the same.
   const deProdutos = (n) => `de ${n} ${n === 1 ? 'produto' : 'produtos'} `
     + (recorteProds ? 'no recorte'
-      : filtered.basketActive ? 'na cesta'
+      : filtered.basketNarrows ? 'na cesta'
       : `com ${medidaProd} acima de zero`);
 
   // ── Metrics ──────────────────────────────────────────────────────────
