@@ -18,8 +18,8 @@ const { useState: useAbState, useEffect: useAbEffect } = React;
 // Keyed by VIEW_GROUPS[].id (views.js). Onboarding tone — says what each family of
 // perspectives is FOR, so a new researcher knows where to look.
 const GROUP_DESCS = {
-  aggregate: 'Olhe a cesta de produtos como um todo: indicadores consolidados e séries históricas de valor e quantidade. É o ponto de partida antes de descer ao produto individual.',
-  product: 'Aprofunde-se em um produto específico ou compare alguns lado a lado: preço, participação na cesta, ranking de estados e — na produção agrícola — produtividade.',
+  aggregate: 'Olhe os produtos como um todo: indicadores consolidados e séries históricas de valor e quantidade. É o ponto de partida antes de descer ao produto individual.',
+  product: 'Aprofunde-se em um produto específico ou compare alguns lado a lado: preço, participação no total, ranking de estados e — na produção agrícola — produtividade.',
   flows: 'Acompanhe o caminho do produto da origem ao destino: a cadeia da extração à exportação e os parceiros (estados e países) que compram e vendem.',
   distribution: 'Veja onde a produção acontece e quão concentrada ela é: mapas e rankings por região, estado ou município, com índices de concentração e desigualdade (Gini, HHI, Lorenz).',
   temporal: 'Investigue os padrões no tempo além da tendência: sazonalidade, decomposição da série e quebras estruturais. Mais reveladora com dados mensais.',
@@ -77,7 +77,7 @@ function ViewAbout() {
     },
     {
       title: 'Famílias de unidades nunca se misturam',
-      desc: 'Quantidades em massa (t/kg) e em volume (m³/L) jamais são somadas. Quando a cesta selecionada contém produtos de famílias diferentes, o painel mostra uma métrica de quantidade por família. O valor monetário permanece sempre agregável.',
+      desc: 'Quantidades em massa (t/kg) e em volume (m³/L) jamais são somadas. Quando o recorte reúne produtos de famílias diferentes, o painel mostra uma métrica de quantidade por família. O valor monetário permanece sempre agregável.',
     },
     {
       title: 'Citação e compartilhamento',

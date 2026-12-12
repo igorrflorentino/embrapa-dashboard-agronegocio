@@ -135,7 +135,7 @@
       has('flow') && { k: 'Fluxo', v: t.flow && t.flow.label },
       t.regime && { k: 'Regime', v: t.regime.label },
       t.mercado && { k: 'Mercado', v: t.mercado.label },
-      t.reporter && { k: 'Reporter', v: t.reporter.label },
+      t.reporter && { k: 'País declarante', v: t.reporter.label },
       t.parceiro && { k: 'Parceiro', v: t.parceiro.label },
       has('geo') && geoChip(),
       has('quality') && { k: 'Qualidade', v: s.quality },

@@ -17,12 +17,12 @@ window.VIEW_GROUPS = [
   {
     id: 'aggregate',
     label: 'Análise agregada',
-    hint: 'cesta de produtos',
+    hint: 'conjunto de produtos',
     views: [
       { id: 'overview', label: 'Visão geral',   status: 'live', readsBasket: true, exportable: true, requires: [],
         desc: 'Resumo consolidado: KPIs, série de valor, composição e distribuição geográfica resumida.' },
       { id: 'value',    label: 'Valor e volume', status: 'live', readsBasket: true, exportable: true, requires: [],
-        desc: 'Séries históricas de valor e quantidade da cesta, segregadas por família de unidades.' },
+        desc: 'Séries históricas de valor e quantidade dos produtos do recorte, segregadas por família de unidades.' },
       { id: 'rebanho',  label: 'Rebanho', status: 'live', readsBasket: true, exportable: false, requires: ['herd'],
         desc: 'O efetivo dos rebanhos (estoque em cabeças, por espécie): composição do efetivo, evolução de 50 anos por espécie e distribuição por UF da espécie em foco. Exclusivo da Pesquisa da Pecuária Municipal (IBGE PPM) — cabeças não têm valor monetário e não se somam entre espécies.',
         planned: ['Composição do efetivo por espécie', 'Evolução de 50 anos por espécie', 'Mapa de cabeças por UF', 'Pico histórico e UF líder'] },
@@ -34,8 +34,8 @@ window.VIEW_GROUPS = [
     hint: 'produto individual',
     views: [
       { id: 'product_profile', label: 'Perfil do produto', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
-        desc: 'Mergulho em um único produto: série de valor e quantidade, preço médio implícito (valor ÷ quantidade), evolução da participação na cesta e ranking histórico de UFs produtoras.',
-        planned: ['Preço médio implícito por ano', 'Participação do produto na cesta', 'Ranking de UFs produtoras ao longo do tempo', 'Ficha técnica (código, unidade, espécie, cobertura)'] },
+        desc: 'Mergulho em um único produto: série de valor e quantidade, preço médio implícito (valor ÷ quantidade), evolução da participação no total do recorte e ranking histórico de UFs produtoras.',
+        planned: ['Preço médio implícito por ano', 'Participação do produto no total do recorte', 'Ranking de UFs produtoras ao longo do tempo', 'Ficha técnica (código, unidade, espécie, cobertura)'] },
       { id: 'product_compare', label: 'Comparativo entre produtos', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
         desc: 'Selecione 2 a 4 produtos e compare lado a lado: séries normalizadas (base 100), variação acumulada, CAGR e correlação cruzada.',
         planned: ['Séries normalizadas base 100', 'CAGR por produto', 'Correlação cruzada entre produtos', 'Tabela comparativa de métricas'] },
@@ -76,7 +76,7 @@ window.VIEW_GROUPS = [
       // THIS one" — same data, opposite question.
       { id: 'territory_profile', label: 'Perfil do território', status: 'live', readsBasket: true, exportable: false, requires: ['geo'],
         desc: 'Raio-x de um território: o que uma UF ou um município produz, a trajetória do lugar, sua composição por produto, seu peso no país e a qualidade do dado ali.',
-        planned: ['Composição por produto do território', 'Trajetória histórica do lugar', 'Peso e posição no ranking nacional', 'Principais municípios (quando o banco tem grão municipal)'] },
+        planned: ['Composição por produto do território', 'Trajetória histórica do lugar', 'Peso e posição no ranking nacional', 'Principais municípios (quando o banco tem dados por município)'] },
       // The pair of 'product_compare': that one compares produtos over a fixed place, this
       // one compares PLACES over a fixed set of produtos, at any mix of levels.
       { id: 'territory_compare', label: 'Comparativo entre territórios', status: 'live', readsBasket: true, exportable: true, requires: ['geo'],

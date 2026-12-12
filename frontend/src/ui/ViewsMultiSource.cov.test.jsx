@@ -28,6 +28,9 @@ import './filtersSchema.js';
 // pt-BR-ish stubs for the import-time-captured formatters.
 const numBR = (v, d = 0) => (v == null ? '—' : Number(v).toFixed(d));
 const pctBR = (v) => (v == null ? '—' : Number(v).toFixed(1) + '%');
+// The export coefficient below 100% is not written through them (v1.108.53): it goes through the
+// REAL window.fmtPctPart, which writes through the real window.fmtPct that vitest.setup.js loads,
+// so it reads with a comma ("0,02%") beside these stubs' dots.
 
 // Capture-friendly widget stubs shared by all four views.
 function stubWidgets() {
@@ -55,7 +58,11 @@ function stubWidgets() {
     <div className="stacked"
          data-series={(props.series || []).map((f) => f.id).join(',')}
          data-labels={(props.series || []).map((f) => f.label).join('|')}
-         data-ufs={(props.rows || []).map((r) => r.uf).join(',')} />
+         data-colors={(props.series || []).map((f) => f.color).join(',')}
+         data-ufs={(props.rows || []).map((r) => r.uf).join(',')}
+         // Each bar's figures, one per series in order: what the bands draw.
+         data-valores={(props.rows || [])
+           .map((r) => (props.series || []).map((f) => r[f.id]).join(':')).join(',')} />
   );
   window.UfScopePicker = ({ value, onChange }) => (
     <select className="uf-picker" value={value} onChange={(e) => onChange(e.target.value)}>
@@ -256,7 +263,7 @@ describe('ViewExportCoef', () => {
     });
     const { container } = render(<ViewExportCoef />);
     expect(container.textContent).toContain('correspondência na NCM');
-    expect(container.textContent).not.toContain('cesta mista');
+    expect(container.textContent).not.toContain('mistura famílias de unidade');
     expect(container.querySelector('.line')).toBeNull(); // sem gráficos em branco
   });
 
@@ -267,6 +274,11 @@ describe('ViewExportCoef', () => {
     const { container } = render(<ViewExportCoef />);
     expect(container.textContent).toContain('Indicador indisponível para esta seleção');
     expect(container.querySelector('.tilemap')).toBeFalsy(); // no charts in the refusal state
+    // An agrupamento is not the researcher's basket: until 2026-12-12 the refusal called a
+    // mixed one "cesta mista".
+    expect(container.textContent).toContain('A seleção atual inclui agrupamento de volume (m³) ou que '
+      + 'mistura famílias de unidade, para o qual a razão não é interpretável.');
+    expect(container.textContent).not.toMatch(/\bcesta\b/i);
   });
 
   it('changing the commodity re-queries (picker onChange)', () => {
@@ -706,6 +718,337 @@ describe('ViewExportCoef', () => {
     });
   });
 
+  // v1.108.53: the composition draws one slice per TABLE where the server splits the production
+  // by table (`productionByTable`). Carvão vegetal's PEVS half is its extração (289) and its
+  // silvicultura (291), until then one series, "Extração vegetal (nativa) e silvicultura
+  // (plantada)". An agrupamento with one table per survey draws as its halves did.
+  describe('a composição por tabela', () => {
+    const titulo = (container) => [...container.querySelectorAll('.sh')]
+      .find((e) => e.querySelector('.sh-ov').textContent === 'Composição da produção · por UF')
+      .querySelector('.sh-title').textContent;
+    const kpi = (container, parte) => container
+      .querySelector(`[data-label="Produção considerada"] .kpi-${parte}`).textContent;
+    const barras = (container, atributo) => container.querySelector('.stacked')
+      .getAttribute(`data-${atributo}`);
+    const legenda = (container) => container.querySelector('.coef-composicao-legenda').textContent;
+    const mapa = (container) => [...container.querySelectorAll('.caption')]
+      .map((e) => e.textContent).find((t) => t.startsWith('O coeficiente compara'));
+    // A UF's row of a server that splits by table, from its figure in each table: the halves are
+    // the sums of the PEVS tables and of the PAM's, as the server computes them.
+    const metades = (por) => ({
+      production: Object.values(por).reduce((s, v) => s + v, 0),
+      productionExtractive: (por[289] ?? 0) + (por[291] ?? 0),
+      productionCrop: por[5457] ?? 0,
+      productionByTable: por,
+    });
+    const linha = (uf, por) => ({
+      uf, name: uf, ...metades(por), exportV: 1, coefPct: 1, missing: [],
+    });
+    // Carvão vegetal as measured on prod 2026-12-07, 1997–2025 (mil t): the country, and four
+    // of the 14 UFs with a complete production, AP's silvicultura a zero in every year.
+    const carvao = () => ({
+      ...goodData(),
+      sideTables: { pevs: ['289', '291'], pam: [] },
+      national: { coefPct: 0.01, ufs: 27, ...metades({ 289: 36793.9, 291: 128513.5 }) },
+      byUf: [
+        linha('MA', { 289: 7815.5, 291: 6567.9 }),
+        linha('AP', { 289: 23.6, 291: 0 }),
+        linha('MG', { 289: 5971.9, 291: 104982.4 }),
+        linha('MT', { 289: 646.1, 291: 5.2 }),
+      ],
+    });
+
+    it('carvão vegetal: two series, the extração and the silvicultura, and the texts that count them', () => {
+      window.exportCoefficient = () => carvao();
+      const { container } = render(<ViewExportCoef />);
+      expect(barras(container, 'series')).toBe('t289,t291');
+      expect(barras(container, 'labels')).toBe('Extração vegetal (nativa)|Silvicultura (plantada)');
+      // The extração keeps the PEVS half's color; the silvicultura takes its own.
+      expect(barras(container, 'colors')).toBe('var(--viz-2),var(--viz-3)');
+      expect(barras(container, 'ufs')).toBe('MG,MA,MT,AP');
+      expect(barras(container, 'valores')).toBe('5971.9:104982.4,7815.5:6567.9,646.1:5.2,23.6:0');
+      expect(titulo(container)).toBe('Quanto vem da extração e quanto vem da silvicultura');
+      expect(kpi(container, 'sub')).toBe('extração 36793.9 · silvicultura 128513.5 mil t');
+      expect(kpi(container, 'value')).toBe('165307 mil t');
+      // The legend and the map's caption speak of the surveys: unchanged.
+      expect(legenda(container)).toBe(
+        'Toda a produção que o coeficiente considera vem da extração vegetal (nativa) e da ' +
+        'silvicultura (plantada), na PEVS; o agrupamento não tem código na PAM. As duas são ' +
+        'disjuntas, então somam sem duplicar, e a alfândega não distingue uma da outra: por isso ' +
+        'o coeficiente acima é um só, sobre a soma.');
+      expect(mapa(container)).toContain('somando a extração vegetal (nativa) e a silvicultura ' +
+        '(plantada), as duas na PEVS, porque a alfândega não distingue uma da outra na saída.');
+    });
+
+    it('the recorte of AP: a silvicultura of zero is a measured 0, never "—"', () => {
+      window.exportCoefficient = () => ({
+        ...carvao(),
+        states: ['AP'],
+        national: { coefPct: 0, ufs: 1, ...metades({ 289: 23.604, 291: 0 }) },
+        byUf: [linha('AP', { 289: 23.604, 291: 0 })],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(kpi(container, 'sub')).toBe('extração 23.6 · silvicultura 0.0 mil t');
+      expect(barras(container, 'valores')).toBe('23.604:0');
+    });
+
+    it('a slice above zero never reads 0, in the KPI\'s figure or in its sub', () => {
+      // Castanha-de-caju, measured on prod 2026-12-07, 1997–2025: the extração is 16 t in GO,
+      // which grows none, and 43 t in CE, beside 2.134,9 mil t of lavoura. The KPI of those
+      // recortes wrote "0 mil t" (GO) and "extração 0,0".
+      const caju = (uf, por) => ({
+        ...goodData(),
+        states: [uf],
+        sideTables: { pevs: ['289'], pam: ['5457'] },
+        national: { coefPct: 0, ufs: 1, ...metades(por) },
+        byUf: [linha(uf, por)],
+      });
+      window.exportCoefficient = () => caju('GO', { 289: 0.016, 5457: 0 });
+      let tela = render(<ViewExportCoef />).container;
+      expect(kpi(tela, 'value')).toBe('0.02 mil t');
+      expect(kpi(tela, 'sub')).toBe('extração 0.02 · lavoura 0.0 mil t');
+      cleanup();
+      window.exportCoefficient = () => caju('CE', { 289: 0.043, 5457: 2134.948 });
+      tela = render(<ViewExportCoef />).container;
+      expect(kpi(tela, 'value')).toBe('2135 mil t');
+      expect(kpi(tela, 'sub')).toBe('extração 0.04 · lavoura 2134.9 mil t');
+      cleanup();
+      // The halves of a server before the split follow the same rule.
+      window.exportCoefficient = () => {
+        const d = caju('CE', { 289: 0.043, 5457: 2134.948 });
+        delete d.national.productionByTable;
+        d.byUf.forEach((u) => { delete u.productionByTable; });
+        return d;
+      };
+      tela = render(<ViewExportCoef />).container;
+      expect(kpi(tela, 'sub')).toBe('extração 0.04 · lavoura 2134.9 mil t');
+    });
+
+    // The other 11 mass agrupamentos have one table per survey: with the split, every text, color
+    // and figure is what their halves gave. Only the series' internal ids change.
+    it.each([
+      {
+        caso: 'açaí and castanha-de-caju: the extração and the lavoura',
+        sideTables: { pevs: ['289'], pam: ['5457'] },
+        nacional: { 289: 104.969, 5457: 4158.161 },
+        ufs: { CE: { 289: 0.043, 5457: 2134.948 }, PI: { 289: 0, 5457: 1500.25 }, GO: { 289: 0.016, 5457: 0 } },
+      },
+      {
+        caso: 'castanha-do-pará: the extração only',
+        sideTables: { pevs: ['289'], pam: [] },
+        nacional: { 289: 936.1 },
+        ufs: { PA: { 289: 208.233 }, AC: { 289: 257.143 } },
+      },
+      {
+        caso: 'soja and the other seven PAM-only agrupamentos: the lavoura only',
+        sideTables: { pevs: [], pam: ['5457'] },
+        nacional: { 5457: 2340164.6 },
+        ufs: { MT: { 5457: 700000.4 }, PR: { 5457: 400000.65 } },
+      },
+    ])('$caso: as the halves drew it', (c) => {
+      const payload = (porTabela) => {
+        const d = {
+          ...goodData(),
+          sideTables: c.sideTables,
+          national: { coefPct: 10, ufs: 9, ...metades(c.nacional) },
+          byUf: Object.entries(c.ufs).map(([uf, por]) => linha(uf, por)),
+        };
+        if (!porTabela) {
+          delete d.national.productionByTable;
+          d.byUf.forEach((u) => { delete u.productionByTable; });
+        }
+        return d;
+      };
+      const ler = (container) => ({
+        rotulos: barras(container, 'labels'),
+        cores: barras(container, 'colors'),
+        ufs: barras(container, 'ufs'),
+        valores: barras(container, 'valores'),
+        titulo: titulo(container),
+        valor: kpi(container, 'value'),
+        sub: kpi(container, 'sub'),
+        legenda: legenda(container),
+        mapa: mapa(container),
+      });
+      window.exportCoefficient = () => payload(false);
+      const antes = ler(render(<ViewExportCoef />).container);
+      cleanup();
+      window.exportCoefficient = () => payload(true);
+      const { container } = render(<ViewExportCoef />);
+      expect(ler(container)).toEqual(antes);
+      expect(barras(container, 'series')).toBe(
+        [...c.sideTables.pevs, ...c.sideTables.pam].map((t) => `t${t}`).join(','));
+    });
+
+    it('a recorte whose production is refused: no slice figures, the reason, and the title by table', () => {
+      window.exportCoefficient = () => ({
+        ...carvao(),
+        states: ['RJ'],
+        national: {
+          coefPct: null, ufs: 1, production: null, productionExtractive: null, productionCrop: null,
+          productionByTable: null,
+        },
+        byUf: [{
+          uf: 'RJ', name: 'Rio de Janeiro', production: null, productionExtractive: null,
+          productionCrop: null, productionByTable: null, exportV: 0.00028, coefPct: null,
+          missing: [{ tabela: '289', years: [2013] }],
+        }],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(kpi(container, 'value')).toBe('—');
+      expect(kpi(container, 'sub')).toBe('incompleta · falta uma das quantidades');
+      expect(barras(container, 'ufs')).toBe('');
+      expect(titulo(container)).toBe('Quanto vem da extração e quanto vem da silvicultura');
+    });
+  });
+
+  // v1.108.53: no figure of the perspective reads as zero above zero, nor as the whole short of
+  // it. The coefficient goes through window.fmtPctPart, every mass through msMassa, and the map
+  // gets the same rule through BrazilTileMap's `fmt`. The figures are carvão vegetal's, mandioca's
+  // and açaí's as measured on prod 2026-12-07, 1997–2025.
+  describe('nenhum número acima de zero lido como zero', () => {
+    const linhas = (container) => [...container.querySelectorAll('.pc-table tbody tr')]
+      .map((tr) => [...tr.children].map((td) => td.textContent));
+    const kpi = (container, rotulo, parte) => container
+      .querySelector(`[data-label="${rotulo}"] .kpi-${parte}`).textContent;
+    const uf = (sigla, name, production, exportV, coefPct, missing = []) => ({
+      uf: sigla, name, production, productionExtractive: production, productionCrop: 0,
+      exportV, coefPct, missing,
+    });
+    // Carvão vegetal in "Brasil": the 14 UFs with a complete production, and Acre, one of the 12
+    // whose production is refused, at an exact 0%.
+    const carvao = () => ({
+      ...goodData(),
+      sideTables: { pevs: ['289', '291'], pam: [] },
+      countryProduction: 165307.438,
+      national: {
+        coefPct: 0.07642678728104177, production: 165307.438, productionExtractive: 165307.438,
+        productionCrop: 0, exportV: 126.339164, ufs: 27,
+      },
+      byUf: [
+        uf('ES', 'Espírito Santo', 895.717, 13.304709, 1.4853697094059843),
+        uf('PR', 'Paraná', 2717.749, 7.343387, 0.27020107449216246),
+        uf('RS', 'Rio Grande do Sul', 1549.939, 2.761679, 0.17817985094897282),
+        uf('BA', 'Bahia', 7589.108, 12.170631, 0.16036971670451916),
+        uf('MG', 'Minas Gerais', 110954.367, 88.562514, 0.07981886283033816),
+        uf('SP', 'São Paulo', 2525.313, 0.47676, 0.018879243879867565),
+        uf('PA', 'Pará', 6220.409, 0.683708, 0.010991367287906631),
+        uf('SC', 'Santa Catarina', 407.448, 0.038684, 0.009494217667039721),
+        uf('MS', 'Mato Grosso do Sul', 9661.584, 0.917244, 0.009493722768440453),
+        uf('MA', 'Maranhão', 14383.371, 0.060129, 0.00041804525517696796),
+        uf('CE', 'Ceará', 327.034, 0.000804, 0.0002458459976638515),
+        uf('AP', 'Amapá', 23.604, 0, 0),
+        uf('GO', 'Goiás', 4268.464, 0, 0),
+        uf('MT', 'Mato Grosso', 651.317, 0, 0),
+        uf('AC', 'Acre', null, 0, 0, [{ tabela: '291', years: [1997, 2025] }]),
+      ],
+    });
+
+    it('carvão vegetal: each coefficient above zero keeps its first significant digit, and SC\'s export too', () => {
+      window.exportCoefficient = () => carvao();
+      const { container } = render(<ViewExportCoef />);
+      // Until v1.108.53 São Paulo, Pará, Santa Catarina, Mato Grosso do Sul and Maranhão read
+      // "0,0%", SC's export (0,039 mil t) read "0,0", and Minas Gerais and the country "0,1%".
+      expect(linhas(container)).toEqual([
+        ['Espírito Santo ES', '895.7', '13.3', '1,5%'],
+        ['Paraná PR', '2717.7', '7.3', '0,3%'],
+        ['Rio Grande do Sul RS', '1549.9', '2.8', '0,2%'],
+        ['Bahia BA', '7589.1', '12.2', '0,2%'],
+        ['Minas Gerais MG', '110954.4', '88.6', '0,08%'],
+        ['São Paulo SP', '2525.3', '0.5', '0,02%'],
+        ['Pará PA', '6220.4', '0.7', '0,01%'],
+        ['Santa Catarina SC', '407.4', '0.04', '0,009%'],
+        ['Mato Grosso do Sul MS', '9661.6', '0.9', '0,009%'],
+        ['Maranhão MA', '14383.4', '0.1', '0,0004%'],
+      ]);
+      expect(kpi(container, 'Coeficiente nacional', 'value')).toBe('0,08%');
+      expect(kpi(container, 'UF mais exportadora', 'sub')).toBe('1,5% da produção');
+      // A measured zero stays a zero.
+      expect(kpi(container, 'UF mais interna', 'value')).toBe('MT');
+      expect(kpi(container, 'UF mais interna', 'sub')).toBe('0,0% exportado');
+    });
+
+    it('carvão vegetal: the map writes the same rule in whole percentages, and its caption warns of no 0', () => {
+      let mapa;
+      window.BrazilTileMap = (props) => { mapa = props; return <div className="tilemap" />; };
+      window.exportCoefficient = () => carvao();
+      const { container } = render(<ViewExportCoef />);
+      const doMapa = (v) => `mapa:${v}`;
+      // Until v1.108.53 the map wrote the whole number of each, and so 0 on ten UFs above zero.
+      expect(Object.fromEntries(mapa.data.map((u) => [u.uf, mapa.fmt(u.coefPct, doMapa)]))).toEqual({
+        ES: '1', PR: '0,3', RS: '0,2', BA: '0,2', MG: '0,08', SP: '0,02', PA: '0,01', SC: '0,009',
+        MS: '0,009', MA: '0,0004', CE: '0,0002', AP: '0', GO: '0', MT: '0', AC: '0',
+      });
+      // Short of 100% a tile never reads 100; from 100% on it is the map's own figure.
+      expect(mapa.fmt(99.7, doMapa)).toBe('99,7');
+      expect(mapa.fmt(52.04, doMapa)).toBe('52');
+      expect(mapa.fmt(127.6, doMapa)).toBe('mapa:127.6');
+      expect(container.textContent).not.toContain('arredondados como 0');
+    });
+
+    it('a coefficient short of 100% never reads 100; from 100% on, pctBR\'s figure', () => {
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        national: { coefPct: 99.96, production: 1200, productionExtractive: 1200, productionCrop: 0 },
+        byUf: [
+          uf('PA', 'Pará', 800, 1020.8, 127.6),
+          uf('AM', 'Amazonas', 400, 399.88, 99.97),
+        ],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(kpi(container, 'Coeficiente nacional', 'value')).toBe('99,96%');
+      expect(linhas(container).map((l) => l[3])).toEqual(['127.6%', '99,97%']);
+      expect(kpi(container, 'UF mais interna', 'sub')).toBe('99,97% exportado');
+    });
+
+    it('the ends of the ranking and the country: mandioca\'s Piauí and açaí\'s coefficient', () => {
+      // Mandioca: Piauí exported 0,5 t of 11.145 mil t, and "UF mais interna" read "0,0%".
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        countryProduction: 632944.823,
+        national: {
+          coefPct: 0.10138163433560464, production: 632944.823, productionExtractive: 0,
+          productionCrop: 632944.823, ufs: 27,
+        },
+        byUf: [
+          uf('SC', 'Santa Catarina', 14247.109, 90.313133, 0.6339049767921336),
+          uf('PI', 'Piauí', 11145.379, 0.0005, 0.000004486164176202532),
+        ],
+      });
+      let tela = render(<ViewExportCoef />).container;
+      expect(kpi(tela, 'UF mais interna', 'sub')).toBe('0,000004% exportado');
+      expect(linhas(tela)[1]).toEqual(['Piauí PI', '11145.4', '0.0005', '0,000004%']);
+      expect(kpi(tela, 'UF mais exportadora', 'sub')).toBe('0,6% da produção');
+      cleanup();
+      // Açaí: the country's coefficient, 0,005%, read "0,0%".
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        countryProduction: 14695.643,
+        national: {
+          coefPct: 0.004665362379856397, production: 14695.643, productionExtractive: 14695.643,
+          productionCrop: 0, ufs: 16,
+        },
+      });
+      tela = render(<ViewExportCoef />).container;
+      expect(kpi(tela, 'Coeficiente nacional', 'value')).toBe('0,005%');
+    });
+
+    it('a UF below the floor names its production above zero, never "0,000 mil t"', () => {
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        countryProduction: 1000,
+        national: { coefPct: 10, production: 1000, productionExtractive: 1000, productionCrop: 0, ufs: 2 },
+        byUf: [
+          uf('PA', 'Pará', 999.9996, 100, 10),
+          uf('AM', 'Amazonas', 0.0004, 0.0002, 50),
+        ],
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(container.textContent).toContain('AM (0.0004 mil t)');
+      expect(container.textContent).not.toContain('0.000 mil t');
+    });
+  });
+
   // v1.108.41: "UF mais interna" needs a second UF in the ranking. Without one, the sub says
   // why, and "produção concentrada em 1 UF" only when the production is in one UF.
   describe('sem segunda UF no ranking', () => {
@@ -803,11 +1146,89 @@ describe('ViewExportCoef', () => {
       };
     }
 
+    // "Brasil" has years with no operation too under COMEX's single zero rule (data contract
+    // §3.9): a year of the agrupamento's period in which the country exported none of its codes.
+    it('in "Brasil" the year with no operation is the country\'s, never "esta UF"', () => {
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        timeseries: [{ y: 2008, v: 1.5 }, { y: 2009, v: 0 }, { y: 2010, v: 2 }],
+        incompleteYears: [],
+        noOperationYears: [2009],
+      });
+      const { container } = render(<ViewExportCoef />);
+      const texto = semOperacao(container).textContent;
+      expect(texto).toContain('o país não exportou nenhum código do agrupamento');
+      expect(texto).not.toMatch(/esta UF|as UFs do recorte/);
+    });
+
+    // The guard of that rule keeps a year as a gap where the scope exported only under codes the
+    // Curadoria hid (carvão vegetal: 2008–2017 in the country, every export under the hidden
+    // 44029000). The source registered those operations, and a gap is never silent.
+    const codigoIndisponivel = (container) => container.querySelector('.coef-codigo-indisponivel');
+    const NEGARIA = 'que a Curadoria marcou como indisponíveis, e o painel não soma essas '
+      + 'operações. Um zero as negaria: esses anos ficam como lacuna no gráfico.';
+
+    it('in "Brasil" names the years the country exported only under a hidden code', () => {
+      window.exportCoefficient = () => ({
+        ...goodData(),
+        timeseries: [...anos(1997, 2007), ...anos(2018, 2024)].map((y) => ({ y, v: 0.5 })),
+        incompleteYears: [],
+        noOperationYears: [],
+        hiddenCodeYears: anos(2008, 2017),
+        countryHiddenCodeYears: anos(2008, 2017),
+      });
+      const { container } = render(<ViewExportCoef />);
+      expect(codigoIndisponivel(container).textContent).toBe(
+        'Exportação só em código indisponível em 2008–2017: nesses anos o país só exportou '
+        + `códigos do agrupamento ${NEGARIA}`);
+    });
+
+    // Carvão vegetal in AL: it exported carvão only under the hidden 44029000, from 2018 on.
+    // Before the guard those years read 0% with "Nenhuma operação registrada"; the source
+    // registered operations there. And the country's own guarded years break the series too.
+    function carvaoAL() {
+      const serie = [...anos(1997, 2007), ...anos(2018, 2024)];
+      return {
+        ...goodData(),
+        states: ['AL'],
+        sideTables: { pevs: ['289', '291'], pam: [] },
+        national: { coefPct: 0, production: 100, productionExtractive: 40, productionCrop: 0,
+          exportV: 0, ufs: 1 },
+        byUf: [{ uf: 'AL', name: 'Alagoas', production: 100, productionExtractive: 40,
+          productionCrop: 0, exportV: 0, coefPct: 0, missing: [] }],
+        timeseries: serie.map((y) => ({ y, v: y < 2018 ? 0 : null })),
+        window: { y0: 1997, y1: 2024 },
+        incompleteYears: [],
+        noOperationYears: anos(1997, 2007),
+        hiddenCodeYears: anos(2018, 2024),
+        countryHiddenCodeYears: anos(2008, 2017),
+      };
+    }
+
+    it('in a UF recorte names its own years under a hidden code, and the country\'s', () => {
+      const container = noRecorte('AL', carvaoAL());
+      expect(codigoIndisponivel(container).textContent).toBe(
+        'Exportação só em código indisponível em 2018–2024: nesses anos esta UF só exportou '
+        + `códigos do agrupamento ${NEGARIA}`);
+      expect(frase(container).textContent).toBe(
+        `A série e o acumulado cobrem ${PAIS}, de 1997 a 2024: ${MESMO}. Em 2008–2017 o país só `
+        + 'exportou códigos do agrupamento que a Curadoria marcou como indisponíveis, e esses '
+        + 'anos ficam fora da série.');
+      // The guarded years are not among the years with no operation.
+      expect(semOperacao(container).textContent).toMatch(/^Nenhuma operação registrada em 1997–2007:/);
+    });
+
+    it('without guarded years there is no such note, nor the country\'s sentence', () => {
+      const container = noRecorte('PB', milhoPB());
+      expect(codigoIndisponivel(container)).toBeNull();
+      expect(frase(container).textContent).not.toMatch(/indisponíve/);
+    });
+
     it('says the series and the cumulative figure are the country\'s, and the coefficient the map\'s', () => {
       const container = noRecorte('PB', milhoPB());
       expect(frase(container).textContent).toBe(
         `A série e o acumulado cobrem ${PAIS}, de 1997 a 2025: ${MESMO}.`);
-      expect(valor(container, 'Coeficiente · PB')).toBe('1.0%');
+      expect(valor(container, 'Coeficiente · PB')).toBe('1,0%');
       expect(kpi(container, 'Coeficiente · PB').querySelector('.kpi-sub').textContent)
         .toContain('acumulado 1997–2025');
       // No text may still say that the recorte's window is its own.
@@ -926,7 +1347,7 @@ describe('ViewExportCoef', () => {
         'Nenhuma operação registrada em 2018–2025: nesses anos esta UF não exportou nenhum ' +
         'código do agrupamento, e a exportação é zero. Zero dividido por uma produção acima de ' +
         'zero é zero: o coeficiente desses anos é 0%.');
-      expect(valor(container, 'Coeficiente · AC')).toBe('0.0%');
+      expect(valor(container, 'Coeficiente · AC')).toBe('0,0%');
       expect(valor(container, 'Produção considerada')).toBe('36 mil t');
     });
 
@@ -1091,7 +1512,7 @@ describe('ViewExportCoef', () => {
       // "— mil t" would read as a figure with a unit: the absence is a bare dash.
       expect(producao.querySelector('.kpi-value').textContent).toBe('—');
       expect(producao.querySelector('.kpi-sub').textContent).toBe('incompleta · falta uma das quantidades');
-      expect(valor(container, 'Coeficiente · AC')).toBe('0.0%');
+      expect(valor(container, 'Coeficiente · AC')).toBe('0,0%');
       const [zero] = captions(container, 'Coeficiente 0% por UF');
       expect(zero).toMatch(/^Coeficiente 0% por UF, sem a quantidade da silvicultura \(plantada\): Acre \(1997–2025\)\. /);
       expect(zero).toMatch(/Por isso essas UFs ficam fora do ranking e da composição\.$/);
@@ -1179,7 +1600,7 @@ describe('ViewExportCoef', () => {
         countryProduction: 1997668.8,
         exportsWithoutProductionYears: [],
       });
-      expect(valor(container, 'Coeficiente · PB')).toBe('1.0%');
+      expect(valor(container, 'Coeficiente · PB')).toBe('1,0%');
       expect(valor(container, 'UF mais exportadora')).toBe('PB');
       expect(captions(container, 'Fora do ranking por produção')).toEqual([]);
       expect(semProducao(container)).toBeNull();
@@ -1197,7 +1618,7 @@ describe('ViewExportCoef', () => {
         noOperationYears: [2010, 2020],
         countryProduction: 14695.6,
       });
-      expect(valor(container, 'Coeficiente · AL')).toBe('0.0%');
+      expect(valor(container, 'Coeficiente · AL')).toBe('0,0%');
       const [nota] = captions(container, 'Fora do ranking por produção');
       expect(nota).toContain('As que não exportaram nada aparecem com 0');
       expect(nota).not.toContain('também fica sem número');
@@ -1250,7 +1671,7 @@ describe('ViewExportCoef', () => {
       });
       const { container } = render(<ViewExportCoef />);
       expect(container.querySelectorAll('.pc-table tbody tr').length).toBe(2);
-      expect(valor(container, 'Coeficiente nacional')).toBe('12.5%');
+      expect(valor(container, 'Coeficiente nacional')).toBe('12,5%');
       expect(semProducao(container).textContent).toBe(
         'Exportação sem produção em 2015: nesse ano o país exportou algum código do ' +
         'agrupamento, mas a produção que o IBGE publicou para ele é zero. Exportação dividida ' +
@@ -1340,6 +1761,10 @@ describe('ViewPriceSpread', () => {
     window.priceSpread = () => ({ incompatible: true });
     const { container } = render(<ViewPriceSpread />);
     expect(container.textContent).toContain('Indicador indisponível para esta seleção');
+    // Until 2026-12-12 this said "cesta mista" of an agrupamento, which is no basket.
+    expect(container.textContent).toContain('A seleção atual inclui agrupamento de volume (m³) ou que '
+      + 'mistura famílias de unidade. Escolha um agrupamento de massa para ver a diferença de preço.');
+    expect(container.textContent).not.toMatch(/\bcesta\b/i);
     expect(container.querySelector('.mlc')).toBeFalsy();
     // The UF picker is still offered in the refusal state.
     expect(container.querySelector('.uf-picker')).toBeTruthy();

@@ -349,7 +349,7 @@ window.BANCOS = [
     baseCurrency: 'USD',
     geoLevel: null,
     dimensions: {
-      origin:  { label: 'país reporter', kind: 'country' },
+      origin:  { label: 'país declarante', kind: 'country' },
       dest:    { label: 'país parceiro', kind: 'country' },
       partner: { label: 'país parceiro', kind: 'country' },
       product: { codeLabel: 'Código HS6' },
@@ -357,7 +357,7 @@ window.BANCOS = [
     metrics: [
       { id: 'exp_value', label: 'Valor exportado (BR)', family: 'currency', unit: 'US$', agg: 'Exportações brasileiras declaradas à ONU' },
       { id: 'imp_value', label: 'Valor importado (BR)', family: 'currency', unit: 'US$', agg: 'Importações brasileiras declaradas à ONU' },
-      { id: 'world_exp', label: 'Exportação mundial',    family: 'currency', unit: 'US$', agg: 'Total mundial do produto (todos reporters)' },
+      { id: 'world_exp', label: 'Exportação mundial',    family: 'currency', unit: 'US$', agg: 'Total mundial do produto (todos os países declarantes)' },
     ],
     // Provenance (live): the real Gold IS wired (gold_comtrade_flows, Brazil 2000+).
     // The edition YEAR below is overlaid live from gold_source_metadata (real

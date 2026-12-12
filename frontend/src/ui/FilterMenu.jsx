@@ -1251,13 +1251,13 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
                 <div className="fm-section-head-l">
                   <span className="fm-section-label">Países</span>
                   <span className="fm-cascade-hint">
-                    Reporter = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)
+                    País declarante = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)
                   </span>
                 </div>
                 <span className="fm-section-meta">
                   {reporters.size >= reporterUniverse.length
                     ? 'mundo'
-                    : `${reporters.size} reporter${reporters.size === 1 ? '' : 's'}`}
+                    : `${reporters.size} ${reporters.size === 1 ? 'país declarante' : 'países declarantes'}`}
                   {' · '}
                   {partners.size === 0 || partners.size >= partnerUniverse.length
                     ? 'todos os parceiros'
@@ -1267,11 +1267,11 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
               <div className="fm-section-inner">
                 <div className="fm-geo-grid cols-2">
                   <GeoColumn
-                    title="País reporter" items={reporterUniverse}
+                    title="País declarante" items={reporterUniverse}
                     keyAttr="iso" displayAttr="name" getMeta={(x) => x.iso}
                     selected={reporters} setSelected={setReporters}
                     search={qReporters} setSearch={setQReporters}
-                    emptyAllNote="Nenhum reporter selecionado — o padrão (Brasil) será aplicado."
+                    emptyAllNote="Nenhum país declarante selecionado — o padrão (Brasil) será aplicado."
                   />
                   <GeoColumn
                     title="País parceiro" items={partnerUniverse}

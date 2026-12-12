@@ -269,11 +269,13 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
     loadError: filtered.subUfLoadError || filtered.basketGeoLoadError || null,
   };
   // What Participação and Posição say while the grid is held, named by the read they wait on.
-  const gradeEspera = gradeEstado.loadError
-    ? (filtered.subUfLoadError
-      ? 'indisponível: o recorte sub-UF não carregou'
-      : 'indisponível: a cesta por UF não carregou')
-    : (filtered.subUfLoading ? 'carregando o recorte sub-UF…' : 'carregando a cesta por UF…');
+  // Shown only while gradeEstado loads or failed. Each sentence sits under its own read's flag,
+  // in gradeEstado's order (a failure first), so the basket's sits under the basket's.
+  const gradeEspera = filtered.subUfLoadError ? 'indisponível: o recorte sub-UF não carregou'
+    : filtered.basketGeoLoadError ? 'indisponível: a cesta por UF não carregou'
+    : filtered.subUfLoading ? 'carregando o recorte sub-UF…'
+    : filtered.basketGridPending ? 'carregando a cesta por UF…'
+    : null;
   const leitura = activeLevel !== 'municipio'
     ? gradeEstado
     : meshState.loadError
@@ -482,7 +484,7 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
         <window.NotApplicableNote note={{
           grao: (
             <>
-              Este banco tem grão geográfico apenas por <strong>UF</strong>, então não há
+              Este banco só tem dados por <strong>UF</strong>, então não há
               raio-x municipal aqui. O recorte por UF abaixo é completo.
             </>
           ),

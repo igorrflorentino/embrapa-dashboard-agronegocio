@@ -203,7 +203,7 @@ function ViewOverview({ families, summary, database, conventions }) {
 
   return (
     <>
-      <window.UnitFamilyBanner families={families} />
+      <window.UnitFamilyBanner families={families} comCesta={!!filtered.basketNarrows} />
       <window.RecorteNote recorte={filtered.recorteFormas} semMunicipio={filtered.recorteSemMunicipio} />
 
       {/* KPI strip */}
@@ -362,12 +362,16 @@ function ViewOverview({ families, summary, database, conventions }) {
             // the card unnamed). Rotulados junto com as fatias, porque o nome que se repete
             // entre as listas também precisa da metade do PEVS. `vazio` stands in for a donut
             // with no slice, and the lists still say why. `onde` says where the source has no row
-            // ("nos municípios do recorte"); empty for the national composition.
-            const composicao = (fatias, fora, ano, vazio, onde = '') => {
-              const listas = [fora.zero, fora.semValor, fora.semDado, fora.rebanho].map((l) => l || []);
+            // ("nos municípios do recorte"); empty for the national composition. `ondeOperacao`
+            // is the place of the products COMEX's rule set at zero, with no operation in the
+            // year (`semOperacao`), in the sentence Geografia gives the places with none
+            // (ForaDoRanking): the selected UFs under a UF subset.
+            const composicao = (fatias, fora, ano, vazio, onde = '', ondeOperacao = onde) => {
+              const listas = [fora.zero, fora.semOperacao, fora.semValor, fora.semDado, fora.rebanho]
+                .map((l) => l || []);
               const rotulados = window.labelProductRows([...fatias, ...listas.flat()], database);
               let i = fatias.length;
-              const [zero, semValor, semDado, rebanho] = listas.map((l) => {
+              const [zero, semOperacao, semValor, semDado, rebanho] = listas.map((l) => {
                 const nomes = rotulados.slice(i, i + l.length).map((p) => p.name || p.code)
                   .sort((a, b) => a.localeCompare(b, 'pt-BR'));
                 i += l.length;
@@ -386,6 +390,12 @@ function ViewOverview({ families, summary, database, conventions }) {
                     regra={`A fonte ${um(zero) ? 'o registra' : 'os registra'} nesse ano com valor zero, `
                       + `por isso não ${entra(zero)} na composição.`} />
                   <window.CollapsingNameList
+                    titulo={`Nenhuma operação registrada${emAno}`} itens={semOperacao}
+                    substantivo="produtos"
+                    regra={'A fonte registra toda operação, e não há operação '
+                      + `${um(semOperacao) ? 'dele' : 'deles'}${ondeOperacao} nesse ano. O valor `
+                      + `é zero, por isso não ${entra(semOperacao)} na composição.`} />
+                  <window.CollapsingNameList
                     titulo="Sem valor nesta convenção" itens={semValor} substantivo="produtos"
                     regra={`${um(semValor) ? 'Não tem' : 'Não têm'} valor nesta convenção${emAno}, `
                       + `por isso não ${entra(semValor)} na composição.`} />
@@ -399,11 +409,20 @@ function ViewOverview({ families, summary, database, conventions }) {
                 </>
               );
             };
-            // A year with no slice: every product of value is at zero or has no value there.
-            const semFatiaNoAno = (fora, ano) => ((fora.zero || []).length
-              ? `Nenhum produto da cesta tem valor acima de zero em ${ano}.`
-              : `Nenhum produto da cesta tem valor em ${ano} na convenção escolhida.`);
-            const soRebanho = 'A cesta só tem efetivo de rebanho, que não tem valor monetário.';
+            // A year with no slice: every product of value is at zero (the source's, or COMEX's
+            // rule's with no operation) or has no value there.
+            // "da cesta" only when a basket narrows the banco (filtered.basketNarrows). With none,
+            // the products are the whole banco's (basketProducts gives them all), and until
+            // 2026-12-12 these sentences named a basket nobody chose: a convention with no value
+            // in the year, or municípios that record only herds, reached them with no basket.
+            const daCesta = filtered.basketNarrows ? ' da cesta' : '';
+            const semFatiaNoAno = (fora, ano) => (
+              (fora.zero || []).length || (fora.semOperacao || []).length
+              ? `Nenhum produto${daCesta} tem valor acima de zero em ${ano}.`
+              : `Nenhum produto${daCesta} tem valor em ${ano} na convenção escolhida.`);
+            const soRebanho = filtered.basketNarrows
+              ? 'A cesta só tem efetivo de rebanho, que não tem valor monetário.'
+              : 'O recorte só tem efetivo de rebanho, que não tem valor monetário.';
             if (!recorteProds) {
               // Under a UF subset the slices are the selected UFs' (v1.108.3). While their read
               // is on its way, or after it failed, there is no slice to draw — the national
@@ -417,7 +436,8 @@ function ViewOverview({ families, summary, database, conventions }) {
               const semFatias = selecionados === 0
                 ? 'Nenhum produto selecionado nos filtros.'
                 : (fora.rebanho || []).length === selecionados ? soRebanho
-                : 'Os produtos selecionados não têm valor registrado'
+                : (filtered.basketNarrows ? 'Os produtos selecionados' : 'Os produtos do banco')
+                  + ' não têm valor registrado'
                   + (filtered.productUfRequested ? ' nas UFs escolhidas' : '') + ' no período.';
               return (
                 <>
@@ -427,7 +447,9 @@ function ViewOverview({ families, summary, database, conventions }) {
                     ? aviso(porUf.texto)
                     : compAno == null && filtered.topProducts.length === 0
                       ? aviso(semFatias)
-                      : composicao(filtered.topProducts, fora, compAno, semFatiaNoAno(fora, compAno))}
+                      : composicao(filtered.topProducts, fora, compAno,
+                        semFatiaNoAno(fora, compAno), '',
+                        filtered.productUfRequested ? window.naUfEscolhida(summary) : '')}
                   {porUf && porUf.estado === 'nacional' && (
                     <window.NotApplicableNote note={{ porUf: porUf.texto }} />
                   )}
@@ -462,7 +484,7 @@ function ViewOverview({ families, summary, database, conventions }) {
             // No slice because no product of value has a row there: the recorte's municípios
             // record only the herd. "A cesta só tem efetivo de rebanho" would be false.
             const vazioRecorte = linhas.length ? semFatiaNoAno(fora, r.year)
-              : `Os municípios do recorte não registram em ${r.year} nenhum produto da cesta com valor monetário.`;
+              : `Os municípios do recorte não registram em ${r.year} nenhum produto${daCesta} com valor monetário.`;
             return (
               <>
                 <window.SectionHeader
@@ -477,7 +499,7 @@ function ViewOverview({ families, summary, database, conventions }) {
                   : r.loading ? aviso('Carregando a composição dos municípios do recorte…')
                   : r.unavailable ? aviso('Este banco não tem a composição por produto abaixo da UF.')
                   : r.products.length === 0
-                    ? aviso('Os municípios do recorte não registram nenhum produto da cesta no período.')
+                    ? aviso(`Os municípios do recorte não registram nenhum produto${daCesta} no período.`)
                   : linhas.length === 0 && fora.semDado.length === 0 ? aviso(soRebanho)
                   : composicao(fatias, fora, r.year, vazioRecorte, ' nos municípios do recorte')}
               </>

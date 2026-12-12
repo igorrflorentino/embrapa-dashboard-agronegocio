@@ -288,7 +288,7 @@ _COMTRADE_METRICS = (
         "label": "Exportação mundial",
         "family": "currency",
         "unit": "US$",
-        "agg": "Total mundial do produto (todos reporters)",
+        "agg": "Total mundial do produto (todos os países declarantes)",
     },
 )
 
@@ -382,7 +382,7 @@ BANCOS: list[Banco] = [
         base_currency="USD",
         geo_level=None,
         dimensions={
-            "origin": {"label": "país reporter", "kind": "country"},
+            "origin": {"label": "país declarante", "kind": "country"},
             "dest": {"label": "país parceiro", "kind": "country"},
             "partner": {"label": "país parceiro", "kind": "country"},
             "product": {"codeLabel": "Código HS6"},
@@ -539,7 +539,7 @@ VIEW_GROUPS: list[ViewGroup] = [
     ViewGroup(
         "aggregate",
         "Análise agregada",
-        "cesta de produtos",
+        "conjunto de produtos",
         (
             View(
                 "overview",
@@ -554,8 +554,8 @@ VIEW_GROUPS: list[ViewGroup] = [
                 "Valor e volume",
                 "live",
                 exportable=True,
-                desc="Séries históricas de valor e quantidade da cesta, segregadas por "
-                "família de unidades.",
+                desc="Séries históricas de valor e quantidade dos produtos do recorte, "
+                "segregadas por família de unidades.",
             ),
             View(
                 "rebanho",
@@ -580,7 +580,8 @@ VIEW_GROUPS: list[ViewGroup] = [
                 requires=("product",),
                 exportable=True,
                 desc="Mergulho em um único produto: série de valor e quantidade, preço "
-                "médio implícito, participação na cesta e ranking de UFs.",
+                "médio implícito (valor ÷ quantidade), evolução da participação no total do "
+                "recorte e ranking histórico de UFs produtoras.",
             ),
             View(
                 "product_compare",

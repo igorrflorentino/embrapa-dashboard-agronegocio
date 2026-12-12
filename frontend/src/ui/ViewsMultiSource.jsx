@@ -53,6 +53,31 @@ const msNum = window.numBR, msPct = window.pctBR;
 // puro, sem prefixo nem sufixo. Sem isto, `'US$ ' + msNum(null)` daria "US$ —/kg".
 const msUnit = (v, pre = '', suf = '', d = 1) =>
   (Number.isFinite(v) ? pre + msNum(v, d) + suf : '—');
+// A mass with `d` decimals, except that a mass above zero never reads as zero (the rule of
+// v1.108.28, window.fmtPctSig's for a share): when `d` decimals round it to zero, it takes the
+// decimals its first significant digit needs ("0,04", never "0,0"). A measured zero stays a zero.
+// Measured on prod 2026-12-07: castanha-de-caju's extração over 1997–2025 is 16 t in GO, 17 t in
+// AM and 43 t in CE, and the KPI of those recortes wrote "extração 0,0".
+const msMassa = (v, d = 1) => {
+  const txt = msNum(v, d);
+  if (!Number.isFinite(v) || v === 0 || /[1-9]/.test(txt)) return txt;
+  return msNum(v, Math.min(20, Math.ceil(-Math.log10(Math.abs(v)))));
+};
+// An export coefficient (`coefPct`, already a percentage: pctBR's unit) with `d` decimals, through
+// window.fmtPctPart (v1.108.53): one above zero never reads as zero, since below 1% it keeps the
+// first significant digit (window.fmtPctSig's rule), and one short of 100% never reads as the
+// whole (window.fmtPctCum's). From 100% on it is msPct, which separates the thousands: a
+// coefficient may pass the whole (processed forms, re-exports, stock). A measured zero stays
+// "0,0%". Measured on prod 2026-12-07: carvão vegetal's ranking read "0,0%" for five UFs above
+// zero, from São Paulo (0,019%) down to Maranhão (0,0004%).
+const msCoef = (v, d = 1) => (Number.isFinite(v) && v < 100
+  ? window.fmtPctPart(v / 100, d) : msPct(v, d));
+// The same rule on the map's tiles and in its legend's ranges, in the whole percentages the map
+// writes (BrazilTileMap's `fmt`, which hands over the map's own formatter for the rest). The
+// caption used to warn that a coefficient below 0,5% reads 0 there: carvão vegetal's map wrote 0
+// on ten UFs above zero, Minas Gerais (0,08%) among them.
+const coefNoMapa = (v, doMapa) => (Number.isFinite(v) && v < 100
+  ? window.fmtPctPart(v / 100, 0).slice(0, -1) : doMapa(v));
 
 // ── (1) Export coefficient ──────────────────────────────────────────────────
 
@@ -72,6 +97,10 @@ const METADES = [
   { lado: 'pevs', id: 'productionExtractive', pesquisa: 'PEVS', color: 'var(--viz-2)' },
   { lado: 'pam', id: 'productionCrop', pesquisa: 'PAM', color: 'var(--viz-6)' },
 ];
+// The color of each table in the composition (v1.108.53): the extração (289) keeps the PEVS
+// half's and the lavoura (5457) the PAM half's, so an agrupamento with one table per survey draws
+// as before; the silvicultura (291) takes its own. Any other table takes its survey's.
+const COR_DA_TABELA = { 289: 'var(--viz-2)', 291: 'var(--viz-3)', 5457: 'var(--viz-6)' };
 
 // One table's name. A survey's token ('pevs'/'pam') arrives when a code of the agrupamento has
 // rows in no table: the PAM has one table, so it is that table; the PEVS has two, and only the
@@ -94,8 +123,11 @@ function metadesDaProducao(sideTables) {
   const ladoDe = (t) => METADES.map((m) => m.lado)
     .find((l) => (lados[l] || []).includes(String(t)));
   return {
-    metades: METADES.filter((m) => (lados[m.lado] || []).length)
-      .map((m) => ({ ...m, nomes: lados[m.lado].map((t) => nomeDaTabela(t, m.lado)) })),
+    metades: METADES.filter((m) => (lados[m.lado] || []).length).map((m) => ({
+      ...m,
+      tabelas: lados[m.lado].map(String),
+      nomes: lados[m.lado].map((t) => nomeDaTabela(t, m.lado)),
+    })),
     nome: (t) => nomeDaTabela(t, ladoDe(t)),
   };
 }
@@ -116,6 +148,28 @@ const temReais = (m) => m.nomes.some((n) => n.real);
 const naPesquisa = (m) => (temReais(m)
   ? <>{reaisDa(m, 'a')} na <strong>{m.pesquisa}</strong></>
   : <>a <strong>{m.pesquisa}</strong></>);
+
+// The composition's slices (v1.108.53): one per TABLE of the halves, the PEVS's before the PAM's,
+// each with its table's name and color, its figure read from `productionByTable`. Carvão
+// vegetal's PEVS half is its extração (289) and its silvicultura (291), drawn apart; an
+// agrupamento with one table per survey gets the slices its halves were, in name, color and
+// figure (the server sums a survey's only table as it sums the half, to the last bit). Without
+// the field (a server before it) the slices are the halves, as before. `artigo` is the name the
+// title writes after "vem da", which for a half of two tables carries the article of the second
+// ("extração e da silvicultura").
+function fatiasDaComposicao(metades, porTabela) {
+  if (!porTabela) {
+    return metades.map((m) => ({
+      id: m.id, label: rotuloDa(m), color: m.color, curto: curtoDa(m), artigo: curtoDa(m, 'da '),
+      valor: (u) => u[m.id],
+    }));
+  }
+  return metades.flatMap((m) => m.tabelas.map((t, i) => ({
+    id: `t${t}`, label: m.nomes[i].label, color: COR_DA_TABELA[t] || m.color,
+    curto: m.nomes[i].short, artigo: m.nomes[i].short,
+    valor: (u) => (u.productionByTable || {})[t] ?? null,
+  })));
+}
 
 // The composition card's legend: how the halves add up, or that there is one.
 function LegendaDaComposicao({ metades }) {
@@ -254,7 +308,10 @@ function AnosForaDoCoeficiente({ anos, janela, nome, semOperacao, recorte }) {
 // cumulative figures (açaí: from 2018). One sentence says so, so that a series that starts in
 // 2018 is read for what it is, and the recorte's figure is not taken for another than the
 // map's. With no production over the window there is no coefficient, and it says that too.
-function AnosDoPais({ serie, janela, nacional, plural }) {
+// Under COMEX's single zero rule (data contract §3.9) the series also skips the years in which
+// the country exported the agrupamento only under codes the Curadoria hid (`ocultos`, the
+// server's `countryHiddenCodeYears`: carvão vegetal, 2008–2017), and one more sentence names them.
+function AnosDoPais({ serie, janela, nacional, plural, ocultos }) {
   if (!serie || !serie.length) return null;
   const a = serie[0].y;
   const b = serie[serie.length - 1].y;
@@ -287,9 +344,16 @@ function AnosDoPais({ serie, janela, nacional, plural }) {
         : 'Nesse período esta UF não produziu nem exportou nada: não há coeficiente.';
     }
   }
+  let fora = null;
+  if (ocultos && ocultos.length) {
+    const um = ocultos.length === 1;
+    fora = `Em ${window.faixasAnosBR(ocultos)} o país só exportou códigos do agrupamento que a `
+      + `Curadoria marcou como indisponíveis, e ${um ? 'esse ano fica' : 'esses anos ficam'} `
+      + 'fora da série.';
+  }
   return (
     <p className="caption coef-anos-pais" style={{ padding: '10px 4px 2px' }}>
-      {cobre}{semProducao ? ` ${semProducao}` : ''}
+      {cobre}{fora ? ` ${fora}` : ''}{semProducao ? ` ${semProducao}` : ''}
     </p>
   );
 }
@@ -301,15 +365,18 @@ function AnosDoPais({ serie, janela, nacional, plural }) {
 // em …"). Each year is 0% over a production above zero, a gap over a production of zero
 // (0 ÷ 0), and refused where the production is incomplete and what IBGE published sums to
 // zero, which `AnosForaDoCoeficiente` names. The server decides each point; this note reads
-// `timeseries` and never re-derives it.
-function AnosSemOperacao({ anos, serie, recusados, plural }) {
+// `timeseries` and never re-derives it. "Brasil" has such years too under COMEX's single zero
+// rule (data contract §3.9): a year of the agrupamento's period in which the country exported
+// none of its codes (`recorte` false).
+function AnosSemOperacao({ anos, serie, recusados, plural, recorte = true }) {
   if (!anos || !anos.length) return null;
   const v = new Map((serie || []).map((p) => [p.y, p.v]));
   const fora = new Set((recusados || []).map((p) => p.y));
   const zero = anos.filter((y) => v.get(y) === 0);
   const lacuna = anos.filter((y) => v.get(y) == null && !fora.has(y));
   const um = anos.length === 1;
-  const quem = plural ? 'as UFs do recorte não exportaram' : 'esta UF não exportou';
+  const quem = !recorte ? 'o país não exportou'
+    : plural ? 'as UFs do recorte não exportaram' : 'esta UF não exportou';
   const partes = [];
   if (zero.length) {
     let quais = `em ${window.faixasAnosBR(zero)}`;
@@ -353,6 +420,27 @@ function AnosExportacaoSemProducao({ anos, recorte, plural }) {
       <strong>Exportação sem produção em {window.faixasAnosBR(anos)}</strong>:{' '}
       {um ? 'nesse ano' : 'nesses anos'} {quem} algum código do agrupamento, mas a produção que
       o IBGE publicou {para} é zero. Exportação dividida por produção zero não é coeficiente:{' '}
+      {um ? 'esse ano fica' : 'esses anos ficam'} como lacuna no gráfico.
+    </p>
+  );
+}
+
+// The years the guard of COMEX's single zero rule keeps as gaps (data contract §3.9, decided
+// 2026-12-07): the scope exported the agrupamento only under codes the Curadoria hid. The source
+// registered those operations, the pre-aggregated tables do not carry them, and a 0% would deny
+// them, so the year is a gap, and a gap is never silent. The server lists the years
+// (`hiddenCodeYears`): carvão vegetal 2008–2017 in "Brasil", every export under the hidden
+// 44029000, and the years of the UFs that exported carvão only under it.
+function AnosComCodigoIndisponivel({ anos, recorte, plural }) {
+  if (!anos || !anos.length) return null;
+  const um = anos.length === 1;
+  let quem = 'o país só exportou';
+  if (recorte) quem = plural ? 'as UFs do recorte só exportaram' : 'esta UF só exportou';
+  return (
+    <p className="caption coef-codigo-indisponivel" style={{ padding: '10px 4px 2px' }}>
+      <strong>Exportação só em código indisponível em {window.faixasAnosBR(anos)}</strong>:{' '}
+      {um ? 'nesse ano' : 'nesses anos'} {quem} códigos do agrupamento que a Curadoria marcou
+      como indisponíveis, e o painel não soma essas operações. Um zero as negaria:{' '}
       {um ? 'esse ano fica' : 'esses anos ficam'} como lacuna no gráfico.
     </p>
   );
@@ -475,20 +563,26 @@ function ViewExportCoef() {
   // (v1.108.41). Without the server's count (an app from before it), the UFs with production
   // in their row, as before.
   const nUfs = Number.isFinite(nat.ufs) ? nat.ufs : comProducao.length;
-  // The halves this agrupamento has, named by their tables (v1.108.41): the composition draws
-  // only those, and the KPI splits the production between two or says which one it is.
+  // The halves this agrupamento has, named by their tables (v1.108.41), and the composition's
+  // slices, one per table where the server splits the production by table (v1.108.53): the
+  // chart draws them, and the KPI and the title count them. The legend and the map's caption
+  // keep counting halves: they speak of what IBGE measures in each survey.
   const { metades, nome } = metadesDaProducao(data.sideTables);
-  const composicao = metades.map((m) => ({ id: m.id, label: rotuloDa(m), color: m.color }));
+  const fatias = fatiasDaComposicao(metades, 'productionByTable' in nat);
+  const composicao = fatias.map((f) => ({ id: f.id, label: f.label, color: f.color }));
   // As 12 maiores produtoras, para a barra empilhada caber e ainda contar a história.
   const composicaoRows = comProducao.slice()
     .sort((a, b) => b.production - a.production)
-    .slice(0, 12);
-  const subProducao = metades.length > 1
-    ? `${metades.map((m) => `${curtoDa(m)} ${msNum(nat[m.id], 1)}`).join(' · ')} mil t`
-    : `${nUfs} ${nUfs === 1 ? 'UF' : 'UFs'} · só ${curtoDa(metades[0])}`;
-  const tituloComposicao = metades.length > 1
-    ? `Quanto vem da ${curtoDa(metades[0], 'da ')} e quanto vem da ${curtoDa(metades[1], 'da ')}`
-    : `Toda a produção vem da ${curtoDa(metades[0], 'da ')}`;
+    .slice(0, 12)
+    .map((u) => ({ ...u, ...Object.fromEntries(fatias.map((f) => [f.id, f.valor(u)])) }));
+  // A slice of zero is a measured zero, written 0 (carvão vegetal's silvicultura in AP), and one
+  // above zero never reads 0 (msMassa).
+  const subProducao = fatias.length > 1
+    ? `${fatias.map((f) => `${f.curto} ${msMassa(f.valor(nat), 1)}`).join(' · ')} mil t`
+    : `${nUfs} ${nUfs === 1 ? 'UF' : 'UFs'} · só ${fatias[0].curto}`;
+  const tituloComposicao = fatias.length > 1
+    ? window.listaComE(fatias.map((f, i) => `${i ? 'quanto' : 'Quanto'} vem da ${f.artigo}`))
+    : `Toda a produção vem da ${fatias[0].artigo}`;
   // Two spans, never hardcoded ("1997–2024"). The chart covers the series; the KPI, the map,
   // the composition and the ranking are CUMULATIVE over `data.window`, which the server
   // chooses (v1.108.41): it stops before a year in which a production code of the
@@ -525,8 +619,8 @@ function ViewExportCoef() {
               O coeficiente de exportação compara <strong>massa produzida</strong> (IBGE, em mil t)
               com <strong>peso exportado</strong> (MDIC, em kg) — uma razão só faz sentido para
               agrupamentos de família <strong>massa</strong>. A seleção atual inclui agrupamento de
-              volume (m³) ou cesta mista, para a qual a razão não é interpretável. Escolha um
-              agrupamento de massa para ver o indicador.
+              volume (m³) ou que mistura famílias de unidade, para o qual a razão não é
+              interpretável. Escolha um agrupamento de massa para ver o indicador.
             </p>
           )}
         </div>
@@ -542,19 +636,19 @@ function ViewExportCoef() {
 
       <div className="kpi-row">
         <window.KpiCardSpark label={uf ? `Coeficiente · ${uf}` : 'Coeficiente nacional'}
-          value={data.national.coefPct == null || recorteAbaixoDoPiso ? '—' : msPct(data.national.coefPct)}
+          value={data.national.coefPct == null || recorteAbaixoDoPiso ? '—' : msCoef(data.national.coefPct)}
           sub={recorteAbaixoDoPiso
             ? `acumulado ${coefWindow} · produção pequena demais para a fração representar `
               + (estados.length > 1 ? 'o recorte' : 'a UF')
             : `acumulado ${coefWindow} · do produzido vai p/ exportação`} />
         <window.KpiCardSpark label="UF mais exportadora" value={top?.uf || '—'}
-          sub={top ? `${msPct(top.coefPct)} da produção` : semPrimeiraUF({
+          sub={top ? `${msCoef(top.coefPct)} da produção` : semPrimeiraUF({
             uf,
             fora: data.byUf.filter((u) => (u.missing || []).length).length,
             abaixo: floor.dropped.length,
           })} />
         {ranked.length > 1
-          ? <window.KpiCardSpark label="UF mais interna" value={bottom?.uf || '—'} sub={bottom?.coefPct == null ? '—' : `${msPct(bottom.coefPct)} exportado`} />
+          ? <window.KpiCardSpark label="UF mais interna" value={bottom?.uf || '—'} sub={bottom?.coefPct == null ? '—' : `${msCoef(bottom.coefPct)} exportado`} />
           : <window.KpiCardSpark label="UF mais interna" value="—"
               sub={semSegundaUF({
                 uf, nUfs, umNoRanking: ranked.length === 1,
@@ -569,17 +663,20 @@ function ViewExportCoef() {
             and the sub says why. */}
         <window.KpiCardSpark
           label="Produção considerada"
-          value={msUnit(nat.production, '', ' mil t', 0)}
+          value={Number.isFinite(nat.production) ? `${msMassa(nat.production, 0)} mil t` : '—'}
           sub={nat.production === null ? 'incompleta · falta uma das quantidades' : subProducao} />
       </div>
 
       {paisNoRecorte && (
         <AnosDoPais serie={data.timeseries} janela={data.window} nacional={nat}
-          plural={estados.length > 1} />
+          plural={estados.length > 1} ocultos={data.countryHiddenCodeYears} />
       )}
       <AnosSemOperacao anos={data.noOperationYears} serie={data.timeseries}
-        recusados={data.incompleteYears} plural={estados.length > 1} />
+        recusados={data.incompleteYears} plural={estados.length > 1}
+        recorte={estados.length > 0} />
       <AnosExportacaoSemProducao anos={data.exportsWithoutProductionYears}
+        recorte={estados.length > 0} plural={estados.length > 1} />
+      <AnosComCodigoIndisponivel anos={data.hiddenCodeYears}
         recorte={estados.length > 0} plural={estados.length > 1} />
       <AnosForaDoCoeficiente anos={data.incompleteYears} janela={data.window} nome={nome}
         semOperacao={data.noOperationYears} recorte={estados.length > 0} />
@@ -589,7 +686,7 @@ function ViewExportCoef() {
       <window.MaterialityFloorNote
         dropped={floor.dropped}
         valueKey="production"
-        fmt={(v) => msNum(v, v < 1 ? 3 : 1) + ' mil t'}
+        fmt={(v) => msMassa(v, v < 1 ? 3 : 1) + ' mil t'}
         floor={window.PRODUCAO_FLOOR}
         floorRel={Number.isFinite(floor.total) ? floor.total * window.PRODUCAO_FLOOR.minShare : null}
         titulo="Fora do ranking por produção"
@@ -618,14 +715,13 @@ function ViewExportCoef() {
             ...u,
             coefPct: comparavel.has(u.uf) || u.coefPct === 0 ? u.coefPct : null,
           }))}
-          valueKey="coefPct" label="% exportado" />
+          valueKey="coefPct" label="% exportado" fmt={coefNoMapa} />
         <p className="caption" style={{ padding: '10px 4px 2px' }}>
           O coeficiente compara o <strong>peso exportado</strong> (MDIC) com a{' '}
           <strong>massa produzida</strong> (IBGE) dos mesmos produtos
           <SomaNoMapa metades={metades} />. Pode passar
           de <strong>100%</strong> quando o estado exporta formas processadas, reexporta
-          ou usa estoque de anos anteriores — não é erro. No mapa, valores abaixo de 0,5%
-          aparecem arredondados como 0.
+          ou usa estoque de anos anteriores — não é erro.
         </p>
       </div>
 
@@ -656,9 +752,9 @@ function ViewExportCoef() {
               {ranked.slice(0, 10).map(u => (
                 <tr key={u.uf}>
                   <td>{u.name} <small style={{ color: 'var(--fg-3)' }}>{u.uf}</small></td>
-                  <td className="num tnum">{msNum(u.production, 1)}</td>
-                  <td className="num tnum">{msNum(u.exportV, 1)}</td>
-                  <td className="num tnum" style={{ color: 'var(--embrapa-green-darker)', fontWeight: 600 }}>{msPct(u.coefPct)}</td>
+                  <td className="num tnum">{msMassa(u.production, 1)}</td>
+                  <td className="num tnum">{msMassa(u.exportV, 1)}</td>
+                  <td className="num tnum" style={{ color: 'var(--embrapa-green-darker)', fontWeight: 600 }}>{msCoef(u.coefPct)}</td>
                 </tr>
               ))}
             </tbody>
@@ -738,8 +834,8 @@ function ViewPriceSpread() {
           <p className="caption" style={{ padding: '16px 4px' }}>
             O preço na porteira deriva de <strong>valor ÷ massa</strong> (IBGE) e o preço FOB de
             <strong> valor ÷ peso</strong> (MDIC), em US$/kg — só interpretáveis para agrupamentos de
-            família <strong>massa</strong>. A seleção atual inclui agrupamento de volume (m³) ou cesta
-            mista. Escolha um agrupamento de massa para ver a diferença de preço.
+            família <strong>massa</strong>. A seleção atual inclui agrupamento de volume (m³) ou que
+            mistura famílias de unidade. Escolha um agrupamento de massa para ver a diferença de preço.
           </p>
         </div>
       </>

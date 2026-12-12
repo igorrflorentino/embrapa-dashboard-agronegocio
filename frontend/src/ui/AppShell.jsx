@@ -331,7 +331,7 @@ function AppShell({
   for (const [rotulo, chip] of [
     ['Origem', _trade.origem],
     ['Fluxo', _trade.flow], ['Regime', _trade.regime], ['Mercado', _trade.mercado],
-    ['Reporter', _trade.reporter], ['Parceiro', _trade.parceiro],
+    ['País declarante', _trade.reporter], ['Parceiro', _trade.parceiro],
   ]) {
     if (chip && chip.narrowed) scopeBits.push(`${rotulo}: ${chip.label}`);
   }

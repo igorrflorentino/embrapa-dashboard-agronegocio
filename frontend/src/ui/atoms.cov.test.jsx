@@ -360,13 +360,38 @@ describe('UnitFamily', () => {
   });
 
   it('UnitFamilyBanner renders the mixed-basket banner for >1 family', () => {
-    const { container } = render(h(window.UnitFamilyBanner, { families: ['mass', 'volume'] }));
+    const { container } = render(h(window.UnitFamilyBanner, { families: ['mass', 'volume'], comCesta: true }));
     expect(container.querySelector('.ufam-banner.mixed')).toBeTruthy();
     expect(container.textContent).toContain('Cesta mista');
     // No static unit in parentheses — just the family names.
     expect(container.textContent).toContain('Massa + Volume');
     expect(container.textContent).not.toContain('(t)');
     expect(container.textContent).not.toContain('(m³)');
+  });
+
+  // With no basket the families are the whole banco's (familiesInBasket(null, …)), and until
+  // 2026-12-12 the banner said "Cesta mista" and "Todos os produtos da cesta…" all the same: PEVS
+  // opened on a basket nobody chose. `comCesta` is the view's filtered.basketNarrows.
+  it.each([
+    [['mass', 'volume'], false, 'Famílias de unidades', 'Quantidades de famílias diferentes'],
+    [['mass'], false, 'Família de unidades',
+      'Todos os produtos do banco compartilham a mesma família de unidade; as quantidades são somáveis.'],
+    [['count'], false, 'Família de unidades', 'Todos os produtos do banco são contagens.'],
+    [['mass'], true, 'Família de unidades',
+      'Todos os produtos da cesta compartilham a mesma família de unidade; as quantidades são somáveis.'],
+    [['count'], true, 'Família de unidades', 'Todos os produtos da cesta são contagens.'],
+  ])('UnitFamilyBanner %j with comCesta=%s: “%s”', (families, comCesta, rotulo, frase) => {
+    window.UNIT_FAMILIES = { ...UNIT_FAMILIES, count: { id: 'count', label: 'Contagem', unit: 'un' } };
+    const { container } = render(h(window.UnitFamilyBanner, { families, comCesta }));
+    expect(container.querySelector('.ufam-label').textContent).toBe(rotulo);
+    expect(container.textContent).toContain(frase);
+    if (!comCesta) expect(container.textContent).not.toMatch(/\bcesta\b/i);
+    window.UNIT_FAMILIES = UNIT_FAMILIES;
+  });
+
+  it('UnitFamilyBanner with no comCesta prop is the no-basket banner (a caller that forgets it names none)', () => {
+    const { container } = render(h(window.UnitFamilyBanner, { families: ['mass', 'volume'] }));
+    expect(container.querySelector('.ufam-label').textContent).toBe('Famílias de unidades');
   });
 
   it('UnitFamilyBanner renders nothing with no families', () => {

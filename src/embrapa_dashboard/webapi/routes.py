@@ -1153,9 +1153,10 @@ def partners():
 @api.get("/monthly")
 def monthly():
     """Monthly seasonality, COMEX only (basket + year window via
-    ``codes``/``y0``/``y1``). The seasonality mart collapses UF away, so the UF
-    (``states``) filter does not apply here — the frontend surfaces that honestly.
-    currency+correction pick the value column server-side, same as /snapshot."""
+    ``codes``/``y0``/``y1``). The seasonality mart keeps the origin UF in its grain, so the
+    UF (``states``) selection narrows the profile to those states. currency+correction pick
+    the value column server-side, same as /snapshot. COMEX follows the single zero rule
+    (``seam._monthly_census``; data contract §4.3)."""
     banco = request.args.get("banco", "")
     conv, err = _conversion_or_400()
     if err:
@@ -1170,6 +1171,7 @@ def monthly():
             value_column=payload.get("value_column"),
             value_label=payload.get("value_label"),
             price_base=payload.get("price_base"),
+            census=payload.get("census"),
         )
     )
 

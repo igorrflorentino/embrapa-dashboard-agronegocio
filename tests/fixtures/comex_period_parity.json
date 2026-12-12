@@ -1,0 +1,183 @@
+{
+  "_doc": [
+    "The single zero rule of COMEX (data contract §3.9), held to the same answers in its two halves:",
+    "src/embrapa_dashboard/webapi/comex_period.py (tests/test_comex_period.py) and",
+    "frontend/src/data/comexPeriod.js (frontend/src/data/comexPeriod.test.js).",
+    "codePeriods and hiddenCells are in the shape the snapshot serves them (comex_period.payload).",
+    "Cells are [year, origin] pairs and every expected list is sorted. A null 'codes' sums the whole",
+    "banco; a null 'flow' is both flows. The codes echo real ones (carvão vegetal, castanha-de-caju,",
+    "arroz), the years are made up."
+  ],
+  "codePeriods": {
+    "08013100": [1997, 2003],
+    "08013200": [2006, 2026],
+    "10063021": [1997, 2026],
+    "44021000": [2007, 2026]
+  },
+  "hiddenCells": {
+    "": {"codes": [], "hidden": ["99999999"], "export": [[2001, "ZN"]], "import": []},
+    "arroz": {"codes": ["10063021"], "hidden": ["10061091"], "export": [], "import": [[1999, "RS"]]},
+    "carvao": {
+      "codes": ["44021000"],
+      "hidden": ["44029000"],
+      "export": [[2008, "AL"], [2010, "ND"], [2010, "PA"]],
+      "import": [[2012, "SP"]]
+    }
+  },
+  "periodYears": [
+    {
+      "case": "the union of two spans leaves the hole between them out",
+      "codes": ["08013100", "08013200"],
+      "expect": [1997, 1998, 1999, 2000, 2001, 2002, 2003, 2006, 2007, 2008, 2009, 2010, 2011,
+        2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]
+    },
+    {
+      "case": "no code filter is every code of the banco",
+      "codes": null,
+      "expect": [1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009,
+        2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024,
+        2025, 2026]
+    },
+    {
+      "case": "an empty code list is no filter either",
+      "codes": [],
+      "expect": [1997, 1998, 1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009,
+        2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024,
+        2025, 2026]
+    },
+    {
+      "case": "a code with no period adds nothing",
+      "codes": ["00000000"],
+      "expect": []
+    },
+    {
+      "case": "a code with no period beside one that has it",
+      "codes": ["44021000", "00000000"],
+      "expect": [2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019,
+        2020, 2021, 2022, 2023, 2024, 2025, 2026]
+    }
+  ],
+  "guardedCells": [
+    {
+      "case": "a visible code touches its agrupamento; one flow",
+      "codes": ["44021000"], "flow": "export",
+      "expect": [[2008, "AL"], [2010, "ND"], [2010, "PA"]]
+    },
+    {
+      "case": "'all' is both flows",
+      "codes": ["44021000"], "flow": "all",
+      "expect": [[2008, "AL"], [2010, "ND"], [2010, "PA"], [2012, "SP"]]
+    },
+    {
+      "case": "a null flow is both flows",
+      "codes": ["44021000"], "flow": null,
+      "expect": [[2008, "AL"], [2010, "ND"], [2010, "PA"], [2012, "SP"]]
+    },
+    {
+      "case": "a code of no agrupamento with a hidden code touches nothing",
+      "codes": ["08013100"], "flow": null,
+      "expect": []
+    },
+    {
+      "case": "the whole banco touches every agrupamento",
+      "codes": null, "flow": "import",
+      "expect": [[1999, "RS"], [2012, "SP"]]
+    },
+    {
+      "case": "the whole banco touches the hidden code with no agrupamento too",
+      "codes": null, "flow": "export",
+      "expect": [[2001, "ZN"], [2008, "AL"], [2010, "ND"], [2010, "PA"]]
+    },
+    {
+      "case": "the hidden code itself touches its agrupamento",
+      "codes": ["44029000"], "flow": "export",
+      "expect": [[2008, "AL"], [2010, "ND"], [2010, "PA"]]
+    },
+    {
+      "case": "an empty code list and an empty flow: everything",
+      "codes": [], "flow": "",
+      "expect": [[1999, "RS"], [2001, "ZN"], [2008, "AL"], [2010, "ND"], [2010, "PA"], [2012, "SP"]]
+    }
+  ],
+  "guardedYears": [
+    {
+      "case": "the years of the guarded cells among the selected UFs",
+      "codes": ["44021000"], "flow": "export", "ufCodes": ["PA", "AL"],
+      "expect": [2008, 2010]
+    },
+    {
+      "case": "no guarded cell among the selected UFs",
+      "codes": ["44021000"], "flow": "export", "ufCodes": ["SP"],
+      "expect": []
+    },
+    {
+      "case": "no UF selected is any origin, the pseudo-origins included",
+      "codes": ["44021000"], "flow": "export", "ufCodes": [],
+      "expect": [2008, 2010]
+    },
+    {
+      "case": "the other flow's cell",
+      "codes": ["44021000"], "flow": "all", "ufCodes": ["SP"],
+      "expect": [2012]
+    },
+    {
+      "case": "a pseudo-origin selected on its own",
+      "codes": null, "flow": "export", "ufCodes": ["ZN"],
+      "expect": [2001]
+    }
+  ],
+  "zeroYears": [
+    {
+      "case": "nationally, the guarded years stay gaps and the year with no row is 0",
+      "rule": true, "codes": ["44021000"], "flow": "export",
+      "withRows": [2007, 2009, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021,
+        2022, 2023, 2024, 2025],
+      "y0": 2005, "y1": 2026, "ufCodes": [],
+      "expect": [2026]
+    },
+    {
+      "case": "in a UF the hidden code never reached, those years are 0",
+      "rule": true, "codes": ["44021000"], "flow": "export",
+      "withRows": [2007, 2009, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021,
+        2022, 2023, 2024, 2025],
+      "y0": 2005, "y1": 2026, "ufCodes": ["SP"],
+      "expect": [2008, 2010, 2026]
+    },
+    {
+      "case": "the window cuts the period, and the hole between two spans stays out",
+      "rule": true, "codes": ["08013100", "08013200"], "flow": "export",
+      "withRows": [1997, 1998, 1999, 2001, 2002, 2003],
+      "y0": 1999, "y1": 2007, "ufCodes": [],
+      "expect": [2000, 2006, 2007]
+    },
+    {
+      "case": "the whole banco in one flow, guarded by every agrupamento",
+      "rule": true, "codes": null, "flow": "import",
+      "withRows": [1997, 1998, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010,
+        2011, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2021, 2022, 2023, 2024, 2025, 2026],
+      "y0": null, "y1": null, "ufCodes": [],
+      "expect": [2020]
+    },
+    {
+      "case": "a recorte of one UF, guarded in the year its hidden code operated there",
+      "rule": true, "codes": ["10063021"], "flow": "import",
+      "withRows": [],
+      "y0": 1998, "y1": 2000, "ufCodes": ["RS"],
+      "expect": [1998, 2000]
+    },
+    {
+      "case": "a window past the end of the period: after the last row, no zero",
+      "rule": true, "codes": ["44021000"], "flow": "export",
+      "withRows": [],
+      "y0": 2025, "y1": 2030, "ufCodes": [],
+      "expect": [2025, 2026]
+    },
+    {
+      "case": "without the rule, no zero at all",
+      "rule": false, "codes": ["44021000"], "flow": "export",
+      "withRows": [],
+      "y0": null, "y1": null, "ufCodes": [],
+      "expect": []
+    }
+  ]
+}

@@ -94,6 +94,28 @@ def _no_live_comex_gap_lookup(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_live_comex_zero_rule(monkeypatch):
+    """No test may reach BigQuery through the two readers of the COMEX zero rule.
+
+    `seam.snapshot`, the Sazonalidade, the Valor agregado, the Cruzamento entre fontes and the
+    cross-source views behind `seam_base._xyear` all ask for the code periods and the hidden
+    cells, where the seam tests stub only the readers they know. Here both FAIL, which is the
+    rule's own fallback (`comex_period.load` returns None): every existing test keeps reading
+    COMEX as before the rule. A test of the rule stubs the two readers itself.
+    """
+    try:
+        from embrapa_dashboard.serving import gateway
+    except ImportError:  # the webapi extra (flask-caching) is not installed
+        return
+
+    def _sem_bigquery(*_a, **_k):
+        raise RuntimeError("tests never read the COMEX zero rule from BigQuery")
+
+    monkeypatch.setattr(gateway, "fetch_comex_code_periods", _sem_bigquery)
+    monkeypatch.setattr(gateway, "fetch_comex_hidden_cells", _sem_bigquery)
+
+
+@pytest.fixture(autouse=True)
 def _no_live_currency_eras(monkeypatch, request):
     """`seam.snapshot` must not reach BigQuery for the currency-reform boundaries.
 

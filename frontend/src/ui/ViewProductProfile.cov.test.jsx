@@ -213,11 +213,12 @@ describe('ViewProductProfile — flow product render', () => {
     expect(chips.some((t) => t.includes('Açaí'))).toBe(true);
     expect(chips.some((t) => t.includes('Castanha'))).toBe(true);
 
-    // Flow KPI strip: Valor + Quantidade + Preço médio implícito + Participação.
+    // Flow KPI strip: Valor + Quantidade + Preço médio implícito + Participação. The fixture
+    // selects every product it has, so no basket was chosen: the share is in the value total.
     const kpiLabels = [...container.querySelectorAll('.kpi-label')].map((e) => e.textContent);
     expect(kpiLabels.some((l) => l.includes('Valor'))).toBe(true);
     expect(kpiLabels.some((l) => l.includes('Preço médio implícito'))).toBe(true);
-    expect(kpiLabels.some((l) => l.includes('Participação na cesta'))).toBe(true);
+    expect(kpiLabels.some((l) => l.includes('Participação no valor total'))).toBe(true);
 
     // The ficha técnica uses the banco's code label, and names the unit as the source
     // publishes it (v1.108.19), not the family's base "t (toneladas)".
@@ -449,5 +450,39 @@ describe('ViewProductProfile — under a UF subset the series are the UFs’ own
     const notas = [...c.querySelectorAll('.na-note')].map((n) => n.textContent).join(' ');
     expect(notas).toContain('O recorte territorial abaixo da UF não se aplica a esta perspectiva');
     expect(notas).toContain('Carregando as séries por produto das UFs escolhidas…');
+  });
+});
+
+describe('ViewProductProfile — the product it opens on', () => {
+  // The code the UF ranking is asked for is the product the screen opened on.
+  const abreEm = (allProductTS, selectedProducts) => {
+    stubGlobals({ ...FLOW_FIXTURE, allProductTS, selectedProducts });
+    stubFetch([]);
+    render(
+      <ViewProductProfile families={['mass']} database="mdic_comex" conventions={CONV}
+                          summary={{ startDate: '2019-01-01', endDate: '2020-12-31' }} />
+    );
+    return global.fetch.mock.calls[0][0];
+  };
+  const zeroDaRegra = (y) => ({ y, v: 0, q: 0, rows: 0, noRow: true });
+
+  it('the largest by its last point, COMEX\'s rule zero counting, never by an earlier row', () => {
+    // P1 was last recorded in 2019, at 9; the rule wrote its 2020, the end of its period, at 0.
+    // P2 has a row in 2020, at 3. By the latest point with a row the screen opened on P1: ES,
+    // import, on Milho em grão by its 2016 value instead of 10063021, the largest of 2026
+    // (measured 2026-12-12).
+    expect(abreEm({
+      P1: [{ y: 2019, v: 9, q: 100 }, zeroDaRegra(2020)],
+      P2: [{ y: 2019, v: 2, q: 50 }, { y: 2020, v: 3, q: 70 }],
+    }, ['P1', 'P2'])).toContain('code=P2');
+  });
+
+  it('every product at zero in the last point: the largest latest point with a row', () => {
+    // Both end at the rule's zero of 2020: P2 was last recorded at 2, P1 at 5. With no tiebreak
+    // the order is the basket's, and the screen opened on P2.
+    expect(abreEm({
+      P2: [{ y: 2019, v: 2, q: 50 }, zeroDaRegra(2020)],
+      P1: [{ y: 2018, v: 5, q: 90 }, zeroDaRegra(2019), zeroDaRegra(2020)],
+    }, ['P2', 'P1'])).toContain('code=P1');
   });
 });

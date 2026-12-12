@@ -1380,7 +1380,7 @@ describe('citação — o eixo comércio faz parte do recorte', () => {
   it('nomeia reporter e parceiro — as facetas que DEFINEM o recorte', () => {
     const { container } = render(<AppShell {...tradeProps({ reporters: ['BRA'], partners: ['CHN'] })} />);
     const txt = openAndPick(container, 'Consulta detalhada');
-    expect(txt).toContain('Reporter: Brasil');
+    expect(txt).toContain('País declarante: Brasil');
     expect(txt).toContain('Parceiro: China');
   });
 
@@ -1410,7 +1410,7 @@ describe('citação — o eixo comércio faz parte do recorte', () => {
       <AppShell {...tradeProps({ geo: 'Não se aplica', geoApplies: false, reporters: ['BRA'] })} />);
     const txt = openAndPick(container, 'Consulta detalhada');
     expect(txt).not.toContain('Território');
-    expect(txt).toContain('Reporter: Brasil');   // o resto do recorte continua lá
+    expect(txt).toContain('País declarante: Brasil');   // o resto do recorte continua lá
   });
 
   it('declara território quando a dimensão realmente se aplica', () => {

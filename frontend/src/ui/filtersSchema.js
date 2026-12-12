@@ -272,7 +272,7 @@ window.FILTER_SCHEMAS = {
       // snapshot filter axes.
       { id: 'reporter', tier: 'specific',  type: 'multi-search',
         requires: 'partner', backed: true, serverParam: 'reporters',
-        label: 'País reporter',            column: 'reporter',
+        label: 'País declarante',          column: 'reporter',
         hint: 'País cujo comércio é analisado (quem declarou à UNSD). Padrão: Brasil.' },
       { id: 'partner',  tier: 'specific',  type: 'multi-search',
         requires: 'partner', backed: true, serverParam: 'partners',
@@ -393,6 +393,12 @@ window.labelProductRows = (rows, bancoId) => {
     return vezes[n] > 1 && sufixo ? { ...r, name: `${n} · ${sufixo}` } : r;
   });
 };
+
+// The place a sentence about the products of a UF subset names, from the selection itself
+// (summary.states): "na UF escolhida" for one UF, "nas UFs escolhidas" for several, as the
+// Rebanho says it. With ES alone, the plural named UFs nobody chose.
+window.naUfEscolhida = (summary) =>
+  (((summary && summary.states) || []).length === 1 ? ' na UF escolhida' : ' nas UFs escolhidas');
 
 // Nível de industrialização — a CURATED per-code axis (Engenharia de Atributos), offered
 // wherever codes have been classified. The 8 levels themselves live in ENRICH_LEVELS

@@ -802,3 +802,35 @@ describe('applyFilters — a selection with no product (emptySelection)', () => 
     expect(comProduto.ufData.map((u) => u.uf)).toEqual(['PA']);
   });
 });
+
+// "Na cesta" is a question about products (basketNarrows); "the basket brings its own (UF × year)
+// cube" is another (basketActive). A banco with no UF grid (UN Comtrade) has a basket and no cube,
+// and the Concentração's sentence, keyed on basketActive, read "com valor acima de zero" under a
+// basket of three. The Perfil do produto asks the same question for its "na cesta".
+describe('applyFilters — a basket narrows the products in every banco (basketNarrows)', () => {
+  it('a banco with a UF grid: a proper basket narrows, and brings its cube', () => {
+    installGlobals(makeSnapshot(), { geoCube: [] });
+    const out = window.applyFilters({ basket: ['P1', 'P2'] }, 'ibge_pevs');
+    expect(out.basketNarrows).toBe(true);
+    expect(out.basketActive).toBe(true);
+  });
+
+  it('a banco with no UF grid (UN Comtrade): the basket narrows, with no cube to ask for', () => {
+    const snap = { ...makeSnapshot(), ufData: [], ufYearly: [] };
+    installGlobals(snap);
+    window.dataStore = { get: (id) => (id === 'un_comtrade' ? snap : null) };
+    const out = window.applyFilters({ basket: ['P1', 'P2'] }, 'un_comtrade');
+    expect(out.basketNarrows).toBe(true);
+    expect(out.basketActive).toBe(false);
+  });
+
+  it('no basket, every product, none, or none of the banco: nothing narrows', () => {
+    installGlobals(makeSnapshot(), { geoCube: [] });
+    const todos = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'];
+    for (const summary of [{}, { basket: null }, { basket: todos }, { basket: [] }, { basket: ['9999'] }]) {
+      const out = window.applyFilters(summary, 'ibge_pevs');
+      expect(out.basketNarrows, JSON.stringify(summary)).toBe(false);
+      expect(out.basketActive, JSON.stringify(summary)).toBe(false);
+    }
+  });
+});

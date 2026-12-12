@@ -406,12 +406,32 @@ def _tabelas_validas_por_banco(cfg: Settings) -> dict[str, set[str]]:
     }
 
 
+def _sem_tabela_padrao(banco: str, tabela: str | None, cfg: Settings) -> str | None:
+    """Turn a single-table banco's DEFAULT table back into None before the write.
+
+    Since v1.47.1 the Cadastro reader (``gateway.fetch_produto_catalog``) fills in the default
+    table of a single-table banco (``sqlbuild.tabela_com_padrao``: ``ncm``, ``hs``,
+    ``5457``), and the screen sends the whole row back on every save. The log of those bancos
+    has always stored NULL, and the key is ``ifnull(tabela, '-')``. Storing the default would
+    open a SECOND identity for the same produto: the edit would land on it while the stored
+    row stayed current under ``'-'``, so an "unhide" would answer 200 and change nothing.
+    Refusing it, as the writer did until v1.108.54 (the rule dates from v1.35.4), failed
+    every screen edit of a COMEX, COMTRADE or PAM produto with a 400 from v1.47.1 on. Any
+    OTHER value is left as it came and is refused by ``_validate_tabela``.
+    """
+    if tabela is not None and tabela == sqlbuild.tabela_padrao_por_banco(cfg).get(banco):
+        return None
+    return tabela
+
+
 def _validate_tabela(
     banco: str, tabela: str | None, cfg: Settings, *, require_for_ppm: bool = True
 ) -> None:
     """Some bancos span TWO SIDRA tables under a single banco token, so their entries tag
     which table the code belongs to — the catalog-driven ingestion resolver routes by it
-    (``catalog_resolver``). Every other (single-table) banco must NOT carry one.
+    (``catalog_resolver``). Every other (single-table) banco must NOT carry one: its own
+    default table, which the Cadastro reader fills in, is turned back into None BEFORE this
+    gate (``_sem_tabela_padrao``), so what reaches here for such a banco is a wrong value.
 
     TWO bancos are multi-table, and they differ in whether the tag is mandatory:
 
@@ -757,6 +777,8 @@ def record_produto_catalog(
     if visibilidade is None and ciclo_de_vida:
         visibilidade = _LEGACY_CICLO_TO_VISIBILIDADE.get(ciclo_de_vida)
     tabela = tabela.strip() if tabela else None
+    # The screen sends back the default table the reader filled in; in the log it is NULL.
+    tabela = _sem_tabela_padrao(banco, tabela, cfg)
     # Reject a bad tag EARLY (no BQ round-trip): a single-table banco carrying one, or a
     # multi-table banco carrying a table that is not its own. Delegates to the one validator
     # rather than restating the rule — this check WAS a verbatim copy, and when pevs became

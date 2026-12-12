@@ -185,7 +185,7 @@ function ViewPartners({ summary, conventions, database }) {
           substantivo="parceiros"
           regra={
             <>
-              O declarante registrou essas transações <em>sem</em> quantidade, e um preço
+              O país declarante registrou essas transações <em>sem</em> quantidade, e um preço
               só pode ser calculado onde valor e peso existem juntos — a porcentagem é
               quanto do comércio de cada um sustenta o número exibido. O restante entra no
               ranking de Capital, onde o valor é o próprio dado.
