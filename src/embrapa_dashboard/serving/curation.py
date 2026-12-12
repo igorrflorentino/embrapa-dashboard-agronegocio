@@ -415,9 +415,9 @@ def _sem_tabela_padrao(banco: str, tabela: str | None, cfg: Settings) -> str | N
     has always stored NULL, and the key is ``ifnull(tabela, '-')``. Storing the default would
     open a SECOND identity for the same produto: the edit would land on it while the stored
     row stayed current under ``'-'``, so an "unhide" would answer 200 and change nothing.
-    Refusing it, which the writer did from v1.47.1 to v1.108.54, failed every screen edit of
-    a COMEX, COMTRADE or PAM produto with a 400. Any OTHER value is left as it came and is
-    refused by ``_validate_tabela``.
+    Refusing it, as the writer did until v1.108.54 (the rule dates from v1.35.4), failed
+    every screen edit of a COMEX, COMTRADE or PAM produto with a 400 from v1.47.1 on. Any
+    OTHER value is left as it came and is refused by ``_validate_tabela``.
     """
     if tabela is not None and tabela == sqlbuild.tabela_padrao_por_banco(cfg).get(banco):
         return None
