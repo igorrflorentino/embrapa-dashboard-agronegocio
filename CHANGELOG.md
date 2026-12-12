@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.55] - 2026-12-07
+## [1.108.57] - 2026-12-12
 
 Reúne num PR só os cinco PRs que o Dependabot abriu entre 30/11 e 07/12 (#621, #638, #642, #645 e
 #652), e entram todos, mais o `cross-spawn` 7.1.1, que não tem PR do Dependabot. Com isso fecham os
