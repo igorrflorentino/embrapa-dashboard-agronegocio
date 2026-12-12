@@ -85,6 +85,24 @@ contra o build do `main`.
     produção: os mesmos metadados e as mesmas linhas (9.891, 3 e 8); no `silver_bcb_inflation`, das
     1.646 linhas, 67 diferem só no `ingestion_timestamp`, porque o Bronze tem ingestões mais novas que
     as do último build de produção, e os valores são os mesmos;
+  - em 12/12, um build de dev completo com as duas versões, contra um build de produção do `main`
+    disparado 30 s antes:
+    - os dois leram o mesmo Bronze: nenhuma tabela do Bronze nem das curadorias mudou entre 16:59 e
+      17:07 UTC, antes do primeiro e depois do segundo;
+    - os dois terminaram iguais: 449 passos, 447 passando, os mesmos 2 avisos e nenhum erro;
+    - toda tabela, fora a `serving_quality_history`, que só acumula, tem as mesmas colunas, na mesma
+      ordem e com os mesmos tipos, e o mesmo número de linhas; as 7 views têm o mesmo SQL. Só a
+      produção tem três sobras de modelos removidos entre maio e julho (`comtrade_market_nature`,
+      `ibge_product_codes` e a view `dim_commodity_scd2`), que nada no `dbt/` produz nem lê;
+    - as 41 tabelas, comparadas linha a linha (47,4 milhões de linhas de cada lado), deram 29
+      idênticas e 12 só com ruído no último bit: dos 358,6 milhões de valores decimais, 57,4
+      milhões diferem, nenhum acima de 1e-9 (o maior, 3,42e-15, num valor corrigido pelo IGP-DI na
+      tabela pré-agregada do PPM), e não há linha sem par nem valor presente de um lado só. É o
+      ruído das médias e das somas paralelas do BigQuery (a média anual do índice e do câmbio, as
+      somas das tabelas pré-agregadas), que muda o último bit entre dois builds quaisquer;
+    - a comparação faz numa leitura de cada lado os passos 3 e 4 do `docs/testing.md`, e uma
+      contraprova a validou antes: com a mesma contagem de linhas, ela viu uma linha removida, uma
+      duplicada e um valor movido em 1e-6, e chamou de ruído 116 valores movidos em 4e-15;
   - sqlfluff 4.6: 0 violações nos 33 modelos, como no 4.5.
 - **vitest 5.1.2.** A suíte do painel inteira nas duas árvores, com os mesmos testes: 3.048 em 123
   arquivos, todos passando. A cobertura é a mesma (6.952 de 7.426 linhas, 9.972 de 11.889 ramos); só
@@ -119,8 +137,10 @@ contra o build do `main`.
     esperada: as folhas de estilos com regras do maplibre, duas no `main` e uma aqui.
   - Como no #598, ficou medido o estado em que cada animação termina (o enquadramento depois do
     `fitBounds`), não a animação quadro a quadro.
-- **Verificações completas neste PR:** `ruff` limpo; 2.827 testes Python passando, com os mesmos 15 pulados de antes; ESLint limpo; 3.048 testes do painel
-  passando; `npm run build` sem erro.
+- **Verificações completas neste PR:** `ruff` limpo; 2.827 testes Python passando, com os mesmos 15
+  pulados de antes; ESLint limpo; 3.048 testes do painel passando; `npm run build` sem erro. Depois
+  da integração com o `main`, em 12/12, o CI passou nos 5 checks, com 2.951 testes Python (cobertura
+  de 99,34%) e 3.219 do painel, em 126 arquivos.
 
 ### Notas
 - O merge publica o painel e o Job de ingestão (os gatilhos de publicação olham `frontend/**` e
@@ -134,7 +154,17 @@ contra o build do `main`.
   de execução (3.794 MiB, as leituras frias das rotas da API; a segunda saiu do cache). O resto: o
   build de dev (509 MiB), as comparações com a produção (90 MiB) e a primeira leitura do kit
   (205 MiB; a segunda saiu do cache). Ficam no dev as tabelas do build (`dbt_dev_*`) e
-  `dbt_dev_silver.zz_probe_dep55_{old,new}`, que expiram em 7 dias.
+  `dbt_dev_silver.zz_probe_dep55_{old,new}`, que expiram em 7 dias. Em 12/12, a validação completa
+  do dbt faturou mais 40,5 GiB: o build de dev (22,11 GiB), a comparação (18,30 GiB) e 80 MiB da
+  contraprova e da conferência do COMEX. O build de produção que serviu de base (22,83 GiB) foi o
+  que publicou os três códigos do COMEX que voltaram a ser exibidos naquele dia.
+- Depois da integração com o `main`, em 12/12, o Dependabot reempurrou o #642 e o #645 com versões
+  mais novas de alguns pacotes: `google-auth` 2.63.4 e `google-cloud-storage` 3.18.0 (#645);
+  `vite` 8.4.2, `rolldown` 1.4.0 (com os binários), `@rolldown/pluginutils` 1.1.2,
+  `@oxc-project/types` 0.161.0, `@babel/parser` e `@babel/types` 8.1.6, e o
+  `@maplibre/maplibre-gl-style-spec` que o maplibre aninha, 27.2.0 (#642). Este lote fica nas
+  versões validadas acima, que já fecham os 33 alertas; o que o #642 e o #645 trazem a mais fica
+  para o próximo lote.
 
 ---
 
