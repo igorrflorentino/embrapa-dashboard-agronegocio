@@ -802,8 +802,9 @@ over one fixture (`webapi/comex_period.py` ↔ `frontend/src/data/comexPeriod.js
   the months the source has not published in the latest year (§4.3), and a guarded cell;
 - **the guard**: a (year, origin) cell where a hidden code of an agrupamento the series touches
   has a row stays a gap. The gate took that operation out of every number, and a 0 there would
-  deny an operation the source registered: 44029000 ("outro carvão vegetal", hidden) is 93,86%
-  of carvão vegetal's export value since 2007 and all of it from 2008 to 2017. A series touches
+  deny an operation the source registered: 44029000 ("outro carvão vegetal", hidden) is 95,3%
+  of carvão vegetal's export value from 2007 to 2025 (US$ 49,29 mi of 51,74 mi, measured on
+  2026-12-11) and all of it from 2008 to 2017. A series touches
   an agrupamento when it sums one of its codes; with no code filter it touches every one, `''`
   included. A TOTAL over several origins is a gap only when every row it sums is a created one
   and a guarded origin of that year is among those it covers (`comexPeriod.guardedZeroTotal`;

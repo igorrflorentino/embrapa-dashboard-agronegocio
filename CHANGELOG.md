@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 **No COMEX, a falta de linha é zero dentro do período de cada código, e só ali.** O COMEX registra
 toda operação, então um lugar, um ano ou um mês sem linha é uma medida: nada foi exportado ou
-importado. Mas só enquanto o código existe, e só onde nenhum código oculto operou. Até aqui o
+importado. Mas só enquanto o código existe, e só onde nenhum código indisponível operou. Até aqui o
 painel lia essa falta de três jeitos: a Geografia punha em zero a UF-ano com linha e sem a família
 (v1.108.45); os gráficos de linha (#631) e o Comparativo entre territórios (#635) deixavam em
 lacuna o ano sem registro; e a Sazonalidade e tendências desenhava 0 no mês sem linha e o deixava
@@ -23,8 +23,8 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
   continua lacuna.
 - **A guarda**: o ano e a origem em que um código que a Curadoria marcou como indisponível tem
   linha ficam em lacuna. Um zero ali negaria uma operação que a fonte registrou: o 44029000
-  ("outro carvão vegetal", indisponível) é 93,86% do valor exportado de carvão vegetal desde
-  2007, e todo ele de 2008 a 2017.
+  ("outro carvão vegetal", indisponível) é 95,3% do valor exportado de carvão vegetal de 2007 a
+  2025 (49,29 de 51,74 mi US$, medido em 2026-12-11), e todo ele de 2008 a 2017.
 
 ### Adicionado
 - **As duas metades da regra vêm na carga do COMEX** (`/api/snapshot`, só no `mdic_comex`):

@@ -16,7 +16,8 @@ EXISTED, and only where no hidden code operated:
 - The GUARD: a cell (year, origin) in which a hidden code of an agrupamento the series
   touches has a row stays an absence. The visibility gate took that operation out of the
   marts, and a zero there would deny an operation the source registered (carvão vegetal:
-  44029000, hidden, is 93,86% of the agrupamento's export value since 2007). A total over
+  44029000, hidden, is 95,3% of the agrupamento's export value from 2007 to 2025, measured
+  on 2026-12-11: US$ 49,29 mi of 51,74 mi). A total over
   several origins is 0 only when none of them is guarded that year.
 
 The JS half is ``frontend/src/data/comexPeriod.js``. ``tests/fixtures/comex_period_parity.json``
