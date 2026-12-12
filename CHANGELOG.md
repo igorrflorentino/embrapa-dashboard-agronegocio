@@ -255,8 +255,15 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
     indisponível deles, nos dois fluxos, tem ao lado uma operação visível do mesmo agrupamento, na
     mesma UF e no mesmo ano.
 - **Na Concentração, quem sai da curva é nomeado.** O `main` tirava da parte por produto, sem
-  dizer, todo produto em zero, sem valor na convenção ou sem ponto na janela. Agora uma lista por
-  motivo os nomeia sob a curva (`CollapsingNameList`, como na composição da Visão geral):
+  dizer, todo produto em zero, sem valor na convenção ou sem ponto na janela, e, no modo valor,
+  todo rebanho. Agora uma lista por motivo os nomeia sob a curva (`CollapsingNameList`, como na
+  composição da Visão geral):
+  - "Efetivo de rebanho": no modo valor, todo produto de estoque, com a frase "O efetivo é um
+    estoque, sem valor monetário, e não entra na curva." É a primeira pergunta: um rebanho não
+    tem valor monetário em convenção nenhuma, então nunca vai para "Sem valor nesta convenção"
+    nem para "Valor zero", e fica fora da curva qualquer que seja o valor da sua linha. Vale no
+    Brasil e no recorte municipal, cujas linhas trazem `measure_kind`. Na contagem do efetivo
+    nada muda: ali o rebanho é a própria curva;
   - "Nenhuma operação registrada": o zero da regra, com a frase da Geografia, que num recorte de
     UF diz onde;
   - "Valor zero": o zero que a fonte publicou;
@@ -265,11 +272,46 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
 
   Numa contagem, os títulos falam da contagem, não do valor. Uma lista põe o ano no título
   quando os seus produtos o partilham; senão, a frase diz "no ano mais recente de cada um na
-  janela". No ES, na importação, sem cesta, os 31 produtos fora da curva estão todos em
-  "Nenhuma operação registrada", recolhidos em "Ver quais".
+  janela". Medido em 2026-12-12, sem cesta:
+  - no ES, na importação, os 31 produtos fora da curva estão todos em "Nenhuma operação
+    registrada", recolhidos em "Ver quais";
+  - na PPM, no Brasil, os 8 rebanhos estão em "Efetivo de rebanho": Bovino, Bubalino, Caprino,
+    Codornas, Equino, Galináceos - total, Ovino e Suíno - total. A curva é a do `main`: os
+    mesmos 6 produtos, com 99,3% nos 3 maiores.
 - **O subtítulo da Concentração só diz "na cesta" com cesta.** O `main` dizia "de N produtos na
   cesta" com cesta ou sem. Sem cesta, agora diz "de N produtos com valor acima de zero" (numa
-  contagem, com quantidade ou efetivo acima de zero).
+  contagem, com quantidade ou efetivo acima de zero): na PPM, no Brasil, "de 6 produtos na
+  cesta" passa a "de 6 produtos com valor acima de zero". Com cesta, continua "na cesta" em
+  todo banco, também no UN Comtrade, que não tem grade de UFs (`basketNarrows`, no item
+  seguinte).
+- **O Perfil do produto só diz "cesta" com cesta.** O `main` dizia "Participação na cesta" com
+  cesta ou sem, e sem cesta contava "N produtos na cesta" com todos os produtos do banco, uma
+  cesta que ninguém escolheu. Sem cesta, a participação divide pelo valor de todos os produtos
+  do recorte no ano, e cada texto agora diz isso, com as palavras da Concentração:
+  - o cartão: "Participação no valor total", com "N produtos com valor acima de zero em ANO",
+    os que o total do ano soma (um produto em zero não soma nada);
+  - o gráfico: "Participação no valor total · % do valor de todos os produtos", com o título
+    "Participação de PRODUTO no valor total" e a linha "% do valor total";
+  - a ficha técnica: "Participação no valor total";
+  - sem ano com valor: "Nenhum ano de A–B tem valor total acima de zero, e sem valor não há
+    participação.";
+  - num rebanho, cuja participação é no efetivo: "N produtos com efetivo acima de zero em ANO",
+    "Participação no efetivo · % do efetivo de todos os rebanhos" e "efetivo total" na frase.
+
+  Com cesta, em qualquer banco, tudo continua "na cesta". A pergunta é a mesma da Concentração,
+  e o cliente a responde num lugar só, `applyFilters.basketNarrows`: a cesta escolhe uma parte
+  dos produtos do banco. O `basketActive`, que a grade de UFs lê, exige também a grade, e por
+  isso é falso numa cesta do UN Comtrade. A descrição sob o título da perspectiva, a mesma com
+  cesta ou sem, diz "evolução da participação no total do recorte", onde dizia "na cesta". Medido
+  em 2026-12-12, sem cesta:
+  - no ES, na importação, o cartão do 10063021 (a abertura, em **Alterado**) passa de
+    "Participação na cesta", 53,2%, "118 produtos na cesta", a "Participação no valor total",
+    53,2%, "8 produtos com valor acima de zero em 2026 (parcial)";
+  - na PPM, no Brasil, o Leite, que abre o Perfil, passa de "Participação na cesta", 69,9%, "14
+    produtos na cesta", a "Participação no valor total", 69,9%, "6 produtos com valor acima de
+    zero em 2025". O Bovino continua "Participação no efetivo", 12,0%, e passa de "14 produtos
+    na cesta" e "% do total da cesta" a "8 produtos com efetivo acima de zero em 2025" e "% do
+    efetivo de todos os rebanhos".
 
 ### Testes
 - pytest, 67 testes novos, de 2.854 para 2.921 (contados pela lista de testes de cada árvore):
@@ -297,17 +339,24 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
   leituras falharem em todo teste: é o próprio caminho de "nenhuma metade", e os testes que já
   existiam continuam lendo o COMEX como antes. Um teste da regra substitui as duas leituras ele
   mesmo.
-- vitest, 89 testes novos: `comexPeriod.test.js` 41, `comexZeroRule.test.js` 20,
-  `ViewConcentration.test.jsx` 5 (29 → 34), `ViewGeography.cov.test.jsx` 3 (98 → 101),
-  `ViewOverview.test.jsx` 4 (66 → 70), `ViewProductCompare.cov.test.jsx` 2 (38 → 40),
-  `ViewProductProfile.cov.test.jsx` 2 (18 → 20), `ViewSeasonality.cov.test.jsx` 6 (7 → 13),
+- vitest, 108 testes novos: `comexPeriod.test.js` 41, `comexZeroRule.test.js` 20,
+  `dataFilters.cov.test.js` 3 (52 → 55), `ViewConcentration.test.jsx` 12 (29 → 41),
+  `ViewGeography.cov.test.jsx` 3 (98 → 101), `ViewOverview.test.jsx` 4 (66 → 70),
+  `ViewProductCompare.cov.test.jsx` 2 (38 → 40), `ViewProductProfile.cov.test.jsx` 2 (18 → 20),
+  `ViewProductProfile.test.jsx` 9 (48 → 57), `ViewSeasonality.cov.test.jsx` 6 (7 → 13),
   `ViewTerritoryCompare.test.jsx` 1 (45 → 46), `ViewValueAdded.test.jsx` 1 (3 → 4) e
-  `ViewsMultiSource.cov.test.jsx` 4 (90 → 94). Nenhum teste existente sai. Mudam três coisas em
+  `ViewsMultiSource.cov.test.jsx` 4 (90 → 94). Nenhum teste existente sai. Mudam cinco coisas em
   testes que já existiam:
   - em `ViewConcentration.test.jsx`, o teste da parte por produto num recorte de UF, sem cesta,
     espera "de 2 produtos com valor acima de zero", onde esperava "na cesta";
   - no mesmo arquivo, o dublê dos testes da grade de UFs de uma cesta ativa diz que a cesta está
-    ativa (`basketActive: true`). O que cada teste confere não muda;
+    ativa e escolhe uma parte dos produtos (`basketActive: true`, `basketNarrows: true`). O que
+    cada teste confere não muda;
+  - em `ViewProductProfile.test.jsx`, o dublê da cesta de um produto diz que ela escolhe uma
+    parte dos produtos (`basketNarrows: true`). O que cada teste confere não muda;
+  - em `ViewProductProfile.cov.test.jsx`, o teste dos cartões de um produto de fluxo espera
+    "Participação no valor total", onde esperava "Participação na cesta": o dublê escolhe todos
+    os produtos que tem, sem cesta, e a expectativa antiga era o próprio defeito;
   - em `absenceGuard.test.js`, a permissão do `|| 0` que escolhe os produtos de abertura passa a
     citar o trecho novo, em `window.openingOrder`
     (`return [s.slice(-1)[0]?.v || 0, window.lastRecordedPoint(s)?.v || 0];`), com a mesma
@@ -387,6 +436,18 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
     lados de propósito;
   - a UF no singular: com a Visão geral e a Concentração do commit anterior a ela, o teste dela em
     cada arquivo, 1 de 70 e 1 de 34.
+- Contraprovas da quarta revisão, sobre os testes desta versão, com os arquivos de teste
+  inteiros:
+  - com o `ViewConcentration.jsx`, o `ViewProductProfile.jsx` e o `dataFilters.js` da terceira
+    revisão, reprovam 15 dos 172 testes dos quatro arquivos que os leem
+    (`ViewConcentration.test.jsx`, `ViewProductProfile.test.jsx` antes do teste da descrição,
+    `ViewProductProfile.cov.test.jsx` e `dataFilters.cov.test.js`). São 14 dos 18 testes novos: os
+    3 do `basketNarrows`, 6 dos 7 da Concentração (o da cesta no UN Comtrade e 5 dos 6 do rebanho)
+    e 5 dos 8 do Perfil do produto. O 15º é o dos cartões de `ViewProductProfile.cov.test.jsx`, que
+    espera o rótulo novo. Os outros 4 novos são controles e passam nos dois lados de propósito: na
+    contagem do efetivo, o rebanho é a própria curva; com cesta, o Perfil continua "na cesta" (3);
+  - com a descrição de antes, "evolução da participação na cesta", só o teste dela reprova, 1 de
+    57.
 
 ### Validação
 - **Na produção**, só leitura, pelas rotas reais (cliente de teste do Flask), primeiro com o
@@ -410,7 +471,16 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
     versão, iguais byte a byte às da revisão: a correção é só do cliente;
   - na terceira revisão, em 2026-12-12, as 63 cargas do kit com o servidor desta versão. As 61
     que a segunda revisão também buscou são iguais byte a byte; as 2 novas são o cubo da cesta da
-    castanha-de-caju na importação e as UFs do 10063021. A correção também é só do cliente.
+    castanha-de-caju na importação e as UFs do 10063021. A correção também é só do cliente;
+  - na quarta revisão, em 2026-12-12, as 64 cargas do kit com o servidor desta versão, iguais
+    byte a byte às do servidor da terceira revisão: as 63 dela e a carga do banco da PPM, sem
+    cesta, que a cena nova lê, igual também à do `main`. A correção também é só do cliente;
+  - na quarta revisão, em 2026-12-12, o Pinheiro brasileiro (madeira em tora), que a
+    Concentração da PEVS no Brasil põe em "Valor zero em 2025", é mesmo uma linha em zero, e não
+    uma ausência. A tabela pré-agregada tem valor 0, sem nulo, de 2022 a 2025, com a quantidade
+    publicada (101.216 m³ em 2025), e a base analítica também, em toda linha de 2025 das três UFs
+    com quantidade, PR, RS e SC. No SIDRA, nos três municípios conferidos, um por UF, a
+    quantidade é publicada e o valor é "-", o zero medido.
 
   Nos três dias, todas as consultas que os lados têm em comum vieram do cache do BigQuery depois
   do primeiro lado, e o cache só serve uma consulta idêntica sobre tabelas que não mudaram:
@@ -434,11 +504,11 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
     UFs de 2026, em 0;
   - Geografia sem cesta, importação: 23 → 27 linhas, RR, PA, TO e SE em 0, e o volume de MG
     passa de 0 a vazio (a guarda de toda família, em **Notas**).
-- **O kit de leituras de tela**: 22 cenas e 44 leituras, o `main` (c482d35) ao lado do código
-  desta versão (9680565), cada um com o seu servidor, contra a produção. O que cada leitura deve
+- **O kit de leituras de tela**: 23 cenas e 46 leituras, o `main` (c482d35) ao lado do código
+  desta versão (b2d64de), cada um com o seu servidor, contra a produção. O que cada leitura deve
   achar sai do app real em jsdom, e cada mudança entre os dois lados é anunciada a partir das
   cargas da API, nunca da tela:
-  - as cenas vêm de quatro rodadas:
+  - as cenas vêm de cinco rodadas:
     - 11 da primeira;
     - 4 da revisão: a Sazonalidade do carvão vegetal na importação, o Valor e volume de uma cesta
       que mistura famílias nos dois fluxos e o Valor e volume sem cesta no ES, na importação;
@@ -446,6 +516,7 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
       no Brasil, e, no ES, a abertura do Perfil do produto, do Comparativo entre produtos, da
       Concentração e da Visão geral;
     - 1 da terceira: a Visão geral da castanha-de-caju na importação, com cesta;
+    - 1 da quarta: a Concentração da PPM no Brasil, sem cesta;
   - cada rodada relê as cenas das anteriores:
     - as 11 da primeira rodada leem na revisão o mesmo que na primeira rodada (05844d1), byte a
       byte;
@@ -456,20 +527,37 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
       são as que a terceira revisão muda: a abertura do Perfil do produto, que lê o 10063021, a
       do Comparativo entre produtos, que lê o 10063021, o 08011100 e o 10063029, e a
       Concentração, com os 31 produtos nomeados sob a curva e o subtítulo novo;
-  - na cena nova, a castanha de caju com casca (08013100) passa de "Sem dado em 2026 (parcial)" a
-    "Nenhuma operação registrada em 2026 (parcial)". A linha do total ganha 2001 a 2005 em 0, e o
-    mapa, 20 UFs em 0;
+    - das 22 da terceira revisão (9680565), 21 leem nesta versão o mesmo, byte a byte. A outra é
+      a abertura do Perfil do produto no ES, onde mudam 11 chaves: o cartão de participação, o
+      gráfico dela, o seu texto ao passar o mouse e o sobretítulo passam de "na cesta" a "no
+      valor total", com o mesmo 53,2%;
+  - na cena da terceira revisão, a castanha de caju com casca (08013100) passa de "Sem dado em
+    2026 (parcial)" a "Nenhuma operação registrada em 2026 (parcial)". A linha do total ganha 2001
+    a 2005 em 0, e o mapa, 20 UFs em 0;
+  - na cena da quarta revisão, a Concentração da PPM sem cesta, o subtítulo passa de "de 6
+    produtos na cesta" a "de 6 produtos com valor acima de zero", e entra a lista "Efetivo de
+    rebanho" com os 8 rebanhos. A cena afirma também que nenhum deles está em "Sem valor nesta
+    convenção" ou em "Valor zero", e que a curva tem os mesmos 6 produtos nos dois lados (99,3%
+    nos 3 maiores);
   - as camadas por produto do Valor e volume sem cesta são as do `main` nas três cenas. No ES, de
     1997 a 2026: 39 no empilhamento, 31 em massa e 8 em volume, onde a revisão desenhava 118, 63
     e 55. De 2015 a 2018: no ES, 39 no empilhamento e 8 em massa; no Brasil, 106, 49 e 26. Em
     cada janela, 31 camadas do empilhamento ficam sem ponto, como no `main`: são códigos que o
     recorte operou só fora dela. Nenhuma camada fica em zero de ponta a ponta;
-  - em Chrome sem janela, em 2026-12-12 entre 08h12 e 08h26 UTC, as 44 leituras conferem, e as
-    619 mudanças lidas são exatamente as anunciadas, sem erro no console. Dos 42 resumos de
-    leitura da segunda revisão, 39 dão o mesmo hash. Mudam os 3 do lado deste ramo do Perfil, do
-    Comparativo e da Concentração;
+  - em Chrome sem janela, em 2026-12-12 entre 11h19 e 11h35 UTC, as 46 leituras conferem, e as
+    624 mudanças lidas são exatamente as anunciadas, sem erro no console. Dos 44 resumos de
+    leitura da terceira revisão, 43 dão o mesmo hash: muda o do lado deste ramo do Perfil do
+    produto, e os 2 da cena da PPM são novos. O primeiro commit da quarta revisão (b953a33), sem a
+    descrição nova, deu os mesmos 46 hashes entre 10h42 e 10h57 UTC: a descrição sob o título fica
+    fora do que o kit lê;
   - o Perfil do produto, lido à parte nos dois lados com o Milho em grão escolhido pelo seu botão,
     dá os cartões e a ficha técnica de **Alterado**;
+  - na quarta revisão, o Perfil do produto lido à parte nos três lados (o `main`, a terceira
+    revisão e esta versão), sem cesta, no ES na importação e na PPM no Brasil, dá as frases de
+    **Corrigido**. Em cada lado ele lê a abertura e depois o produto escolhido pelo botão: o
+    10063021 no ES, onde o `main` abre no Milho em grão, e o Bovino na PPM. Nesta versão, a
+    palavra "cesta" só aparece na tela do ES no nome de um produto da lista, "Bambus para
+    cestaria ou espartaria", e não aparece na da PPM;
   - a conferência com o anúncio sabe falhar. Na revisão, com dois erros escritos de propósito
     nele (um ano a menos na linha do volume, um mês trocado no mapa de calor), ela não grava as
     cenas e nomeia as quatro diferenças. Na segunda revisão, com três mudanças anunciadas como
@@ -479,6 +567,11 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
     as 4 diferenças: de cada uma, a mudança anunciada que a tela não leu e a lida que ninguém
     anunciou. As duas eram o Perfil do produto abrindo no Milho em grão, como na segunda
     revisão, e a frase da Concentração com "nas UFs escolhidas", como antes da UF no singular.
+    Na quarta, com as duas mudanças dela anunciadas como na terceira (o cartão do Perfil do
+    produto no ES com o rótulo de antes, e os rebanhos da PPM em "Sem valor nesta convenção"),
+    também não grava, e nomeia as 5 diferenças: de cada mudança, a anunciada que a tela não leu,
+    e as lidas que ninguém anunciou, 2 no cartão, que sai com um rótulo e entra com outro, e 1 na
+    lista.
 - **Leitura de tela**, pendente, com o `main` ao lado deste ramo, cada um com o seu servidor,
   contra a produção.
 
@@ -512,10 +605,20 @@ v1.108.45 registrou: a regra única do COMEX e o período de cada código.
   - na terceira revisão, 22 MiB nas cargas do kit de leituras, em 297 consultas. Foram 11 MiB no
     cubo da cesta da castanha-de-caju na importação, com o servidor do `main`, e 11 MiB nas UFs
     do 10063021, com o servidor desta versão. As outras 295 vieram do cache;
-  - 20 MiB em cada uma das quatro leituras do histórico de consultas que conferiram o kit. As
-    leituras em Chrome e o teste do servidor do kit vieram todos do cache: 436 consultas na
-    primeira rodada, 930 na revisão, 697 na segunda revisão e 719 na terceira (697 nas 44
-    leituras e 22 no Perfil do produto lido à parte).
+  - na quarta revisão, 20 MiB na conferência da PEVS: duas consultas, à tabela pré-agregada e à
+    base analítica, 10 MiB cada. A tabela bruta da carga não foi lida, porque o ensaio da
+    consulta estimava 830 MiB; o SIDRA, consultado direto, responde o mesmo sem custo;
+  - na quarta revisão, nada nas cargas do kit de leituras: 331 consultas, todas do cache. Foram
+    175 com o código do primeiro commit dela (as 63 cargas e a carga da PPM nos três servidores)
+    e 156 com o desta versão;
+  - na quarta revisão, 20 MiB no Perfil do produto lido à parte pela primeira vez: as UFs
+    produtoras do Leite e do Bovino, com o servidor do `main`, que nenhuma carga do kit pedia.
+    Nos outros lados, e na segunda leitura à parte, elas vieram do cache;
+  - 20 MiB em cada uma das cinco leituras do histórico de consultas que conferiram o kit. Fora as
+    2 consultas acima, as leituras em Chrome e o teste do servidor do kit vieram todos do cache:
+    436 consultas na primeira rodada, 930 na revisão, 697 na segunda revisão, 719 na terceira
+    (697 nas 44 leituras e 22 no Perfil do produto lido à parte) e 1.735 na quarta (734 e 732
+    nas duas provas com as 46 leituras, e 134 e 135 no Perfil lido à parte).
 
   As demais consultas vieram do cache.
 

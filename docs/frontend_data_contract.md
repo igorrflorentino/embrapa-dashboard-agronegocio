@@ -329,6 +329,12 @@ code's value in that year.
 **What a cross-section leaves out, it names** (`CollapsingNameList`, one list per reason):
 - **The Concentração's product half.** It keeps the products above zero at their last point
   in the window. Under the curve it lists the rest:
+  - "Efetivo de rebanho", on value: every stock (`measure_kind = 'stock'`, which the snapshot's
+    products and the município recorte's rows both carry), with the sentence "O efetivo é um
+    estoque, sem valor monetário, e não entra na curva." It is asked first, so a herd never
+    lands in "Sem valor nesta convenção" or "Valor zero" (it has no monetary value in any
+    convention), and it stays out of the curve whatever value its row carries. On the
+    efetivo's own count nothing changes: there the herd IS the curve;
   - "Nenhuma operação registrada": the rule's zero (`noRow`);
   - "Valor zero": a row at zero;
   - "Sem valor nesta convenção": a value the convention cannot give;
@@ -336,8 +342,10 @@ code's value in that year.
 
   On a count, the titles speak of the count, not the value. A list names its year when its
   products share one. Otherwise it says "no ano mais recente de cada um na janela". In ES,
-  import, no basket (2026-12-12): 8 products above zero and 31 in the first list, 23 of them
-  at 2026 and 8 at the last year of their code's period. With no basket the KPI counts "de N
+  import, no basket (2026-12-12): 8 products above zero and 31 under "Nenhuma operação
+  registrada", 23 of them at 2026 and 8 at the last year of their code's period. In PPM,
+  Brasil, no basket (2026-12-12): the 8 herds under "Efetivo de rebanho", and the curve's 6
+  products and 99,3% in the 3 largest as on `main`. With no basket the KPI counts "de N
   produtos com valor acima de zero" (quantidade or efetivo on a count), never "na cesta".
 - **The Visão geral's composition, with a basket.** A product at the rule's zero in the
   composition's year gets a list of its own, "Nenhuma operação registrada em ANO", with the
@@ -350,6 +358,29 @@ code's value in that year.
   the prod snapshots of 2026-12-12: with a basket of one agrupamento, the rule's zero reaches
   the composition's year (2026) in 9 of the 19 agrupamentos on import (castanha-de-caju:
   08013100), in 1 on export (madeira), and in none over all flows.
+
+**"Na cesta" only where a basket narrows the products** (`applyFilters.basketNarrows`): the
+researcher chose a proper, non-empty part of the origin's products, in any banco. `basketActive`
+stays the narrower flag the UF grid reads (`hasGeoData && basketNarrows`). UN Comtrade has no UF
+grid, so a basket there narrows the products while `basketActive` stays false, and a text keyed
+on `basketActive` would drop "na cesta" from a basket that is there. The Concentração's KPI and
+every share text of the Perfil do produto read `basketNarrows`. Without a basket, the Perfil's
+share divides by the value of every product of the recorte in the year (a stock's, by the
+efetivo of every stock of its family), and its texts say so:
+- the card "Participação no valor total" over "N produtos com valor acima de zero em ANO" (the
+  products the year's total sums; one at zero adds nothing);
+- the chart "Participação no valor total · % do valor de todos os produtos", "Participação de X
+  no valor total", "% do valor total"; the data sheet "Participação no valor total";
+- a stock: "Participação no efetivo" over "N produtos com efetivo acima de zero em ANO", and "%
+  do efetivo de todos os rebanhos".
+
+The perspective's description under the page title (`views.js`), the same with a basket or
+without, says "evolução da participação no total do recorte". Measured on prod 2026-12-12, no
+basket: ES, import, 10063021's card went from "118 produtos na cesta" (the banco's codes: a basket
+nobody chose) to "8 produtos com valor acima de zero em 2026 (parcial)", at the same 53,2%; PPM,
+Brasil, Leite's from "14 produtos na cesta" to "6 produtos com valor acima de zero em 2025", at
+69,9%, and Bovino's from "14 produtos na cesta" to "8 produtos com efetivo acima de zero em 2025",
+at 12,0%.
 
 ### 3.4 `ufData` — COMEX + PEVS only (`geo` capability)
 `[{ uf, name, region, col, row, value, q_mass, q_vol, q_count_stock, q_count_flow }]`,
