@@ -99,6 +99,81 @@ describe('ViewSeasonality — smoke + main branches', () => {
     expect(container.textContent).toContain('colapsa a UF de origem');
   });
 
+  // COMEX's single zero rule (data contract §4.3): the BFF marks a payload that follows it, and the
+  // view says what an empty month and a zero month are.
+  it('names the rule when the payload follows it, and only then', () => {
+    const REGRA = 'Os meses que a fonte ainda não publicou ficam vazios; um mês sem operação '
+      + 'registrada é zero e entra na média.';
+    stubGlobals({ ...FULL_FIXTURE, zeroRule: true });
+    const { container } = render(<ViewSeasonality summary={{}} conventions={{}} database="mdic_comex" />);
+    expect(container.textContent.replace(/\s+/g, ' ')).toContain(REGRA);
+    cleanup();
+    stubGlobals(FULL_FIXTURE);
+    const { container: semRegra } = render(<ViewSeasonality summary={{}} conventions={{}} database="mdic_comex" />);
+    expect(semRegra.textContent).not.toContain('um mês sem operação registrada');
+  });
+
+  // COMEX's guard in the Sazonalidade (data contract §4.3, `guardedYears`): a hidden code of a
+  // basket agrupamento operated in these years, in months the annual cells do not say, and some
+  // month there has no visible row. The legend's zero does not hold in them, and the note names
+  // them, and which ones the heat map leaves out.
+  describe('the years a hidden code holds', () => {
+    const CESTA = { basket: ['44021000'] };
+    const texto = (data, summary = CESTA) => {
+      stubGlobals(data);
+      const { container } = render(<ViewSeasonality summary={summary} conventions={{}} database="mdic_comex" />);
+      return container.textContent.replace(/\s+/g, ' ');
+    };
+    const NOTA = 'houve operações com códigos do agrupamento de um produto da cesta que a Curadoria '
+      + 'marcou como indisponíveis, e o painel não soma essas operações. Um zero as negaria: ';
+    const MES = 'o mês sem operação nos demais códigos fica vazio e fora das médias';
+
+    it('a guarded year that is drawn: its empty months are out of the averages', () => {
+      const t = texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [2018] });
+      expect(t).toContain('um mês sem operação registrada é zero e entra na média, exceto nos anos '
+        + 'com código indisponível.');
+      expect(t).toContain(`Código indisponível em 2018: nesse ano ${NOTA}${MES}.`);
+    });
+
+    it('guarded years with no visible row are named as out of the heat map', () => {
+      // The fixture draws 2018–2020.
+      expect(texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [2015, 2016, 2019] }))
+        .toContain(`Código indisponível em 2015–2016 e 2019: nesses anos ${NOTA}${MES}, e 2015–2016 `
+          + 'ficam fora do mapa de calor.');
+      cleanup();
+      expect(texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [2016, 2017] }))
+        .toContain(`Código indisponível em 2016–2017: nesses anos ${NOTA}esses anos ficam fora do `
+          + 'mapa de calor.');
+    });
+
+    it('a window the guard holds whole: the empty state says why', () => {
+      const t = texto({
+        unit: 'US$', monthlyAvg: Array(12).fill(0), weightMonthlyAvg: Array(12).fill(0), years: [],
+        matrix: {}, notApplicable: null, zeroRule: true, guardedYears: [2020],
+      });
+      expect(t).toContain('Sem dados sazonais para esta seleção');
+      expect(t).toContain(`Código indisponível em 2020: nesse ano ${NOTA}esse ano fica fora do mapa `
+        + 'de calor.');
+    });
+
+    it('with no basket, the note does not speak of one', () => {
+      // No basket sends no `codes`, and the guard then reads the hidden codes of every agrupamento.
+      const t = texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [2018] }, {});
+      expect(t).toContain('Código indisponível em 2018: nesse ano houve operações com códigos que a '
+        + 'Curadoria marcou como indisponíveis, e o painel não soma essas operações. Um zero as '
+        + `negaria: ${MES}.`);
+      expect(t).not.toContain('cesta que a Curadoria');
+    });
+
+    it('no guarded year, or a payload without the rule: nothing is named', () => {
+      const regra = texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [] });
+      expect(regra).toContain('é zero e entra na média.');
+      expect(regra).not.toContain('Código indisponível');
+      cleanup();
+      expect(texto({ ...FULL_FIXTURE, guardedYears: [2018] })).not.toContain('Código indisponível');
+    });
+  });
+
   it('renders the single bar-chart profile when no weight profile is present', () => {
     stubGlobals({ ...FULL_FIXTURE, weightMonthlyAvg: Array(12).fill(0), notApplicable: null });
     render(<ViewSeasonality summary={{}} conventions={{}} database="mdic_comex" />);

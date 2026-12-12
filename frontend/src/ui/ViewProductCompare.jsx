@@ -19,12 +19,9 @@ function ViewProductCompare({ summary, conventions, database }) {
   const COLORS = ['var(--viz-1)', 'var(--viz-3)', 'var(--viz-5)', 'var(--viz-7)'];
   const MAX = 4;
 
-  // Default: top 3 by latest value
-  const defaultSel = available
-    .map(c => ({ c, v: filtered.allProductTS[c].slice(-1)[0]?.v || 0 }))
-    .sort((a, b) => b.v - a.v)
-    .slice(0, 3)
-    .map(x => x.c);
+  // Default: the 3 largest by their series' last point, COMEX's rule zero counting; ties by the
+  // latest point with a row (window.openingOrder)
+  const defaultSel = window.openingOrder(available, filtered.allProductTS).slice(0, 3);
   const [sel, setSel] = usePCState(defaultSel);
 
   // Keep selection valid against the current basket

@@ -362,12 +362,16 @@ function ViewOverview({ families, summary, database, conventions }) {
             // the card unnamed). Rotulados junto com as fatias, porque o nome que se repete
             // entre as listas também precisa da metade do PEVS. `vazio` stands in for a donut
             // with no slice, and the lists still say why. `onde` says where the source has no row
-            // ("nos municípios do recorte"); empty for the national composition.
-            const composicao = (fatias, fora, ano, vazio, onde = '') => {
-              const listas = [fora.zero, fora.semValor, fora.semDado, fora.rebanho].map((l) => l || []);
+            // ("nos municípios do recorte"); empty for the national composition. `ondeOperacao`
+            // is the place of the products COMEX's rule set at zero, with no operation in the
+            // year (`semOperacao`), in the sentence Geografia gives the places with none
+            // (ForaDoRanking): the selected UFs under a UF subset.
+            const composicao = (fatias, fora, ano, vazio, onde = '', ondeOperacao = onde) => {
+              const listas = [fora.zero, fora.semOperacao, fora.semValor, fora.semDado, fora.rebanho]
+                .map((l) => l || []);
               const rotulados = window.labelProductRows([...fatias, ...listas.flat()], database);
               let i = fatias.length;
-              const [zero, semValor, semDado, rebanho] = listas.map((l) => {
+              const [zero, semOperacao, semValor, semDado, rebanho] = listas.map((l) => {
                 const nomes = rotulados.slice(i, i + l.length).map((p) => p.name || p.code)
                   .sort((a, b) => a.localeCompare(b, 'pt-BR'));
                 i += l.length;
@@ -386,6 +390,12 @@ function ViewOverview({ families, summary, database, conventions }) {
                     regra={`A fonte ${um(zero) ? 'o registra' : 'os registra'} nesse ano com valor zero, `
                       + `por isso não ${entra(zero)} na composição.`} />
                   <window.CollapsingNameList
+                    titulo={`Nenhuma operação registrada${emAno}`} itens={semOperacao}
+                    substantivo="produtos"
+                    regra={'A fonte registra toda operação, e não há operação '
+                      + `${um(semOperacao) ? 'dele' : 'deles'}${ondeOperacao} nesse ano. O valor `
+                      + `é zero, por isso não ${entra(semOperacao)} na composição.`} />
+                  <window.CollapsingNameList
                     titulo="Sem valor nesta convenção" itens={semValor} substantivo="produtos"
                     regra={`${um(semValor) ? 'Não tem' : 'Não têm'} valor nesta convenção${emAno}, `
                       + `por isso não ${entra(semValor)} na composição.`} />
@@ -399,8 +409,10 @@ function ViewOverview({ families, summary, database, conventions }) {
                 </>
               );
             };
-            // A year with no slice: every product of value is at zero or has no value there.
-            const semFatiaNoAno = (fora, ano) => ((fora.zero || []).length
+            // A year with no slice: every product of value is at zero (the source's, or COMEX's
+            // rule's with no operation) or has no value there.
+            const semFatiaNoAno = (fora, ano) => (
+              (fora.zero || []).length || (fora.semOperacao || []).length
               ? `Nenhum produto da cesta tem valor acima de zero em ${ano}.`
               : `Nenhum produto da cesta tem valor em ${ano} na convenção escolhida.`);
             const soRebanho = 'A cesta só tem efetivo de rebanho, que não tem valor monetário.';
@@ -427,7 +439,9 @@ function ViewOverview({ families, summary, database, conventions }) {
                     ? aviso(porUf.texto)
                     : compAno == null && filtered.topProducts.length === 0
                       ? aviso(semFatias)
-                      : composicao(filtered.topProducts, fora, compAno, semFatiaNoAno(fora, compAno))}
+                      : composicao(filtered.topProducts, fora, compAno,
+                        semFatiaNoAno(fora, compAno), '',
+                        filtered.productUfRequested ? window.naUfEscolhida(summary) : '')}
                   {porUf && porUf.estado === 'nacional' && (
                     <window.NotApplicableNote note={{ porUf: porUf.texto }} />
                   )}

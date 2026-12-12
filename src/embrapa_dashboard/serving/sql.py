@@ -1245,6 +1245,94 @@ def months_present_per_year(table: str) -> tuple[str, list]:
     return sql, []
 
 
+def comex_code_periods(table: str) -> tuple[str, list]:
+    """The first and the last year each COMEX code has a row in the annual mart
+    (``serving_comex_annual``), in either flow and from any origin: the code PERIOD of the
+    single zero rule (``webapi.comex_period``; data contract §3.9).
+
+    COMEX registers every operation, so a missing row is a measured zero, but only while the
+    code exists: before its first row and after its last one, the missing row is an absence.
+    Any flow and any origin prove the code existed, so the period does not move when the
+    researcher switches the flow (decided 2026-12-07). Reads two columns of the mart (2,29 MB
+    processed on 2026-12-07, the 10 MiB billing minimum)."""
+    sql = f"""
+        select
+            ncm_code,
+            min(reference_year) as first_year,
+            max(reference_year) as last_year
+        from `{table}`
+        where ncm_code is not null
+        group by ncm_code
+        order by ncm_code
+    """
+    return sql, []
+
+
+def comex_hidden_cells(gold: str, mart: str, agrupamento: str) -> tuple[str, list]:
+    """The (year, flow, origin) cells where a COMEX code the visibility gate hides has a row,
+    with the agrupamento of that code and the VISIBLE codes of the same agrupamento: the
+    guard of the single zero rule (``webapi.comex_period``; data contract §3.9).
+
+    A hidden code is one Gold carries and the annual mart does not: the mart's only row filter
+    is the gate (``hidden_code_predicate``), so this is the set the mart excluded WHEN IT WAS
+    BUILT. Reading ``dim_produto_visibility`` instead would follow the gate live, and between
+    an un-hide and the next build it would stop guarding a cell whose rows the mart still
+    lacks — a zero written over an operation the source registered.
+
+    Two kinds of row: ``kind = 'cell'`` (a hidden code's cell, ``origin`` the
+    ``state_acronym`` or '' when null) and ``kind = 'visible'`` (a visible code of an
+    agrupamento that has a hidden one, with null year, flow and origin). A hidden code with no
+    agrupamento comes with ``agrupamento_id`` null. Reads four columns of Gold, one of the mart
+    and the COMEX rows of the bridge (16,37 MB processed on 2026-12-07, 430 cells)."""
+    sql = f"""
+        with mart_codes as (
+            select distinct ncm_code from `{mart}` where ncm_code is not null
+        ),
+        hidden_cells as (
+            select distinct
+                g.reference_year,
+                g.flow,
+                coalesce(g.state_acronym, '') as origin,
+                g.ncm_code
+            from `{gold}` g
+            left join mart_codes m on m.ncm_code = g.ncm_code
+            where g.ncm_code is not null and m.ncm_code is null
+        ),
+        bridge as (
+            select distinct code, agrupamento_id
+            from `{agrupamento}`
+            where source = 'comex' and agrupamento_id is not null
+        ),
+        hidden_agrupamentos as (
+            select distinct b.agrupamento_id
+            from hidden_cells h
+            join bridge b on b.code = h.ncm_code
+        )
+        select
+            'cell' as kind,
+            b.agrupamento_id,
+            h.ncm_code,
+            h.reference_year,
+            h.flow,
+            h.origin
+        from hidden_cells h
+        left join bridge b on b.code = h.ncm_code
+        union all
+        select
+            'visible' as kind,
+            b.agrupamento_id,
+            b.code as ncm_code,
+            cast(null as int64) as reference_year,
+            cast(null as string) as flow,
+            cast(null as string) as origin
+        from bridge b
+        join hidden_agrupamentos a on a.agrupamento_id = b.agrupamento_id
+        join mart_codes m on m.ncm_code = b.code
+        order by agrupamento_id, kind, ncm_code, reference_year, flow, origin
+    """
+    return sql, []
+
+
 def reporters_present_per_year(table: str) -> tuple[str, list]:
     """Distinct exporting ``reporter_iso_a3`` count per ``reference_year`` from the
     COMTRADE annual mart (backs the world-panel completeness signal for market share).

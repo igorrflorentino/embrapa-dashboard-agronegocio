@@ -178,18 +178,25 @@ import './productOrigin.js';
   // The rows compositionSlices leaves out because their value is ZERO, in input order: the
   // source registers them that year, with nothing produced. The screen names them under the
   // donut (v1.108.24), so a product of the basket never vanishes from the card in silence.
-  // An ABSENT value is not here: that is a different answer, and not a zero.
+  // An ABSENT value is not here: that is a different answer, and not a zero. Nor is a zero
+  // COMEX's single rule wrote (`noRow`): the source registers no row of it that year.
   window.compositionZeros = function compositionZeros(rows) {
-    return (rows || []).filter(p => Number.isFinite(p.value) && !(p.value > 0));
+    return (rows || []).filter(p => Number.isFinite(p.value) && !(p.value > 0) && !p.noRow);
   };
 
-  // Every row compositionSlices leaves out, by reason (v1.108.25): `zero` (above) and `semValor`,
-  // a value this convention does not reach in that year (an index that starts later, a currency
-  // that did not exist yet). Two answers, never merged: an absent value is not a zero. Before
-  // this the absent ones left the card unnamed.
+  // Every row compositionSlices leaves out, by reason (v1.108.25): `zero` (above); `semOperacao`,
+  // a zero COMEX's single rule wrote (comexPeriod.censusProductSeries): inside the code's period
+  // the source registers every operation, and that year it has none; and `semValor`, a value this
+  // convention does not reach in that year (an index that starts later, a currency that did not
+  // exist yet). Three answers, never merged: an absent value is not a zero, and a year with no
+  // operation is not one the source registered at zero. Before this the absent ones left the card
+  // unnamed, and the rule's zero was named under "Valor zero", whose sentence says the source
+  // registers the product that year with value zero.
   window.compositionLeftOut = function compositionLeftOut(rows) {
+    const semOperacao = (p) => !!p.noRow && Number.isFinite(p.value) && !(p.value > 0);
     return {
       zero: window.compositionZeros(rows),
+      semOperacao: (rows || []).filter(semOperacao),
       semValor: (rows || []).filter(p => !Number.isFinite(p.value)),
     };
   };
@@ -305,10 +312,16 @@ import './productOrigin.js';
     // A basket with no product of the origin asks for no cube either: the empty selection owns an
     // empty grid (emptyOwnsGrid, below), a "nothing" known without a request. Until v1.108.31 it
     // asked, and the cube came back empty.
-    const basketActive =
-      hasGeoData && summary.basket != null &&
+    // Two questions, kept apart. `basketNarrows`: does the researcher's basket narrow the products
+    // (a proper, non-empty subset of the origin's)? It is about products alone, and it is what a
+    // sentence saying "na cesta" must ask. `basketActive`: does that basket need its (UF × year)
+    // cube? Only with a UF grid to replace. UN Comtrade has no UF grain, so a basket there narrows
+    // the products and asks for no cube, and a sentence keyed on `basketActive` read "com valor
+    // acima de zero" under a basket of three.
+    const basketNarrows = summary.basket != null &&
       basketNamesBanco && selectedProducts.length > 0 &&
       selectedProducts.length < productUniverse.length;
+    const basketActive = hasGeoData && basketNarrows;
     // A state filter genuinely narrows only below the canonical 27-UF universe (the
     // all-selected default is NOT a narrowing). Summing the (UF × year) grid over a
     // proper subset is the only case where it diverges from the national series.
@@ -452,9 +465,11 @@ import './productOrigin.js';
       let qMass = null, qVol = null, qStock = null, qFlow = null;
       // The Gold rows behind this year's sum, over the very rows summed (addCount).
       let nRows = 0;
+      const summed = [];
       for (const r of rows) {
         if (r.year !== y) continue;
         if (stateNarrowing && !stateSet.has(r.uf)) continue;
+        summed.push(r);
         // ufYearly value is mi → ts.v is bi
         v = window.addPresent(v, r.value == null ? NaN : r.value / 1000);
         qMass = window.addPresent(qMass, r.q_mass);         // already mil t
@@ -463,8 +478,16 @@ import './productOrigin.js';
         qFlow  = window.addPresent(qFlow, r.q_count_flow);   // already mi un — eggs, fruits
         nRows = addCount(nRows, r.rows);
       }
-      return { v, q_mass: qMass, q_vol: qVol, q_count_stock: qStock, q_count_flow: qFlow,
-               rows: nRows };
+      // The guard of COMEX's single zero rule (comexPeriod.guardedZeroTotal), measure by measure: in
+      // a year with a guarded cell among the origins summed, a measure no row carries is a gap and
+      // not a 0 — a hidden code operated there, and the gate took it out of every number. The value
+      // needs every row created; a family needs only that none of its rows measured it.
+      const covers = stateNarrowing ? (o) => stateSet.has(o) : null;
+      const gap = (k) => !!(window.guardedZeroTotal && window.guardedZeroTotal(summed, covers, k));
+      return { v: gap('value') ? null : v, q_mass: gap('q_mass') ? null : qMass,
+               q_vol: gap('q_vol') ? null : qVol,
+               q_count_stock: gap('q_count_stock') ? null : qStock,
+               q_count_flow: gap('q_count_flow') ? null : qFlow, rows: nRows };
     };
     // Engage the geo-derived series only when it adds correctness the national series
     // can't: a real state narrowing, OR a basket whose territorial cube has loaded —
@@ -493,14 +516,34 @@ import './productOrigin.js';
       : family === 'volume' ? 'q_vol'
       : family === 'count' ? (isStock[code] ? 'q_count_stock' : 'q_count_flow')
       : null);
+    // COMEX's single zero rule (comexPeriod.js; data contract §3.9), when the snapshot carries it:
+    // each per-product series already holds its code's zeros in that code's own period
+    // (decorate.censusProductSeries), so the sum below gets the basket's period, and each family
+    // its own, from the points themselves. censusKeys, the reading from before the rule, stays off
+    // then: it zeroed a family in every year with points, its codes' period or not. What the sum
+    // still needs is the guard: the years in which a hidden code of a basket agrupamento has a
+    // cell, of any origin (the national total sums them all).
+    const comexRule = (window.comexRule && window.recordsEveryOperation
+      && window.recordsEveryOperation(bancoId)) ? window.comexRule(snap) : null;
+    const nationalGuard = comexRule
+      ? window.comexGuardedYears(window.comexGuardedCells(comexRule.hidden,
+          basketActive ? selectedProducts : null,
+          window.dataStore && window.dataStore.flow ? window.dataStore.flow() : 'all'), null)
+      : new Set();
     const censusKeys = new Set();
-    if (window.recordsEveryOperation && window.recordsEveryOperation(bancoId)) {
+    if (!comexRule && window.recordsEveryOperation && window.recordsEveryOperation(bancoId)) {
       selectedProducts.forEach(code => (PRODUCT_TS_T[code] || []).forEach(pt => {
         const k = familyKey(code, pt.family);
         if (k && Number.isFinite(pt.q)) censusKeys.add(k);
       }));
     }
-    const allYears = OVERVIEW_T.map(d => d.y).filter(y => y >= yearStart && y <= yearEnd);
+    // Every year of the banco with a row, and under the rule every year of its codes' period: a
+    // year in which no code of the banco operated in this flow is a measured zero, not a year the
+    // axis skips.
+    const allYears = [...new Set([
+      ...OVERVIEW_T.map(d => d.y),
+      ...(comexRule ? window.comexPeriodYears(comexRule.periods, null) : []),
+    ])].filter(y => y >= yearStart && y <= yearEnd).sort((a, b) => a - b);
     // Each point also carries `rows`, the Gold rows behind it (null when not counted).
     const ts = allYears.map(y => {
       if (geoDerivedTs) {
@@ -520,19 +563,39 @@ import './productOrigin.js';
       // (product, year) groups that exist. So a missing point adds 0, a counted one its rows.
       let nRows = 0;
       let anyPoint = false;
+      // Whether every point of the year is one COMEX's rule created (no row behind any of them).
+      let allCreated = true;
+      // The families a point of the year falls in, and those a real point measured.
+      const touched = new Set();
+      const measured = new Set();
       selectedProducts.forEach(code => {
         const series = PRODUCT_TS_T[code];
         if (!series) return;
         const pt = series.find(p => p.y === y);
         if (!pt) return;
         anyPoint = true;
+        if (!pt.noRow) allCreated = false;
         v = window.addPresent(v, pt.v == null ? NaN : pt.v / 1000);  // productTS.v is mi → ts.v is bi
         const k = familyKey(code, pt.family);
-        if (k) qty[k] = window.addPresent(qty[k], pt.q);
+        if (k) {
+          qty[k] = window.addPresent(qty[k], pt.q);
+          touched.add(k);
+          if (!pt.noRow && Number.isFinite(pt.q)) measured.add(k);
+        }
         nRows = addCount(nRows, pt.rows);
       });
       // A year with no point at all stays a gap in every family, as its value does.
       if (anyPoint) censusKeys.forEach(k => { if (qty[k] == null) qty[k] = 0; });
+      // The guard (comexPeriod.guardedZeroTotal, nationally): only created zeros, in a year a hidden
+      // code of a basket agrupamento operated, is a gap in every measure, as before the rule.
+      if (anyPoint && allCreated && nationalGuard.has(y)) {
+        return { y, v: null, q: null, q_mass: null, q_vol: null, q_count_stock: null,
+                 q_count_flow: null, rows: nRows };
+      }
+      // And family by family: in that year a family made only of created zeros is a gap, even
+      // beside another family's real points (a basket of carvão vegetal and a timber code, say).
+      // The value follows the rule above: a real point makes it a measure.
+      if (nationalGuard.has(y)) touched.forEach(k => { if (!measured.has(k)) qty[k] = null; });
       return { y, v, q: qty.q_mass, ...qty, rows: nRows };
     });
 
@@ -564,12 +627,28 @@ import './productOrigin.js';
       : productUfUnavailable ? PRODUCT_TS_T
       : (productUfState.productTS || {});
 
+    // ── With no basket, the products the recorte operated (COMEX's rule) ──
+    // The rule gives every code of the banco a series with its period's zeros, even a code the
+    // recorte never traded in this flow (decorate.censusProductSeries), and the totals above need
+    // them all: a year in which no code has a row is a measured 0, not a gap. A per-product
+    // reading with no basket drew them all, each a layer at zero from end to end: Valor e volume,
+    // ES, import, 118 layers where main drew the 39 codes ES imported. So with no basket a product
+    // enters the per-product readings as on main, only where the recorte has a row of it: its
+    // series when it has a real point, keeping its own period's zeros; in the window, its points
+    // when one of them is real, else the empty window main had. With a basket nothing changes:
+    // a code the researcher chose reads its zero.
+    const listsOperated = !!comexRule && !basketActive;
+    const operated = (series) => Array.isArray(series) && series.some(pt => !pt.noRow);
+    const PRODUCT_LISTED = !listsOperated ? PRODUCT_SERIES
+      : Object.fromEntries(Object.entries(PRODUCT_SERIES).filter(([, s]) => operated(s)));
+
     // ── Per-product time series, restricted to basket + window ───────
     const productTS = {};
     selectedProducts.forEach(code => {
-      const series = PRODUCT_SERIES[code];
+      const series = PRODUCT_LISTED[code];
       if (!series) return;
-      productTS[code] = series.filter(d => d.y >= yearStart && d.y <= yearEnd);
+      const win = series.filter(d => d.y >= yearStart && d.y <= yearEnd);
+      productTS[code] = listsOperated && !operated(win) ? [] : win;
     });
 
     // ── UF / region / municipio data ─────────────────────────────────────
@@ -646,7 +725,12 @@ import './productOrigin.js';
                      q_count_stock: r.q_count_stock, q_count_flow: r.q_count_flow,
                      // The quantities that are 0 because the banco records every operation
                      // and the UF had none of that family (decorate.applyOperationCensus).
-                     ...(r.noOperation ? { noOperation: r.noOperation } : {}) })),
+                     ...(r.noOperation ? { noOperation: r.noOperation } : {}),
+                     // A row COMEX's rule created (no row in the source), and the year's guarded
+                     // origins, which a total over it reads (comexPeriod.guardedZeroTotal); a real
+                     // row carries them too in a year with a guarded cell.
+                     ...(r.noRow ? { noRow: true } : {}),
+                     ...(r.guardedOrigins ? { guardedOrigins: r.guardedOrigins } : {}) })),
     );
     // The snapshot's per-UF rows (`ufData`) are the banco's LATEST year, whatever the period:
     // the snapshot request carries no period. Until v1.108.21 they stood for every map year,
@@ -694,10 +778,12 @@ import './productOrigin.js';
     // Always derived from the ALL-products grid (ufYearlyAll), never the basket cube —
     // the denominator is the banco's FULL territorial universe, so it stays "/27"
     // rather than shrinking to the subset of UFs that happen to grow the basket.
+    // The rows COMEX's rule created (`noRow`) stay out: a UF that never had a row in this flow is
+    // not one the banco reports, and the universe stays what the source wrote.
     const ufUniverse = (() => {
       if (!ufYearlyAll.length) return UF_DATA_T;
       const seen = new Map();
-      ufYearlyAll.forEach(r => { if (!seen.has(r.uf)) seen.set(r.uf, r); });
+      ufYearlyAll.forEach(r => { if (!r.noRow && !seen.has(r.uf)) seen.set(r.uf, r); });
       return Array.from(seen.values());
     })();
 
@@ -744,22 +830,29 @@ import './productOrigin.js';
     // presenting it under the region's bare name is not. That is the same wrong-subject
     // defect as labelling a region's value with a UF's name (v1.33.25), one grain up.
     // So each row also carries WHAT IT IS MADE OF, and the views spell it out.
+    const regionOfUf = (uf) => (_ufTiles[uf] || {}).region;
     const regionData = REGIONS_T.map(r => {
       const ufs = ufData.filter(u => u.region === r.id);
       const unfiltered = ufDataNoStateFilter.filter(u => u.region === r.id);
+      // COMEX's guard (comexPeriod.guardedZeroTotal), measure by measure: with a guarded UF of the
+      // region (and of the state filter) that year, a measure no row of the region carries has no
+      // total — a hidden code operated there. It is absent, not 0.
+      const covers = (o) => regionOfUf(o) === r.id && (!stateSet || stateSet.has(o));
+      const sum = (k) => ((window.guardedZeroTotal && window.guardedZeroTotal(ufs, covers, k))
+        ? null : ufs.reduce((s, u) => window.addPresent(s, u[k]), null));
       return {
         ...r,
         // addPresent, not `s + u.value`: in JS `0 + null === 0`, so a region whose UFs all had
         // no value in this convention summed to R$ 0, and Geografia drew it as a bar of
         // nothing (v1.108.25). A region with one UF valued stays a total of what is present.
-        value:  ufs.reduce((s, u) => window.addPresent(s, u.value), null),
+        value:  sum('value'),
         // The quantities the same way: a region whose UFs carry none of a family is absent in
         // it ("Sem dado"), not a region of zero.
-        q_mass: ufs.reduce((s, u) => window.addPresent(s, u.q_mass), null),
-        q_vol:  ufs.reduce((s, u) => window.addPresent(s, u.q_vol), null),
+        q_mass: sum('q_mass'),
+        q_vol:  sum('q_vol'),
         // The two count totals, each summed over the region's UFs — never into each other.
-        q_count_stock: ufs.reduce((s, u) => window.addPresent(s, u.q_count_stock), null),
-        q_count_flow:  ufs.reduce((s, u) => window.addPresent(s, u.q_count_flow), null),
+        q_count_stock: sum('q_count_stock'),
+        q_count_flow:  sum('q_count_flow'),
         ufs:    ufs.length,
         // How many UFs this region WOULD carry without the state filter, and whether the
         // sum is therefore a fraction of the region it is named after.
@@ -823,11 +916,17 @@ import './productOrigin.js';
     // card labelled with the window's end; and a product with no point, or no value in this
     // convention, left the card unnamed. Every basket product now lands in ONE place: a slice,
     // or a list the card names with its reason (compositionLeftOut).
+    // With no basket under COMEX's rule (listsOperated, above), the composition reads only the
+    // points with a row, as before the rule. With a basket the rule's zero stays: no slice, and
+    // the card names its product under "Nenhuma operação registrada" (compositionLeftOut's
+    // `semOperacao`), never under "Valor zero", whose sentence says the source registers it at
+    // zero.
     const compBasket = selectedProducts
       .map(code => {
         const prod = PRODUCTS_T.find(p => p.code === code);
         if (!prod) return null;
-        return { prod, win: (PRODUCT_SERIES[code] || []).filter(d => d.y >= yearStart && d.y <= yearEnd) };
+        const win = (PRODUCT_SERIES[code] || []).filter(d => d.y >= yearStart && d.y <= yearEnd);
+        return { prod, win: listsOperated ? win.filter(d => !d.noRow) : win };
       })
       .filter(Boolean);
     // A herd is a stock with no money value in any convention (the SQL sums value over flow
@@ -839,14 +938,19 @@ import './productOrigin.js';
     // `tabela` viaja junto: madeira, lenha e carvão existem nas DUAS tabelas do PEVS com o
     // MESMO nome, e sem ela o Donut mostra duas fatias com rótulo idêntico. Quem rotula é
     // `labelProductRows`, no consumidor — aqui só não se perde o dado.
-    const compRow = (prod, value) => ({ code: prod.code, name: prod.name, tabela: prod.tabela, value });
+    // `noRow` travels too, only where the rule wrote the point: compositionLeftOut names that
+    // zero apart from the one the source registered.
+    const compRow = (prod, value, ponto = null) => ({
+      code: prod.code, name: prod.name, tabela: prod.tabela, value,
+      ...(ponto && ponto.noRow ? { noRow: true } : {}),
+    });
     const compositionRaw = [];
     const compNoPoint = [];
     const compHerd = [];
     compBasket.forEach(({ prod, win }) => {
       if (isHerd(prod)) { compHerd.push(compRow(prod, null)); return; }
       const ponto = compositionYear == null ? null : win.find(d => d.y === compositionYear);
-      if (ponto) compositionRaw.push(compRow(prod, ponto.v));
+      if (ponto) compositionRaw.push(compRow(prod, ponto.v, ponto));
       else compNoPoint.push(compRow(prod, null));
     });
     // The selected UFs' under a UF subset, national otherwise (PRODUCT_SERIES, above). Under a
@@ -854,7 +958,8 @@ import './productOrigin.js';
     // (recorteProducts.js) and slices them the same way.
     const topProducts = window.compositionSlices(compositionRaw);
     // What the donut leaves out, each with its reason, for the card to name: zero (v1.108.24),
-    // no value in this convention, no point in the year, a herd (v1.108.25).
+    // no value in this convention, no point in the year, a herd (v1.108.25), and no operation in
+    // the year (COMEX's rule, with a basket).
     const topProductsLeftOut = {
       ...window.compositionLeftOut(compositionRaw),
       semDado: compNoPoint,
@@ -1042,7 +1147,8 @@ import './productOrigin.js';
       emptySelection,
       // Every product's series over the whole history — unfiltered by basket and period, but
       // the selected UFs' under a UF subset (PRODUCT_SERIES), like productTS and topProducts.
-      allProductTS:    PRODUCT_SERIES,
+      // With no basket under COMEX's rule, only the products the recorte operated (listsOperated).
+      allProductTS:    PRODUCT_LISTED,
       // Where the per-product series of a UF subset stand (v1.108.3). Requested: a UF subset
       // narrows them (an empty selection included). Loading / failed: productTS, allProductTS
       // and topProducts are EMPTY, held, and the screens say which — an empty series here is
@@ -1073,6 +1179,12 @@ import './productOrigin.js';
       // produced". Until v1.108.26 they drew the snapshot's all-products grid under a note
       // (`notFilteredByBasket`), and a screen read the whole banco under the basket's chip.
       basketGridPending,
+      // Whether a basket narrows the products (a proper, non-empty subset of the origin's), in
+      // every banco: the sentences that say "na cesta" ask this (Concentração, Perfil do produto).
+      basketNarrows,
+      // The same, in a banco with a UF grid, where the basket brings its own (UF × year) cube: the
+      // Geografia's sentence for a UF with no operation names "produto da cesta" then.
+      basketActive,
       // True while VALOR TOTAL/YoY/série cannot honour basket × UF simultaneously
       // (the product×UF cube is still loading) — the view shows a loading state
       // instead of a basket-dropped value. See geoComboPending above.

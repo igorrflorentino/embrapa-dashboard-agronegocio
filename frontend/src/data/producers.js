@@ -191,7 +191,7 @@ window.geoYearly = function geoYearly(bancoId, summary) {
   const data = get(key);
   if (data) {
     return {
-      rows: basketGridRows(bancoId, data),
+      rows: basketGridRows(bancoId, data, summary),
       priceBase: data.priceBase || null,
       loading: false,
       loadError: null,
@@ -201,17 +201,46 @@ window.geoYearly = function geoYearly(bancoId, summary) {
   return { rows: null, priceBase: null, loading: !loadError, loadError };
 };
 
-// The basket cube's rows, with the banco's rule for a family a UF-year does not carry
-// (decorate.applyOperationCensus, the one the snapshot's grids get): a COMEX basket of soja
-// and timber reads 0 m³ for a UF that exported only soja, and a survey's basket reads it absent.
-// Memoized per response so every render gets the same array, as it got the raw one.
+// The basket cube's rows, with the banco's rule for a missing row or family
+// (decorate.applyOperationCensus, the one the snapshot's grids get). In COMEX, the single zero
+// rule over the BASKET's codes (data contract §3.9): a UF-year inside the basket's period with no
+// row is 0, a family is 0 inside its own period (a basket of soja and a timber code that stopped in
+// 2016 reads no m³ from 2017 on, not 0 m³), and a cell a hidden code of a basket agrupamento holds
+// stays absent. A survey's basket reads a missing family absent.
+// The rule travels in the snapshot, which may land after the cube, so the memo is per response AND
+// per snapshot: every render gets the same array, and a snapshot that arrives recomputes it once.
 const basketGrids = new WeakMap();
-function basketGridRows(bancoId, data) {
+function basketGridRows(bancoId, data, summary) {
   if (!Array.isArray(data.ufYearly)) return [];
-  if (!basketGrids.has(data)) {
-    basketGrids.set(data, window.applyOperationCensus(bancoId, [data.ufYearly])[0]);
-  }
-  return basketGrids.get(data);
+  const store = window.dataStore || {};
+  const snap = store.get ? store.get(bancoId) : null;
+  const memo = basketGrids.get(data);
+  if (memo && memo.snap === snap) return memo.rows;
+  const ctx = window.censusContext
+    ? window.censusContext(bancoId, snap, {
+      codes: summary && Array.isArray(summary.basket) ? summary.basket : null,
+      flow: store.flow ? store.flow() : 'all',
+    })
+    : null;
+  const rows = window.applyOperationCensus(bancoId, [data.ufYearly], ctx)[0];
+  basketGrids.set(data, { snap, rows });
+  return rows;
+}
+
+// The per-UF product series under the single zero rule of COMEX: each code's zeros in its own
+// period (decorate.censusProductSeries), memoized like the basket cube's rows.
+const productSeriesByUf = new WeakMap();
+function productSeriesUnderRule(bancoId, data, series) {
+  const store = window.dataStore || {};
+  const snap = store.get ? store.get(bancoId) : null;
+  const memo = productSeriesByUf.get(data);
+  if (memo && memo.snap === snap) return memo.series;
+  const ctx = window.censusContext ? window.censusContext(bancoId, snap) : null;
+  const out = ctx && window.censusProductSeries
+    ? window.censusProductSeries(series, ctx.rule, ctx)
+    : series;
+  productSeriesByUf.set(data, { snap, series: out });
+  return out;
 }
 
 // The basket cube's cache key, with its fetch ensured — null for a banco with no geo grain, and
@@ -296,7 +325,7 @@ window.productTSByUf = function productTSByUf(bancoId, summary) {
     const unavailable = data.available === false;
     const series = data.productTS && typeof data.productTS === 'object' ? data.productTS : {};
     return {
-      productTS: unavailable ? null : series,
+      productTS: unavailable ? null : productSeriesUnderRule(bancoId, data, series),
       priceBase: data.priceBase || null,
       loading: false,
       loadError: null,

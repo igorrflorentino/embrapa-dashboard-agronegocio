@@ -10,6 +10,9 @@ import { cleanup, render } from '@testing-library/react';
 // four-line component, and stubbing it away would hide the very disclosure these views
 // exist to carry.
 import './RecorteNote.jsx';
+// O registro REAL de tabelas + `labelProductRows` (filtersSchema.js): os produtos fora da curva
+// são rotulados como as fatias da Visão geral, e um helper ausente tem de estourar.
+import './filtersSchema.js';
 // The REAL count rule: which counts may be added, and what each one is called.
 import './countUnits.js';
 
@@ -309,7 +312,7 @@ describe('ViewConcentration — an active basket’s UF grid on its way or faile
   const valor = (c, l) => kpi(c, l).querySelector('.kpi-value').textContent;
   const sub = (c, l) => kpi(c, l).querySelector('.kpi-sub').textContent;
   const renderWith = (extra) => {
-    stubGlobals({ ...FIXTURE, ufData: [], ...extra });
+    stubGlobals({ ...FIXTURE, ufData: [], basketActive: true, basketNarrows: true, ...extra });
     window.SectionHeader = ({ overline, title }) => (
       <div className="sh"><span className="sh-ov">{overline}</span><span className="sh-title">{title}</span></div>
     );
@@ -377,7 +380,8 @@ describe('ViewConcentration — under a UF subset the product half is the UFs’
     const c = renderWith({ productTS: { P1: [{ y: 2020, v: 90 }], P2: [{ y: 2020, v: 10 }] } });
     // Gini [10, 90] = 0,40 — Brazil's [60, 40] would give 0,10.
     expect(c.textContent).toContain('Desigualdade entre produtos · Gini 0,40');
-    expect(sub(c, PROD)).toBe('de 2 produtos na cesta');
+    // No basket here: the two are every product above zero, never "na cesta".
+    expect(sub(c, PROD)).toBe('de 2 produtos com valor acima de zero');
     expect(c.querySelector('.na-note')).toBeNull();
   });
 
@@ -485,5 +489,193 @@ describe('ViewConcentration — the ranking of UFs keeps a digit and says where 
     const c = abrirRanking([['PA', 999000], ['AM', 500], ['AP', 300]]);
     const kpi = c.querySelector('.kpi[data-label="Concentração nas 5 maiores UFs"]');
     expect(kpi.querySelector('.kpi-value').textContent).toBe('100,0%');
+  });
+});
+
+// ── Os produtos fora da curva, nomeados ───────────────────────────────────────────────────────
+// A curva por produto usa só quem tem valor acima de zero no seu último ponto da janela, e os
+// outros saíam sem nome. ES, importação, sem cesta (medido 2026-12-12): 31 dos 39 códigos que o ES
+// importou terminam a janela em zero, quase todos no zero da regra do COMEX (sem linha: a fonte
+// registra toda operação, e não houve nenhuma). Cada um vai para uma lista com o seu motivo, como
+// a Visão geral nomeia o que o donut deixa de fora; e sem cesta o KPI não diz "na cesta".
+describe('ViewConcentration — the products the curve leaves out are named', () => {
+  const PROD = 'Concentração nos 3 maiores produtos';
+  const sub = (c) => c.querySelector(`.kpi[data-label="${PROD}"] .kpi-sub`).textContent;
+  const PRODUTOS = [
+    { code: 'P1', name: 'Arroz' }, { code: 'P2', name: 'Coco' }, { code: 'P3', name: 'Milho' },
+    { code: 'P4', name: 'Soja' }, { code: 'P5', name: 'Trigo' }, { code: 'P6', name: 'Cacau' },
+  ];
+  const zeroDaRegra = (y) => ({ y, v: 0, q: 0, noRow: true });
+  const renderWith = (extra, database = 'mdic_comex', summary = {}) => {
+    stubGlobals({ ...FIXTURE, products: PRODUTOS, yearEnd: 2026, ...extra });
+    // 2026 is partial, as in COMEX.
+    window.dataStore = {
+      meta: () => ({ latest: { yearComplete: false, completeYear: 2025, monthsInLatestYear: 10 } }),
+    };
+    return render(
+      <ViewConcentration summary={summary} conventions={{}} database={database} />,
+    ).container;
+  };
+
+  it('each with its reason: no operation, a registered zero, no point in the window', () => {
+    const c = renderWith({
+      productTS: {
+        P1: [{ y: 2025, v: 5 }, { y: 2026, v: 8 }],
+        P2: [{ y: 2025, v: 3 }, { y: 2026, v: 2 }],
+        // Last row in 2016; the rule wrote the years after it at 0.
+        P3: [{ y: 2016, v: 40 }, zeroDaRegra(2026)],
+        P4: [{ y: 2025, v: 1 }, zeroDaRegra(2026)],
+        P5: [{ y: 2026, v: 0, q: 0 }],
+        P6: [],
+      },
+    });
+    expect(c.textContent).toContain('Nenhuma operação registrada em 2026 (parcial): Milho, Soja. A '
+      + 'fonte registra toda operação, e não há operação deles nesse ano. O valor é zero, por isso não '
+      + 'entram na curva.');
+    expect(c.textContent).toContain('Valor zero em 2026 (parcial): Trigo. A fonte o registra nesse ano '
+      + 'com valor zero, por isso não entra na curva.');
+    expect(c.textContent).toContain('Sem registro na janela: Cacau. Nenhum ano da janela selecionada '
+      + 'traz registro dele, por isso não entra na curva.');
+    expect(sub(c)).toBe('de 2 produtos com valor acima de zero');
+  });
+
+  it('a list whose products end in different years names no year, and says whose it is', () => {
+    // A code whose period ended in 1999 enters with that year's zero, another with 2026's.
+    const c = renderWith({
+      productTS: {
+        P1: [{ y: 2026, v: 8 }],
+        P3: [{ y: 1998, v: 4 }, zeroDaRegra(1999)],
+        P4: [{ y: 2025, v: 1 }, zeroDaRegra(2026)],
+      },
+    });
+    expect(c.textContent).toContain('Nenhuma operação registrada: Milho, Soja. A fonte registra toda '
+      + 'operação, e não há operação deles no ano mais recente de cada um na janela. O valor é zero, '
+      + 'por isso não entram na curva.');
+  });
+
+  it('with a basket under a UF subset: the place in the sentence, and "na cesta" in the KPI', () => {
+    const c = renderWith({
+      basketActive: true,
+      basketNarrows: true,
+      productUfRequested: true,
+      productTS: { P1: [{ y: 2026, v: 8 }], P2: [{ y: 2026, v: 2 }], P3: [zeroDaRegra(2026)] },
+    }, 'mdic_comex', { states: ['BA', 'ES'] });
+    expect(c.textContent).toContain('Nenhuma operação registrada em 2026 (parcial): Milho. A fonte '
+      + 'registra toda operação, e não há operação dele nas UFs escolhidas nesse ano. O valor é zero, '
+      + 'por isso não entra na curva.');
+    expect(sub(c)).toBe('de 2 produtos na cesta');
+  });
+
+  it('one UF chosen: the sentence says "na UF escolhida", never UFs nobody chose', () => {
+    const c = renderWith({
+      productUfRequested: true,
+      productTS: { P1: [{ y: 2026, v: 8 }], P3: [zeroDaRegra(2026)] },
+    }, 'mdic_comex', { states: ['ES'] });
+    expect(c.textContent).toContain('não há operação dele na UF escolhida nesse ano.');
+    expect(c.textContent).not.toContain('UFs escolhidas');
+  });
+
+  it('a basket in a banco with no UF grid (UN Comtrade) is "na cesta" all the same', () => {
+    // applyFilters reports it as narrowing the products (basketNarrows) without a cube to ask
+    // for (basketActive): the product half is the basket's either way.
+    const c = renderWith({
+      basketNarrows: true, basketActive: false, ufDataFull: [], ufData: [],
+      productTS: { P1: [{ y: 2025, v: 8 }], P2: [{ y: 2025, v: 2 }] },
+    }, 'un_comtrade', { basket: ['P1', 'P2'] });
+    expect(sub(c)).toBe('de 2 produtos na cesta');
+  });
+
+  it('control: every product above zero, and no list is drawn', () => {
+    const c = renderWith({ productTS: { P1: [{ y: 2020, v: 60 }], P2: [{ y: 2020, v: 40 }] } }, 'ibge_pevs');
+    expect(c.textContent).not.toMatch(/Nenhuma operação|Valor zero|Sem registro|Sem valor nesta/);
+  });
+});
+
+// ── On value, a herd is a herd ────────────────────────────────────────────────────────────────
+// PPM, Brasil, no basket (read on the panel, 2026-12-12): "Sem valor nesta convenção: Bovino,
+// Bubalino, Caprino, Codornas, Equino, Galináceos - total, Ovino, Suíno - total. Não têm valor
+// nesta convenção em 2025, por isso não entram na curva." A herd's value is not missing for want of
+// a convention: it is a stock, with no value in any. As in the Visão geral (isHerd), it goes to
+// "Efetivo de rebanho", tested before any other reason, on both paths, the national one and the
+// recorte's; on the efetivo's own count it is the curve itself, and nothing changes.
+describe('ViewConcentration — on value, a herd is named as a herd, never as a missing value', () => {
+  const PROD = 'Concentração nos 3 maiores produtos';
+  const sub = (c) => c.querySelector(`.kpi[data-label="${PROD}"] .kpi-sub`).textContent;
+  const REGRA = 'O efetivo é um estoque, sem valor monetário, e não entra na curva.';
+  const LEITE = { code: 'F1', name: 'Leite', family: 'volume', measure_kind: 'flow', unit_native: 'Mil litros' };
+  const MEL = { code: 'F2', name: 'Mel de abelha', family: 'massa', measure_kind: 'flow', unit_native: 'Quilogramas' };
+  const BOI = { ...BOVINO, code: 'H1' };
+  const PORCO = { ...SUINO, code: 'H2', name: 'Suíno - total' };
+  const COM_VALOR = { F1: [{ y: 2025, v: 70, q: 35 }], F2: [{ y: 2025, v: 30, q: 1 }] };
+  const renderPpm = (productTS) => {
+    stubGlobals({ ...FIXTURE, products: [LEITE, MEL, BOI, PORCO], productTS, yearEnd: 2025 });
+    return render(<ViewConcentration summary={{}} conventions={{}} database="ibge_ppm" />).container;
+  };
+
+  it('the herds the snapshot carries with no value go to "Efetivo de rebanho"', () => {
+    const c = renderPpm({
+      ...COM_VALOR, H1: [{ y: 2025, v: null, q: 230 }], H2: [{ y: 2025, v: null, q: 40 }],
+    });
+    expect(c.textContent).toContain(`Efetivo de rebanho: Bovino, Suíno - total. ${REGRA}`);
+    expect(c.textContent).not.toContain('valor nesta convenção');
+    expect(sub(c)).toBe('de 2 produtos com valor acima de zero');
+  });
+
+  it('tested first: a herd at zero, or with no point in the window, is still a herd', () => {
+    const c = renderPpm({ ...COM_VALOR, H1: [{ y: 2025, v: 0, q: 230 }], H2: [] });
+    expect(c.textContent).toContain(`Efetivo de rebanho: Bovino, Suíno - total. ${REGRA}`);
+    expect(c.textContent).not.toMatch(/Valor zero|Sem registro na janela|Sem valor nesta/);
+  });
+
+  it('the predicate that names it keeps it out of the curve, whatever value a stock row carries', () => {
+    const c = renderPpm({
+      ...COM_VALOR, H1: [{ y: 2025, v: 50, q: 230 }], H2: [{ y: 2025, v: null, q: 40 }],
+    });
+    expect(sub(c)).toBe('de 2 produtos com valor acima de zero');
+    expect(c.textContent).toContain('Efetivo de rebanho: Bovino, Suíno - total.');
+  });
+
+  it('control: a flow with no value in the convention is still "Sem valor nesta convenção"', () => {
+    const c = renderPpm({
+      F1: [{ y: 2025, v: 70, q: 35 }], F2: [{ y: 2025, v: null, q: 1 }],
+      H1: [{ y: 2025, v: null, q: 230 }], H2: [{ y: 2025, v: null, q: 40 }],
+    });
+    expect(c.textContent).toContain('Sem valor nesta convenção: Mel de abelha. Não tem valor nesta '
+      + 'convenção em 2025, por isso não entra na curva.');
+    expect(c.textContent).toContain('Efetivo de rebanho: Bovino, Suíno - total.');
+  });
+
+  it('on the herd’s own count the herd IS the curve, and no herd list is drawn', () => {
+    stubGlobals(herdFixture([BOVINO, SUINO]));
+    const c = render(<ViewConcentration summary={{}} conventions={{}} database="ibge_ppm" />).container;
+    expect(c.textContent).toContain('efetivo dos rebanhos');
+    expect(sub(c)).toBe('de 2 produtos com efetivo acima de zero');
+    expect(c.textContent).not.toContain('Efetivo de rebanho');
+  });
+
+  it('under a sub-UF recorte: the rows carry measure_kind, and the herd is named the same way', () => {
+    stubGlobals({
+      ...FIXTURE, yearStart: 2024, yearEnd: 2025,
+      subUfRequested: true, subUfLoaded: true, subUfLoading: false, subUfLoadError: null,
+      muniYearlySeries: [{ year: 2025, cityCode: 3200102, uf: 'ES', value: 1 }],
+    });
+    window.productsByMunicipio = () => ({
+      loading: false, unavailable: false, loadError: null,
+      products: [
+        { code: 'F1', name: 'Leite', measure_kind: 'flow', value: 9, q_count: null },
+        { code: 'H1', name: 'Bovino', measure_kind: 'stock', value: null, q_count: 12 },
+        { code: 'H2', name: 'Suíno - total', measure_kind: 'stock', value: null, q_count: 3 },
+      ],
+    });
+    try {
+      const c = render(
+        <ViewConcentration summary={{ munis: ['3200102'] }} conventions={{}} database="ibge_ppm" />,
+      ).container;
+      expect(c.textContent).toContain(`Efetivo de rebanho: Bovino, Suíno - total. ${REGRA}`);
+      expect(c.textContent).not.toContain('valor nesta convenção');
+      expect(sub(c)).toBe('de 1 produto no recorte');
+    } finally {
+      delete window.productsByMunicipio;
+    }
   });
 });

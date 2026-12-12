@@ -211,6 +211,9 @@ function assertSnapshotShape(snap) {
 }
 
 async function fetchSnapshot(id) {
+  // The flow this request is read in: the single zero rule of COMEX guards the cells of this flow
+  // (decorate.censusContext), and the active one may change before the response lands.
+  const flow = activeFlow || 'all';
   const qs = new URLSearchParams({
     banco: id,
     currency: activeConv.currency,
@@ -241,7 +244,7 @@ async function fetchSnapshot(id) {
   const snap = await r.json();
   assertSnapshotShape(snap); // fail loudly on a drifted contract, don't render blank
   snap.table = tableOf(id);
-  return decorateSnapshot(snap, id);
+  return decorateSnapshot(snap, id, { flow });
 }
 
 window.dataStore = {

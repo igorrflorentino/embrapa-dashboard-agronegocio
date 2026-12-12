@@ -7,6 +7,663 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.54] - 2026-12-11
+
+**No COMEX, a falta de linha é zero dentro do período de cada código, e só ali.** O COMEX registra
+toda operação, então um lugar, um ano ou um mês sem linha é uma medida: nada foi exportado ou
+importado. Mas só enquanto o código existe, e só onde nenhum código indisponível operou. Até aqui o
+painel lia essa falta de três jeitos: a Geografia punha em zero a UF-ano com linha e sem a família
+(v1.108.45); os gráficos de linha (#631) e o Comparativo entre territórios (#635) deixavam em
+lacuna o ano sem registro; e a Sazonalidade e tendências desenhava 0 no mês sem linha e o deixava
+fora da média. Agora a regra é uma só (decidida em 2026-12-07), e fecha as duas pendências que a
+v1.108.45 registrou: a regra única do COMEX e o período de cada código.
+- O período de uma série é a união dos períodos dos códigos que ela soma, cada um do primeiro ao
+  último ano com linha, em qualquer fluxo e de qualquer origem.
+- Dentro do período, a célula sem linha é 0, e a tela diz que não houve operação. Fora dele,
+  continua lacuna.
+- **A guarda**: no ano e na origem em que um código que a Curadoria marcou como indisponível tem
+  linha, o painel não escreve zero. O que nenhuma linha visível mediu ali fica em lacuna, medida
+  por medida, e na Sazonalidade mês a mês. Um zero ali negaria uma operação que a fonte
+  registrou: o 44029000 ("outro carvão vegetal", indisponível) é 95,3% do valor exportado de
+  carvão vegetal de 2007 a 2025 (49,29 de 51,74 mi US$, medido em 2026-12-11), e todo ele de 2008
+  a 2017.
+
+### Adicionado
+- **As duas metades da regra vêm na carga do COMEX** (`/api/snapshot`, só no `mdic_comex`):
+  - `codePeriods`: o primeiro e o último ano com linha de cada código na tabela pré-agregada
+    anual (`serving_comex_annual`), em qualquer fluxo e de qualquer origem. São 118 códigos. A
+    leitura (`sql.comex_code_periods` → `gateway.fetch_comex_code_periods`) processou 2,29 MB em
+    2026-12-07 e faturou o mínimo de 10 MiB;
+  - `hiddenCells`: para cada agrupamento com código indisponível, os códigos visíveis, os
+    indisponíveis e, por fluxo, as células (ano, origem) em que um indisponível tem linha. São
+    três agrupamentos (arroz, carvão vegetal e lenha), com 431 células em 2026-12-11 e 430 em
+    2026-12-07. Indisponível, aqui, é o código que a base analítica tem e a tabela pré-agregada
+    não: o conjunto que ela deixou de fora quando foi construída;
+  - essa segunda leitura (`sql.comex_hidden_cells` → `gateway.fetch_comex_hidden_cells`) vai à
+    base analítica direto, e por isso tem o seu teto de `maximum_bytes_billed`, como os outros
+    leitores diretos: 128 MiB (`gateway.COMEX_HIDDEN_CELLS_MAX_BYTES`). Em 2026-12-07 ela
+    processou 16,37 MB e faturou 30 MiB, o mínimo de 10 MiB de cada uma das três tabelas que lê.
+    O teto fica em cerca de 8 vezes o processado.
+- **As duas metades andam juntas, ou nenhuma anda.** O servidor manda os dois campos ou nenhum
+  (`comex_period.load` devolve `None` se qualquer das leituras falhar; uma leitura vazia é uma
+  resposta, não uma falha), e o cliente só aplica a regra com os dois (`comexRule`). Cada
+  perspectiva que o servidor monta faz o mesmo, e lê a regra uma vez só por série (em
+  **Alterado**). Sem eles, o COMEX se lê como antes, sem nenhum zero novo: um período sem a sua
+  guarda escreveria justamente os zeros que a guarda existe para impedir. A Sazonalidade e o
+  Cruzamento dependem ainda de leituras que já existiam, e a falta de uma delas tem o mesmo
+  efeito. Faltando os meses publicados, a Sazonalidade volta a ser a de antes da regra. Numa
+  convenção que não seja o US$ declarado, faltando os anos que ela não valora, a Sazonalidade
+  também volta, e a série de valor do Cruzamento não ganha zero.
+- **Uma implementação da regra por linguagem**, `webapi/comex_period.py` e
+  `frontend/src/data/comexPeriod.js`, presas às mesmas respostas por um teste de paridade sobre um
+  arquivo só (`tests/fixtures/comex_period_parity.json`). O contrato está no §3.9 de
+  `docs/frontend_data_contract.md`.
+- **No Coeficiente de exportação**, os campos `hiddenCodeYears` (do recorte) e
+  `countryHiddenCodeYears` (do país): os anos em que só se exportaram códigos indisponíveis do
+  agrupamento, e que a tela nomeia (em **Corrigido**). Ficam dentro da janela da série, até 2025:
+  um dado de 2026 não muda o coeficiente.
+- **Na Sazonalidade e tendências**, o campo `zeroRule` e uma frase sob o mapa de calor: "Os meses
+  que a fonte ainda não publicou ficam vazios; um mês sem operação registrada é zero e entra na
+  média." Nos anos com código indisponível ela termina em "..., exceto nos anos com código
+  indisponível.", o campo `guardedYears` traz os anos em que a guarda agiu, e uma nota os nomeia
+  (em **Corrigido**).
+
+### Alterado
+- **Onde a regra vale.** No cliente: as grades e as séries da carga do banco, o cubo da cesta, as
+  séries por produto e por UF, o Comparativo entre territórios e a Geografia. No servidor: a
+  Sazonalidade e tendências, o Valor agregado, o Coeficiente de exportação, a participação no
+  mercado e o espelho do comércio (os três pela série anual de `seam_base._xyear_census`) e o
+  Cruzamento entre fontes.
+- **Uma leitura da regra por série.** `seam_base._xyear_census` lê a regra primeiro, uma vez, e
+  devolve a série e os anos em que ela escreveu zero, os dois da mesma leitura. Duas leituras
+  podiam cair em lados opostos de uma construção, com o cache de 10 minutos vencendo entre elas,
+  e juntar a série de uma regra com os zeros da outra. O Coeficiente de exportação lê a regra uma
+  vez para o país e para o recorte.
+- **O que continua lacuna dentro do período**: o valor que a convenção não sabe dar, os meses que a
+  fonte ainda não publicou no último ano e, na célula guardada, toda medida que nenhuma linha
+  visível traz. A convenção não sabe dar o valor da linha que ela não valora (o euro antes de
+  1999). Num ano em que ela não valora linha nenhuma do banco, também não sabe dar o da célula
+  sem linha, cuja quantidade é 0. As origens que não são UF (MN, ND, RE e ZN) contam para o
+  período e nas somas, mas não ganham linha criada: não são lugares.
+- **Cada família de quantidade segue o período dos seus códigos, e a guarda também é por
+  família.** Numa cesta que mistura famílias, a massa vale dentro do período dos códigos medidos
+  em massa, e o volume dentro do período dos medidos em volume. Num ano guardado, a família que
+  nenhuma linha real mediu é lacuna, mesmo ao lado das linhas reais de outra família (em
+  **Corrigido**, o caso da soja com madeira e o do carvão com madeira).
+- **Cada linha de produto tem os zeros do período do próprio código**, nunca o da cesta, e nunca é
+  guardada: responde só pelo seu código. Medido na produção em 2026-12-11, nas cestas dos 19
+  agrupamentos do COMEX, as linhas ganham 101 pontos em zero em todos os fluxos, 361 na exportação
+  (287 deles na madeira) e 466 na importação (eram 467 em 2026-12-07). Nenhum ponto que existia
+  muda. Com o período da cesta seriam 1.349, 1.609 e 1.715.
+- **Sem cesta, as leituras por produto mostram só os códigos com linha no recorte**, como antes.
+  Os totais somam todos os códigos do banco, e o ano sem linha de código nenhum é 0. Mas um código
+  só ganha camada, botão ou lugar numa lista se o recorte tiver linha dele. Na janela, ele fica
+  vazio se nenhuma linha dele cai ali, também como antes; a camada desenhada mantém os zeros do
+  período do próprio código. Com cesta nada muda: o código escolhido sem linha no recorte é uma
+  linha em zero.
+- **O Perfil do produto e o Comparativo entre produtos abrem nos produtos de maior valor no
+  último ponto da série, com o zero da regra contando** (`window.openingOrder`). O código que o
+  recorte não operou no último ano da janela tem ali um zero medido, e a tela abre no que o
+  recorte operou. Entre produtos empatados nesse ponto, todos em zero, desempata o último ponto
+  com linha (`window.lastRecordedPoint`). Medido sem cesta, no ES, na importação, em
+  2026-12-12:
+  - o `main` abria o Perfil no Milho em grão (10059010) pelo valor de 2016, o último ano com
+    linha dele: R$ 41.641.367;
+  - agora o Perfil abre no arroz semibranqueado ou branqueado, não parboilizado, polido ou
+    brunido (10063021), com R$ 7.683.321 em 2026;
+  - o Comparativo abre nele, nos cocos dessecados (08011100, R$ 6.125.703) e no arroz
+    semibranqueado ou branqueado, não parboilizado, outros (10063029, R$ 513.889). O `main` abria
+    no Milho em grão, no 10063021 e no 08011100;
+  - o Milho em grão, no zero da regra em 2026, fica em 9º: é o primeiro dos 31 códigos cujo
+    último ponto na janela é zero.
+- **O último ano da janela lê o zero da regra.** Medido sem cesta, no ES, na importação, em
+  2026-12-12:
+  - o Perfil do produto não abre mais no Milho em grão, que o ES importou pela última vez em
+    2016 (item acima). Escolhido o Milho, os cartões leem 2026: R$ 0, 0 t, preço sem valor e
+    participação de 0,0%, onde o `main` lia os R$ 41.641.367 e as 69.761 t de 2016. A ficha
+    técnica dá a cobertura temporal de 1997–2026 (parcial), onde o `main` dava 1997–2016, e o
+    valor de 2026;
+  - no Comparativo entre produtos, com o Milho em grão, o 10063021 e o 08011100 escolhidos (a
+    abertura do `main`), o Milho passa de "—" a R$ 0 de magnitude em 2026, -100% de variação
+    acumulada e -100,0% de CAGR. As correlações mudam com as variações para o zero: a do Milho
+    com o 10063021 passa de -0,57 a -0,34;
+  - na Concentração, a parte por produto toma o último ponto de cada produto na janela. Para 31
+    dos 39 esse ponto passa a ser um zero da regra: 23 em 2026 e 8 no último ano do período do
+    código (1 em 1999, 2 em 2009, 1 em 2013, 2 em 2016 e 2 em 2017). A parte por produto vai
+    de 39 produtos para 8, o Gini de 0,92 para 0,74 e a concentração nos 3 maiores de 86,1% para
+    99,2%. Os 31 são nomeados sob a curva (em **Corrigido**). A parte geográfica não muda;
+  - sem cesta, a Visão geral não muda: a composição lê só os pontos com linha. Com cesta, o item
+    abaixo.
+- **Com cesta, a composição da Visão geral põe o zero da regra numa lista própria.** Um produto
+  da cesta sem operação no ano da composição vai para "Nenhuma operação registrada em ANO", com
+  a frase da Geografia: "A fonte registra toda operação, e não há operação dele nesse ano. O
+  valor é zero, por isso não entra na composição." Num recorte de UF, a frase diz onde: "na UF
+  escolhida" com uma UF, "nas UFs escolhidas" com mais. O zero que a fonte publicou continua em
+  "Valor zero em ANO", cuja frase diz que a fonte o registra nesse ano com valor zero: num ano
+  sem linha, ela seria falsa.
+  - Alcance, medido com o cliente sobre as cargas da produção de 2026-12-12, numa cesta de um
+    agrupamento: o zero da regra chega ao ano da composição, 2026, em 9 dos 19 agrupamentos na
+    importação (castanha-de-caju, castanha-do-pará, coco, cupuaçu, laranja, lenha, madeira,
+    mandioca e milho), em 1 na exportação (madeira) e em nenhum em todos os fluxos.
+  - Na castanha-de-caju, na importação, a castanha de caju com casca (08013100) passa de "Sem
+    dado em 2026 (parcial)", onde o `main` a punha, para "Nenhuma operação registrada em 2026
+    (parcial)".
+- **As séries nacionais**, nas mesmas 19 cestas e nos três fluxos, mudam só onde um ano do período
+  não tinha linha nenhuma (medido em 2026-12-11):
+  - no cupuaçu, em todos os fluxos e na exportação, 2019, 2020 e 2024 saem da lacuna para 0;
+  - na importação: o abacaxi em 2001 e 2002; o açaí de 2018 a 2025; o bambu em 2000; a
+    castanha-de-caju de 2001 a 2005; a castanha-do-pará em 2001 e de 2005 a 2007; e o cupuaçu de
+    2018 a 2026.
+
+  O carvão vegetal na exportação continua em lacuna de 2008 a 2017: é a guarda.
+- **Geografia.**
+  - No cupuaçu, na importação, o ano do mapa é 2026 nos dois lados, mas a tabela passa de nenhuma
+    UF para as 27, todas em 0, em "Nenhuma operação registrada em 2026".
+  - Sem cesta, as UF-anos criadas são uma em todos os fluxos (AP em 1997), três na exportação (AP
+    em 1997, DF em 1998 e PB em 2000) e 105 na importação, em 13 UFs. Em 2026, na importação, RR,
+    PA, TO e SE entram em 0.
+  - A frase do valor da UF criada diz por que é zero: "A fonte registra toda operação, e não há
+    operação dela nesse ano. O valor é zero, por isso não entra no ranking." Com cesta, "nenhuma
+    operação dela nesse ano é de produto da cesta".
+- **Comparativo entre territórios.** No cupuaçu, em todos os fluxos, nas 27 UFs: 21 UFs passam de
+  "sem dado" a zero, as 6 que exportaram não mudam, e os anos passam de 6 para 9. Uma nota sob o
+  gráfico diz por quê: "Um ano sem registro do território, entre o primeiro e o último ano em que
+  os produtos escolhidos aparecem na fonte, conta como zero: a fonte registra toda operação."
+- **Valor agregado.** No cupuaçu, 2019, 2020 e 2024 entram como pontos em zero, com todos os
+  níveis em 0. Os indicadores leem o último ano com exportação, que no cupuaçu continua 2026.
+- **Cruzamento entre fontes.** O AP, na exportação, ganha 1997 em 0. Numa janela só de 1997, a
+  série passa de "Sem dados na janela" para "Nenhum ano acima de zero na janela". O preço de
+  exportação não ganha ponto nenhum: 0 kg vendido não tem preço. E uma série de valor não ganha
+  zero num ano em que a coluna corrigida não dá valor a nenhuma linha do COMEX, como a
+  Sazonalidade já fazia: ali o ponto do país é lacuna, e um 0 ao lado seria um valor que a
+  convenção não sabe dar. Isso acontece enquanto os únicos meses publicados de um ano novo
+  esperam o seu CPI-U; o peso continua 0. Para isso, `_value_gap_rows` e `_NATIVE_VALUE_COLUMN`
+  passam, sem mudança, de `seam.py` para `seam_base.py`, que as duas perspectivas já importam,
+  junto com `_comex_years_without_value`, desta versão.
+- **Coeficiente de exportação, no Brasil.** Nos 19 agrupamentos, a carga só ganha os dois campos
+  novos, vazios em 18. No carvão vegetal eles trazem 2008 a 2017, anos que já ficavam fora da
+  série, e uma nota agora diz por quê: "Exportação só em código indisponível em 2008–2017: nesses
+  anos o país só exportou códigos do agrupamento que a Curadoria marcou como indisponíveis, e o
+  painel não soma essas operações. Um zero as negaria: esses anos ficam como lacuna no gráfico."
+  Num recorte de UF, o parágrafo dos anos do país ganha a frase: "Em 2008–2017 o país só exportou
+  códigos do agrupamento que a Curadoria marcou como indisponíveis, e esses anos ficam fora da
+  série."
+
+### Corrigido
+- **Na Sazonalidade e tendências, o mês sem operação entra na média, e o mês que a fonte não
+  publicou deixa de ser zero.** Até aqui, o mês sem linha era desenhado 0 e ficava fora da média,
+  que por isso subia em todo mês pouco negociado; e os meses que a fonte ainda não publicou no
+  último ano saíam 0. Agora, sobre os códigos do perfil, as UFs escolhidas (todas as origens, sem
+  escolha) e o fluxo:
+  - dentro do período, o mês sem linha é 0 e entra na média, e um ano do período sem linha
+    nenhuma é uma linha de zeros;
+  - os meses ainda não publicados ficam vazios e fora das médias;
+  - num ano em que a convenção não valora mês nenhum do banco (o euro antes de 1999), todo mês
+    fica sem valor, com linha ou sem. Um 0 ali seria um valor que a convenção não sabe dar, e
+    entraria na média. O peso segue a regra como em qualquer ano;
+  - num ano em que um código indisponível tem célula das UFs escolhidas no fluxo, o mês sem linha
+    visível fica vazio e fora das médias, como o mês não publicado: as células indisponíveis são
+    anuais e não dizem em que mês o código operou. O mês com linha mantém o valor, e o ano sem
+    linha visível nenhuma fica fora do mapa.
+
+  Medido na produção em 2026-12-11: sem cesta, só dezembro de 2026 passa de 0 a vazio (em
+  2026-12-07 eram novembro e dezembro), e as médias não mudam. No cupuaçu, na exportação, 2019,
+  2020 e 2024 entram como linhas de zeros, dezembro de 2026 fica vazio, e a média de cada mês
+  passa a dividir pelos anos do período, não só pelos anos com operação naquele mês. Em maio, o
+  único ano com operação dava a média de R$ 0,27 mi, e os nove anos do período dão R$ 0,03 mi.
+  Em €, no cupuaçu e no carvão vegetal, na exportação, 1997 e 1998 não mudam:
+  - o cupuaçu não tem código antes de 2018;
+  - o carvão vegetal exportou em todos os meses dos dois anos, que já ficavam sem valor pelas
+    próprias linhas.
+
+  Na guarda, medido no carvão vegetal em 2026-12-12, em todas as UFs: na exportação, 17 meses
+  passam de 0 a vazio (9 em 2007 e 8 em 2018); na importação, 106, em 13 anos. As médias são as
+  do `main`, que já deixava esse mês fora da média. Uma nota sob o mapa nomeia os anos em que a
+  guarda agiu e diz quais ficam fora do mapa. Na importação: "Código indisponível em 2007–2022 e
+  2024: nesses anos houve operações com códigos do agrupamento de um produto da cesta que a
+  Curadoria marcou como indisponíveis, e o painel não soma essas operações. Um zero as negaria:
+  o mês sem operação nos demais códigos fica vazio e fora das médias, e 2011–2013 e 2021 ficam
+  fora do mapa de calor." Sem cesta e sem UF escolhida, a guarda não age em ano nenhum, em
+  nenhum fluxo: todo mês publicado de cada ano guardado tem linha de algum código visível. No
+  cupuaçu também não age.
+- **Uma cesta que mistura famílias não lê mais 0 fora do período de uma delas.** É o limite que a
+  v1.108.45 registrou ("a família é decidida pela grade inteira"): a cesta de soja e 44032000, um
+  código de madeira com linhas até 2016, lia volume 0 de 2017 em diante, em "Nenhuma operação
+  registrada". Agora o volume é lacuna nesses anos: no Brasil, de 2017 a 2026, e no cubo da cesta,
+  em 243 UF-anos (e em 10 células da origem ND).
+- **Uma cesta que mistura famílias não lê mais 0 numa família que só o código indisponível
+  operou.** A cesta de carvão vegetal e 44032000 lia 0 t de massa no Brasil na exportação de 2009
+  a 2016, e na importação em 2012 e 2013: nesses anos nenhum código visível de carvão operou, o
+  44029000 operou, e a linha real da madeira (44032000) fazia o ano contar como medido. O `main`
+  lia o mesmo 0 t, pelo zero por família de antes da regra. Agora a guarda decide família por
+  família: a massa desses anos é lacuna, e o volume da madeira, que tem linha, continua. O custo
+  da guarda de toda família (em **Notas**): na importação, o volume de 2007, 2009 e 2016, 0 m³ no
+  `main`, também fica lacuna.
+- **No Coeficiente de exportação, o carvão vegetal deixa de ler 0% onde a UF exportou por código
+  indisponível.** Nos recortes de UF do carvão, 62 pontos saíam 0% em 15 UFs (AL 8, AM 8, AP 7,
+  BA 2, CE 4, ES 4, GO 1, MG 3, MS 4, PA 1, PE 6, PR 1, RJ 5, RS 3 e SC 5): em cada um desses anos
+  a UF exportou carvão só pelo 44029000. Agora são lacuna, e uma nota os nomeia: "Exportação só
+  em código indisponível em ANOS: nesses anos esta UF só exportou códigos do agrupamento que a
+  Curadoria marcou como indisponíveis, e o painel não soma essas operações. Um zero as negaria:
+  esses anos ficam como lacuna no gráfico."
+  - No AM, de 2020 a 2025, o ano passa também aos anos sem produção completa (falta a
+    silvicultura). O 0% exato sobre uma produção incompleta só valia porque nada fora exportado
+    (decidido em 2026-12-05), e a UF exportou.
+  - Nos recortes de região, 7 anos: Norte em 2018, Sul em 2018 e Centro-Oeste de 2018 a 2021 e em
+    2024.
+  - No arroz e na lenha a guarda nunca dispara: em 2026-12-11, cada célula de código
+    indisponível deles, nos dois fluxos, tem ao lado uma operação visível do mesmo agrupamento, na
+    mesma UF e no mesmo ano.
+- **Na Concentração, quem sai da curva é nomeado.** O `main` tirava da parte por produto, sem
+  dizer, todo produto em zero, sem valor na convenção ou sem ponto na janela, e, no modo valor,
+  todo rebanho. Agora uma lista por motivo os nomeia sob a curva (`CollapsingNameList`, como na
+  composição da Visão geral):
+  - "Efetivo de rebanho": no modo valor, todo produto de estoque, com a frase "O efetivo é um
+    estoque, sem valor monetário, e não entra na curva." É a primeira pergunta: um rebanho não
+    tem valor monetário em convenção nenhuma, então nunca vai para "Sem valor nesta convenção"
+    nem para "Valor zero", e fica fora da curva qualquer que seja o valor da sua linha. Vale no
+    Brasil e no recorte municipal, cujas linhas trazem `measure_kind`. Na contagem do efetivo
+    nada muda: ali o rebanho é a própria curva;
+  - "Nenhuma operação registrada": o zero da regra, com a frase da Geografia, que num recorte de
+    UF diz onde;
+  - "Valor zero": o zero que a fonte publicou;
+  - "Sem valor nesta convenção";
+  - "Sem registro na janela".
+
+  Numa contagem, os títulos falam da contagem, não do valor. Uma lista põe o ano no título
+  quando os seus produtos o partilham; senão, a frase diz "no ano mais recente de cada um na
+  janela". Medido em 2026-12-12, sem cesta:
+  - no ES, na importação, os 31 produtos fora da curva estão todos em "Nenhuma operação
+    registrada", recolhidos em "Ver quais";
+  - na PPM, no Brasil, os 8 rebanhos estão em "Efetivo de rebanho": Bovino, Bubalino, Caprino,
+    Codornas, Equino, Galináceos - total, Ovino e Suíno - total. A curva é a do `main`: os
+    mesmos 6 produtos, com 99,3% nos 3 maiores.
+- **O subtítulo da Concentração só diz "na cesta" com cesta.** O `main` dizia "de N produtos na
+  cesta" com cesta ou sem. Sem cesta, agora diz "de N produtos com valor acima de zero" (numa
+  contagem, com quantidade ou efetivo acima de zero): na PPM, no Brasil, "de 6 produtos na
+  cesta" passa a "de 6 produtos com valor acima de zero". Com cesta, continua "na cesta" em
+  todo banco, também no UN Comtrade, que não tem grade de UFs (`basketNarrows`, no item
+  seguinte).
+- **O Perfil do produto só diz "cesta" com cesta.** O `main` dizia "Participação na cesta" com
+  cesta ou sem, e sem cesta contava "N produtos na cesta" com todos os produtos do banco, uma
+  cesta que ninguém escolheu. Sem cesta, a participação divide pelo valor de todos os produtos
+  do recorte no ano, e cada texto agora diz isso, com as palavras da Concentração:
+  - o cartão: "Participação no valor total", com "N produtos com valor acima de zero em ANO",
+    os que o total do ano soma (um produto em zero não soma nada);
+  - o gráfico: "Participação no valor total · % do valor de todos os produtos", com o título
+    "Participação de PRODUTO no valor total" e a linha "% do valor total";
+  - a ficha técnica: "Participação no valor total";
+  - sem ano com valor: "Nenhum ano de A–B tem valor total acima de zero, e sem valor não há
+    participação.";
+  - num rebanho, cuja participação é no efetivo: "N produtos com efetivo acima de zero em ANO",
+    "Participação no efetivo · % do efetivo de todos os rebanhos" e "efetivo total" na frase.
+
+  Com cesta, em qualquer banco, tudo continua "na cesta". A pergunta é a mesma da Concentração,
+  e o cliente a responde num lugar só, `applyFilters.basketNarrows`: a cesta escolhe uma parte
+  dos produtos do banco. O `basketActive`, que a grade de UFs lê, exige também a grade, e por
+  isso é falso numa cesta do UN Comtrade. A descrição sob o título da perspectiva, a mesma com
+  cesta ou sem, diz "evolução da participação no total do recorte", onde dizia "na cesta". Medido
+  em 2026-12-12, sem cesta:
+  - no ES, na importação, o cartão do 10063021 (a abertura, em **Alterado**) passa de
+    "Participação na cesta", 53,2%, "118 produtos na cesta", a "Participação no valor total",
+    53,2%, "8 produtos com valor acima de zero em 2026 (parcial)";
+  - na PPM, no Brasil, o Leite, que abre o Perfil, passa de "Participação na cesta", 69,9%, "14
+    produtos na cesta", a "Participação no valor total", 69,9%, "6 produtos com valor acima de
+    zero em 2025". O Bovino continua "Participação no efetivo", 12,0%, e passa de "14 produtos
+    na cesta" e "% do total da cesta" a "8 produtos com efetivo acima de zero em 2025" e "% do
+    efetivo de todos os rebanhos".
+
+### Testes
+- pytest, 67 testes novos, de 2.854 para 2.921 (contados pela lista de testes de cada árvore):
+  - `test_comex_period.py`, 36: a regra contra o arquivo de paridade (o período, a guarda, os
+    anos guardados, os anos de zero), a forma que o cliente lê, o recorte da regra a uma cesta,
+    as duas leituras sobre um SQLite com a forma da produção (o teto de bytes da leitura direta
+    incluído) e as duas metades juntas ou nenhuma;
+  - `test_comex_zero_rule.py`, 30: a série anual (`_xyear_census`, a base da participação, do
+    espelho e do coeficiente) com os anos de zero tirados da mesma leitura da regra, o
+    Cruzamento, o coeficiente no Brasil e no recorte, o serializador, o Valor agregado, a
+    Sazonalidade e a carga do banco, com a guarda e sem ela, e com as leituras de que a regra
+    depende faltando. Na Sazonalidade entram o ano que o euro não valora, o mês sem linha visível
+    de um ano guardado e os anos em que a guarda agiu;
+  - um caso automático de `test_ratio_same_rows_guard.py`, que varre o módulo novo.
+- A leitura única da regra tem dois testes:
+  - a série, os zeros e os anos guardados vêm de uma carga só da regra, e quem já tem a regra a
+    passa e não carrega nada. Ele substitui `test_the_zero_years_read_nothing_without_the_rule`,
+    porque os anos de zero não têm mais leitura própria;
+  - o Coeficiente de exportação, no Brasil e num recorte, carrega a regra uma vez para a
+    perspectiva inteira, com toda segunda carga falhando.
+- Dois arquivos de teste existentes mudam, só no dublê: o ajudante `_gold_exportacao` de
+  `test_webapi_seam.py` e a barreira de escopo vazio de `test_cross_empty_codes_guard.py` passam
+  a substituir `seam_base._xyear_census`, que o coeficiente agora chama no lugar de `_xyear`. O
+  que cada teste confere não muda. O `conftest.py` ganha uma fixação automática que faz as duas
+  leituras falharem em todo teste: é o próprio caminho de "nenhuma metade", e os testes que já
+  existiam continuam lendo o COMEX como antes. Um teste da regra substitui as duas leituras ele
+  mesmo.
+- vitest, 108 testes novos: `comexPeriod.test.js` 41, `comexZeroRule.test.js` 20,
+  `dataFilters.cov.test.js` 3 (52 → 55), `ViewConcentration.test.jsx` 12 (29 → 41),
+  `ViewGeography.cov.test.jsx` 3 (98 → 101), `ViewOverview.test.jsx` 4 (66 → 70),
+  `ViewProductCompare.cov.test.jsx` 2 (38 → 40), `ViewProductProfile.cov.test.jsx` 2 (18 → 20),
+  `ViewProductProfile.test.jsx` 9 (48 → 57), `ViewSeasonality.cov.test.jsx` 6 (7 → 13),
+  `ViewTerritoryCompare.test.jsx` 1 (45 → 46), `ViewValueAdded.test.jsx` 1 (3 → 4) e
+  `ViewsMultiSource.cov.test.jsx` 4 (90 → 94). Nenhum teste existente sai. Mudam cinco coisas em
+  testes que já existiam:
+  - em `ViewConcentration.test.jsx`, o teste da parte por produto num recorte de UF, sem cesta,
+    espera "de 2 produtos com valor acima de zero", onde esperava "na cesta";
+  - no mesmo arquivo, o dublê dos testes da grade de UFs de uma cesta ativa diz que a cesta está
+    ativa e escolhe uma parte dos produtos (`basketActive: true`, `basketNarrows: true`). O que
+    cada teste confere não muda;
+  - em `ViewProductProfile.test.jsx`, o dublê da cesta de um produto diz que ela escolhe uma
+    parte dos produtos (`basketNarrows: true`). O que cada teste confere não muda;
+  - em `ViewProductProfile.cov.test.jsx`, o teste dos cartões de um produto de fluxo espera
+    "Participação no valor total", onde esperava "Participação na cesta": o dublê escolhe todos
+    os produtos que tem, sem cesta, e a expectativa antiga era o próprio defeito;
+  - em `absenceGuard.test.js`, a permissão do `|| 0` que escolhe os produtos de abertura passa a
+    citar o trecho novo, em `window.openingOrder`
+    (`return [s.slice(-1)[0]?.v || 0, window.lastRecordedPoint(s)?.v || 0];`), com a mesma
+    razão: é a chave da ordenação, e nenhum número dela aparece na tela.
+- Contraprovas com o código do `main` (c482d35), com os testes desta versão. A linha que importa
+  o módulo novo sai de `ViewGeography.cov.test.jsx` e de `test_comex_zero_rule.py`, para que os
+  demais testes deles rodem:
+  - pytest: `test_comex_period.py` não chega a rodar (o módulo `comex_period` não existe), e 28
+    dos 30 de `test_comex_zero_rule.py` reprovam: os 3 da leitura única da regra, porque o módulo
+    dela não existe, e os outros 25 cada um na sua leitura ou no seu campo. Os 2 que passam são
+    os da Sazonalidade sem os meses publicados: o `main` é justamente a Sazonalidade de antes da
+    regra, e a contraprova deles vem abaixo;
+  - vitest: `comexPeriod.test.js` não chega a rodar (o módulo não existe), e os 14 de
+    `comexZeroRule.test.js` reprovam. Nos arquivos de perspectiva, reprovam exatamente os novos:
+    6 na Sazonalidade, 1 no Comparativo entre territórios, 1 no Valor agregado e 3 na Geografia.
+    No coeficiente reprovam 3 dos 4: o quarto é um controle negativo, sem anos guardados não há
+    nota, e passa nos dois lados de propósito.
+- Contraprova das duas metades juntas: com `comex_period.load` aceitando uma metade só, reprovam
+  os 4 casos da carga do banco, os 4 de `load` e os 2 do `_xyear` com a leitura das células fora
+  (um período sem a sua guarda). Os 2 do `_xyear` com a leitura dos períodos fora passam, porque
+  uma regra sem períodos não escreve zero nenhum. Com `comexRule` aceitando um campo só, reprovam
+  exatamente os 2 testes do cliente que travam isso.
+- Contraprova do ano sem valor no Cruzamento: sem a checagem, só o teste dela reprova (2012 entra
+  em 0 na série de valor), e o outro teste do Cruzamento passa.
+- Contraprovas do ano inteiro sem valor e das leituras que faltam, cada peça desfeita sozinha no
+  código deste ramo:
+  - sem o ano inteiro (a Sazonalidade só deixava sem valor o ano sem linha nenhuma), só o teste
+    do euro reprova: em 1997, onze meses sem linha voltam a 0;
+  - com a leitura que falha tomada por "nenhum ano sem valor", reprovam o do euro, na sua segunda
+    metade, e o do Cruzamento sem essa leitura;
+  - sem o recuo da Sazonalidade quando os meses publicados faltam, reprovam os 2 casos dele;
+  - em cada uma, os demais testes do arquivo passam.
+- Contraprovas de três caminhos do cliente, cada um desfeito sozinho no código deste ramo. Em
+  cada caso reprova só o teste dele, entre os 48 dos dois arquivos da regra:
+  - a guarda da série num recorte de UF;
+  - as UFs do servidor no ano do mapa, quando o período acaba no último ano com linha (o caso
+    comum na produção);
+  - o zero de um produto contado, que vai para a produção contada e nunca para o rebanho.
+- Contraprovas da revisão, cada peça desfeita sozinha no código deste ramo, sobre 215 testes do
+  cliente e 266 do servidor. Em cada caso só reprovam os listados:
+  - a Sazonalidade no servidor: com o mês sem linha visível de um ano guardado de volta a 0,
+    reprovam o caso de todos os fluxos do teste dele (o da exportação é o controle: a célula de
+    importação não guarda nada ali) e o dos anos em que a guarda agiu, que deixa de agir; sem a
+    entrada da janela que a guarda cobre inteira, só o teste dela; com a leitura da regra sem os
+    anos guardados, os três; com `guardedYears` listando todo ano guardado, o dos anos em que ela
+    agiu;
+  - a Sazonalidade no cliente: sem a nota, reprovam os 4 testes dela; sem a legenda, 1; com a
+    frase da cesta sempre, ou com qualquer resumo tomado por cesta, o caso sem cesta; com a frase
+    da cesta nunca, os 3 casos com cesta;
+  - a cesta que mistura famílias: com a grade preenchendo com 0 a família que falta numa célula
+    guardada, reprova o teste da grade; com as linhas reais dessa célula sem a marca das origens
+    guardadas, ele e os 4 da cesta (a série nacional do cubo, o recorte de UF, as regiões e o
+    Comparativo entre territórios); com o total guardado só no valor, o teste dele, o do mapa de
+    calor das regiões da Geografia e os mesmos 4; com uma guarda só para todas as medidas na
+    soma das UFs, os 2 que passam por ela; sem a guarda por família na série nacional antes do
+    cubo, nas regiões, no total da Geografia ou no Comparativo, só o teste de cada um; com o ano
+    do mapa copiando a marca só da linha criada, o das regiões;
+  - a leitura única: com `seam_base` e `seam_cross` como na primeira rodada, reprovam os 3 testes
+    dela; com o coeficiente lendo a série sem códigos, a varredura do escopo vazio reprova.
+- Contraprovas da segunda e da terceira revisão, rodadas de novo sobre os testes desta versão,
+  com os arquivos de teste inteiros. Em cada caso, reprovam só os listados:
+  - as leituras por produto sem cesta: com `listsOperated` sempre falso, o que punha todo código
+    do banco nelas, reprovam os 4 testes da segunda revisão que leem sem cesta, entre os 90 de
+    `comexZeroRule.test.js` e `ViewOverview.test.jsx`. Os 2 da cesta passam nos dois lados de
+    propósito: com cesta nada muda;
+  - a abertura, em `window.openingOrder`, entre os 60 testes do Perfil do produto e do
+    Comparativo entre produtos. Sem o desempate, isto é, só pelo último ponto, como na revisão,
+    reprovam os 2 testes do desempate. Só pelo último ponto com linha, como na segunda revisão,
+    reprovam os 2 do Milho. Com o Perfil e o Comparativo inteiros da segunda revisão, reprova o
+    do Milho de cada um: 1 de 20 e 1 de 40;
+  - a composição com cesta: com o `ViewOverview.jsx` da segunda revisão, os 4 testes novos dele,
+    entre os 90 dele e de `comexZeroRule.test.js`. Com o `dataFilters.js` dela, o teste da rosca
+    da cesta em `comexZeroRule.test.js`, entre os mesmos 90;
+  - a Concentração: com o `ViewConcentration.jsx` da segunda revisão, 5 de 34. São 4 dos 5
+    testes novos e o da parte por produto num recorte de UF, que espera o subtítulo novo. O
+    quinto novo é um controle negativo, sem produto fora da curva não há lista, e passa nos dois
+    lados de propósito;
+  - a UF no singular: com a Visão geral e a Concentração do commit anterior a ela, o teste dela em
+    cada arquivo, 1 de 70 e 1 de 34.
+- Contraprovas da quarta revisão, sobre os testes desta versão, com os arquivos de teste
+  inteiros:
+  - com o `ViewConcentration.jsx`, o `ViewProductProfile.jsx` e o `dataFilters.js` da terceira
+    revisão, reprovam 15 dos 172 testes dos quatro arquivos que os leem
+    (`ViewConcentration.test.jsx`, `ViewProductProfile.test.jsx` antes do teste da descrição,
+    `ViewProductProfile.cov.test.jsx` e `dataFilters.cov.test.js`). São 14 dos 18 testes novos: os
+    3 do `basketNarrows`, 6 dos 7 da Concentração (o da cesta no UN Comtrade e 5 dos 6 do rebanho)
+    e 5 dos 8 do Perfil do produto. O 15º é o dos cartões de `ViewProductProfile.cov.test.jsx`, que
+    espera o rótulo novo. Os outros 4 novos são controles e passam nos dois lados de propósito: na
+    contagem do efetivo, o rebanho é a própria curva; com cesta, o Perfil continua "na cesta" (3);
+  - com a descrição de antes, "evolução da participação na cesta", só o teste dela reprova, 1 de
+    57.
+
+### Validação
+- **Na produção**, só leitura, pelas rotas reais (cliente de teste do Flask), primeiro com o
+  servidor do `main` e depois com o deste ramo:
+  - em 2026-12-07, 62 cargas (a carga do banco nos três fluxos, os cubos da cesta, a Sazonalidade,
+    o Valor agregado, o Cruzamento, o coeficiente, a participação e o espelho), mais o cubo de uma
+    cesta mista e 4 recortes de região do coeficiente;
+  - em 2026-12-11, depois da construção da base que trouxe novembro de 2026, 14 delas de novo: a
+    carga do banco, os cubos, a Sazonalidade, o Valor agregado, o Cruzamento e o coeficiente do
+    carvão;
+  - depois da checagem do ano sem valor no Cruzamento, as duas cargas dele de novo, iguais byte a
+    byte: hoje nenhum ano do COMEX fica sem valor no CPI-U;
+  - a Sazonalidade em €, no cupuaçu e no carvão vegetal na exportação, nos dois lados;
+  - na revisão, em 2026-12-12, a Sazonalidade do carvão vegetal nos dois fluxos, com três
+    códigos: o do `main`, o da primeira rodada deste ramo (05844d1) e o desta versão. Os números
+    da guarda por mês em **Corrigido** vêm daí. As médias são as do `main`, idênticas, e as duas
+    matrizes também, fora dos meses guardados e de dezembro de 2026, que o `main` desenhava em 0.
+    Só com o código desta versão, a Sazonalidade sem cesta nos três fluxos e a do cupuaçu: a
+    guarda não age em ano nenhum delas;
+  - na segunda revisão, em 2026-12-12, as 60 cargas do kit de leituras com o servidor desta
+    versão, iguais byte a byte às da revisão: a correção é só do cliente;
+  - na terceira revisão, em 2026-12-12, as 63 cargas do kit com o servidor desta versão. As 61
+    que a segunda revisão também buscou são iguais byte a byte; as 2 novas são o cubo da cesta da
+    castanha-de-caju na importação e as UFs do 10063021. A correção também é só do cliente;
+  - na quarta revisão, em 2026-12-12, as 64 cargas do kit com o servidor desta versão, iguais
+    byte a byte às do servidor da terceira revisão: as 63 dela e a carga do banco da PPM, sem
+    cesta, que a cena nova lê, igual também à do `main`. A correção também é só do cliente;
+  - na quarta revisão, em 2026-12-12, o Pinheiro brasileiro (madeira em tora), que a
+    Concentração da PEVS no Brasil põe em "Valor zero em 2025", é mesmo uma linha em zero, e não
+    uma ausência. A tabela pré-agregada tem valor 0, sem nulo, de 2022 a 2025, com a quantidade
+    publicada (101.216 m³ em 2025), e a base analítica também, em toda linha de 2025 das três UFs
+    com quantidade, PR, RS e SC. No SIDRA, nos três municípios conferidos, um por UF, a
+    quantidade é publicada e o valor é "-", o zero medido.
+
+  Nos três dias, todas as consultas que os lados têm em comum vieram do cache do BigQuery depois
+  do primeiro lado, e o cache só serve uma consulta idêntica sobre tabelas que não mudaram:
+  nenhuma construção caiu entre eles. O que muda é o descrito acima, e nada mais: a carga do
+  banco só ganha os dois campos; os cubos da cesta são iguais byte a byte (quem aplica a regra é
+  o cliente); a participação e o espelho não mudam.
+- **O cliente**, com os módulos reais de cada lado sobre as cargas do seu servidor: as séries
+  nacionais dos 19 agrupamentos nos três fluxos, as linhas por produto, as grades sem cesta, o
+  cubo da cesta mista, a Geografia e o Comparativo do cupuaçu. Os números de **Alterado** e
+  **Corrigido** vêm daí, e conferem com um censo da tabela pré-agregada e da base analítica feito
+  à parte (de 2026-12-07 para 2026-12-11, só 2026 mudou, e nenhum período de código andou). Na
+  revisão, as mesmas leituras com o código da primeira rodada e com o desta versão, sobre as
+  mesmas cargas: as séries nacionais dos 19 agrupamentos não mudam, e nas grades sem cesta só o
+  volume das células guardadas do carvão muda, como está em **Notas**.
+- **O CSV segue a tela**, medido com o exportador real (`prepareTableCSV`) dos dois lados, sobre
+  as cargas de 2026-12-11. Os cabeçalhos não mudam:
+  - Visão geral, cupuaçu, todos os fluxos: 2019, 2020 e 2024 passam de vazio a 0;
+  - Comparativo entre produtos, cupuaçu: 6 → 9 linhas;
+  - Comparativo entre territórios, cupuaçu, 8 UFs: 48 → 72 linhas;
+  - Geografia, cupuaçu, importação: o `main` recusa o arquivo, sem linhas, e este ramo dá as 27
+    UFs de 2026, em 0;
+  - Geografia sem cesta, importação: 23 → 27 linhas, RR, PA, TO e SE em 0, e o volume de MG
+    passa de 0 a vazio (a guarda de toda família, em **Notas**).
+- **O kit de leituras de tela**: 23 cenas e 46 leituras, o `main` (c482d35) ao lado do código
+  desta versão (b2d64de), cada um com o seu servidor, contra a produção. O que cada leitura deve
+  achar sai do app real em jsdom, e cada mudança entre os dois lados é anunciada a partir das
+  cargas da API, nunca da tela:
+  - as cenas vêm de cinco rodadas:
+    - 11 da primeira;
+    - 4 da revisão: a Sazonalidade do carvão vegetal na importação, o Valor e volume de uma cesta
+      que mistura famílias nos dois fluxos e o Valor e volume sem cesta no ES, na importação;
+    - 6 da segunda revisão, sem cesta e na importação: o Valor e volume de 2015 a 2018, no ES e
+      no Brasil, e, no ES, a abertura do Perfil do produto, do Comparativo entre produtos, da
+      Concentração e da Visão geral;
+    - 1 da terceira: a Visão geral da castanha-de-caju na importação, com cesta;
+    - 1 da quarta: a Concentração da PPM no Brasil, sem cesta;
+  - cada rodada relê as cenas das anteriores:
+    - as 11 da primeira rodada leem na revisão o mesmo que na primeira rodada (05844d1), byte a
+      byte;
+    - das 15 da revisão, 14 leem na segunda revisão o mesmo, byte a byte. A outra é o Valor e
+      volume sem cesta no ES, na importação: dela só saem as camadas dos códigos que o ES nunca
+      importou, com o seu texto ao passar o mouse, e nenhuma outra leitura muda;
+    - das 21 da segunda revisão (c63e7fd), 18 leem nesta versão o mesmo, byte a byte. As outras 3
+      são as que a terceira revisão muda: a abertura do Perfil do produto, que lê o 10063021, a
+      do Comparativo entre produtos, que lê o 10063021, o 08011100 e o 10063029, e a
+      Concentração, com os 31 produtos nomeados sob a curva e o subtítulo novo;
+    - das 22 da terceira revisão (9680565), 21 leem nesta versão o mesmo, byte a byte. A outra é
+      a abertura do Perfil do produto no ES, onde mudam 11 chaves: o cartão de participação, o
+      gráfico dela, o seu texto ao passar o mouse e o sobretítulo passam de "na cesta" a "no
+      valor total", com o mesmo 53,2%;
+  - na cena da terceira revisão, a castanha de caju com casca (08013100) passa de "Sem dado em
+    2026 (parcial)" a "Nenhuma operação registrada em 2026 (parcial)". A linha do total ganha 2001
+    a 2005 em 0, e o mapa, 20 UFs em 0;
+  - na cena da quarta revisão, a Concentração da PPM sem cesta, o subtítulo passa de "de 6
+    produtos na cesta" a "de 6 produtos com valor acima de zero", e entra a lista "Efetivo de
+    rebanho" com os 8 rebanhos. A cena afirma também que nenhum deles está em "Sem valor nesta
+    convenção" ou em "Valor zero", e que a curva tem os mesmos 6 produtos nos dois lados (99,3%
+    nos 3 maiores);
+  - as camadas por produto do Valor e volume sem cesta são as do `main` nas três cenas. No ES, de
+    1997 a 2026: 39 no empilhamento, 31 em massa e 8 em volume, onde a revisão desenhava 118, 63
+    e 55. De 2015 a 2018: no ES, 39 no empilhamento e 8 em massa; no Brasil, 106, 49 e 26. Em
+    cada janela, 31 camadas do empilhamento ficam sem ponto, como no `main`: são códigos que o
+    recorte operou só fora dela. Nenhuma camada fica em zero de ponta a ponta;
+  - em Chrome sem janela, em 2026-12-12 entre 11h19 e 11h35 UTC, as 46 leituras conferem, e as
+    624 mudanças lidas são exatamente as anunciadas, sem erro no console. Dos 44 resumos de
+    leitura da terceira revisão, 43 dão o mesmo hash: muda o do lado deste ramo do Perfil do
+    produto, e os 2 da cena da PPM são novos. O primeiro commit da quarta revisão (b953a33), sem a
+    descrição nova, deu os mesmos 46 hashes entre 10h42 e 10h57 UTC: a descrição sob o título fica
+    fora do que o kit lê;
+  - o Perfil do produto, lido à parte nos dois lados com o Milho em grão escolhido pelo seu botão,
+    dá os cartões e a ficha técnica de **Alterado**;
+  - na quarta revisão, o Perfil do produto lido à parte nos três lados (o `main`, a terceira
+    revisão e esta versão), sem cesta, no ES na importação e na PPM no Brasil, dá as frases de
+    **Corrigido**. Em cada lado ele lê a abertura e depois o produto escolhido pelo botão: o
+    10063021 no ES, onde o `main` abre no Milho em grão, e o Bovino na PPM. Nesta versão, a
+    palavra "cesta" só aparece na tela do ES no nome de um produto da lista, "Bambus para
+    cestaria ou espartaria", e não aparece na da PPM;
+  - a conferência com o anúncio sabe falhar. Na revisão, com dois erros escritos de propósito
+    nele (um ano a menos na linha do volume, um mês trocado no mapa de calor), ela não grava as
+    cenas e nomeia as quatro diferenças. Na segunda revisão, com três mudanças anunciadas como
+    antes dela (as 118 camadas da revisão no ES, o valor do Perfil do produto e a contagem da
+    Concentração como no `main`), também não grava, cada vez nomeando as diferenças: 6, 2 e 2.
+    Na terceira, com duas mudanças anunciadas erradas de propósito, também não grava, e nomeia
+    as 4 diferenças: de cada uma, a mudança anunciada que a tela não leu e a lida que ninguém
+    anunciou. As duas eram o Perfil do produto abrindo no Milho em grão, como na segunda
+    revisão, e a frase da Concentração com "nas UFs escolhidas", como antes da UF no singular.
+    Na quarta, com as duas mudanças dela anunciadas como na terceira (o cartão do Perfil do
+    produto no ES com o rótulo de antes, e os rebanhos da PPM em "Sem valor nesta convenção"),
+    também não grava, e nomeia as 5 diferenças: de cada mudança, a anunciada que a tela não leu,
+    e as lidas que ninguém anunciou, 2 no cartão, que sai com um rótulo e entra com outro, e 1 na
+    lista.
+- **Leitura de tela**, pendente, com o `main` ao lado deste ramo, cada um com o seu servidor,
+  contra a produção.
+
+### Custo (BigQuery)
+- **No painel**, a carga do COMEX faz as duas leituras novas, guardadas no cache de 10 minutos de
+  cada instância: 10 MiB e 30 MiB faturados, os mínimos. As perspectivas do servidor que aplicam
+  a regra reusam as mesmas duas. Duas leituras que já existiam ganham um uso, no mesmo cache, a
+  10 MiB cada, o mínimo:
+  - a Sazonalidade do COMEX lê os meses publicados de cada ano (`fetch_comex_months_per_year`, a
+    do ano parcial);
+  - numa convenção que não seja o US$ declarado, a Sazonalidade lê os anos que ela não valora
+    (`fetch_comex_value_gap_by_month`, a da nota de lacuna da carga do banco);
+  - o Cruzamento faz a mesma leitura, sempre no CPI-U, e só quando a regra escreveria um zero
+    numa série de valor.
+- **Na medição**:
+  - em 2026-12-07, 946 MiB do lado do `main` (5 leituras do espelho do COMTRADE são 833 MiB
+    disso) e 40 MiB deste ramo, mais 50 MiB dos recortes de região e da cesta mista;
+  - em 2026-12-11, 697 MiB, entre a conferência das tabelas, o censo, as 14 cargas, a nova rodada
+    do Cruzamento e a Sazonalidade em €;
+  - nas cargas do kit de leituras, em 2026-12-11, 3.700 MiB, mais da metade na abertura do
+    próprio app, que o `main` faz igual: a participação no mercado sem produto (1.481 MiB) e a
+    lista de trabalho da Curadoria (520 MiB);
+  - na revisão, em 2026-12-12, 40 MiB nas cargas da Sazonalidade (a do carvão vegetal e a sem
+    cesta, 20 MiB cada) e 43 MiB nas do kit de leituras (33 MiB nas rotas novas deste ramo e
+    10 MiB na série por produto do ES);
+  - na conferência do código, em 2026-12-12: 40 MiB na revisão (os meses visíveis do carvão
+    vegetal por ano e a cesta mista) e 32 MiB na segunda revisão (a família dos três códigos
+    indisponíveis e as famílias do COMEX);
+  - na segunda revisão, 11 MiB nas cargas do kit de leituras: a série do Milho em grão no ES, com
+    o servidor do `main`. As outras 146 vieram do cache;
+  - na terceira revisão, 22 MiB nas cargas do kit de leituras, em 297 consultas. Foram 11 MiB no
+    cubo da cesta da castanha-de-caju na importação, com o servidor do `main`, e 11 MiB nas UFs
+    do 10063021, com o servidor desta versão. As outras 295 vieram do cache;
+  - na quarta revisão, 20 MiB na conferência da PEVS: duas consultas, à tabela pré-agregada e à
+    base analítica, 10 MiB cada. A tabela bruta da carga não foi lida, porque o ensaio da
+    consulta estimava 830 MiB; o SIDRA, consultado direto, responde o mesmo sem custo;
+  - na quarta revisão, nada nas cargas do kit de leituras: 331 consultas, todas do cache. Foram
+    175 com o código do primeiro commit dela (as 63 cargas e a carga da PPM nos três servidores)
+    e 156 com o desta versão;
+  - na quarta revisão, 20 MiB no Perfil do produto lido à parte pela primeira vez: as UFs
+    produtoras do Leite e do Bovino, com o servidor do `main`, que nenhuma carga do kit pedia.
+    Nos outros lados, e na segunda leitura à parte, elas vieram do cache;
+  - 20 MiB em cada uma das cinco leituras do histórico de consultas que conferiram o kit. Fora as
+    2 consultas acima, as leituras em Chrome e o teste do servidor do kit vieram todos do cache:
+    436 consultas na primeira rodada, 930 na revisão, 697 na segunda revisão, 719 na terceira
+    (697 nas 44 leituras e 22 no Perfil do produto lido à parte) e 1.735 na quarta (734 e 732
+    nas duas provas com as 46 leituras, e 134 e 135 no Perfil lido à parte).
+
+  As demais consultas vieram do cache.
+
+### Notas
+- **Só o COMEX.** No UN COMTRADE um registro pode trazer o valor sem a quantidade (3,87% das
+  transações não têm peso líquido), e a falta continua ausência.
+- **O fim do período é a última linha do código**, não a sua revogação: a base não traz as datas
+  de vigência da NCM. Um código ainda vigente que parou de operar é lacuna depois da última linha,
+  nunca um zero a mais.
+- **A guarda é conservadora numa cesta.** Uma cesta só com os códigos visíveis de um agrupamento
+  que tem um indisponível (só o 44021000, por exemplo) é guardada do mesmo jeito: o zero
+  verdadeiro desse código aparece como lacuna na série da cesta, e a linha do produto, que nunca é
+  guardada, mostra o zero.
+- **Na Sazonalidade a guarda é mês a mês sobre uma célula anual.** As células indisponíveis não
+  dizem em que mês o código operou: num ano guardado, todo mês sem linha visível fica vazio, mesmo
+  que o código indisponível tenha operado num mês só. O mês com linha visível mantém o valor.
+- **A guarda vale para toda família, não só para a do código indisponível** (decidido nesta
+  versão: a escolha conservadora). `hiddenCells` nomeia as células (ano, origem), não a família
+  do código que as ocupa. Levar a família mudaria a forma do campo, o arquivo de paridade e as
+  linhas criadas da grade: uma célula guardada precisaria de linhas criadas nas outras famílias.
+  O custo é que o zero verdadeiro de uma família que o código indisponível não mede também vira
+  lacuna numa célula guardada. Os três códigos indisponíveis são medidos em massa, então o custo
+  cai no volume (medido em 2026-12-12):
+  - sem cesta, o volume da grade de UF-anos passa de 0 a lacuna em 27 células em todos os
+    fluxos, 20 na exportação e 40 na importação, todas do carvão vegetal (3 delas também do
+    arroz ou da lenha). Na tela: no ES, na importação, a linha de volume de Valor e volume perde
+    2007, 2014–2018, 2020–2022 e 2024–2025; no CSV da Geografia sem cesta, na importação, o
+    volume de MG em 2026 passa de 0 a vazio. O total do Brasil não muda: cada célula valia 0;
+  - na cesta de carvão vegetal e 44032000, na importação, o volume de 2007, 2009 e 2016.
+- **A guarda segue a construção, não a Curadoria ao vivo.** Indisponível é o que a tabela
+  pré-agregada deixou de fora quando foi construída. Se a Curadoria tornar um código disponível de
+  novo, a guarda dele continua até a próxima construção trazer as suas linhas, e então sai sozinha.
+  Tornar o 44029000 disponível é uma decisão da Curadoria, fora desta versão.
+- **O carvão vegetal continua sem as operações do 44029000** nas séries e nos acumulados: esta
+  versão não muda o que a Curadoria tira dos números, só deixa de escrever zero onde ele operou.
+- **Por até 10 minutos depois de uma construção** que traga a primeira linha de um código ou uma
+  célula indisponível nova, duas leituras de uma mesma tela podem discordar sobre um período ou
+  uma guarda (o cache de cada instância, §3.8 do contrato).
+- **O Valor agregado não marca o ano parcial.** Com a regra, um ano ainda parcial sem exportação
+  no agrupamento entra como ponto em zero, sem aviso de que o ano não terminou (em 2026-12-11,
+  2026 tinha 11 meses publicados). Fica para depois desta versão.
+- **Um teste que mudava o resultado do seguinte.** `test_comex_zero_rule.py` importa o
+  `webapi.seam` no começo do arquivo: o `seam` reexporta por nome duas funções que um teste
+  substitui, e um primeiro import sob a substituição a guardaria até o fim da sessão de testes.
+
 ## [1.108.53] - 2026-12-07
 
 **A composição do Coeficiente de exportação separa a extração e a silvicultura do carvão

@@ -25,13 +25,15 @@ from google.api_core.exceptions import NotFound
 from embrapa_dashboard.serving import gateway
 from embrapa_dashboard.serving import sql as sqlbuild
 
+from . import comex_period, price_base
 from . import format as fmt
-from . import price_base
 from .registries import BANCOS, Banco, banco_by_id
 from .seam_base import (  # noqa: F401  (commodity toolkit re-exported via seam)
     _LIVE_SOURCES,
     _codes,
+    _comex_years_without_value,
     _crosswalk_df,
+    _value_gap_rows,
     _xyear,
     produto_catalog,
 )
@@ -410,6 +412,7 @@ def snapshot(banco_id: str, conv: dict, summary: dict | None = None) -> dict:
             "value_column": None,
             "value_label": "",
             "price_base": None,
+            "comex_rule": None,
         }
 
     value_col, _ = effective_value_column(banco, conv)
@@ -434,6 +437,12 @@ def snapshot(banco_id: str, conv: dict, summary: dict | None = None) -> dict:
     quality = gateway.fetch_quality_by_source(source=banco_id)
 
     codes = _apply_levels(banco_id, summary, codes, products=products)
+    # The single zero rule of COMEX (comex_period; data contract §3.9): the period of each
+    # code this snapshot sums, and the cells a hidden code holds. Both or None (a reader
+    # failed), and then the client reads COMEX as it did before the rule.
+    comex_rule = (
+        comex_period.restrict(comex_period.load(), codes) if banco_id == "mdic_comex" else None
+    )
 
     if banco.id in _TRADE:
         # value_col is the currency×correction column the conventions resolve to —
@@ -557,6 +566,7 @@ def snapshot(banco_id: str, conv: dict, summary: dict | None = None) -> dict:
         "value_era_breaks": value_era_breaks(value_col),
         "value_gap_rows": gap_rows,
         "value_gap_alternatives": _value_gap_alternatives(banco_id, value_col, gap_rows),
+        "comex_rule": comex_rule,
     }
 
 
@@ -599,38 +609,6 @@ def _value_gap_alternatives(banco_id: str, value_col: str, gap_rows) -> dict:
         ):
             out[correction] = gateway.fetch_annual_value_gap(banco_id, value_column=col)
     return out
-
-
-# The column each banco's value is DECLARED in — it never goes missing, so asking which
-# periods it cannot value would be a query that always answers "none".
-_NATIVE_VALUE_COLUMN = {"mdic_comex": "val_yearfx_usd", "un_comtrade": "val_yearfx_usd"}
-
-
-def _value_gap_rows(banco_id: str, value_col: str):
-    """Where the active convention cannot value the banco's history (the snapshot's
-    ``valueGap``), per period, unfiltered — or None when there is nothing to ask.
-
-    COMEX month by month: its Gold deflates per month and the annual marts behind every
-    view SUM the months, so the latest month before its index is ingested vanished inside
-    a "2026" total (measured 2026-09-13; v1.79.0). Skipped while the monthly mart lacks the
-    column (it deploys in parallel with the app; see monthly_data).
-
-    The annual bancos year by year: IBGE and COMTRADE deflate by the MEAN of the year's
-    monthly indices (v1.103.0; December's before), and only when the index covers its twelve
-    months, so where the index series does not reach, the whole year has no corrected value —
-    PAM and PPM have no R$ · IPCA, the first index offered for R$, in 1974–1979 (v1.80.0), and
-    no IGP-M in 1974–1989 (the series starts in 1989-06).
-
-    Global in both cases: a missing index nulls every row of its period, so the list holds
-    for any product/UF/flow the browser selects.
-    """
-    if value_col == _NATIVE_VALUE_COLUMN.get(banco_id, "val_yearfx_brl"):
-        return None
-    if banco_id == "mdic_comex":
-        if value_col not in gateway.fetch_comex_seasonality_columns():
-            return None
-        return gateway.fetch_comex_value_gap_by_month(value_column=value_col)
-    return gateway.fetch_annual_value_gap(banco_id, value_column=value_col)
 
 
 # The ONLY value column whose two ends can be in DIFFERENT currencies: nominal BRL.
@@ -1500,8 +1478,73 @@ def monthly_data(
             "value_column": value_col,
             "value_label": value_label,
             "price_base": price_base.payload(value_col, base),
+            "census": _monthly_census(
+                codes, _flow_from_summary(summary), _states(summary), y0, y1, rows, value_col
+            ),
         }
     return None
+
+
+def _monthly_census(
+    codes: tuple,
+    flow: str | None,
+    states: tuple,
+    y0: int | None,
+    y1: int | None,
+    rows,
+    value_col: str,
+) -> dict | None:
+    """The single zero rule of COMEX in the Sazonalidade (``comex_period``; data contract
+    §4.3), for ``serializers.serialize_monthly``.
+
+    ``zero_years``: the years of ``[y0, y1]`` inside the period of the codes the profile sums,
+    with no row among the selected UFs (any origin with none selected) and no hidden code
+    holding a cell of them in the flow. ``guarded_years``: the years of ``[y0, y1]`` inside the
+    period in which a hidden code does hold such a cell, with visible rows or without. The
+    hidden cells are annual, so the guard cannot tell which months the hidden code operated:
+    in those years a month with no visible row is a gap, never a 0, and a year with no visible
+    row at all stays out. ``latest_year`` and ``latest_months``: the most recent year of the
+    monthly mart and how many of its months the source has published. ``unvalued_years``: the
+    years of ``[y0, y1]`` in which the convention values no month of the banco (€ before 1999),
+    with rows or without: a 0 in them would be a value the convention cannot give.
+
+    None when a reader fails, and the Sazonalidade is then the one before the rule."""
+    rule = comex_period.load()
+    if rule is None:
+        return None
+    sem_valor = _comex_years_without_value(value_col)
+    if sem_valor is None:
+        return None
+    try:
+        meses = gateway.fetch_comex_months_per_year()
+    except Exception:
+        logger.warning("comex zero rule: the published months could not be read")
+        return None
+    if meses is None or meses.empty:
+        return None
+    anos = pd.to_numeric(meses["reference_year"], errors="coerce")
+    latest = int(anos.max())
+    n_months = int(pd.to_numeric(meses.loc[anos == latest, "n_months"], errors="coerce").max())
+    com_linha = (
+        set()
+        if rows is None or rows.empty
+        else {int(y) for y in pd.to_numeric(rows["reference_year"], errors="coerce").dropna()}
+    )
+    zeros = comex_period.zero_years(rule, codes, flow, com_linha, y0=y0, y1=y1, uf_codes=states)
+    guarded = comex_period.guarded_years(
+        comex_period.guarded_cells(rule.hidden, codes, flow), states
+    ) & comex_period.period_years(rule.periods, codes)
+    return {
+        "zero_years": sorted(zeros),
+        "guarded_years": sorted(
+            y for y in guarded if (y0 is None or y >= y0) and (y1 is None or y <= y1)
+        ),
+        "latest_year": latest,
+        "latest_months": n_months,
+        "unvalued_years": sorted(
+            y for y in sem_valor if (y0 is None or y >= y0) and (y1 is None or y <= y1)
+        ),
+    }
 
 
 # ── Raw table inspection (the "Dados" perspective) ─────────────────────────────

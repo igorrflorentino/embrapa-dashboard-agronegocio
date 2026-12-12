@@ -117,6 +117,15 @@ def gateway_que_recusa_escopo_vazio(monkeypatch):
     for mod in _MODULOS:
         monkeypatch.setattr(mod.seam_base, "_xyear", xyear, raising=False)
 
+    # O coeficiente de exportação lê a série do país e a do recorte numa chamada só, que traz
+    # também os anos que a regra do zero escreveu: a mesma barreira, na forma dessa chamada.
+    def xyear_census(metric, codes, uf_codes=(), *, rule=None):
+        if len(tuple(codes)) == 0:
+            pytest.fail(f"_xyear_census({metric!r}) chamado com códigos VAZIOS")
+        return seam_base.XYear({}, frozenset(), False)
+
+    monkeypatch.setattr(seam_base, "_xyear_census", xyear_census)
+
     # As metades do preço de exportação (v1.108.13) também: uma consulta própria, fora dos
     # fetch_ do gateway. Vazio aqui é legítimo só para `exp_price` (o banco inteiro), que
     # não recebe agrupamento e por isso não está em ENTRADAS.

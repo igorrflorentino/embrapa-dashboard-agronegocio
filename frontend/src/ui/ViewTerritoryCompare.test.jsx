@@ -692,3 +692,23 @@ describe('ViewTerritoryCompare — a place with no data since the currency cut',
     expect(frases(container)).toEqual(['O ano de 2021 não tem valor nesta convenção.']);
   });
 });
+
+// COMEX's single zero rule (data contract §3.9): a year with no row of the place, inside the period
+// of the products, is a point the rule wrote at 0 (territoryCompare.yearly `noRow`). The note under
+// the chart says why it is a zero and not a gap, and only when there is one.
+describe('ViewTerritoryCompare — the zero of the single rule of COMEX', () => {
+  const ZERO = 'Um ano sem registro do território, entre o primeiro e o último ano em que os '
+    + 'produtos escolhidos aparecem na fonte, conta como zero: a fonte registra toda operação.';
+
+  it('names the zero a year without a row became, and says nothing when there is none', () => {
+    const rows = UF_ROWS.map((r) => (r.year === 2020 && r.uf === 'AM'
+      ? { ...r, value: 0, q_mass: 0, rows: 0, noRow: true, guardedOrigins: [] } : r));
+    window.dataStore = { get: () => ({ ufYearly: rows, products: [{ code: 'p0', family: 'mass' }] }) };
+    const { container } = render(<Harness database="mdic_comex" />);
+    expect(notes(container)).toContain(ZERO);
+    cleanup();
+    stub();
+    const { container: semZero } = render(<Harness database="mdic_comex" />);
+    expect(notes(semZero)).not.toContain(ZERO);
+  });
+});

@@ -28,13 +28,9 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // not branched on bancoId here.
   const codeLabel = window.bancoDim(database, 'product').codeLabel || 'Código';
 
-  // Selected product (default = largest by latest value within basket)
-  const defaultCode = (() => {
-    if (!available.length) return null;
-    return available
-      .map(c => ({ c, v: filtered.allProductTS[c].slice(-1)[0]?.v || 0 }))
-      .sort((a, b) => b.v - a.v)[0].c;
-  })();
+  // Selected product (default = the largest within the basket by its series' last point, COMEX's
+  // rule zero counting; ties by the latest point with a row: window.openingOrder)
+  const defaultCode = window.openingOrder(available, filtered.allProductTS)[0] ?? null;
   const [code, setCode] = usePPState(defaultCode);
   const activeCode = (code && available.includes(code)) ? code : defaultCode;
 
@@ -194,14 +190,14 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // the value, and the cards below say why.
   const isStock = prod.measure_kind === 'stock';
 
-  // Basket totals per year: VALUE (flow share) and same-family QUANTITY (stock share).
+  // Selection totals per year (the basket's, or every product's without one): VALUE (flow
+  // share) and same-family QUANTITY (stock share).
   // The efetivo share of a STOCK is among OTHER STOCKS only — egg/milk count-FLOWS are
   // not part of the efetivo, so they must not inflate the headcount denominator.
+  const naSomaQ = (p) => !!p && p.family === family && (!isStock || p.measure_kind === 'stock');
   const totalByYear = {}, totalQByYear = {};
   Object.entries(filtered.productTS).forEach(([code, series]) => {
-    const p = filtered.products.find(x => x.code === code);
-    const inQtyDenom = p && p.family === family
-      && (!isStock || p.measure_kind === 'stock');
+    const inQtyDenom = naSomaQ(filtered.products.find(x => x.code === code));
     series.forEach(d => {
       // O denominador da participação soma só o que EXISTE: um ano sem valor para a
       // convenção escolhida fica ausente, e a participação daquele ano é recusada.
@@ -286,6 +282,26 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   const lastPrice = preco(last);
   const lastParcela = lastPrice == null ? null : parcelaDoPreco(last);
   const lastShare = parte(last);
+  // What the share divides by, in words. "Na cesta" only where a basket was chosen
+  // (filtered.basketNarrows, the Concentração's question): with none, the card read "Participação
+  // na cesta" over "118 produtos na cesta" (ES, importação, measured 2026-12-12), and 118 is the
+  // banco's codes, a basket nobody chose. Without one, the share's denominator is the value (or a
+  // stock's efetivo) of every product of the selection in the year, and the card counts the ones
+  // above zero, in the Concentração's words: the ones the total sums, since one at zero adds
+  // nothing.
+  const comCesta = !!filtered.basketNarrows;
+  const medidaParte = isStock ? 'efetivo' : 'valor';
+  const rotuloParte = isStock ? 'Participação no efetivo'
+    : comCesta ? 'Participação na cesta' : 'Participação no valor total';
+  const somadosNoAno = semAnos ? 0 : Object.entries(filtered.productTS).filter(([c, s]) => {
+    const d = s.find(pt => pt.y === last.y);
+    if (!d) return false;
+    return isStock ? naSomaQ(filtered.products.find(x => x.code === c)) && d.q > 0 : d.v > 0;
+  }).length;
+  const nProdutos = (n) => (n === 0 ? 'nenhum produto' : `${n} ${n === 1 ? 'produto' : 'produtos'}`);
+  const subParte = comCesta ? `${nProdutos(filtered.selectedProducts.length)} na cesta`
+    : semAnos ? subPar
+    : `${nProdutos(somadosNoAno)} com ${medidaParte} acima de zero em ${window.rotuloDoAno(database, last.y)}`;
   // Historical peak headcount (drives the stock KPI that replaces "Valor"): the largest herd
   // among the years with one above zero (v1.108.23). The old reduce named the first year of a
   // window of zeros (codornas × AP: "0 cabeças em 2015"), and an empty window fell back to a
@@ -346,17 +362,17 @@ function ViewProductProfile({ families, summary, database, conventions }) {
       {window.nenhumAnoDe(yearStart, yearEnd, `tem dados de ${prod.name}.`, `não tem dados de ${prod.name}.`)}
     </p>
   );
-  // A share needs a basket total above zero. With none in any year there is no share to draw:
+  // A share needs a total above zero. With none in any year there is no share to draw:
   // codornas × AP, 2015–2024, a basket whose efetivo is zero every year, drew an empty frame
   // with a 0–4 axis (v1.108.25). A flow with no value at all has its own sentence above.
+  // The total is the basket's with one, every product's without (comCesta, above).
   const semParticipacao = !semAnos && !shareSeries.some(d => Number.isFinite(d.v));
+  const totalDaParte = comCesta ? `${medidaParte} acima de zero na cesta` : `${medidaParte} total acima de zero`;
   const graficoSemParticipacao = (
     <p className="caption" style={{ padding: '40px 4px', textAlign: 'center' }}>
-      {isStock
-        ? window.nenhumAnoDe(yearStart, yearEnd, 'tem efetivo acima de zero na cesta, e sem efetivo não há participação.',
-          'não tem efetivo acima de zero na cesta, e sem efetivo não há participação.')
-        : window.nenhumAnoDe(yearStart, yearEnd, 'tem valor acima de zero na cesta, e sem valor não há participação.',
-          'não tem valor acima de zero na cesta, e sem valor não há participação.')}
+      {window.nenhumAnoDe(yearStart, yearEnd,
+        `tem ${totalDaParte}, e sem ${medidaParte} não há participação.`,
+        `não tem ${totalDaParte}, e sem ${medidaParte} não há participação.`)}
     </p>
   );
   const ufScaled = window.scaleSeries(
@@ -477,9 +493,9 @@ function ViewProductProfile({ families, summary, database, conventions }) {
           />
         )}
         <window.KpiCardSpark
-          label={isStock ? 'Participação no efetivo' : 'Participação na cesta'}
+          label={rotuloParte}
           value={window.fmtPct(window.scalePresent(lastShare, 0.01))}
-          sub={`${filtered.selectedProducts.length} ${filtered.selectedProducts.length === 1 ? 'produto' : 'produtos'} na cesta`}
+          sub={subParte}
           spark={presentes(shareSeries.slice(-12), 'v')}
           sparkKey="v"
           sparkColor="var(--viz-5)"
@@ -500,7 +516,8 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             </div>
             <div className="card">
               <window.SectionHeader
-                overline="Participação no efetivo · % do total da cesta"
+                overline={comCesta ? 'Participação no efetivo · % do total da cesta'
+                  : 'Participação no efetivo · % do efetivo de todos os rebanhos'}
                 title={`Participação de ${prod.name} no efetivo`}
               />
               {semAnos ? graficoSemAnos
@@ -563,13 +580,14 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             </div>
             <div className="card">
               <window.SectionHeader
-                overline="Participação na cesta · % do valor total"
-                title={`Participação de ${prod.name} na cesta`}
+                overline={comCesta ? 'Participação na cesta · % do valor total'
+                  : 'Participação no valor total · % do valor de todos os produtos'}
+                title={`Participação de ${prod.name} ${comCesta ? 'na cesta' : 'no valor total'}`}
               />
               {semAnos ? graficoSemAnos
                 : semValorNaJanela ? graficoSemValor
                   : semParticipacao ? graficoSemParticipacao
-                    : <window.LineChart data={shareSeries} label="% da cesta" valueKey="v" color="var(--viz-5)" height={220} />}
+                    : <window.LineChart data={shareSeries} label={comCesta ? '% da cesta' : '% do valor total'} valueKey="v" color="var(--viz-5)" height={220} />}
             </div>
           </div>
         </>
@@ -638,7 +656,7 @@ function ViewProductProfile({ families, summary, database, conventions }) {
             {isStock
               ? <><dt>Efetivo{semAnos ? '' : ` (${last.y})`}</dt><dd>{fmtQty(last.q)}</dd></>
               : <><dt>Valor{semAnos ? '' : ` (${last.y})`}</dt><dd>{window.formatValue(window.scalePresent(last.v, 1e6), conv)}</dd></>}
-            <dt>{isStock ? 'Participação no efetivo' : 'Participação na cesta'}</dt><dd>{window.fmtPct(window.scalePresent(lastShare, 0.01))}</dd>
+            <dt>{rotuloParte}</dt><dd>{window.fmtPct(window.scalePresent(lastShare, 0.01))}</dd>
             {/* Since v1.49.0 'OK' means EXAMINED by the implied-price detector and cleared —
                 the rows it could not score left for 'UNSCORED'. This spec sheet was the last
                 screen still calling that share "Linhas íntegras", a label the rest of the
