@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.55] - 2026-12-12
+## [1.108.56] - 2026-12-12
 
 **"Cesta" só quando há cesta, no resto do painel.** A cesta é o conjunto de produtos que o
 pesquisador escolhe nos filtros. Sem ela, a tela mostra todos os produtos do banco, e um texto que
@@ -133,7 +133,8 @@ Duas varreduras passam a impor a regra, uma no código do painel e outra no do s
   Mais cinco: Valor e volume, Visão geral e Concentração da PPM sem cesta em € (1990–1998), a
   Sazonalidade do COMEX antes do banco começar e o Comparativo entre territórios do purê de
   cupuaçu (20079926). A primeira rodada parou na terceira leitura, por uma falha de rede local, e
-  a segunda leu tudo.
+  a segunda leu tudo. O `main` das leituras é o de antes do #657, que entrou depois delas e muda
+  só o gravador do Cadastro de produtos: nenhuma resposta que estas telas leem.
 - **Varredura de tela**: as 24 perspectivas, sem cesta, sobre as cargas da produção, em 33 telas.
   As que dependem do banco foram lidas em um banco de cada família: o PEVS na produção (a PAM na
   Produtividade e a PPM no Rebanho, os únicos bancos com elas) e o COMEX no comércio. As outras
