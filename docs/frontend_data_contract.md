@@ -303,6 +303,21 @@ it. Reading the basket's period for every line would put zeros in years in which
 had no row anywhere yet: 1.349 / 1.609 / 1.715 code-years instead of 101 / 361 / 467 (all
 flows / export / import, the 19 agrupamento baskets, prod 2026-12-07).
 
+**With no basket, a per-product reading shows only the codes the recorte operated**
+(`dataFilters`' `listsOperated`). The census gives every code of the banco a series, and the
+totals need them all: a year in which no code has a row is a measured 0, not a gap. A layer, a
+chip, a legend entry or a row of a list, though, shows a code only when its series has a point
+with a row (no `noRow`), as before the rule. In the window, its points keep their period's
+zeros when one of them has a row, and are the empty window otherwise. `allProductTS` is that
+set. With a basket nothing changes: a code the researcher chose reads its zero. Measured on
+prod 2026-12-12, ES, import, no basket: the Valor e volume stack draws the 39 codes ES
+imported (31 in mass, 8 in volume), not the banco's 118. The Perfil do produto and the
+Comparativo entre produtos open on the products with the largest value at their latest point
+with a row (`window.lastRecordedPoint`), because the zero the rule writes at the end of a
+code's period is not the product's latest value. A reading of the window's last point (the
+Perfil's cards, the Comparativo's magnitude, the Concentração's cross-section) does read that
+zero: it is the code's value in that year.
+
 ### 3.4 `ufData` — COMEX + PEVS only (`geo` capability)
 `[{ uf, name, region, col, row, value, q_mass, q_vol, q_count_stock, q_count_flow }]`,
 grouped by UF. The two count totals are §3.1's: the herd and every other count, never
