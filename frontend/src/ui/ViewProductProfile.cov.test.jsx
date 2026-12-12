@@ -453,22 +453,35 @@ describe('ViewProductProfile — under a UF subset the series are the UFs’ own
 });
 
 describe('ViewProductProfile — the product it opens on', () => {
-  it('the largest by its latest point with a row, never by a zero COMEX\'s rule wrote', () => {
-    // P1 was last recorded in 2019, at 9; the rule wrote its 2020, the end of its period, at 0.
-    // P2 has a row in 2020, at 3. Main opens on P1. Ordered by the rule's zero, the screen opened
-    // on P2 (ES, import: 10063021 instead of 10059010, measured 2026-12-12).
-    stubGlobals({
-      ...FLOW_FIXTURE,
-      allProductTS: {
-        P1: [{ y: 2019, v: 9, q: 100 }, { y: 2020, v: 0, q: 0, rows: 0, noRow: true }],
-        P2: [{ y: 2019, v: 2, q: 50 }, { y: 2020, v: 3, q: 70 }],
-      },
-    });
+  // The code the UF ranking is asked for is the product the screen opened on.
+  const abreEm = (allProductTS, selectedProducts) => {
+    stubGlobals({ ...FLOW_FIXTURE, allProductTS, selectedProducts });
     stubFetch([]);
     render(
       <ViewProductProfile families={['mass']} database="mdic_comex" conventions={CONV}
                           summary={{ startDate: '2019-01-01', endDate: '2020-12-31' }} />
     );
-    expect(global.fetch.mock.calls[0][0]).toContain('code=P1');
+    return global.fetch.mock.calls[0][0];
+  };
+  const zeroDaRegra = (y) => ({ y, v: 0, q: 0, rows: 0, noRow: true });
+
+  it('the largest by its last point, COMEX\'s rule zero counting, never by an earlier row', () => {
+    // P1 was last recorded in 2019, at 9; the rule wrote its 2020, the end of its period, at 0.
+    // P2 has a row in 2020, at 3. By the latest point with a row the screen opened on P1: ES,
+    // import, on Milho em grão by its 2016 value instead of 10063021, the largest of 2026
+    // (measured 2026-12-12).
+    expect(abreEm({
+      P1: [{ y: 2019, v: 9, q: 100 }, zeroDaRegra(2020)],
+      P2: [{ y: 2019, v: 2, q: 50 }, { y: 2020, v: 3, q: 70 }],
+    }, ['P1', 'P2'])).toContain('code=P2');
+  });
+
+  it('every product at zero in the last point: the largest latest point with a row', () => {
+    // Both end at the rule's zero of 2020: P2 was last recorded at 2, P1 at 5. With no tiebreak
+    // the order is the basket's, and the screen opened on P2.
+    expect(abreEm({
+      P2: [{ y: 2019, v: 2, q: 50 }, zeroDaRegra(2020)],
+      P1: [{ y: 2018, v: 5, q: 90 }, zeroDaRegra(2019), zeroDaRegra(2020)],
+    }, ['P2', 'P1'])).toContain('code=P1');
   });
 });

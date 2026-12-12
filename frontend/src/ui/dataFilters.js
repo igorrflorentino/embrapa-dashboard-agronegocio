@@ -178,18 +178,25 @@ import './productOrigin.js';
   // The rows compositionSlices leaves out because their value is ZERO, in input order: the
   // source registers them that year, with nothing produced. The screen names them under the
   // donut (v1.108.24), so a product of the basket never vanishes from the card in silence.
-  // An ABSENT value is not here: that is a different answer, and not a zero.
+  // An ABSENT value is not here: that is a different answer, and not a zero. Nor is a zero
+  // COMEX's single rule wrote (`noRow`): the source registers no row of it that year.
   window.compositionZeros = function compositionZeros(rows) {
-    return (rows || []).filter(p => Number.isFinite(p.value) && !(p.value > 0));
+    return (rows || []).filter(p => Number.isFinite(p.value) && !(p.value > 0) && !p.noRow);
   };
 
-  // Every row compositionSlices leaves out, by reason (v1.108.25): `zero` (above) and `semValor`,
-  // a value this convention does not reach in that year (an index that starts later, a currency
-  // that did not exist yet). Two answers, never merged: an absent value is not a zero. Before
-  // this the absent ones left the card unnamed.
+  // Every row compositionSlices leaves out, by reason (v1.108.25): `zero` (above); `semOperacao`,
+  // a zero COMEX's single rule wrote (comexPeriod.censusProductSeries): inside the code's period
+  // the source registers every operation, and that year it has none; and `semValor`, a value this
+  // convention does not reach in that year (an index that starts later, a currency that did not
+  // exist yet). Three answers, never merged: an absent value is not a zero, and a year with no
+  // operation is not one the source registered at zero. Before this the absent ones left the card
+  // unnamed, and the rule's zero was named under "Valor zero", whose sentence says the source
+  // registers the product that year with value zero.
   window.compositionLeftOut = function compositionLeftOut(rows) {
+    const semOperacao = (p) => !!p.noRow && Number.isFinite(p.value) && !(p.value > 0);
     return {
       zero: window.compositionZeros(rows),
+      semOperacao: (rows || []).filter(semOperacao),
       semValor: (rows || []).filter(p => !Number.isFinite(p.value)),
     };
   };
@@ -903,9 +910,11 @@ import './productOrigin.js';
     // card labelled with the window's end; and a product with no point, or no value in this
     // convention, left the card unnamed. Every basket product now lands in ONE place: a slice,
     // or a list the card names with its reason (compositionLeftOut).
-    // With no basket under COMEX's rule (listsOperated, above), main's composition: only the points
-    // with a row. A zero the rule wrote is no slice either way, and the card would name its product
-    // under "Valor zero", whose sentence says the source registers it at zero.
+    // With no basket under COMEX's rule (listsOperated, above), the composition reads only the
+    // points with a row, as before the rule. With a basket the rule's zero stays: no slice, and
+    // the card names its product under "Nenhuma operação registrada" (compositionLeftOut's
+    // `semOperacao`), never under "Valor zero", whose sentence says the source registers it at
+    // zero.
     const compBasket = selectedProducts
       .map(code => {
         const prod = PRODUCTS_T.find(p => p.code === code);
@@ -923,14 +932,19 @@ import './productOrigin.js';
     // `tabela` viaja junto: madeira, lenha e carvão existem nas DUAS tabelas do PEVS com o
     // MESMO nome, e sem ela o Donut mostra duas fatias com rótulo idêntico. Quem rotula é
     // `labelProductRows`, no consumidor — aqui só não se perde o dado.
-    const compRow = (prod, value) => ({ code: prod.code, name: prod.name, tabela: prod.tabela, value });
+    // `noRow` travels too, only where the rule wrote the point: compositionLeftOut names that
+    // zero apart from the one the source registered.
+    const compRow = (prod, value, ponto = null) => ({
+      code: prod.code, name: prod.name, tabela: prod.tabela, value,
+      ...(ponto && ponto.noRow ? { noRow: true } : {}),
+    });
     const compositionRaw = [];
     const compNoPoint = [];
     const compHerd = [];
     compBasket.forEach(({ prod, win }) => {
       if (isHerd(prod)) { compHerd.push(compRow(prod, null)); return; }
       const ponto = compositionYear == null ? null : win.find(d => d.y === compositionYear);
-      if (ponto) compositionRaw.push(compRow(prod, ponto.v));
+      if (ponto) compositionRaw.push(compRow(prod, ponto.v, ponto));
       else compNoPoint.push(compRow(prod, null));
     });
     // The selected UFs' under a UF subset, national otherwise (PRODUCT_SERIES, above). Under a
@@ -938,7 +952,8 @@ import './productOrigin.js';
     // (recorteProducts.js) and slices them the same way.
     const topProducts = window.compositionSlices(compositionRaw);
     // What the donut leaves out, each with its reason, for the card to name: zero (v1.108.24),
-    // no value in this convention, no point in the year, a herd (v1.108.25).
+    // no value in this convention, no point in the year, a herd (v1.108.25), and no operation in
+    // the year (COMEX's rule, with a basket).
     const topProductsLeftOut = {
       ...window.compositionLeftOut(compositionRaw),
       semDado: compNoPoint,

@@ -384,6 +384,21 @@ describe('with no basket, the per-product readings list what the recorte operate
     expect(ordem(out.allProductTS)).toEqual(['20079926', '44021000', '44032000']);
   });
 
+  it('with a basket, the donut names the rule\'s zero apart from a zero the source registered', () => {
+    // 2010, the composition's year: carvão vegetal has no row (the rule's zero), cupuaçu a row at
+    // zero. Both were "Valor zero", whose sentence says the source registers the product that
+    // year with value zero.
+    const comLinhaZero = structuredClone(TRES);
+    comLinhaZero.productTS['20079926'].push({ y: 2010, v: 0, q: 0, family: 'mass', rows: 1 });
+    inStore(decorateSnapshot(comLinhaZero, 'mdic_comex', { flow: 'export' }));
+    const out = window.applyFilters({ ...SUMMARY, basket: ['44021000', '20079926'] }, 'mdic_comex');
+    expect(out.compositionYear).toBe(2010);
+    expect(out.topProducts).toEqual([]);
+    expect(out.topProductsLeftOut.zero.map((p) => p.code)).toEqual(['20079926']);
+    expect(out.topProductsLeftOut.semOperacao.map((p) => [p.code, p.value])).toEqual([['44021000', 0]]);
+    expect(out.topProductsZero.map((p) => p.code)).toEqual(['20079926']);
+  });
+
   it('a UF subset: only the UF\'s codes, and a UF with no row in any code totals 0', async () => {
     const porUf = { PA: { 44021000: [{ y: 2009, v: 3, q: 1, family: 'mass', rows: 1 }] }, SP: {} };
     globalThis.fetch = vi.fn((url) => jsonRes({

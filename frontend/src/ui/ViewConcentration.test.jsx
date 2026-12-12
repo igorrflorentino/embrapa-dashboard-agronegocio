@@ -10,6 +10,9 @@ import { cleanup, render } from '@testing-library/react';
 // four-line component, and stubbing it away would hide the very disclosure these views
 // exist to carry.
 import './RecorteNote.jsx';
+// O registro REAL de tabelas + `labelProductRows` (filtersSchema.js): os produtos fora da curva
+// são rotulados como as fatias da Visão geral, e um helper ausente tem de estourar.
+import './filtersSchema.js';
 // The REAL count rule: which counts may be added, and what each one is called.
 import './countUnits.js';
 
@@ -309,7 +312,7 @@ describe('ViewConcentration — an active basket’s UF grid on its way or faile
   const valor = (c, l) => kpi(c, l).querySelector('.kpi-value').textContent;
   const sub = (c, l) => kpi(c, l).querySelector('.kpi-sub').textContent;
   const renderWith = (extra) => {
-    stubGlobals({ ...FIXTURE, ufData: [], ...extra });
+    stubGlobals({ ...FIXTURE, ufData: [], basketActive: true, ...extra });
     window.SectionHeader = ({ overline, title }) => (
       <div className="sh"><span className="sh-ov">{overline}</span><span className="sh-title">{title}</span></div>
     );
@@ -377,7 +380,8 @@ describe('ViewConcentration — under a UF subset the product half is the UFs’
     const c = renderWith({ productTS: { P1: [{ y: 2020, v: 90 }], P2: [{ y: 2020, v: 10 }] } });
     // Gini [10, 90] = 0,40 — Brazil's [60, 40] would give 0,10.
     expect(c.textContent).toContain('Desigualdade entre produtos · Gini 0,40');
-    expect(sub(c, PROD)).toBe('de 2 produtos na cesta');
+    // No basket here: the two are every product above zero, never "na cesta".
+    expect(sub(c, PROD)).toBe('de 2 produtos com valor acima de zero');
     expect(c.querySelector('.na-note')).toBeNull();
   });
 
@@ -485,5 +489,82 @@ describe('ViewConcentration — the ranking of UFs keeps a digit and says where 
     const c = abrirRanking([['PA', 999000], ['AM', 500], ['AP', 300]]);
     const kpi = c.querySelector('.kpi[data-label="Concentração nas 5 maiores UFs"]');
     expect(kpi.querySelector('.kpi-value').textContent).toBe('100,0%');
+  });
+});
+
+// ── Os produtos fora da curva, nomeados ───────────────────────────────────────────────────────
+// A curva por produto usa só quem tem valor acima de zero no seu último ponto da janela, e os
+// outros saíam sem nome. ES, importação, sem cesta (medido 2026-12-12): 31 dos 39 códigos que o ES
+// importou terminam a janela em zero, quase todos no zero da regra do COMEX (sem linha: a fonte
+// registra toda operação, e não houve nenhuma). Cada um vai para uma lista com o seu motivo, como
+// a Visão geral nomeia o que o donut deixa de fora; e sem cesta o KPI não diz "na cesta".
+describe('ViewConcentration — the products the curve leaves out are named', () => {
+  const PROD = 'Concentração nos 3 maiores produtos';
+  const sub = (c) => c.querySelector(`.kpi[data-label="${PROD}"] .kpi-sub`).textContent;
+  const PRODUTOS = [
+    { code: 'P1', name: 'Arroz' }, { code: 'P2', name: 'Coco' }, { code: 'P3', name: 'Milho' },
+    { code: 'P4', name: 'Soja' }, { code: 'P5', name: 'Trigo' }, { code: 'P6', name: 'Cacau' },
+  ];
+  const zeroDaRegra = (y) => ({ y, v: 0, q: 0, noRow: true });
+  const renderWith = (extra, database = 'mdic_comex') => {
+    stubGlobals({ ...FIXTURE, products: PRODUTOS, yearEnd: 2026, ...extra });
+    // 2026 is partial, as in COMEX.
+    window.dataStore = {
+      meta: () => ({ latest: { yearComplete: false, completeYear: 2025, monthsInLatestYear: 10 } }),
+    };
+    return render(<ViewConcentration summary={{}} conventions={{}} database={database} />).container;
+  };
+
+  it('each with its reason: no operation, a registered zero, no point in the window', () => {
+    const c = renderWith({
+      productTS: {
+        P1: [{ y: 2025, v: 5 }, { y: 2026, v: 8 }],
+        P2: [{ y: 2025, v: 3 }, { y: 2026, v: 2 }],
+        // Last row in 2016; the rule wrote the years after it at 0.
+        P3: [{ y: 2016, v: 40 }, zeroDaRegra(2026)],
+        P4: [{ y: 2025, v: 1 }, zeroDaRegra(2026)],
+        P5: [{ y: 2026, v: 0, q: 0 }],
+        P6: [],
+      },
+    });
+    expect(c.textContent).toContain('Nenhuma operação registrada em 2026 (parcial): Milho, Soja. A '
+      + 'fonte registra toda operação, e não há operação deles nesse ano. O valor é zero, por isso não '
+      + 'entram na curva.');
+    expect(c.textContent).toContain('Valor zero em 2026 (parcial): Trigo. A fonte o registra nesse ano '
+      + 'com valor zero, por isso não entra na curva.');
+    expect(c.textContent).toContain('Sem registro na janela: Cacau. Nenhum ano da janela selecionada '
+      + 'traz registro dele, por isso não entra na curva.');
+    expect(sub(c)).toBe('de 2 produtos com valor acima de zero');
+  });
+
+  it('a list whose products end in different years names no year, and says whose it is', () => {
+    // A code whose period ended in 1999 enters with that year's zero, another with 2026's.
+    const c = renderWith({
+      productTS: {
+        P1: [{ y: 2026, v: 8 }],
+        P3: [{ y: 1998, v: 4 }, zeroDaRegra(1999)],
+        P4: [{ y: 2025, v: 1 }, zeroDaRegra(2026)],
+      },
+    });
+    expect(c.textContent).toContain('Nenhuma operação registrada: Milho, Soja. A fonte registra toda '
+      + 'operação, e não há operação deles no ano mais recente de cada um na janela. O valor é zero, '
+      + 'por isso não entram na curva.');
+  });
+
+  it('with a basket under a UF subset: the place in the sentence, and "na cesta" in the KPI', () => {
+    const c = renderWith({
+      basketActive: true,
+      productUfRequested: true,
+      productTS: { P1: [{ y: 2026, v: 8 }], P2: [{ y: 2026, v: 2 }], P3: [zeroDaRegra(2026)] },
+    });
+    expect(c.textContent).toContain('Nenhuma operação registrada em 2026 (parcial): Milho. A fonte '
+      + 'registra toda operação, e não há operação dele nas UFs escolhidas nesse ano. O valor é zero, '
+      + 'por isso não entra na curva.');
+    expect(sub(c)).toBe('de 2 produtos na cesta');
+  });
+
+  it('control: every product above zero, and no list is drawn', () => {
+    const c = renderWith({ productTS: { P1: [{ y: 2020, v: 60 }], P2: [{ y: 2020, v: 40 }] } }, 'ibge_pevs');
+    expect(c.textContent).not.toMatch(/Nenhuma operação|Valor zero|Sem registro|Sem valor nesta/);
   });
 });

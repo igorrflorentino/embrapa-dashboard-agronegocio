@@ -28,14 +28,9 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // not branched on bancoId here.
   const codeLabel = window.bancoDim(database, 'product').codeLabel || 'Código';
 
-  // Selected product (default = largest by latest recorded value within basket: a zero COMEX's
-  // rule wrote is no latest value, window.lastRecordedPoint)
-  const defaultCode = (() => {
-    if (!available.length) return null;
-    return available
-      .map(c => ({ c, v: window.lastRecordedPoint(filtered.allProductTS[c])?.v || 0 }))
-      .sort((a, b) => b.v - a.v)[0].c;
-  })();
+  // Selected product (default = the largest within the basket by its series' last point, COMEX's
+  // rule zero counting; ties by the latest point with a row: window.openingOrder)
+  const defaultCode = window.openingOrder(available, filtered.allProductTS)[0] ?? null;
   const [code, setCode] = usePPState(defaultCode);
   const activeCode = (code && available.includes(code)) ? code : defaultCode;
 
