@@ -7,6 +7,163 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.56] - 2026-12-12
+
+**"Cesta" só quando há cesta, no resto do painel.** A cesta é o conjunto de produtos que o
+pesquisador escolhe nos filtros. Sem ela, a tela mostra todos os produtos do banco, e um texto que
+diz "cesta" nomeia uma escolha que ninguém fez. A v1.108.54 corrigiu isso na Concentração e no
+Perfil do produto (`applyFilters.basketNarrows`: a cesta escolhe uma parte dos produtos do banco).
+Esta versão faz o mesmo no resto do painel, onde a palavra aparecia sem cesta:
+- a Visão geral dos cinco bancos com dados abria na faixa "Cesta mista";
+- a página Sobre falava da "cesta de produtos";
+- os arquivos CSV da Geografia e da Concentração escreviam "cesta selecionada" em todas as linhas.
+
+Duas varreduras passam a impor a regra, uma no código do painel e outra no do servidor.
+
+### Adicionado
+- **A varredura do painel** (`frontend/src/ui/cestaGuard.test.js`). Ela lê a árvore sintática de
+  todo o código do painel e exige que cada texto de tela com a palavra "cesta" ou "cestas" esteja
+  sob uma condição que só vale com cesta:
+  - as marcas de `applyFilters` que só existem com cesta (`basketNarrows`, `basketActive`,
+    `basketGridPending`), a `basket` do resumo e o erro da grade da cesta;
+  - uma constante ligada a um desses testes;
+  - uma função em que todo retorno não nulo está sob um deles (`window.cestaPorUf`);
+  - as propriedades `comCesta` e `cesta`, quando todo componente que as passa passa um desses
+    testes.
+
+  "Cestaria", no nome de um produto, é outra palavra. Três exceções, cada uma com a sua razão: o
+  verbete "Cesta" do Glossário, a sua definição e o motivo de recusa do CSV "para o arquivo sair
+  com a cesta aplicada", que só é emitido com cesta. Sobre o código do `main`, a varredura acha 25
+  textos em 10 arquivos.
+- **A varredura do servidor** (`tests/test_cesta_guard_backend.py`), com a extração da varredura
+  editorial: nenhum texto do servidor diz "cesta", porque ele não sabe se a cesta estreita o banco.
+  Sobre o `registries.py` do `main`, acha os 3 textos que esta versão corrige.
+
+### Alterado
+- **A faixa das famílias de unidades** (Visão geral, Geografia, Valor e volume) só diz "cesta" com
+  cesta. Sem cesta, a faixa mista diz "Famílias de unidades", onde dizia "Cesta mista", e a de
+  família única diz "Todos os produtos do banco…", onde dizia "…da cesta…". Nenhum banco tem uma
+  família só sem cesta (medido nas cargas da produção em 2026-12-12):
+  - PEVS: 10 produtos, 5 em massa e 5 em volume;
+  - PAM: 14, 12 em massa e 2 em contagem;
+  - PPM: 14, 10 em contagem, 3 em massa e 1 em volume;
+  - COMEX: 118 códigos, 63 em massa e 55 em volume, nos três fluxos;
+  - UN Comtrade: 100, 50 em massa e 49 em volume, mais 1 de família desconhecida, que a faixa não
+    conta.
+
+  Por isso, sem cesta, os cinco abrem na faixa mista, e a frase de família única sem cesta não
+  aparece hoje em tela nenhuma. Com cesta, nada muda: a cesta de castanha-de-caju com e sem casca
+  (08013100 e 08013200, as duas em massa) segue com "Todos os produtos da cesta compartilham a
+  mesma família de unidade".
+- **Visão geral**, a composição sem cesta:
+  - "Nenhum produto da cesta tem valor em 1998 na convenção escolhida." passa a "Nenhum produto tem
+    valor em 1998 na convenção escolhida." (PPM em €, 1990–1998). O mesmo em "Nenhum produto tem
+    valor acima de zero em ANO.";
+  - "Os produtos selecionados não têm valor registrado no período." passa a "Os produtos do banco
+    não têm valor registrado no período.";
+  - "A cesta só tem efetivo de rebanho…" passa a "O recorte só tem efetivo de rebanho, que não tem
+    valor monetário.";
+  - as duas frases dos municípios do recorte perdem o "da cesta".
+- **Concentração e desigualdade**: "ⓘ Esta cesta não tem valor nesta convenção…" passa a "ⓘ O
+  recorte não tem valor nesta convenção — a concentração é calculada sobre o efetivo, em
+  cabeças." (PPM em €, 1990–1998). O mesmo na nota do rebanho sem valor monetário.
+- **Valor e volume**: sem cesta, a frase das UFs diz "A composição por produto abaixo já reflete as
+  UFs selecionadas.", e a nota do estoque diz "O recorte só tem estoque sem valor monetário…".
+- **Sazonalidade e tendências**: "Ajuste o período ou a cesta de produtos" passa a "Ajuste o
+  período ou os produtos", com cesta ou sem.
+- **Comparativo entre territórios**: a nota do zero diz "os produtos do recorte", onde dizia "os
+  produtos escolhidos". Sem cesta, ninguém os escolheu.
+- **Coeficiente de exportação e Preço: porteira vs. FOB**: a recusa diz "agrupamento de volume (m³)
+  ou que mistura famílias de unidade", onde dizia "ou cesta mista". Um agrupamento não é a cesta
+  do pesquisador.
+- **Sobre**:
+  - o grupo Análise agregada: "Olhe os produtos como um todo…", onde dizia "Olhe a cesta de
+    produtos…";
+  - o grupo Análise por produto: "participação no total", onde dizia "participação na cesta";
+  - a perspectiva Valor e volume: "Séries históricas de valor e quantidade dos produtos do
+    recorte…";
+  - a dica "Famílias de unidades nunca se misturam": "Quando o recorte reúne produtos de famílias
+    diferentes…", onde dizia "Quando a cesta selecionada contém…".
+- **O registro das perspectivas** (`views.js` e o espelho `registries.py`): a dica do grupo de
+  análise agregada diz "conjunto de produtos", e a descrição de Valor e volume, "dos produtos do
+  recorte". O item planejado do Perfil do produto diz "Participação do produto no total do
+  recorte". A descrição do Perfil no espelho segue a do `views.js` da v1.108.54.
+- **O CSV** da Geografia e da Concentração: a coluna `escopo_produto` diz "todos os produtos" sem
+  cesta. Antes dizia "cesta selecionada" em todo arquivo.
+- **Perfil do território**: as frases da espera da grade ("carregando a cesta por UF…", "a cesta
+  por UF não carregou") passam a ficar, cada uma, sob a marca da sua própria leitura. Elas já só
+  apareciam com cesta, e a tela não muda; a varredura é que não via a condição.
+
+### Corrigido
+- **Valor e volume culpava o rebanho por toda falta de valor.** Bastava UM rebanho entre os
+  produtos para a tela dizer "Esta cesta é um estoque sem valor monetário (efetivo dos rebanhos)" e
+  esconder a nota da convenção. Sem cesta, a PPM tem 8 rebanhos e 6 produtos com valor, e em €
+  antes de 1999 a falta de valor é da moeda, não do rebanho. Agora a nota do estoque só aparece
+  quando todos os produtos selecionados são rebanho. Na PPM sem cesta, em €, de 1990 a 1998, a
+  tela passa a dizer "Nenhum ano do período tem valor em EUR · nominal na correção escolhida — o
+  índice ou a moeda não alcançam esta janela (o euro existe desde 1999; o IPCA, desde 1980). Não é
+  produção zero…". A nota que manda ver a perspectiva Rebanho segue valendo com um rebanho só.
+- **Um comentário do código dizia que o COMEX e o UN Comtrade só tinham massa** (`familiesInBasket`,
+  em `data.js`). Têm massa e volume, como medido acima.
+- **Uma explicação do servidor ainda chamava "Todos os agrupamentos" de "Cesta completa"**, o nome
+  da opção até a v1.10.9 (`seam_cross.py`). Não aparece na tela.
+
+### Testes
+- **Novos ou mudados no painel**: a faixa com e sem cesta (`atoms.cov.test.jsx`); as frases da
+  composição sem cesta, nacionais e dos municípios (`ViewOverview.test.jsx`); o `escopo_produto`
+  com e sem cesta (`csvExport.cov.test.js`); a nota da convenção ao lado do rebanho, a de uma cesta
+  só de rebanhos e a frase das UFs sem cesta (`ViewValueVolume.cov.test.jsx`); a nota do zero
+  (`ViewTerritoryCompare.test.jsx`); e o texto das duas recusas por família
+  (`ViewsMultiSource.cov.test.jsx`).
+- **Contraprova**: com os testes deste ramo e o código do `main`, 20 dos 464 testes desses 6
+  arquivos falham, cada um numa expectativa nova ou mudada. A varredura do painel acha 25 textos
+  sobre o código do `main`, e a do servidor acha 3 sobre o `registries.py` do `main`.
+
+### Validação
+- **Kit de leituras de tela**, com o `main` (11dd13f) ao lado deste ramo, cada um com o seu
+  servidor, contra a produção, num Chrome sem janela: 12 cenas, 24 leituras conferem, **40 mudanças
+  lidas / 40 anunciadas**. As cenas mínimas são:
+  - a Visão geral e a Geografia sem cesta, no PEVS e no COMEX: a faixa diz "Famílias de unidades",
+    e a palavra "cesta" some da tela;
+  - duas de controle com cesta: a castanha-de-caju na importação (nada muda) e uma cesta mista na
+    exportação, de carvão vegetal, em massa, com madeira em bruto de coníferas (44032000), em
+    volume (a faixa segue "Cesta mista");
+  - a página Sobre.
+
+  Mais cinco: Valor e volume, Visão geral e Concentração da PPM sem cesta em € (1990–1998), a
+  Sazonalidade do COMEX antes do banco começar e o Comparativo entre territórios do purê de
+  cupuaçu (20079926). A primeira rodada parou na terceira leitura, por uma falha de rede local, e
+  a segunda leu tudo. O `main` das leituras é o de antes do #657, que entrou depois delas e muda
+  só o gravador do Cadastro de produtos: nenhuma resposta que estas telas leem.
+- **Varredura de tela**: as 24 perspectivas, sem cesta, sobre as cargas da produção, em 33 telas.
+  As que dependem do banco foram lidas em um banco de cada família: o PEVS na produção (a PAM na
+  Produtividade e a PPM no Rebanho, os únicos bancos com elas) e o COMEX no comércio. As outras
+  dez (as de cruzamento de fontes, o Valor agregado, a Estrutura de dados e o Glossário) foram
+  lidas uma vez, no banco em que o painel abre, o PEVS. O `main` diz "cesta" 8 vezes, em 6 telas:
+  na faixa da Visão geral, da Geografia e de Valor e volume e na descrição de Valor e volume, no
+  PEVS e no COMEX. Este ramo não diz em nenhuma.
+- **Leitura de tela**, pendente, com o `main` ao lado deste ramo, cada um com o seu servidor,
+  contra a produção.
+
+### Custo (BigQuery)
+- **No painel**, nada muda: nenhuma leitura nova, só textos.
+- **Na medição**, 1.206 MiB:
+  - 1.030 MiB para medir as famílias da PAM e do UN Comtrade, todos na carga do UN Comtrade, que
+    não estava no cache (a da PAM saiu do cache);
+  - 50 MiB nas cargas do kit que faltavam e 106 MiB nas da varredura, sempre do lado do `main`; o
+    lado deste ramo saiu do cache;
+  - nada nas duas rodadas do Chrome sem janela, todas do cache;
+  - 20 MiB na conferência do histórico de consultas.
+
+### Notas
+- **O COMEX não é de família única.** Sem cesta, ele mistura massa e volume como os outros bancos.
+  A faixa de família única sem cesta fica para um banco que venha a ter uma família só.
+- **A varredura de tela lê cada perspectiva no estado em que ela abre.** Os textos que só aparecem
+  em estados particulares (uma convenção sem valor, municípios que só registram rebanho, um
+  período antes do banco começar) não estão nessas 33 telas. Eles ficam com a varredura do código,
+  que lê todo texto, com os testes e com as cenas do kit (a PPM em € e a Sazonalidade do COMEX de
+  1990 a 1995).
+
 ## [1.108.55] - 2026-12-12
 
 **O Cadastro de produtos volta a gravar as edições de produtos do COMEX, do COMTRADE e da PAM.**

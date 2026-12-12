@@ -631,10 +631,12 @@ def _production_family_by_agrupamento() -> dict:
     """agrupamento_id -> set of physical-unit families across BOTH production bancos.
 
     Sourced from ``gold_pevs_production.family`` and ``gold_pam_production.family``.
-    The ``'*'`` key holds every family present, the basis of the "Cesta completa" /
-    no-filter selection, which sums across ALL products. A mass↔weight ratio is only
-    meaningful when the production side is purely ``massa``; volume (m³) or mixed
-    selections are not — Gold itself warns "NEVER sum qty_base across families".
+    The ``'*'`` key holds every family present, the basis of the no-filter selection
+    ("Todos os agrupamentos", on the pickers with no family gate), which sums across ALL
+    products. The option was "Cesta completa" until v1.10.9, and this docstring kept that
+    label until 2026-12-12: an agrupamento is not the researcher's basket. A mass↔weight
+    ratio is only meaningful when the production side is purely ``massa``; volume (m³) or
+    mixed selections are not — Gold itself warns "NEVER sum qty_base across families".
 
     It used to read PEVS alone, and that is what let the export coefficient divide
     COMEX's whole numerator by a fraction of the denominator (see
@@ -665,7 +667,8 @@ def _production_family_by_agrupamento() -> dict:
 def _is_mass_basis(agrupamento_id: str | None) -> bool:
     """True iff the production side of this selection is purely mass (t) — the
     precondition for comparing IBGE production against COMEX shipment weight (kg).
-    Volume commodities (madeira, m³) and the mixed "Cesta completa" return False."""
+    Volume commodities (madeira, m³) and the mixed "Todos os agrupamentos" (no agrupamento:
+    every product of both surveys) return False."""
     fams = _production_family_by_agrupamento().get(agrupamento_id or "*", set())
     return fams == {"massa"}
 

@@ -116,8 +116,11 @@ window.unitToBase = (familyId, unitId) => {
 };
 window.familiesInBasket = (productCodes, bancoId) => {
   // Banco-aware: resolve the ACTIVE banco's product list (snapshot first, then
-  // the PEVS fallback list above for pre-load). This keeps a mass-only banco
-  // (COMEX/Comtrade) from showing spurious volume controls.
+  // the PEVS fallback list above for pre-load), so a banco shows only the families
+  // its own products have. No banco is single-family with no basket: PEVS is mass +
+  // volume, PAM mass + count, PPM count + mass + volume, COMEX mass + volume (63 +
+  // 55 of 118 codes) and COMTRADE mass + volume (prod snapshots, 2026-12-12). This
+  // comment called COMEX and COMTRADE mass-only until then.
   const snap = (bancoId && window.dataStore && window.dataStore.get && window.dataStore.get(bancoId))
             || (bancoId && window.snapshotFor && window.snapshotFor(bancoId))
             || null;

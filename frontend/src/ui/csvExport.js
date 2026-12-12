@@ -116,6 +116,14 @@ import './countUnits.js';
     return formas ? formas.longa : null;
   }
 
+  // Whose products the per-UF rows sum, for the escopo_produto column: the researcher's basket
+  // when it narrows the banco (applyFilters' basketNarrows), else the banco's whole set. Until
+  // 2026-12-12 the column read "cesta selecionada" on every file, a basket or not: the geo and
+  // concentration CSVs of a banco opened with no basket named a basket nobody had chosen.
+  function escopoProduto(f) {
+    return f.basketNarrows ? 'cesta selecionada' : 'todos os produtos';
+  }
+
   // Why a selection holds no product (applyFilters' emptySelection, v1.108.31), as the reason a
   // file refuses. One reason, one sentence (CsvExportModal), as on the screen.
   const MOTIVO_SEM_PRODUTO = {
@@ -448,7 +456,7 @@ import './countUnits.js';
         // invisible filtering"). The rows are the basket's once its grid is here, and the file
         // waits for it (cestaPorUfNaoResolvida): the escopo column says whose they are.
         const ano = f.ufYearPartial ? `${f.ufLatestYear} (parcial)` : (f.ufLatestYear ?? '');
-        const escopo = 'cesta selecionada';
+        const escopo = escopoProduto(f);
         // CONF-4: this always exported the per-UF table even when the researcher had
         // the Granularidade control set to Região or Município — a recorte of 14
         // municípios on screen downloaded as a single PA row. ViewGeography mirrors
@@ -514,7 +522,7 @@ import './countUnits.js';
           return { headers: [], rows: [], subject: 'concentracao', motivo: cestaPorUfNaoResolvida };
         }
         const ano = f.ufYearPartial ? `${f.ufLatestYear} (parcial)` : (f.ufLatestYear ?? '');
-        const escopo = 'cesta selecionada';
+        const escopo = escopoProduto(f);
         const headers = ['ano', 'uf', 'nome', 'regiao', `valor_${conv.currency}`, ...countHeaders, 'escopo_produto', 'recorte_geografico'].concat(eixosHeaders);
         const rows = f.ufData.slice().sort((a, b) => b.value - a.value)
           .map(u => [ano, u.uf, u.name, u.region, celulaValor(u.value, 1e6), ...countCells(u), escopo, recorte, ...eixosCells]);

@@ -144,9 +144,17 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   // said "Não é produção zero" over PAM's açaí × RS, whose rows are all zero (v1.108.49).
   const temProducao = ts.some((d) => d.v > 0 || d.q_mass > 0 || d.q_vol > 0
     || d.q_count_flow > 0 || d.q_count_stock > 0);
-  const semValorPorEstoque = !semMunicipio && !hasValue && hasStock;
-  const semValorPorConvencao = !semMunicipio && !hasValue && !hasStock && temProducao;
-  const semProducao = !semMunicipio && !hasValue && !hasStock && !temProducao;
+  // The herd explains a selection with no value only when EVERY product in it is a herd. Beside
+  // milk or eggs, which have value, a window with none is the convention's (PPM in US$ before
+  // 1994, in € before 1999), and until 2026-12-12 the screen blamed the herd for it: PPM with no
+  // basket read "estoque sem valor monetário (efetivo dos rebanhos)" over every product it has.
+  // `hasStock` (SOME herd) stays the gate of the "veja Rebanho" note below.
+  const selecionados = filtered.selectedProducts || [];
+  const soEstoque = selecionados.length > 0 && selecionados.every(
+    (c) => ((filtered.products || []).find((p) => p.code === c) || {}).measure_kind === 'stock');
+  const semValorPorEstoque = !semMunicipio && !hasValue && soEstoque;
+  const semValorPorConvencao = !semMunicipio && !hasValue && !soEstoque && temProducao;
+  const semProducao = !semMunicipio && !hasValue && !soEstoque && !temProducao;
   // Basket × UF transient: filtered.ts sums ALL products over the selected UFs (the
   // basket is silently dropped) until the product×UF cube lands. Hold the ts-derived
   // aggregate value/quantity/YoY series at an honest loading note rather than render a
@@ -172,7 +180,7 @@ function ViewValueVolume({ families, conventions, summary, database }) {
 
   return (
     <>
-      <window.UnitFamilyBanner families={families} />
+      <window.UnitFamilyBanner families={families} comCesta={!!filtered.basketNarrows} />
       {/* The recorte, named above the series it sums (v1.108.49), as Visão geral, Geografia and
           Concentração name it above theirs. Until then only the chip and the citation said whose
           these sums were. */}
@@ -196,7 +204,9 @@ function ViewValueVolume({ families, conventions, summary, database }) {
                 assim que o cubo territorial carrega.
                 {/* Only once the UFs' own series are here (no per-UF note pending): until
                     then the composition below is held, or national, and says so itself. */}
-                {!porUf && ' A composição por produto abaixo já reflete a cesta e as UFs selecionadas.'}
+                {!porUf && (filtered.basketNarrows
+                  ? ' A composição por produto abaixo já reflete a cesta e as UFs selecionadas.'
+                  : ' A composição por produto abaixo já reflete as UFs selecionadas.')}
               </>
             )}
           </p>
@@ -206,7 +216,8 @@ function ViewValueVolume({ families, conventions, summary, database }) {
       {semValorPorEstoque && (
         <div className="card subtle" style={{ marginBottom: 12 }}>
           <p className="caption" style={{ padding: '10px 12px' }}>
-            Esta cesta é um <strong>estoque sem valor monetário</strong> (efetivo dos rebanhos) — não
+            {filtered.basketNarrows ? 'Esta cesta é um ' : 'O recorte só tem '}
+            <strong>estoque sem valor monetário</strong> (efetivo dos rebanhos) — não
             há série de valor. Veja a quantidade em <strong>cabeças</strong> abaixo, ou a perspectiva
             <strong> Rebanho</strong> para a composição por espécie.
           </p>

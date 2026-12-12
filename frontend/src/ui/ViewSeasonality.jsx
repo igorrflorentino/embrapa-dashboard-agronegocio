@@ -98,8 +98,8 @@ function ViewSeasonality({ summary, conventions, database }) {
           <div className="card subtle">
             <window.SectionHeader overline="Mapa de calor · mês × ano" title="Sem dados sazonais para esta seleção" />
             <p className="caption" style={{ padding: '16px 4px' }}>
-              Não há série mensal disponível para o banco e os filtros atuais. Ajuste o período ou a
-              cesta de produtos, ou selecione um banco com granularidade mensal.
+              Não há série mensal disponível para o banco e os filtros atuais. Ajuste o período ou
+              os produtos, ou selecione um banco com granularidade mensal.
             </p>
             {/* A window whose every year a hidden code holds has no month to draw: say why. Here
                 no year is drawn, so each one the guard holds is out of the heat map. */}

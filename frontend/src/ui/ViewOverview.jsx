@@ -203,7 +203,7 @@ function ViewOverview({ families, summary, database, conventions }) {
 
   return (
     <>
-      <window.UnitFamilyBanner families={families} />
+      <window.UnitFamilyBanner families={families} comCesta={!!filtered.basketNarrows} />
       <window.RecorteNote recorte={filtered.recorteFormas} semMunicipio={filtered.recorteSemMunicipio} />
 
       {/* KPI strip */}
@@ -411,11 +411,18 @@ function ViewOverview({ families, summary, database, conventions }) {
             };
             // A year with no slice: every product of value is at zero (the source's, or COMEX's
             // rule's with no operation) or has no value there.
+            // "da cesta" only when a basket narrows the banco (filtered.basketNarrows). With none,
+            // the products are the whole banco's (basketProducts gives them all), and until
+            // 2026-12-12 these sentences named a basket nobody chose: a convention with no value
+            // in the year, or municípios that record only herds, reached them with no basket.
+            const daCesta = filtered.basketNarrows ? ' da cesta' : '';
             const semFatiaNoAno = (fora, ano) => (
               (fora.zero || []).length || (fora.semOperacao || []).length
-              ? `Nenhum produto da cesta tem valor acima de zero em ${ano}.`
-              : `Nenhum produto da cesta tem valor em ${ano} na convenção escolhida.`);
-            const soRebanho = 'A cesta só tem efetivo de rebanho, que não tem valor monetário.';
+              ? `Nenhum produto${daCesta} tem valor acima de zero em ${ano}.`
+              : `Nenhum produto${daCesta} tem valor em ${ano} na convenção escolhida.`);
+            const soRebanho = filtered.basketNarrows
+              ? 'A cesta só tem efetivo de rebanho, que não tem valor monetário.'
+              : 'O recorte só tem efetivo de rebanho, que não tem valor monetário.';
             if (!recorteProds) {
               // Under a UF subset the slices are the selected UFs' (v1.108.3). While their read
               // is on its way, or after it failed, there is no slice to draw — the national
@@ -429,7 +436,8 @@ function ViewOverview({ families, summary, database, conventions }) {
               const semFatias = selecionados === 0
                 ? 'Nenhum produto selecionado nos filtros.'
                 : (fora.rebanho || []).length === selecionados ? soRebanho
-                : 'Os produtos selecionados não têm valor registrado'
+                : (filtered.basketNarrows ? 'Os produtos selecionados' : 'Os produtos do banco')
+                  + ' não têm valor registrado'
                   + (filtered.productUfRequested ? ' nas UFs escolhidas' : '') + ' no período.';
               return (
                 <>
@@ -476,7 +484,7 @@ function ViewOverview({ families, summary, database, conventions }) {
             // No slice because no product of value has a row there: the recorte's municípios
             // record only the herd. "A cesta só tem efetivo de rebanho" would be false.
             const vazioRecorte = linhas.length ? semFatiaNoAno(fora, r.year)
-              : `Os municípios do recorte não registram em ${r.year} nenhum produto da cesta com valor monetário.`;
+              : `Os municípios do recorte não registram em ${r.year} nenhum produto${daCesta} com valor monetário.`;
             return (
               <>
                 <window.SectionHeader
@@ -491,7 +499,7 @@ function ViewOverview({ families, summary, database, conventions }) {
                   : r.loading ? aviso('Carregando a composição dos municípios do recorte…')
                   : r.unavailable ? aviso('Este banco não tem a composição por produto abaixo da UF.')
                   : r.products.length === 0
-                    ? aviso('Os municípios do recorte não registram nenhum produto da cesta no período.')
+                    ? aviso(`Os municípios do recorte não registram nenhum produto${daCesta} no período.`)
                   : linhas.length === 0 && fora.semDado.length === 0 ? aviso(soRebanho)
                   : composicao(fatias, fora, r.year, vazioRecorte, ' nos municípios do recorte')}
               </>

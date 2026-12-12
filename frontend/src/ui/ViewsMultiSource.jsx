@@ -619,8 +619,8 @@ function ViewExportCoef() {
               O coeficiente de exportação compara <strong>massa produzida</strong> (IBGE, em mil t)
               com <strong>peso exportado</strong> (MDIC, em kg) — uma razão só faz sentido para
               agrupamentos de família <strong>massa</strong>. A seleção atual inclui agrupamento de
-              volume (m³) ou cesta mista, para a qual a razão não é interpretável. Escolha um
-              agrupamento de massa para ver o indicador.
+              volume (m³) ou que mistura famílias de unidade, para o qual a razão não é
+              interpretável. Escolha um agrupamento de massa para ver o indicador.
             </p>
           )}
         </div>
@@ -834,8 +834,8 @@ function ViewPriceSpread() {
           <p className="caption" style={{ padding: '16px 4px' }}>
             O preço na porteira deriva de <strong>valor ÷ massa</strong> (IBGE) e o preço FOB de
             <strong> valor ÷ peso</strong> (MDIC), em US$/kg — só interpretáveis para agrupamentos de
-            família <strong>massa</strong>. A seleção atual inclui agrupamento de volume (m³) ou cesta
-            mista. Escolha um agrupamento de massa para ver a diferença de preço.
+            família <strong>massa</strong>. A seleção atual inclui agrupamento de volume (m³) ou que
+            mistura famílias de unidade. Escolha um agrupamento de massa para ver a diferença de preço.
           </p>
         </div>
       </>
