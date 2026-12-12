@@ -739,6 +739,16 @@ describe('ViewProductProfile — "na cesta" only where a basket was chosen', () 
     expect(kpiSub(c, 'Participação na cesta')).toBe('3 produtos na cesta');
   });
 
+  it('the description the page shows above the cards never says "cesta"', async () => {
+    // MainScreen writes the perspective's description (views.js) under the page title, basket or
+    // not: "evolução da participação na cesta" there named a basket nobody chose (ES, import, no
+    // basket, read on 2026-12-12). The share is of the recorte's total, which a basket narrows.
+    await import('./views.js');
+    const desc = window.viewById('product_profile').desc;
+    expect(desc).toContain('evolução da participação no total do recorte');
+    expect(desc).not.toMatch(/cesta/i);
+  });
+
   it('the count is what the year’s total sums: one product above zero, or none', () => {
     const um = tela({
       series: { ...SERIES, [MILHO.code]: [ponto(2024, 5, 9), ponto(2025, 0, 0)] },
