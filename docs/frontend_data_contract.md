@@ -335,7 +335,9 @@ NULL means, so it never turns it into a number. The client does, once, in the da
   inside the family's period too (measured on prod 2026-12-04, with no basket in 2026: MA, PI,
   DF, SE and PB for volume). Outside its period a family stays `null` (a basket of soja and
   44032000, a timber code with rows until 2016, has no volume from 2017 on); a cell a hidden
-  code holds gets no row and stays a gap (`hiddenCells`). The Geografia lists a created UF
+  code holds gets no row and stays a gap (`hiddenCells`), and a real row in such a cell keeps
+  a family it lacks `null`, never 0, and carries the year's `guardedOrigins` too, so a total
+  is decided measure by measure (§3.9). The Geografia lists a created UF
   under "Nenhuma operação registrada em ANO", with the value's sentence ("…não há operação
   dela nesse ano. O valor é zero…"; under a basket, "…nenhuma operação dela nesse ano é de
   produto da cesta…"). `ufData` is the latest year of the census'd `ufYearly`: the server's
@@ -799,31 +801,39 @@ over one fixture (`webapi/comex_period.py` ↔ `frontend/src/data/comexPeriod.js
   Outside it, the missing row is absent;
 - still absent inside the period: a row the convention cannot value (€ before 1999, §3.7), a
   year the convention values in no row (the created value is `null` there, the quantities 0),
-  the months the source has not published in the latest year (§4.3), and a guarded cell;
+  the months the source has not published in the latest year (§4.3), a guarded cell, and, in
+  a guarded cell, a family its real row does not carry;
 - **the guard**: a (year, origin) cell where a hidden code of an agrupamento the series touches
   has a row stays a gap. The gate took that operation out of every number, and a 0 there would
   deny an operation the source registered: 44029000 ("outro carvão vegetal", hidden) is 95,3%
   of carvão vegetal's export value from 2007 to 2025 (US$ 49,29 mi of 51,74 mi, measured on
   2026-12-11) and all of it from 2008 to 2017. A series touches
   an agrupamento when it sums one of its codes; with no code filter it touches every one, `''`
-  included. A TOTAL over several origins is a gap only when every row it sums is a created one
-  and a guarded origin of that year is among those it covers (`comexPeriod.guardedZeroTotal`;
-  a region covers all its UFs); a total with a real row sums as before. A product line is never
-  guarded, and the Sazonalidade guards whole years (the hidden cells are annual);
+  included. The guard is decided **measure by measure**: a TOTAL over several origins is a gap
+  in a measure when no point it sums carries that measure as a real one (every point of it is
+  a created 0, or null) and a guarded origin of that year is among those it covers
+  (`comexPeriod.guardedZeroTotal(rows, covers, field)`; a region covers all its UFs). In a
+  basket that mixes families, a real row of one family no longer makes the other one 0: the
+  basket of carvão vegetal and 44032000 read 0 t of mass in Brazil's exports from 2009 to 2016,
+  when only 44029000 shipped carvão and 44032000 had volume rows. A measure with a real point
+  sums as before, and so does the value of a year with a real row. A product line is never
+  guarded, and the Sazonalidade guards each month with no visible row of a guarded year
+  (§4.3);
 - the origins that are not UFs (MN, ND, RE, ZN) count for the period and in the sums, but get
   no created row: they are not places;
 - **both or neither.** The snapshot sends both fields or none (`comex_period.load` is `None`
-  when either reader fails or returns nothing), and the client applies the rule only with both
-  (`comexRule`); each server view does the same. Without them COMEX reads as before the rule,
-  with no new zero: a period without its guard would write the very zeros the guard exists to
-  stop.
+  when either reader fails; an empty read is valid), and the client applies the rule only with
+  both (`comexRule`); each server view does the same, reading the rule once and the series
+  under it (`seam_base._xyear_census(..., rule=)`). Without them COMEX reads as before the
+  rule, with no new zero: a period without its guard would write the very zeros the guard
+  exists to stop.
 
 **Where it applies.** In the client: the snapshot's grids (§3.4) and series (§3.2, §3.3), the
 basket cube, the per-UF product series, Comparação de territórios (a place with no row in a
 year of the period reads 0, and the view says why) and the Geografia (its map year is the
 latest year with a value, row or rule zero). In the BFF: the Sazonalidade (§4.3), Valor
-agregado, the export coefficient, market share and the trade mirror (all through
-`seam_base._xyear`), and the Cruzamento entre fontes (§5).
+agregado, the export coefficient, market share and the trade mirror (all through the annual
+series of `seam_base._xyear_census`), and the Cruzamento entre fontes (§5).
 
 **Conservative limits, on purpose.**
 - The end of the period is the code's last row, not its revocation, which the base does not
@@ -832,6 +842,11 @@ agregado, the export coefficient, market share and the trade mirror (all through
 - A basket of only the VISIBLE codes of an agrupamento with a hidden one (only 44021000, say)
   is guarded all the same: a true zero of that code shows as a gap in the basket's series,
   while its product line, never guarded, shows the zero.
+- The guard holds every family, not only the hidden code's own: `hiddenCells` names the
+  (year, origin) cells, not the family of the code that holds them. Carrying the family would
+  change the field's shape, the parity fixture and the grid's created rows (a guarded cell
+  would need created rows in the other families). So a true zero of a family the hidden code
+  does not measure shows as a gap in a guarded cell too.
 - Each read is cached for 10 minutes per instance (§3.8): for that long after a build that adds
   a code's first row or a hidden cell, two reads can disagree on a period or a guard.
 
@@ -948,17 +963,30 @@ COMEX Gold has `reference_month`. Build `matrix[year][1..12]`, `monthlyAvg[12]`,
   - the months after the published ones in the latest year (`fetch_comex_months_per_year`;
     on 2026-12-11, 11 of 2026) are `null` in both matrices and out of the averages. They were
     drawn as `0`;
-  - a year in which a hidden code holds a cell of the selected UFs in the flow is left out
-    whole (the guard is annual: the hidden cells are). A month inside a year with a visible
-    row is not guarded, and is `0` as it was before the rule;
+  - **the guard**: in a year in which a hidden code holds a cell of the selected UFs in the
+    flow, a month with no visible row is `null` in both matrices and out of the averages, like
+    a month not yet published. The hidden cells are annual and cannot say in which months the
+    hidden code operated, and a 0 would deny the operation in every one of them. A month with a
+    visible row keeps its value, as a year with a visible row does in the annual series, and a
+    guarded year with no visible row at all is not drawn;
+  - `guardedYears` lists the guarded years in which the guard ACTED: a year not drawn, and a
+    year with a published month with no visible row. A guarded year whose every published month
+    has a visible row changes nothing on screen and is not listed: with no basket and no UF
+    chosen, that is every guarded year of COMEX, in every flow (measured on prod 2026-12-12);
+    in carvão vegetal, with every UF, the export lists 2007–2018 (2008–2017 not drawn) and the
+    import 2007–2022 and 2024 (2011–2013 and 2021 not drawn);
   - `zeroRule: true` says the payload follows the rule, and the view says, under the heat map,
     that an empty month is one the source has not published and a month with no operation is 0
-    and enters the average.
+    and enters the average, "exceto nos anos com código indisponível" when `guardedYears` is
+    not empty. A note then names those years ("Código indisponível em ANOS: …"), says the panel
+    does not sum the hidden codes' operations and that a 0 would deny them, and which of the
+    years are out of the heat map. With a basket it speaks of "códigos do agrupamento de um
+    produto da cesta"; with none (no `codes` sent), of "códigos".
 
   When either reader of the rule fails, or the published months cannot be read, or (in any
   convention but the declared US$) the years the column values no month of the banco cannot be
-  read, the payload is the one from before it (no `zeroRule`): a month with no row is drawn as `0` and
-  left out of `monthlyAvg`.
+  read, the payload is the one from before it (no `zeroRule`): a month with no row is drawn as
+  `0` and left out of `monthlyAvg`.
 - The mart only carries the full currency matrix since v1.77.0, and a merge deploys the
   app and rebuilds the marts IN PARALLEL (on 2026-09-09 the app was live 3m32s before the
   mart). So while `serving_comex_seasonality` lacks the requested column, the seam serves
