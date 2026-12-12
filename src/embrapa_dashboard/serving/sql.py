@@ -216,6 +216,29 @@ BANCO_TO_SOURCE: Mapping[str, str] = MappingProxyType(
 )
 
 
+def tabela_padrao_por_banco(settings) -> Mapping[str, str]:
+    """The DEFAULT table of every single-table banco, keyed by the short token and the long id.
+
+    The one source for both ends of the curation log. The reader (``tabela_com_padrao``,
+    below) fills a NULL table with it, and the writer (``curation.record_produto_catalog``)
+    recognizes it when the Cadastro screen sends it back, turning it into NULL again so the
+    write lands on the same key as the history (``CHAVE_CATALOGO`` is ``ifnull(tabela, '-')``,
+    so ``'ncm'`` and NULL are two different products there). The ids come from ``Settings``,
+    the same values that feed the dbt vars. Multi-table bancos have no default: guessing a
+    half would invent data.
+    """
+    return MappingProxyType(
+        {
+            "pam": settings.pam_table_id,
+            "ibge_pam": settings.pam_table_id,
+            "comex": settings.comex_table_id,
+            "mdic_comex": settings.comex_table_id,
+            "comtrade": settings.comtrade_table_id,
+            "un_comtrade": settings.comtrade_table_id,
+        }
+    )
+
+
 def tabela_com_padrao(settings, tabela_col: str = "tabela", banco_col: str = "banco") -> str:
     """A TABELA de uma linha do log de curadoria, com o padrão do banco quando ela é nula.
 
@@ -230,17 +253,11 @@ def tabela_com_padrao(settings, tabela_col: str = "tabela", banco_col: str = "ba
     função a tabela chegava NULA ao editor do Cadastro — e a chave do estado saía
     ``comtrade:nan:440724``. Foi assim que o defeito apareceu na verificação da v1.47.0.
 
-    O mapa NÃO é redigitado: sai de `Settings`, as MESMAS fontes que alimentam as vars do
-    dbt. Bancos multi-tabela não têm padrão — adivinhar a metade seria inventar dado.
+    O mapa NÃO é redigitado: sai de `tabela_padrao_por_banco`, que o gravador também lê
+    (desde a v1.108.55). Bancos multi-tabela não têm padrão — adivinhar a metade seria
+    inventar dado.
     """
-    padroes = {
-        "pam": settings.pam_table_id,
-        "ibge_pam": settings.pam_table_id,
-        "comex": settings.comex_table_id,
-        "mdic_comex": settings.comex_table_id,
-        "comtrade": settings.comtrade_table_id,
-        "un_comtrade": settings.comtrade_table_id,
-    }
+    padroes = tabela_padrao_por_banco(settings)
     ramos = " ".join(f"when '{b}' then '{t}'" for b, t in padroes.items())
     return f"coalesce({tabela_col}, case {banco_col} {ramos} end)"
 

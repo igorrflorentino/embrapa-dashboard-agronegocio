@@ -62,9 +62,11 @@ def catalog_worklist(banco: str | None = None) -> dict:
             "ingestao": ingestao_efetiva(getattr(r, "ingestao", None)),
             "visibilidade": visibilidade_efetiva(getattr(r, "visibilidade", None), r.ciclo_de_vida),
             "agrupamento_id": _clean(r.agrupamento_id),
-            # PPM herd/animal SIDRA-table tag (NULL for single-table bancos) — echoed back
-            # so an inline re-save carries the real value instead of relying solely on the
-            # writer's server-side preservation.
+            # The SIDRA table of a multi-table banco (pevs 289/291, ppm 3939/74), or, since
+            # v1.47.1, the DEFAULT table the reader fills in for a single-table banco (ncm,
+            # hs, 5457). Echoed back so an inline re-save carries the real value; the writer
+            # turns a default back into NULL (``curation._sem_tabela_padrao``), as the log
+            # has always stored it for those bancos.
             "tabela": _clean(getattr(r, "tabela", None)),
         }
         for r in df.itertuples()
