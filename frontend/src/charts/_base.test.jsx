@@ -325,6 +325,21 @@ describe('yearAxis (width-adaptive year x-axis — audit AXIS-1)', () => {
       expect(yearAxis({ showticklabels: false }, [2020, 2021])).toMatchObject({ showticklabels: false, dtick: 1 });
     });
 
+    // v1.108.58: Plotly applies labelalias to the ticks it formats and to the hover, but takes
+    // an ARRAY tick from ticktext as given, before the alias, on the axis and in the hover alike
+    // (plots/cartesian/axes.js, tickText). The one-year axis writes the alias into ticktext.
+    it('a labelalias reaches the one-year axis through its ticktext, and passes through to Plotly', () => {
+      const alias = { 2026: '2026 (parcial)' };
+      expect(yearAxis({ labelalias: alias }, [2026])).toEqual({
+        tickformat: 'd', tickmode: 'array', tickvals: [2026], ticktext: ['2026 (parcial)'], labelalias: alias,
+      });
+      // A year the alias does not name keeps its own label.
+      expect(yearAxis({ labelalias: alias }, [2025]).ticktext).toEqual(['2025']);
+      // A short span ticks every year and a long one auto: Plotly applies the alias itself.
+      expect(yearAxis({ labelalias: alias }, [2022, 2026])).toMatchObject({ tickmode: 'linear', labelalias: alias });
+      expect(yearAxis({ labelalias: alias }, [1997, 2026])).toEqual({ tickformat: 'd', labelalias: alias });
+    });
+
     // The Perfil sazonal médio draws 'Jan' … 'Dez' on a category axis. Read as years, the
     // labels were no year, and the rule for an empty axis hid all twelve (measured on
     // 2026-12-04, Sazonalidade of MDIC COMEX: range [0, 11], no tick label).

@@ -33,9 +33,13 @@ function stubs() {
       <span className="kpi-sub">{sub}</span>
     </div>
   );
-  window.StackedArea = () => <div className="stacked-area" />;
-  window.MultiLineChart = ({ series }) => {
+  window.StackedArea = (props) => {
+    (capturado.areas = capturado.areas || []).push(props);
+    return <div className="stacked-area" />;
+  };
+  window.MultiLineChart = ({ series, xLabelAlias }) => {
     capturado.preco = series;
+    capturado.precoAlias = xLabelAlias;
     return <div className="multiline" />;
   };
   window.UfScopePicker = () => null;
@@ -60,6 +64,10 @@ beforeAll(async () => {
 beforeEach(() => {
   stubs();
   delete capturado.preco;
+  delete capturado.precoAlias;
+  delete capturado.areas;
+  delete window.dataStore;
+  delete window.bancoById;
 });
 
 afterEach(() => cleanup());
@@ -165,5 +173,119 @@ describe('ViewValueAdded · o ano dos indicadores', () => {
     const { container } = render(<window.ViewValueAdded />);
     const sub = container.querySelector('[data-label="Nível predominante"] .kpi-sub').textContent;
     expect(sub).toMatch(/do valor em 2020$/);
+  });
+});
+
+// COMEX publishes month by month: on 2026-12-18 its latest year, 2026, had 11 months. The
+// numbers keep the open year and the screen MARKS it wherever it writes the year (CLAUDE.md, "a
+// partial year is not a full year"; v1.108.58): the indicators, the axis and hover of the three
+// charts (`xLabelAlias`), the price coverage list and a note under the value chart. In the open
+// year a recorte with no export is still drawn at 0, the measured zero of the months published,
+// and the note says the rest of the year can change it.
+//
+// Counter-proof: against main's ViewCuratedAnalyses.jsx (a71f7f3) every test below fails. Main
+// writes no mark, hands the charts no alias and has no note; and its premium names no year,
+// which the control (a complete latest year, left unmarked) reads too.
+describe('ViewValueAdded · the partial latest year of COMEX', () => {
+  const nivel = { commodity_pura: { v: 1, w: 1, price: 1 } };
+  const ponto = (y, levels = nivel) => ({ y, levels, totalV: Object.keys(levels).length, totalW: 1 });
+  const comex = (latest) => {
+    window.dataStore = { meta: (id) => (id === 'mdic_comex' ? { latest } : null) };
+  };
+  const aberto = (meses) => comex({ monthsInLatestYear: meses, yearComplete: false, completeYear: 2025 });
+  const sub = (container, rotulo) => container.querySelector(`[data-label="${rotulo}"] .kpi-sub`).textContent;
+  const notaParcial = (container) => [...container.querySelectorAll('p.caption')]
+    .map((p) => p.textContent).find((t) => t.startsWith('2026 (parcial):')) ?? null;
+  const serie = (pontos, extra = {}) => {
+    const anos = pontos.map((p) => p.y);
+    window.valueAddedAnalysis = () => ({
+      ...analise({}),
+      years: anos,
+      levels: ['commodity_pura'],
+      series: pontos,
+      byLevel: { commodity_pura: pontos.map((p) => ({ y: p.y, v: Object.keys(p.levels).length ? 1 : 0 })) },
+      byLevelWeight: { commodity_pura: pontos.map((p) => ({ y: p.y, v: Object.keys(p.levels).length ? 1 : 0 })) },
+      byLevelPrice: { commodity_pura: pontos.map((p) => ({ y: p.y, v: Object.keys(p.levels).length ? 1 : null, pricedShare: 1 })) },
+      ...extra,
+    });
+  };
+
+  it('marks the open year that has exports: the indicators, the three charts and the note', () => {
+    aberto(11);
+    serie([ponto(2024), ponto(2025), ponto(2026)]);
+    const { container } = render(<window.ViewValueAdded />);
+    expect(sub(container, 'Nível predominante')).toBe('60.0% do valor em 2026 (parcial)');
+    expect(sub(container, 'Prêmio de processamento')).toBe('preço do mais ÷ menos processado em 2026 (parcial)');
+    const alias = { 2026: '2026 (parcial)' };
+    expect(capturado.areas.map((p) => p.xLabelAlias)).toEqual([alias, alias]);
+    expect(capturado.precoAlias).toEqual(alias);
+    expect(notaParcial(container)).toBe(
+      '2026 (parcial): o ano mais recente cobre apenas 11 meses no MDIC COMEX. O valor, o volume e '
+      + 'o preço de 2026 refletem esses meses, e a comparação com os anos completos não é direta.',
+    );
+  });
+
+  it('keeps the zero of an open year with no export, marked, and says the months left can change it', () => {
+    aberto(11);
+    serie([ponto(2024), ponto(2025), ponto(2026, {})]);
+    const { container } = render(<window.ViewValueAdded />);
+    // The indicators read 2025, a complete year: no mark there.
+    expect(sub(container, 'Nível predominante')).toBe('60.0% do valor em 2025');
+    expect(sub(container, 'Prêmio de processamento')).toBe('preço do mais ÷ menos processado em 2025');
+    // The zero stays a point at 0 (drawn, not dropped), and the axis and hover name it partial.
+    expect(capturado.areas[0].series[0].data.at(-1)).toEqual({ y: 2026, v: 0 });
+    expect(capturado.areas.map((p) => p.xLabelAlias)).toEqual([{ 2026: '2026 (parcial)' }, { 2026: '2026 (parcial)' }]);
+    expect(notaParcial(container)).toBe(
+      '2026 (parcial): o ano mais recente cobre apenas 11 meses no MDIC COMEX. O valor, o volume e '
+      + 'o preço de 2026 refletem esses meses, e a comparação com os anos completos não é direta. '
+      + 'Nenhuma exportação do recorte foi registrada nesse período: 2026 aparece em zero, e o mês '
+      + 'que falta ainda pode mudar esse número.',
+    );
+  });
+
+  it('names the months left in the plural, one month in the singular, and an unknown count as part of the year', () => {
+    window.bancoById = (id) => ({ id, short: 'COMEX (registro)' });
+    const casos = [
+      [10, 'cobre apenas 10 meses no COMEX (registro)', 'e os 2 meses que faltam ainda podem mudar esse número.'],
+      [1, 'cobre apenas 1 mês no COMEX (registro)', 'e os 11 meses que faltam ainda podem mudar esse número.'],
+      [null, 'cobre apenas parte do ano no COMEX (registro)', 'e o restante do ano ainda pode mudar esse número.'],
+    ];
+    for (const [meses, cobre, falta] of casos) {
+      aberto(meses);
+      serie([ponto(2025), ponto(2026, {})]);
+      const { container, unmount } = render(<window.ViewValueAdded />);
+      const texto = notaParcial(container);
+      expect(texto).toContain(cobre);
+      expect(texto.endsWith(falta)).toBe(true);
+      unmount();
+    }
+  });
+
+  it('marks the open year in the price coverage list too', () => {
+    aberto(11);
+    serie([ponto(2025), ponto(2026)], {
+      byLevelPrice: { commodity_pura: [{ y: 2025, v: 1, pricedShare: 0.5 }, { y: 2026, v: 1, pricedShare: 0.5 }] },
+    });
+    const { container } = render(<window.ViewValueAdded />);
+    expect(nota(container)).toMatch(/^Preço apoiado em parte do valor: 2025 \(Commodity Pura 50,0%\), 2026 \(parcial · Commodity Pura 50,0%\)\./);
+  });
+
+  it('leaves a complete latest year, and a series that ends before the open year, unmarked', () => {
+    for (const [latest, pontos] of [
+      [{ monthsInLatestYear: 12, yearComplete: true, completeYear: 2026 }, [ponto(2025), ponto(2026)]],
+      [{ monthsInLatestYear: 11, yearComplete: false, completeYear: 2025 }, [ponto(2024), ponto(2025)]],
+    ]) {
+      comex(latest);
+      serie(pontos);
+      delete capturado.areas;
+      const { container, unmount } = render(<window.ViewValueAdded />);
+      const ultimo = pontos.at(-1).y;
+      expect(sub(container, 'Nível predominante')).toBe(`60.0% do valor em ${ultimo}`);
+      expect(sub(container, 'Prêmio de processamento')).toBe(`preço do mais ÷ menos processado em ${ultimo}`);
+      expect(capturado.areas.map((p) => p.xLabelAlias ?? null)).toEqual([null, null]);
+      expect(capturado.precoAlias ?? null).toBeNull();
+      expect([...container.querySelectorAll('p.caption')].some((p) => p.textContent.includes('(parcial)'))).toBe(false);
+      unmount();
+    }
   });
 });

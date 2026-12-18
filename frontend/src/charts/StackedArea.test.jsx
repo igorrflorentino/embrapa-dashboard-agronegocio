@@ -117,4 +117,19 @@ describe('StackedArea', () => {
     render(<StackedArea series={[{ name: 'A', data: [{ y: 2020, v: 1 }] }]} showLegend={false} />);
     expect(reactState.layout.showlegend).toBe(false);
   });
+
+  // v1.108.58: the Valor agregado marks COMEX's open year "2026 (parcial)" on the axis and in the
+  // hover. Plotly writes the unified hover's title from the x axis, so the mark has to travel as
+  // the axis's labelalias; without the prop the axis is the one it was.
+  it('passes xLabelAlias to the year axis as its labelalias, and changes nothing without it', () => {
+    const series = [{ name: 'A', data: [{ y: 2020, v: 1 }, { y: 2026, v: 2 }] }];
+    render(<StackedArea series={series} xLabelAlias={{ 2026: '2026 (parcial)' }} />);
+    expect(reactState.layout.xaxis.labelalias).toEqual({ 2026: '2026 (parcial)' });
+    const comAlias = reactState.layout.xaxis;
+    cleanup();
+    render(<StackedArea series={series} />);
+    expect('labelalias' in reactState.layout.xaxis).toBe(false);
+    const { labelalias: _alias, ...resto } = comAlias;
+    expect(reactState.layout.xaxis).toEqual(resto);
+  });
 });

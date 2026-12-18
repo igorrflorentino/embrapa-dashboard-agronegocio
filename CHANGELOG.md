@@ -7,6 +7,108 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.58] - 2026-12-18
+
+**O Valor agregado marca o ano parcial do COMEX.** O COMEX publica mês a mês, e o último ano da
+série pode não ter terminado: em 18/12/2026, 2026 tinha 11 meses publicados. A perspectiva Valor
+agregado escrevia esse ano como qualquer outro, no eixo, na dica e nos indicadores, e um recorte sem
+exportação nesses meses aparecia num ponto em zero, sem aviso de que o ano não terminou. Era a nota
+"O Valor agregado não marca o ano parcial" da v1.108.54. Agora a perspectiva segue a regra das
+outras telas: os números mantêm o ano aberto, e a tela o marca "2026 (parcial)" onde escreve o ano
+e diz que a comparação com os anos completos não é direta.
+
+### Alterado
+- **A marca do ano parcial no Valor agregado** (`ViewCuratedAnalyses.jsx`). Ela usa
+  `window.anoParcial` e `window.rotuloDoAno` do COMEX, o banco que a perspectiva lê, e aparece:
+  - no eixo e na dica dos três gráficos, o do valor, o do volume e o do preço por nível;
+  - no indicador "Nível predominante" ("71,6% do valor em 2026 (parcial)");
+  - no indicador "Prêmio de processamento", que passa a nomear o ano que mede ("preço do mais ÷
+    menos processado em 2026 (parcial)"). Sem exportação no ano aberto, os dois indicadores leem o
+    último ano com exportação (v1.108.54), que é completo e fica sem marca;
+  - na lista "Preço apoiado em parte do valor", quando ela nomeia o ano aberto: "2026 (parcial ·
+    Commodity Pura 85,0%)";
+  - numa nota sob o gráfico do valor: "2026 (parcial): o ano mais recente cobre apenas 11 meses no
+    MDIC COMEX. O valor, o volume e o preço de 2026 refletem esses meses, e a comparação com os anos
+    completos não é direta." Sem exportação no ano aberto, a nota continua: "Nenhuma exportação do
+    recorte foi registrada nesse período: 2026 aparece em zero, e o mês que falta ainda pode mudar
+    esse número." Com dois meses ou mais por publicar, ela diz quantos ("os 2 meses que faltam");
+    sem o número de meses, "parte do ano" e "o restante do ano".
+- **Os gráficos de área empilhada e de linhas aceitam outro nome para um ano** (`StackedArea.jsx`,
+  `MultiLineChart.jsx`: a propriedade opcional `xLabelAlias`, que vira o `labelalias` do eixo dos
+  anos). O Plotly escreve o título da dica unificada, e o `%{x}` da dica do preço, com o rótulo do
+  eixo, então a marca tem de passar pelo eixo. Sem a propriedade, o eixo é o mesmo de antes. No eixo
+  de um ano só (`yearAxis`, em `_base.jsx`), o nome vai para o `ticktext`: o Plotly usa o `ticktext`
+  como está, antes do `labelalias`, no eixo e na dica.
+
+### Decidido: o zero do ano aberto continua desenhado como zero
+- **Num ano aberto, o ponto de um recorte é a soma dos meses publicados**, com ou sem exportação.
+  Com exportação, a soma de 11 meses entra no gráfico. Sem exportação, a soma é zero, e é um zero
+  medido: o COMEX registra toda operação, e dentro do período dos códigos a falta de linha é zero
+  (v1.108.54). Uma lacuna nesse ano trataria de dois jeitos a mesma conta e esconderia o que os 11
+  meses dizem. Os meses que faltam não são zero, e a nota diz isso: quantos faltam e que podem mudar
+  o número.
+- **Medido** (só leitura, nos anos completos de 1997 a 2025, dentro do período dos códigos, onde a
+  regra escreve o ano): quantos recortes sem exportação de janeiro a novembro exportaram em
+  dezembro.
+  - Por agrupamento e UF: 103 de 8.196 (1,26%).
+  - No país: 2 de 5, ambos do cupuaçu, de exportação esporádica (2018: US$ 1; 2023: US$ 234).
+  - Juntos: 105 de 8.201 (1,28%); de 2015 em diante, 45 de 2.580 (1,74%).
+  - A semente de milho em MS, a cena desta versão com 2026 em zero, é um dos 103: em 2023 exportou
+    só em dezembro (US$ 26.621).
+  - Nos anos com exportação, dezembro tem 5,44% do valor anual na mediana e 25,2% no percentil 90
+    (6.962 casos).
+
+  Um zero de janeiro a novembro vira exportação em dezembro em cerca de 1 caso em 80: é raro e não
+  é impossível. Por isso a nota diz que o mês que falta ainda pode mudar o número, em vez de
+  esconder o zero.
+- **Em 2026** (18/12): os 19 agrupamentos e "Todas curadas" exportam no país. Por UF, dos 513 pares
+  agrupamento × UF (19 × 27), 307 exportam e 206 têm 2026 em zero. Nenhum fica fora do período dos
+  códigos nem sob a guarda do código indisponível.
+
+### Testes
+- **Novos**, em `ViewValueAdded.test.jsx`:
+  - o ano aberto com exportação: os indicadores, os três gráficos e a nota;
+  - o ano aberto sem exportação: o zero continua no gráfico, marcado, e a nota fala do mês que
+    falta;
+  - os meses por publicar no plural, no singular e sem número;
+  - a marca na lista da cobertura do preço;
+  - o controle: um último ano completo, ou uma série que termina antes do ano aberto, fica sem
+    marca.
+
+  E mais: o `xLabelAlias` nos dois gráficos (`StackedArea.test.jsx`, `MultiLineChart.test.jsx`) e
+  o nome no eixo de um ano só (`_base.test.jsx`).
+- **Contraprova**: com estes testes e o código do `main` (a71f7f3), 8 dos 64 testes dos 4 arquivos
+  falham, e são os 8 novos.
+
+### Validação
+- **Kit de leituras de tela**, com o `main` (a71f7f3) ao lado deste ramo, cada um com o seu
+  servidor, contra a produção, num Chrome sem janela. Três cenas:
+  - "Todas curadas", no país: 2026 com exportação;
+  - Cupuaçu, no país: 2026 com exportação (US$ 214, só em fevereiro). O eixo tem uma marca por ano,
+    de 2018 a 2026, e a de 2026 passa a dizer "2026 (parcial)";
+  - Semente de milho em MS: 2026 sem exportação, num recorte que exportou em todo ano de 1997 a
+    2025.
+
+  **35 mudanças lidas / 35 anunciadas**, e nenhuma outra: 278 caminhos leem igual nos dois lados,
+  console sem erro. O ponto de 2026 da semente de milho segue em 0,00 no valor e no volume, agora
+  com "2026 (parcial)" na dica, e sem ponto no preço.
+
+### Custo (BigQuery)
+- **No painel**, nada muda: nenhuma leitura nova. A marca vem dos metadados do COMEX, que o painel
+  já carrega ao abrir.
+- **Na medição**, 730,0 MiB:
+  - 660,0 MiB na primeira leitura pela API: os metadados do COMEX, a lista do editor de nível de
+    industrialização e o Valor agregado de "Todas curadas" (17 consultas, 2 do cache);
+  - 30,0 MiB no censo de 2026 e 10,0 MiB na medida de dezembro;
+  - 30,0 MiB nas leituras do `main`; as deste ramo, todas do cache.
+
+### Notas
+- **A perspectiva não tem tabela nem arquivo CSV**: a exportação não é oferecida nela.
+- **A citação ("Citar painel") não descreve o Valor agregado.** Ela é montada fora da perspectiva,
+  com o período e as convenções do banco ativo: nas três cenas, "Recorte: 1986–2025" e "BRL ·
+  Nominal" (o PEVS), sobre uma tela do COMEX de 1997 a 2026 em US$ nominais, sem o agrupamento nem a
+  UF, e sem a marca do ano parcial. Fica para outra versão.
+
 ## [1.108.57] - 2026-12-12
 
 Reúne num PR só os cinco PRs que o Dependabot abriu entre 30/11 e 07/12 (#621, #638, #642, #645 e

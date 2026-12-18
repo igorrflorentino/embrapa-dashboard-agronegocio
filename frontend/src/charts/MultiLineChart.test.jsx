@@ -149,4 +149,19 @@ describe('MultiLineChart — the isolated point', () => {
       'line', 'line', 'line', 'trend', 'trend', 'trend', 'marker', 'marker',
     ]);
   });
+
+  // v1.108.58: the Valor agregado's price chart marks COMEX's open year on the axis and in the
+  // hover, `%{x}` included (Plotly fills it with the axis's hover label). The isolated points'
+  // clip stays beside the alias; without the prop the axis is the one it was.
+  it('passes xLabelAlias to the year axis as its labelalias, beside the clip, and changes nothing without it', () => {
+    render(<MultiLineChart series={SERIES} xLabelAlias={{ 2002: '2002 (parcial)' }} />);
+    const comAlias = reactState.layout.xaxis;
+    expect(comAlias.labelalias).toEqual({ 2002: '2002 (parcial)' });
+    cleanup();
+    render(<MultiLineChart series={SERIES} />);
+    expect('labelalias' in reactState.layout.xaxis).toBe(false);
+    const { labelalias: _alias, ...resto } = comAlias;
+    expect(reactState.layout.xaxis).toEqual(resto);
+    expect(resto.autorangeoptions).toBeDefined();
+  });
 });
