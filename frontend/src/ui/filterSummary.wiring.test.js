@@ -58,7 +58,10 @@ describe('geoChipText / geoHeaderText — nenhuma chamada pode esquecer o recort
   // over-claim through another argument: without the IBGE mesh the município universe is
   // unknown, and a call that does not say so reads a deep-linked município list as no
   // narrowing at all — "1 nação · 1 UF" over two municípios of the Pará.
-  for (const arg of ['subUf', 'muniUniverseUnknown']) {
+  // `ufs` (v1.108.58): the selected UFs, which the text reads to name a whole region. main.jsx
+  // passed the five regions and no UF, so a link to the Nordeste chipped "1 nação · 9 UFs" and
+  // the ABNT citation quoted it, while the map's trail said "Brasil › Nordeste".
+  for (const arg of ['subUf', 'muniUniverseUnknown', 'ufs']) {
     // `key:` or the shorthand `key,` / `key }`.
     const passes = new RegExp(`\\b${arg}\\s*[:,}]`);
     for (const fn of ['geoChipText', 'geoHeaderText']) {

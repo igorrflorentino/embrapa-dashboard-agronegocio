@@ -29,6 +29,9 @@ import './MetricConventions.jsx';
 // reporter with it, so the test reads the same chip the screen shows.
 import './chipFmt.js';
 import './scopeChips.js';
+// The REAL geography text (v1.108.58): a whole region goes by its name in the file as on the
+// filter (filterSummary.regionsFileText).
+import './filterSummary.js';
 // The REAL industrialization scale (v1.108.38), the editor's own registry, which filtersSchema.
 // nivelOptionsFor reads: the files name a level with the label the filter offers. The level column
 // appears only for a banco listed in window.BANCOS, which one describe below sets and no other.
@@ -1668,6 +1671,28 @@ describe('exportActiveTableCSV — the aggregate series says whose it is, by the
     // Joined as prose since v1.108.39, as the facets of one level are (no comma, no quotes).
     expect(abrangenciaDe('value', { munis: ['1501808', '1500800'] }, IBGE_PAM, recortado))
       .toBe('Ananindeua (PA) e Breves (PA)');
+  });
+
+  // v1.108.58: a whole region goes by the name the filter gives it, with the other UFs beside it
+  // by abbreviation (a file never counts). The column listed the nine abbreviations of the
+  // Nordeste while the filter, after this version, says "Nordeste". The registry is data.js's
+  // own, taken at collection time: tests above stub window.UF_DATA and then delete it.
+  const UF_DATA_REAL = window.UF_DATA;
+  it('a whole region: its name, as the filter says it, in both files', () => {
+    window.UF_DATA = UF_DATA_REAL;
+    try {
+      const NE = UF_DATA_REAL.filter((u) => u.region === 'NE').map((u) => u.uf);
+      const porUf = [{ productUfRequested: true, tsFromGrid: true }, { productUfRequested: true }];
+      expect(nosDois({ states: NE }, IBGE_PAM, ...porUf)).toEqual(['Nordeste', 'Nordeste']);
+      expect(nosDois({ states: [...NE, 'MG'] }, IBGE_PAM, ...porUf))
+        .toEqual(['Nordeste e MG', 'Nordeste e MG']);
+      expect(nosDois({ states: ['SP', ...NE, 'MG'] }, IBGE_PAM, ...porUf))
+        .toEqual(['"Nordeste, MG e SP"', '"Nordeste, MG e SP"']);
+      // No whole region: the abbreviations, as before.
+      expect(nosDois({ states: ['PE', 'BA'] }, IBGE_PAM, ...porUf)).toEqual(['"BA, PE"', '"BA, PE"']);
+    } finally {
+      delete window.UF_DATA;
+    }
   });
 });
 

@@ -5,7 +5,14 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { resolveChipBasket, resolveChipCoverage } from './chipCoverage.js';
+import {
+  CHIP_SOURCES,
+  COMPUTED_CHIPS,
+  chipsToCompute,
+  patchSummary,
+  resolveChipBasket,
+  resolveChipCoverage,
+} from './chipCoverage.js';
 
 // applyFilters fallback shape when the snapshot is cold (PEVS synthetic globals).
 const PEVS_FALLBACK = { productsTotal: 12, yearStart: 1986, yearEnd: 2024 };
@@ -145,5 +152,88 @@ describe('resolveChipBasket — the basket the products chip counts', () => {
     // An applyFilters result without the field (older shape) clamps to the banco alone.
     expect(resolveChipBasket({ snapLoaded: true, basket: ['3403', '3456'], applied: { products: PEVS } }))
       .toEqual(['3403', '3456']);
+  });
+});
+
+// v1.108.58 — a filter changed outside the menu (Geografia's map and trail, a UF click, "Ver
+// raio-x") goes through window.patchFilter. Until then the patch was merged alone, and every
+// chip text the menu had published survived the change: after an "Aplicar", a click into the
+// Nordeste kept "Geografia: Brasil · 27 UFs" on the chip, the ABNT reference and the CSV window,
+// over a file of the nine UFs (read on main a71f7f3b, kit_regiao r03).
+describe('patchSummary + chipsToCompute — the chip texts follow a filter patched outside the menu', () => {
+  const NE = ['AL', 'BA', 'CE', 'MA', 'PB', 'PE', 'PI', 'RN', 'SE'];
+  // What "Aplicar filtros" leaves in the summary: the raw keys AND every chip text.
+  const MENU = Object.freeze({
+    basket: ['a', 'b'], flags: null, nations: ['BR'], regions: null, states: null,
+    mesos: null, micros: null, inters: null, imediatas: null, munis: null,
+    startDate: '1997-01', endDate: '2026-12', tabela: 'extracao', niveis: ['1'],
+    products: '2 de 5', period: '1997–2026', geo: 'Brasil · 27 UFs', geoApplies: true,
+    geoLonga: null, quality: 'Todas (14)', nivel: 'Bruto', origem: 'Extração vegetal',
+    fluxo: null, regime: null, mercado: null, reporter: null, parceiro: null,
+  });
+  // geoDrill.enterRegion's shape: the region, its UFs, and everything below cleared.
+  const ENTRA_NE = Object.freeze({
+    regions: ['NE'], states: NE, mesos: null, micros: null, inters: null, imediatas: null, munis: null,
+  });
+
+  it('a click into a região drops the geography texts and keeps the rest of the menu', () => {
+    const s = patchSummary(MENU, ENTRA_NE);
+    expect(s.regions).toEqual(['NE']);
+    expect(s.states).toEqual(NE);
+    for (const k of ['geo', 'geoApplies', 'geoLonga']) expect(s).not.toHaveProperty(k);
+    expect(s).toMatchObject({ products: '2 de 5', period: '1997–2026', quality: 'Todas (14)', nivel: 'Bruto', origem: 'Extração vegetal' });
+    expect(chipsToCompute(s)).toEqual(['geo', 'geoApplies', 'geoLonga']);
+  });
+
+  it('a UF click, a município click and a trail step are geography patches too', () => {
+    // geoSelect.ufClickHandler and the trail's "Brasil" crumb.
+    expect(chipsToCompute(patchSummary(MENU, { states: ['PE'], mesos: null, munis: null })))
+      .toEqual(['geo', 'geoApplies', 'geoLonga']);
+    const brasil = { regions: null, states: null, nations: null, mesos: null, micros: null, inters: null, imediatas: null, munis: null };
+    expect(chipsToCompute(patchSummary(MENU, brasil))).toEqual(['geo', 'geoApplies', 'geoLonga']);
+    // ViewGeography's click on a município of the map patches the munis key alone (Breves, PA).
+    expect(chipsToCompute(patchSummary(MENU, { munis: ['1501808'] })))
+      .toEqual(['geo', 'geoApplies', 'geoLonga']);
+  });
+
+  it('"Ver raio-x" drops the produtos and nível texts, and the origin, and keeps the geography', () => {
+    const s = patchSummary(MENU, { basket: null, tabela: null, niveis: null });
+    expect(s.basket).toBeNull();
+    for (const k of ['products', 'nivel', 'origem']) expect(s).not.toHaveProperty(k);
+    expect(s).toMatchObject({ geo: 'Brasil · 27 UFs', geoApplies: true, period: '1997–2026', quality: 'Todas (14)' });
+    expect(chipsToCompute(s)).toEqual(['products', 'nivel']);
+  });
+
+  it('every trade axis drops its own text, and only its own', () => {
+    const pares = { flow: 'fluxo', customs: 'regime', market: 'mercado', reporters: 'reporter', partners: 'parceiro', flags: 'quality', startDate: 'period', endDate: 'period' };
+    for (const [chave, texto] of Object.entries(pares)) {
+      const s = patchSummary(MENU, { [chave]: 'x' });
+      expect(s, chave).not.toHaveProperty(texto);
+      const resto = Object.keys(CHIP_SOURCES).filter((k) => k !== texto);
+      for (const k of resto) expect(s, `${chave} → ${k}`).toHaveProperty(k);
+    }
+  });
+
+  it('an empty or missing patch drops nothing, and neither argument is changed', () => {
+    expect(patchSummary(MENU, {})).toEqual(MENU);
+    expect(patchSummary(MENU, null)).toEqual(MENU);
+    expect(patchSummary(null, ENTRA_NE)).toEqual(ENTRA_NE);
+    const patch = { ...ENTRA_NE };
+    const antes = JSON.stringify(MENU);
+    patchSummary(MENU, patch); // MENU is frozen: a write would throw
+    expect(JSON.stringify(MENU)).toBe(antes);
+    expect(patch).toEqual(ENTRA_NE);
+  });
+
+  it('chipsToCompute: every text on a restored link, none after "Aplicar", and null is a value', () => {
+    expect(chipsToCompute({ states: NE, regions: ['NE'] })).toEqual([...COMPUTED_CHIPS]);
+    expect(chipsToCompute(null)).toEqual([...COMPUTED_CHIPS]);
+    expect(chipsToCompute(MENU)).toEqual([]);
+    // A banco without the nível axis: the menu publishes nivel: null, and it stays the menu's.
+    expect(chipsToCompute({ ...MENU, nivel: null, geoLonga: null })).toEqual([]);
+  });
+
+  it('every text withChips computes can be dropped by a patch', () => {
+    for (const k of COMPUTED_CHIPS) expect(CHIP_SOURCES[k], k).toBeTruthy();
   });
 });

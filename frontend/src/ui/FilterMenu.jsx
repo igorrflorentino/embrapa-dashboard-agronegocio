@@ -953,6 +953,8 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       muniSliceable,
       muniUniverseUnknown,
       subUf: subUfText,
+      // The selected UFs: a whole region among them is named, as on the chip (v1.108.58).
+      ufs: [...states],
     });
     return { prodTxt, period, geoTxt };
   }, [productsVisible, startDate, endDate, nations, regions, states, munisCounted, muniUniverseUnknown, hasGeo, muniSliceable, MUNIS, PRODS.length, subUfText]);
@@ -981,6 +983,9 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       // The chip states the whole recorte in its short form — under municípios alone too, so
       // it counts the municípios the data covers (geoDrill.recorteTerritorial, v1.108.39).
       subUf: recorte.formas ? recorte.formas.curta : null,
+      // The selected UFs, not the region boxes: a region reaches the data only through its
+      // states, so its nine UFs chosen one by one are the Nordeste too (v1.108.58).
+      ufs: [...states],
     });
     // Published beside the chip on this path too — see main.jsx. (The two paths derive
     // hasGeo differently: capability here, loaded UF universe there. Both are the right

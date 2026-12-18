@@ -9,9 +9,11 @@
 // had already drifted; co-locating them here (with a shared test) makes the
 // difference explicit and keeps the two from silently diverging further.
 //
-// Pure string functions — no React, no window state — so they're unit-tested
-// directly (filterSummary.test.js). Behaviour is preserved verbatim from the
-// original inline logic.
+// String functions with no React and no state of their own, so they're unit-tested
+// directly (filterSummary.test.js). They read two shared things at CALL time, never at
+// load: the UF and region registries (data.js: window.UF_DATA, window.REGIONS) and the
+// panel's one prose list (seriesUtils.js: window.listaComE), which main.jsx loads after
+// this module.
 
 // Is the município selection a narrowing? A count of 0 is an emptied/cleared facet, which
 // dataFilters treats as NO constraint (shows all), and a full selection is no constraint
@@ -28,7 +30,67 @@ function muniNarrowing({ munisSize, munisTotal, muniSliceable, muniUniverseUnkno
   return !!muniUniverseUnknown;
 }
 
+// ── A whole region is named (v1.108.58) ─────────────────────────────────────────────────
+// A region reaches the data only through its states (dataFilters.js), so the text reads the
+// selected UFs, never the region checkboxes: the nine UFs of the Nordeste ARE the Nordeste,
+// however they were chosen — a click on the map, a link with `rg=NE`, the menu. Until
+// v1.108.58 every surface counted them: the filter, the menu's line and the ABNT citation
+// said "1 nação · 9 UFs" under a map trail that said "Brasil › Nordeste", because main.jsx
+// handed geoChipText the five regions every time and neither function looked at the UFs.
+//
+// One rule for every surface:
+//   - a region whose every UF is selected is named, in the registry's (IBGE's) order:
+//     "Nordeste", "Nordeste e Sul";
+//   - a UF that completes no region is COUNTED on the screen ("Nordeste e mais 1 UF") and
+//     written by its abbreviation in a file, which never counts ("Nordeste e MG");
+//   - with no whole region the selection keeps its count ("1 nação · 5 UFs"): part of a
+//     region is never named as the region, which would state the recorte WIDER than it is;
+//   - all five regions are Brasil and keep Brasil's text, and a code the registry does not
+//     know (a COMEX pseudo-origin) completes no region and is counted with the loose UFs;
+//   - a município or a recorte below the UF keeps the recorte's text: the region holding it
+//     is wider than the data. The callers check that before asking for a region.
+// Without the registries (or the prose list) nothing is named, and the count stays.
+function wholeRegions(ufs) {
+  if (!Array.isArray(ufs) || !ufs.length || typeof window === 'undefined') return null;
+  const regions = Array.isArray(window.REGIONS) ? window.REGIONS : [];
+  const tiles = Array.isArray(window.UF_DATA) ? window.UF_DATA : [];
+  if (!regions.length || !tiles.length) return null;
+  const chosen = new Set(ufs.map(String));
+  const ufsOf = (id) => tiles.filter((t) => t.region === id).map((t) => t.uf);
+  const whole = regions.filter((r) => {
+    const own = ufsOf(r.id);
+    return own.length > 0 && own.every((uf) => chosen.has(uf));
+  });
+  if (!whole.length || whole.length === regions.length) return null;
+  const covered = new Set(whole.flatMap((r) => ufsOf(r.id)));
+  return {
+    names: whole.map((r) => r.label || r.id),
+    loose: [...chosen].filter((uf) => !covered.has(uf)).sort(),
+  };
+}
+
+// The screen's form: the whole regions named, the other UFs counted. Null when no region is
+// whole, and the caller keeps its count.
+function regionsChipText(ufs) {
+  const r = wholeRegions(ufs);
+  if (!r || typeof window.listaComE !== 'function') return null;
+  const n = r.loose.length;
+  return window.listaComE(n ? [...r.names, `mais ${n} ${n === 1 ? 'UF' : 'UFs'}`] : r.names);
+}
+
+// A file's form, which never counts: the whole regions named, the other UFs by abbreviation.
+// Null when no region is whole, and the file keeps its own list of abbreviations.
+function regionsFileText(ufs) {
+  const r = wholeRegions(ufs);
+  if (!r || typeof window.listaComE !== 'function') return null;
+  return window.listaComE([...r.names, ...r.loose]);
+}
+
 const filterSummary = {
+  wholeRegions,
+  regionsChipText,
+  regionsFileText,
+
   // Live header line (FilterMenu.summary.geoTxt). Lowercase prose.
   geoHeaderText({
     hasGeo,
@@ -44,6 +106,7 @@ const filterSummary = {
     muniSliceable,
     muniUniverseUnknown,
     subUf,
+    ufs,
   }) {
     const muniNarrowed = muniNarrowing({ munisSize, munisTotal, muniSliceable, muniUniverseUnknown });
     const muniFull = !muniNarrowed;
@@ -67,6 +130,10 @@ const filterSummary = {
     )
       return 'todo o território';
     if (hasOnlyBR && statesSize === statesTotal && muniFull) return 'Brasil · todos os estados';
+    // A whole region is named, with the chip's very words (regionsChipText). Only when no
+    // município narrows: the region holding the chosen municípios is wider than the data.
+    const regions = muniFull ? regionsChipText(ufs) : null;
+    if (regions) return regions;
     // FILT-4: this used to read "${statesSize} UF" unconditionally (never pluralized,
     // so 14 UFs still read "14 UF") and mention "todos os municípios" even at
     // statesSize=0 — contradicting the section summary's own "0 municípios" a few
@@ -100,6 +167,7 @@ const filterSummary = {
     muniSliceable,
     muniUniverseUnknown,
     subUf,
+    ufs,
   }) {
     // 0 municípios = an emptied/cleared facet = NO município narrowing (dataFilters shows
     // all), same as a full selection — so it counts as muniFull and never prints
@@ -128,6 +196,10 @@ const filterSummary = {
       return 'Todo o território';
     if (!muniFull)
       return `${statesSize} ${statesSize === 1 ? 'UF' : 'UFs'} · ${munisSize} ${munisSize === 1 ? 'município' : 'municípios'}`;
+    // A whole region is named ("Nordeste"); the UFs that complete none are counted beside it.
+    // No whole region: the count below, as before (regionsChipText says why).
+    const regions = regionsChipText(ufs);
+    if (regions) return regions;
     return `${nationsSize} ${nationsSize === 1 ? 'nação' : 'nações'} · ${statesSize} ${statesSize === 1 ? 'UF' : 'UFs'}`;
   },
 };

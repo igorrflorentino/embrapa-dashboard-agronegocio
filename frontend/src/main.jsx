@@ -6,7 +6,7 @@
 
 import './bootstrap-globals'; // window.React/ReactDOM — must be first
 import React, { useState, useEffect } from 'react';
-import { resolveChipBasket, resolveChipCoverage } from './data/chipCoverage';
+import { chipsToCompute, patchSummary, resolveChipBasket, resolveChipCoverage } from './data/chipCoverage';
 import { subscribe as subscribeResource } from './data/resource';
 
 // ── registries + utils ────────────────────────────────────────────────────────
@@ -125,7 +125,13 @@ import './ui/ViewPerspectiveSoon.jsx';
 // registries (chipFmt is the shared formatter the FilterMenu also uses). ───────
 function withChips(summary, database, conventions) {
   const s = summary || {};
-  if (s.products && s.period) return s; // already carries chips (from FilterMenu)
+  // The chip texts this summary lacks (chipCoverage.chipsToCompute): every one on a summary
+  // restored from the URL, none right after "Aplicar" (the menu publishes them all), and the
+  // ones a patchFilter dropped because it changed their filter (patchSummary). Until v1.108.58
+  // a summary with `products` and `period` counted as finished, so a click into the Nordeste
+  // after an "Aplicar" kept the chip, the reference and the CSV window at "Brasil · 27 UFs".
+  const missing = chipsToCompute(s);
+  if (!missing.length) return s;
   const f = window.applyFilters ? window.applyFilters(s, database) : null;
   if (!f || !window.chipFmt) return s;
   const conv = conventions || window.DEFAULT_CONVENTIONS || {};
@@ -169,10 +175,13 @@ function withChips(summary, database, conventions) {
   // Geo chip via the SAME formatter the FilterMenu uses on apply
   // (filterSummary.geoChipText), so a URL-restored summary shows the identical chip
   // — including a município/sub-UF narrowing — instead of chipFmt.geoStates, which
-  // only counted UFs and silently dropped the município scope (M3). nations/regions
-  // don't travel in the URL, so they default to the menu's restore defaults
-  // (BR only, all regions); the município universe comes from the IBGE mesh (0 until
-  // it lands — the chip corrects on the resource re-render).
+  // only counted UFs and silently dropped the município scope (M3). The nation does not
+  // travel in the URL, so it takes the menu's restore default (BR only). The region does
+  // (`rg`, since v1.93.7), but it reaches the data only through its states, which the
+  // decoder fills from it (urlState.resolveUrlRegions): so the chip reads the STATES
+  // (`ufs`) to name a whole region, and the region count keeps the menu's default (it
+  // decides nothing once a UF narrows). The município universe comes from the IBGE mesh
+  // (0 until it lands — the chip corrects on the resource re-render).
   const meshLen = (window.geoMesh && (window.geoMesh() || []).length) || 0;
   const muniLevel =
     hasGeo && (!window.geoLevelFor || window.geoLevelFor(database) === 'municipio');
@@ -204,10 +213,14 @@ function withChips(summary, database, conventions) {
         // unfiltered country — and the ABNT citation repeats that. The municípios beside
         // them, counted as the data covers them, travel in the same text.
         subUf: recorte ? recorte.curta : null,
+        // The UFs the data is read through. A whole region among them is named ("Nordeste")
+        // instead of counted: this call passed the five regions and no UF, so a link to the
+        // Nordeste chipped "1 nação · 9 UFs" under a trail that said "Brasil › Nordeste"
+        // (filterSummary.wholeRegions, v1.108.58).
+        ufs: s.states,
       })
     : window.chipFmt.geoStates(s.states ? s.states.length : null, ufTotal, hasGeo);
-  return {
-    ...s,
+  const chips = {
     products: window.chipFmt.products(basket ? basket.length : null, total, firstName),
     period: window.chipFmt.period(yearStart, yearEnd),
     geo: geoChip,
@@ -232,6 +245,9 @@ function withChips(summary, database, conventions) {
     })(),
     quality: window.chipFmt.quality(s.flags || null, flagsAll.length, labelOf),
   };
+  // Only the missing ones: a text the menu wrote, whose filter nothing changed since, still
+  // describes the state.
+  return { ...s, ...Object.fromEntries(missing.map((k) => [k, chips[k]])) };
 }
 
 // ── error boundary: a single view/component throwing must not blank the whole
@@ -348,8 +364,12 @@ function Dashboard() {
   // views share. `setSummary`/`setFilterOpen` are React setState setters, which
   // React guarantees are referentially stable across renders, so registering once
   // here is enough — this always calls into the CURRENT state, never a stale one.
+  // The patch goes through chipCoverage.patchSummary, which drops every chip text computed from
+  // a key it changes, so withChips computes that text again. Merging the patch alone kept the
+  // menu's chips after an "Aplicar": the map, the trail or "Ver raio-x" changed the filter under
+  // a chip that still described the old one (v1.108.58).
   useEffect(() => {
-    window.patchFilter = (patch) => setSummary((s) => ({ ...s, ...patch }));
+    window.patchFilter = (patch) => setSummary((s) => patchSummary(s, patch));
     window.openFilterMenu = () => setFilterOpen(true);
     // Perspective-to-perspective navigation, for the one case where two views are
     // halves of the same question: Geografia shows how the activity spreads ACROSS

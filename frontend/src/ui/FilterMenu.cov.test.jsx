@@ -974,3 +974,47 @@ describe('FilterMenu — o chip diz o recorte inteiro, e publica a forma longa',
     expect(aplicado.geoLonga).toBeNull();
   });
 });
+
+// ── A whole region is named on the chip and on the menu's line (v1.108.58) ────────────────
+// The menu counted the UFs ("1 nação · 9 UFs") however they were chosen, and the citation quotes
+// the chip it publishes. The text reads the selected UFs, never the region boxes, so the
+// Nordeste is named whether it came as a region (the map, a link with `rg=NE`) or as its nine
+// UFs chosen one by one. The registries and the prose list are the real ones (vitest.setup.js).
+describe('FilterMenu — a whole region is named on the chip and on the menu line (v1.108.58)', () => {
+  const ufsOf = (region) => window.UF_DATA.filter((u) => u.region === region).map((u) => u.uf);
+  const aplicar = (value) => {
+    const onApply = vi.fn();
+    const { container } = render(
+      <FilterMenu open banco="mdic_comex" value={value} onClose={() => {}} onApply={onApply} />,
+    );
+    const linhaDoMenu = container.querySelector('.fm-summary').textContent;
+    fireEvent.click(container.querySelector('.btn-primary'));
+    return { aplicado: onApply.mock.calls[0][0], linhaDoMenu };
+  };
+
+  it('the Nordeste as the map and a link write it, region and states: "Nordeste"', () => {
+    const { aplicado, linhaDoMenu } = aplicar({ regions: ['NE'], states: ufsOf('NE') });
+    expect(aplicado.geo).toBe('Nordeste');
+    expect(linhaDoMenu).toMatch(/ · Nordeste$/);
+    // The citation quotes the chip: there is no long form above the UF.
+    expect(aplicado.geoLonga).toBeNull();
+    expect(aplicado.states).toHaveLength(9);
+  });
+
+  it('its nine UFs with no region given: still "Nordeste"', () => {
+    expect(aplicar({ states: ufsOf('NE') }).aplicado.geo).toBe('Nordeste');
+  });
+
+  it('two whole regions: "Nordeste e Sul"; one more UF: counted beside them', () => {
+    expect(aplicar({ states: [...ufsOf('S'), ...ufsOf('NE')] }).aplicado.geo).toBe('Nordeste e Sul');
+    const { aplicado, linhaDoMenu } = aplicar({ states: [...ufsOf('NE'), 'MG'] });
+    expect(aplicado.geo).toBe('Nordeste e mais 1 UF');
+    expect(linhaDoMenu).toMatch(/ · Nordeste e mais 1 UF$/);
+  });
+
+  it('a partial selection keeps the count, on the chip and on the line', () => {
+    const { aplicado, linhaDoMenu } = aplicar({ states: ['BA', 'CE', 'PE'] });
+    expect(aplicado.geo).toBe('1 nação · 3 UFs');
+    expect(linhaDoMenu).toMatch(/ · 1 nação\(ões\), 3 UFs$/);
+  });
+});

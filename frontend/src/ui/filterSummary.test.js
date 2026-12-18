@@ -184,3 +184,122 @@ describe('malha do IBGE ausente — a lista de municípios continua sendo um rec
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// A whole region is named (v1.108.58). A region reaches the data only through its states, and
+// the two functions never looked at the states: the filter, the menu's line and the ABNT
+// citation said "1 nação · 9 UFs" for the Nordeste, under a map trail that said
+// "Brasil › Nordeste". The rule, case by case, over the REAL registries (data.js, loaded by
+// vitest.setup.js) and the panel's one prose list (seriesUtils.js, same):
+//   - a whole region → its name; several → the names, in the registry's (IBGE's) order;
+//   - whole regions plus loose UFs → the regions named, the rest counted;
+//   - a partial selection (no whole region) → the count, as before;
+//   - municípios, or a recorte below the UF → the recorte, never the region;
+//   - all five regions → Brasil.
+// ---------------------------------------------------------------------------
+describe('a whole region is named, the other UFs counted (v1.108.58)', () => {
+  const ufsOf = (region) => window.UF_DATA.filter((u) => u.region === region).map((u) => u.uf);
+  const NE = ufsOf('NE');
+  const SUL = ufsOf('S');
+  const NORTE = ufsOf('N');
+  // As main.jsx and the menu call them: one nation (Brasil), the menu's region count, and the
+  // UF count of the selection, beside the selection itself.
+  const chip = (ufs, over = {}) =>
+    geoChipText({ ...BRASIL_ALL, statesSize: ufs.length, ufs, ...over });
+  const linha = (ufs, over = {}) =>
+    geoHeaderText({ ...BRASIL_ALL, statesSize: ufs.length, ufs, ...over });
+
+  it('the registry the rule reads: the 9 UFs of the Nordeste, 3 of the Sul, 7 of the Norte', () => {
+    expect(NE).toEqual(['MA', 'CE', 'RN', 'PI', 'PB', 'BA', 'PE', 'AL', 'SE']);
+    expect([SUL.length, NORTE.length]).toEqual([3, 7]);
+  });
+
+  it('one whole region: its name, on the chip and on the menu line alike', () => {
+    expect(chip(NE)).toBe('Nordeste');
+    expect(linha(NE)).toBe('Nordeste');
+    expect(chip(SUL)).toBe('Sul');
+  });
+
+  it('the UFs in any order, or repeated, are still the region', () => {
+    expect(chip([...NE].sort())).toBe('Nordeste');
+    expect(chip([...NE].reverse())).toBe('Nordeste');
+    expect(chip([...NE, 'BA'], { statesSize: 9 })).toBe('Nordeste');
+  });
+
+  it('several whole regions: the names, in IBGE order, whatever the order of the UFs', () => {
+    expect(chip([...SUL, ...NE])).toBe('Nordeste e Sul');
+    expect(linha([...SUL, ...NE])).toBe('Nordeste e Sul');
+    expect(chip([...SUL, ...NORTE, ...NE])).toBe('Norte, Nordeste e Sul');
+  });
+
+  it('whole regions plus loose UFs: the regions named, the loose UFs counted', () => {
+    expect(chip([...NE, 'MG'])).toBe('Nordeste e mais 1 UF');
+    expect(linha([...NE, 'MG'])).toBe('Nordeste e mais 1 UF');
+    expect(chip([...NE, ...SUL, 'MG', 'SP'])).toBe('Nordeste, Sul e mais 2 UFs');
+    // A loose UF of a region already partly chosen: still loose, still counted.
+    expect(chip([...SUL, 'BA', 'PE'])).toBe('Sul e mais 2 UFs');
+  });
+
+  it('a partial selection keeps its count: part of a region is never the region', () => {
+    expect(chip(['BA', 'CE', 'PE'])).toBe('1 nação · 3 UFs');
+    expect(linha(['BA', 'CE', 'PE'])).toBe('1 nação(ões), 3 UFs, todos os municípios');
+    // Eight of the nine: one short of the Nordeste is not the Nordeste.
+    const oito = NE.filter((uf) => uf !== 'SE');
+    expect(chip(oito)).toBe('1 nação · 8 UFs');
+    expect(linha(oito)).toBe('1 nação(ões), 8 UFs, todos os municípios');
+    expect(chip(['PA'])).toBe('1 nação · 1 UF');
+  });
+
+  it('municípios, or a recorte below the UF: the recorte, never the region holding it', () => {
+    // A recorte (the apply path and main.jsx pass its short form as subUf).
+    expect(chip(NE, { subUf: 'Recôncavo Baiano (BA)' })).toBe('Recôncavo Baiano (BA)');
+    expect(linha(NE, { subUf: 'Recôncavo Baiano (BA)' })).toBe('Recôncavo Baiano (BA)');
+    // Municípios alone with the mesh known: the menu's line counts them.
+    expect(linha(NE, { munisSize: 3 })).toBe('1 nação(ões), 9 UFs, 3 municípios');
+    // Municípios alone with the mesh unknown: still a narrowing, still counted.
+    const semMalha = { munisSize: 2, munisTotal: 0, muniSliceable: false, muniUniverseUnknown: true };
+    expect(chip(NE, semMalha)).toBe('9 UFs · 2 municípios');
+    expect(linha(NE, semMalha)).toBe('1 nação(ões), 9 UFs, 2 municípios');
+  });
+
+  it('all five regions are Brasil, and keep Brasil’s text', () => {
+    const todas = window.UF_DATA.map((u) => u.uf);
+    expect(chip(todas)).toBe('Brasil · 27 UFs');
+    expect(linha(todas)).toBe('Brasil · todos os estados');
+    expect(filterSummary.wholeRegions(todas)).toBeNull();
+  });
+
+  it('a code the registry does not know completes no region and is counted beside it', () => {
+    // COMEX's pseudo-origins (ND, EX…) carry no region in the registry.
+    expect(chip([...NE, 'ND'])).toBe('Nordeste e mais 1 UF');
+    expect(chip(['ND'])).toBe('1 nação · 1 UF');
+  });
+
+  it('no UF list, or no registry, or no prose list: nothing is named, the count stays', () => {
+    expect(chip([], { ufs: undefined, statesSize: 9 })).toBe('1 nação · 9 UFs');
+    const { REGIONS, UF_DATA, listaComE } = window;
+    try {
+      window.REGIONS = [];
+      expect(chip(NE)).toBe('1 nação · 9 UFs');
+      window.REGIONS = REGIONS;
+      window.UF_DATA = undefined;
+      expect(chip(NE)).toBe('1 nação · 9 UFs');
+      window.UF_DATA = UF_DATA;
+      window.listaComE = undefined;
+      expect(chip(NE)).toBe('1 nação · 9 UFs');
+      expect(filterSummary.regionsFileText(NE)).toBeNull();
+    } finally {
+      Object.assign(window, { REGIONS, UF_DATA, listaComE });
+    }
+    expect(chip(NE)).toBe('Nordeste');
+  });
+
+  it('a file never counts: the regions named, the loose UFs by abbreviation', () => {
+    const { regionsFileText } = filterSummary;
+    expect(regionsFileText(NE)).toBe('Nordeste');
+    expect(regionsFileText([...SUL, ...NE])).toBe('Nordeste e Sul');
+    expect(regionsFileText([...NE, 'SP', 'MG'])).toBe('Nordeste, MG e SP');
+    // No whole region: null, and the file keeps its own list.
+    expect(regionsFileText(['BA', 'CE'])).toBeNull();
+  });
+});
