@@ -38,8 +38,12 @@ function ForaDoEmpilhamento({ fora, medida }) {
 
 // One stack card's body: the chart of the layers the stack draws, and under it the ones it leaves
 // out. A stack with no layer left draws no chart, which would be an empty frame: the names under
-// it say why. When the recorte has no product of the family at all, there is no name to give,
-// and one sentence says so (v1.108.58).
+// it say why. When the recorte has no product of the stack at all, there is no name to give, and
+// one sentence says so (v1.108.58). The value stack takes every family, so its sentence names no
+// family. It shows only when two reads disagree: the total sums a UF grid (a UF subset, or a
+// basket's cube) and the products come from another read, which nothing but the data keeps from
+// answering empty beside a total above zero. Read from the snapshot alone, a total above zero
+// brings its product.
 function Empilhamento({ pilha, fora, valueKey, medida, height }) {
   const ninguemFora = !fora.semMedida.length && !fora.semRegistro.length && !fora.rebanho.length;
   return (
@@ -49,7 +53,9 @@ function Empilhamento({ pilha, fora, valueKey, medida, height }) {
       )}
       {pilha.layers.length === 0 && ninguemFora && (
         <p className="caption" style={{ marginTop: 10 }}>
-          Nenhum produto desta família de unidades tem registro no recorte.
+          {medida === 'valor'
+            ? 'Nenhum produto tem registro no recorte.'
+            : 'Nenhum produto desta família de unidades tem registro no recorte.'}
         </p>
       )}
       <ForaDoEmpilhamento fora={fora} medida={medida} />

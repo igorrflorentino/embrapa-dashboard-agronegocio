@@ -14,8 +14,11 @@
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
-// O registro REAL de tabelas + `labelProductRows` (filtersSchema.js): as camadas do empilhamento
-// são rotuladas como as fatias da Visão geral, e um helper ausente tem de estourar.
+// The REAL registries, in main.jsx's order. filtersSchema.js carries the tables' registry and
+// `labelProductRows`: the stack's layers are labelled as the Visão geral's slices are, and a
+// missing helper has to throw. views.js comes first because filtersSchema.js audits its dims
+// against views.js' CAPABILITIES on `load`, and without them it warns of a drift that is not there.
+import './views.js';
 import './filtersSchema.js';
 
 let lineChartCalls, yoyProps, stackedCalls;
@@ -845,6 +848,21 @@ describe('ViewValueVolume — layers with no point in the window leave the stack
       'Nenhum produto desta família de unidades tem registro no recorte.');
     // The mass card has layers: no sentence there.
     expect(card(c, 'Produtos em massa').textContent).not.toContain('Nenhum produto desta família');
+  });
+
+  it('the value card with no product at all: its own sentence, which names no family', () => {
+    // A UF subset whose per-UF read answered with no product, beside a total above zero from the
+    // UF grid: two reads, and only the data keeps them from disagreeing.
+    const c = renderWith({ products: [], productTS: {}, productUfRequested: true });
+    expect(stackOf('v')).toBeUndefined();
+    const valor = card(c, 'Empilhamento por produto').textContent;
+    expect(valor).toContain('Nenhum produto tem registro no recorte.');
+    expect(valor).not.toContain('família');
+    // Each quantity card keeps its family's sentence.
+    expect(card(c, 'Produtos em massa').textContent).toContain(
+      'Nenhum produto desta família de unidades tem registro no recorte.');
+    expect(card(c, 'Produtos em volume').textContent).toContain(
+      'Nenhum produto desta família de unidades tem registro no recorte.');
   });
 
   it('PEVS: a name both halves share reads its half in the stacks and in the notes', () => {
