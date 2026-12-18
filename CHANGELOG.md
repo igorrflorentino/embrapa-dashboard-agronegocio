@@ -18,7 +18,7 @@ produção o acesso do painel e da ingestão ao GCP (`google-auth`, `google-clou
 8.4.2 e o rolldown 1.4.0 geram; o resto é ferramenta de build e de teste. O lote não traz dbt. O que
 roda em produção foi conferido pelo que faz, não pelo CI: a sonda de execução nos dois locks, o build
 comparado módulo a módulo com o do `main`, e os mapas e os gráficos lidos na tela contra o build do
-`main`.
+`main`. De quebra, o gancho local do `ruff` volta a andar com o do `uv.lock`: estava na v0.15.13.
 
 ### Alterado
 - **Python** (`uv.lock`, #662):
@@ -40,6 +40,13 @@ comparado módulo a módulo com o do `main`, e os mapas e os gráficos lidos na 
     faixa ^6.3.1) e corrige o aviso GHSA-rfgr-cjwv-66j6, de gravidade moderada: uma expressão regular
     que um texto preparado faz demorar demais (ReDoS). O aviso saiu em 15/12, depois da execução do
     Dependabot, e o repositório ainda não tem alerta aberto para ele.
+- **Gancho de pre-commit** (`.pre-commit-config.yaml`): o `ruff` do gancho local passa de v0.15.13
+  para v0.17.7, a versão do `uv.lock`. O próprio arquivo pede que os dois andem juntos, porque um
+  gancho defasado formata e verifica diferente do CI, mas nada o movia: o `dependabot.yml` daqui não
+  cobre ganchos de pre-commit, e ele estava parado desde 22/06, quando o lock também tinha a 0.15.13.
+  O teste novo `tests/test_precommit_ruff_pin.py` reprova quando os dois se separam; no `main`,
+  reprova com v0.15.13 contra 0.17.6. Os ganchos `ruff` e `ruff-format` existem com o mesmo comando
+  nas duas versões do `ruff-pre-commit`.
 
 ### Validação (antes do merge)
 - **Os locks** são exatamente a união dos dois PRs mais o `semver`, pacote a pacote e nos dois
@@ -140,9 +147,9 @@ comparado módulo a módulo com o do `main`, e os mapas e os gráficos lidos na 
     origem, e o próprio build do `main` leu uma em cada rodada: o d3 do plotly escreve a origem de um
     jeito ou de outro conforme o diagrama tenha sido desenhado antes. A leitura passou a comparar o
     lugar que o nó ocupa, e a segunda rodada saiu igual nas onze cenas.
-- **Verificações completas neste PR:** `ruff` 0.17.7 limpo (verificação e formato); 2.936 testes Python
-  passando, com os mesmos 15 pulados de antes; ESLint limpo; 3.219 testes do painel passando;
-  `npm run build` sem erro; `uv lock --check` sem divergência.
+- **Verificações completas neste PR:** `ruff` 0.17.7 limpo (verificação e formato); 2.937 testes Python
+  passando (o novo incluído), com os mesmos 15 pulados de antes; ESLint limpo; 3.219 testes do
+  painel passando; `npm run build` sem erro; `uv lock --check` sem divergência.
 
 ### Notas
 - O merge publica o painel e o Job de ingestão (os gatilhos de publicação olham `frontend/**`,
