@@ -14,6 +14,9 @@
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
+// O registro REAL de tabelas + `labelProductRows` (filtersSchema.js): as camadas do empilhamento
+// são rotuladas como as fatias da Visão geral, e um helper ausente tem de estourar.
+import './filtersSchema.js';
 
 let lineChartCalls, yoyProps, stackedCalls;
 
@@ -668,5 +671,208 @@ describe('ViewValueVolume — a selection that produced nothing says so, and bla
     const c = renderWith({ ts: [2015, 2016].map((y) => ({ y, v: null, q_mass: null })),
       geoComboPending: true });
     expect(c.textContent).not.toContain(NADA);
+  });
+});
+
+// ── Layers with no point in the window leave the stack, named under it (v1.108.58) ───────────
+// With no basket, every code the recorte operated in ANY year was a layer of the value stack, those
+// that operated only outside the window included: they drew nothing and took a place in the
+// legend. MDIC COMEX, import, 2015–2018, prod 2026-12-18: in ES 31 of 40 layers, in Brazil 33 of
+// 109. The quantity stacks dropped the same products with no word (the family came from the first
+// point, and an empty window has none), and the eight herds of PPM were layers of the value stack
+// with no value in any year.
+describe('ViewValueVolume — layers with no point in the window leave the stack, named', () => {
+  const CONV = { currency: 'BRL', correction: 'Nominal', autoScale: false };
+  const ANOS = [2018, 2019, 2020];
+  const ts = ANOS.map((y) => ({ y, v: 1, q_mass: 100, q_vol: 10 }));
+  const ponto = (y, v, q, family) => ({ y, v, q, family });
+  const stackOf = (key, label) => stackedCalls.find((p) => p.valueKey === key && (!label || p.label === label));
+  const codes = (call) => (call ? call.series.map((s) => s.code) : null);
+  const card = (c, titulo) => [...c.querySelectorAll('.card')]
+    .find((el) => (el.querySelector('.sh-title') || {}).textContent?.startsWith(titulo));
+  const renderWith = (filtered, { families = ['mass', 'volume'], database = 'mdic_comex', conv = CONV } = {}) => {
+    stubGlobals({ ts, yearStart: 2018, yearEnd: 2020, geoComboPending: false, ...filtered },
+      { autoScale: conv.autoScale });
+    return render(
+      <ViewValueVolume families={families} summary={{}} database={database} conventions={conv} />,
+    ).container;
+  };
+  // Two products with points (one per family) and one with an empty window.
+  const base = (extra = {}) => ({
+    products: [
+      { code: 'P1', name: 'Açaí', family: 'mass' },
+      { code: 'P2', name: 'Madeira', family: 'volume' },
+      { code: 'P3', name: 'Castanha', family: 'mass' },
+    ],
+    productTS: {
+      P1: ANOS.map((y) => ponto(y, 0.5, 50, 'mass')),
+      P2: ANOS.map((y) => ponto(y, 0.5, 5, 'volume')),
+      P3: [],
+    },
+    ...extra,
+  });
+  const SEM_REGISTRO_UM = 'Sem registro na janela: Castanha. Nenhum ano da janela selecionada traz '
+    + 'registro dele, por isso não entra no empilhamento.';
+
+  it('a layer with no point in the window leaves the value stack and its legend, and is named', () => {
+    const c = renderWith(base());
+    expect(codes(stackOf('v'))).toEqual(['P1', 'P2']);
+    // Named in the value card AND in its family's card, the two stacks it would have been in.
+    expect(card(c, 'Empilhamento por produto').textContent).toContain(SEM_REGISTRO_UM);
+    expect(card(c, 'Produtos em massa').textContent).toContain(SEM_REGISTRO_UM);
+    expect(card(c, 'Produtos em volume').textContent).not.toContain('Sem registro na janela');
+  });
+
+  it('a layer of measured zeros stays, beside one with no point that leaves', () => {
+    const fx = base();
+    fx.products.push({ code: 'P4', name: 'Cupuaçu', family: 'mass' });
+    fx.productTS.P4 = ANOS.map((y) => ponto(y, 0, 0, 'mass'));
+    renderWith(fx);
+    expect(codes(stackOf('v'))).toEqual(['P1', 'P2', 'P4']);
+    expect(codes(stackOf('q', 't'))).toEqual(['P1', 'P4']);
+    const zeros = stackOf('v').series.find((s) => s.code === 'P4');
+    expect(zeros.data.map((d) => d.v)).toEqual([0, 0, 0]);
+  });
+
+  it('a herd leaves the value stack by its kind, first, under "Efetivo de rebanho"', () => {
+    const c = renderWith({
+      products: [
+        { code: 'B1', name: 'Suíno - total', family: 'count', measure_kind: 'stock' },
+        { code: 'B2', name: 'Bovino', family: 'count', measure_kind: 'stock' },
+        { code: 'L1', name: 'Leite', family: 'volume', measure_kind: 'flow' },
+        { code: 'O1', name: 'Ovos de galinha', family: 'count', measure_kind: 'flow' },
+      ],
+      productTS: {
+        B1: ANOS.map((y) => ponto(y, null, 40, 'count')),
+        // A herd is out by its kind, even if a value ever reached its rows.
+        B2: ANOS.map((y) => ponto(y, 0.2, 200, 'count')),
+        L1: ANOS.map((y) => ponto(y, 0.7, 30, 'volume')),
+        O1: ANOS.map((y) => ponto(y, 0.1, 9, 'count')),
+      },
+    }, { families: ['count', 'volume'], database: 'ibge_ppm' });
+    expect(codes(stackOf('v'))).toEqual(['L1', 'O1']);
+    expect(card(c, 'Empilhamento por produto').textContent).toContain(
+      'Efetivo de rebanho: Bovino, Suíno - total. O efetivo é um estoque, sem valor monetário, e não '
+      + 'entra no empilhamento.');
+    expect(c.textContent).not.toContain('Sem valor nesta convenção');
+  });
+
+  it('points with no value in the convention: out of the value stack only, under their reason', () => {
+    const fx = base();
+    fx.productTS.P3 = ANOS.map((y) => ponto(y, null, 7, 'mass'));
+    const c = renderWith(fx);
+    expect(codes(stackOf('v'))).toEqual(['P1', 'P2']);
+    expect(codes(stackOf('q', 't'))).toEqual(['P1', 'P3']);
+    expect(card(c, 'Empilhamento por produto').textContent).toContain(
+      'Sem valor nesta convenção: Castanha. Não tem valor nesta convenção em nenhum ano da janela, '
+      + 'por isso não entra no empilhamento.');
+    expect(card(c, 'Produtos em massa').textContent).not.toContain('Sem valor nesta convenção');
+  });
+
+  it('points with no quantity: out of their family stack only, under their reason', () => {
+    const fx = base();
+    fx.productTS.P3 = ANOS.map((y) => ponto(y, 0.3, null, 'mass'));
+    const c = renderWith(fx);
+    expect(codes(stackOf('v'))).toEqual(['P1', 'P2', 'P3']);
+    expect(codes(stackOf('q', 't'))).toEqual(['P1']);
+    expect(card(c, 'Produtos em massa').textContent).toContain(
+      'Sem quantidade na janela: Castanha. A fonte não traz a quantidade dele em nenhum ano da '
+      + 'janela, por isso não entra no empilhamento.');
+  });
+
+  it('the family comes from the product: an empty window is named in its own family’s card', () => {
+    const fx = base();
+    fx.products[2] = { code: 'P3', name: 'Castanha', family: 'volume' };
+    const c = renderWith(fx);
+    expect(card(c, 'Produtos em volume').textContent).toContain(SEM_REGISTRO_UM);
+    expect(card(c, 'Produtos em massa').textContent).not.toContain('Sem registro na janela');
+  });
+
+  it('past 10 names the list collapses: the count and the rule in view, every name one click away', () => {
+    const fx = base();
+    const nomes = Array.from({ length: 12 }, (_, i) => `Produto ${String(i + 1).padStart(2, '0')}`);
+    nomes.forEach((name, i) => {
+      fx.products.push({ code: `X${i}`, name, family: 'volume' });
+      fx.productTS[`X${i}`] = [];
+    });
+    const c = renderWith(fx);
+    const vol = card(c, 'Produtos em volume');
+    expect(vol.textContent).toContain('Sem registro na janela: 12 produtos. Nenhum ano da janela '
+      + 'selecionada traz registro deles, por isso não entram no empilhamento.');
+    const lista = vol.querySelector('details');
+    expect(lista.querySelector('summary').textContent).toBe('Ver quais');
+    expect(lista.textContent).toContain(nomes.join(', '));
+    // The value card names the 12 and Castanha: 13 in all.
+    expect(card(c, 'Empilhamento por produto').textContent).toContain('Sem registro na janela: 13 produtos.');
+  });
+
+  it('a stack whose layers all leave draws no chart: its card names them', () => {
+    const fx = base();
+    fx.productTS.P2 = [];
+    const c = renderWith(fx);
+    expect(stackOf('q', 'm³')).toBeUndefined();
+    expect(card(c, 'Produtos em volume').textContent).toContain(
+      'Sem registro na janela: Madeira. Nenhum ano da janela selecionada traz registro dele, por '
+      + 'isso não entra no empilhamento.');
+  });
+
+  it('a family with no product in the recorte: one sentence, no chart', () => {
+    const fx = base();
+    delete fx.productTS.P2;
+    const c = renderWith(fx);
+    expect(stackOf('q', 'm³')).toBeUndefined();
+    expect(card(c, 'Produtos em volume').textContent).toContain(
+      'Nenhum produto desta família de unidades tem registro no recorte.');
+    // The mass card has layers: no sentence there.
+    expect(card(c, 'Produtos em massa').textContent).not.toContain('Nenhum produto desta família');
+  });
+
+  it('PEVS: a name both halves share reads its half in the stacks and in the notes', () => {
+    const c = renderWith({
+      products: [
+        { code: '3433', name: 'Carvão vegetal', family: 'mass', tabela: '289' },
+        { code: '3455', name: 'Carvão vegetal', family: 'mass', tabela: '291' },
+        { code: '3403', name: 'Açaí (fruto)', family: 'mass', tabela: '289' },
+        { code: '3434', name: 'Lenha', family: 'volume', tabela: '289' },
+        { code: '3456', name: 'Lenha', family: 'volume', tabela: '291' },
+      ],
+      productTS: {
+        3433: ANOS.map((y) => ponto(y, 0.1, 10, 'mass')),
+        3455: ANOS.map((y) => ponto(y, 0.9, 90, 'mass')),
+        3403: ANOS.map((y) => ponto(y, 0.4, 40, 'mass')),
+        3434: ANOS.map((y) => ponto(y, 0.2, 2, 'volume')),
+        3456: [],
+      },
+    }, { database: 'ibge_pevs' });
+    const nomes = (call) => call.series.map((s) => s.name);
+    // Object.entries lists integer-like keys in ascending order: 3403, 3433, 3434, 3455, 3456.
+    expect(nomes(stackOf('v'))).toEqual(['Açaí (fruto)', 'Carvão vegetal · extração',
+      'Lenha · extração', 'Carvão vegetal · silvicultura']);
+    expect(nomes(stackOf('q', 't'))).toEqual(['Açaí (fruto)', 'Carvão vegetal · extração',
+      'Carvão vegetal · silvicultura']);
+    expect(card(c, 'Produtos em volume').textContent).toContain(
+      'Sem registro na janela: Lenha · silvicultura.');
+  });
+
+  it('a product keeps its colour across the stacks, and the layers that stay keep theirs', () => {
+    renderWith(base());
+    const cor = (call, code) => call.series.find((s) => s.code === code).color;
+    // The colour is the product's place among all of productTS's codes, the one main gave it.
+    expect(cor(stackOf('v'), 'P1')).toBe('var(--viz-1)');
+    expect(cor(stackOf('q', 't'), 'P1')).toBe('var(--viz-1)');
+    expect(cor(stackOf('v'), 'P2')).toBe('var(--viz-2)');
+    expect(cor(stackOf('q', 'm³'), 'P2')).toBe('var(--viz-2)');
+  });
+
+  it('with auto-scale on, an empty first layer no longer leaves the whole stack unscaled', () => {
+    const fx = base();
+    fx.products.unshift({ code: 'P0', name: 'Abacate', family: 'mass' });
+    fx.productTS = { P0: [], ...fx.productTS };
+    fx.productTS.P1 = ANOS.map((y) => ponto(y, 5, 50, 'mass'));
+    renderWith(fx, { conv: { ...CONV, autoScale: true } });
+    // 5 mi of R$ a year in P1: the stack reads in R$ (mi). Until v1.108.58 the empty P0, first
+    // among productTS's codes, returned the whole stack unscaled, in R$.
+    expect(stackOf('v').label).toBe('R$ (mi)');
+    expect(codes(stackOf('v'))).toEqual(['P1', 'P2']);
   });
 });
