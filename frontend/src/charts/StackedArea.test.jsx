@@ -118,18 +118,43 @@ describe('StackedArea', () => {
     expect(reactState.layout.showlegend).toBe(false);
   });
 
-  // v1.108.58: the Valor agregado marks COMEX's open year "2026 (parcial)" on the axis and in the
-  // hover. Plotly writes the unified hover's title from the x axis, so the mark has to travel as
-  // the axis's labelalias; without the prop the axis is the one it was.
-  it('passes xLabelAlias to the year axis as its labelalias, and changes nothing without it', () => {
-    const series = [{ name: 'A', data: [{ y: 2020, v: 1 }, { y: 2026, v: 2 }] }];
-    render(<StackedArea series={series} xLabelAlias={{ 2026: '2026 (parcial)' }} />);
-    expect(reactState.layout.xaxis.labelalias).toEqual({ 2026: '2026 (parcial)' });
-    const comAlias = reactState.layout.xaxis;
+});
+
+// v1.108.58: the Valor agregado marks COMEX's open year "2026 (parcial)" on the axis and in the
+// hover. Plotly writes the unified hover's title from the x axis, so the mark travels as the
+// axis's labelalias. The other screens with a StackedArea (Valor e volume, Qualidade dos dados)
+// pass no xLabelAlias and must get the chart they always got: rendered with and without the prop,
+// the WHOLE layout and the traces differ only in xaxis.labelalias, plus the ticktext of a one-year
+// axis, which Plotly takes as given (see yearAxis). Without the prop, and with null, nothing moves.
+describe('StackedArea · xLabelAlias (v1.108.58)', () => {
+  const ALIAS = { 2026: '2026 (parcial)' };
+  const anos = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const camada = (name, ys) => ({ name, data: ys.map((y, i) => ({ y, v: i + 1 })) });
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const ler = (props) => {
     cleanup();
-    render(<StackedArea series={series} />);
-    expect('labelalias' in reactState.layout.xaxis).toBe(false);
-    const { labelalias: _alias, ...resto } = comAlias;
-    expect(reactState.layout.xaxis).toEqual(resto);
+    render(<StackedArea {...props} />);
+    return { semChave: !('labelalias' in reactState.layout.xaxis), traces: clone(reactState.traces), layout: clone(reactState.layout) };
+  };
+
+  it.each([
+    ['a long span (auto ticks)', [camada('A', anos(1997, 2026)), camada('B', anos(1997, 2026))]],
+    ['a short span (one tick a year)', [camada('A', anos(2022, 2026)), camada('B', anos(2023, 2026))]],
+    ['one year, named by the alias (an array tick)', [camada('A', [2026])]],
+    ['one year the alias does not name', [camada('A', [2025])]],
+    ['no layer', []],
+  ])('%s: only the year\'s name changes, and only with the prop', (_caso, series) => {
+    const sem = ler({ series, label: 'US$ bi', showLegend: false });
+    expect(sem.semChave).toBe(true);
+    expect(JSON.stringify(sem.layout)).not.toContain('labelalias');
+    expect(ler({ series, label: 'US$ bi', showLegend: false, xLabelAlias: null })).toEqual(sem);
+    const com = ler({ series, label: 'US$ bi', showLegend: false, xLabelAlias: ALIAS });
+    expect(com.traces).toEqual(sem.traces);
+    const esperado = clone(sem.layout);
+    esperado.xaxis.labelalias = ALIAS;
+    if (esperado.xaxis.tickmode === 'array') {
+      esperado.xaxis.ticktext = esperado.xaxis.tickvals.map((y) => ALIAS[y] ?? String(y));
+    }
+    expect(com.layout).toEqual(esperado);
   });
 });

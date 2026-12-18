@@ -36,9 +36,10 @@ e diz que a comparação com os anos completos não é direta.
 - **Os gráficos de área empilhada e de linhas aceitam outro nome para um ano** (`StackedArea.jsx`,
   `MultiLineChart.jsx`: a propriedade opcional `xLabelAlias`, que vira o `labelalias` do eixo dos
   anos). O Plotly escreve o título da dica unificada, e o `%{x}` da dica do preço, com o rótulo do
-  eixo, então a marca tem de passar pelo eixo. Sem a propriedade, o eixo é o mesmo de antes. No eixo
-  de um ano só (`yearAxis`, em `_base.jsx`), o nome vai para o `ticktext`: o Plotly usa o `ticktext`
-  como está, antes do `labelalias`, no eixo e na dica.
+  eixo, então a marca tem de passar pelo eixo. Só o Valor agregado passa a propriedade; sem ela, o
+  gráfico é o mesmo de antes (ver Validação). No eixo de um ano só (`yearAxis`, em `_base.jsx`), o
+  nome vai para o `ticktext`: o Plotly usa o `ticktext` como está, antes do `labelalias`, no eixo e
+  na dica.
 
 ### Decidido: o zero do ano aberto continua desenhado como zero
 - **Num ano aberto, o ponto de um recorte é a soma dos meses publicados**, com ou sem exportação.
@@ -52,18 +53,23 @@ e diz que a comparação com os anos completos não é direta.
   dezembro.
   - Por agrupamento e UF: 103 de 8.196 (1,26%).
   - No país: 2 de 5, ambos do cupuaçu, de exportação esporádica (2018: US$ 1; 2023: US$ 234).
-  - Juntos: 105 de 8.201 (1,28%); de 2015 em diante, 45 de 2.580 (1,74%).
+  - Juntos: **105 de 8.201 (1,28%)**; de 2015 em diante, 45 de 2.580 (1,74%).
   - A semente de milho em MS, a cena desta versão com 2026 em zero, é um dos 103: em 2023 exportou
     só em dezembro (US$ 26.621).
   - Nos anos com exportação, dezembro tem 5,44% do valor anual na mediana e 25,2% no percentil 90
     (6.962 casos).
 
-  Um zero de janeiro a novembro vira exportação em dezembro em cerca de 1 caso em 80: é raro e não
-  é impossível. Por isso a nota diz que o mês que falta ainda pode mudar o número, em vez de
-  esconder o zero.
+  Um zero de janeiro a novembro virou exportação em dezembro em 1 caso a cada 78: é raro e não é
+  impossível. Por isso a nota diz que o mês que falta ainda pode mudar o número, em vez de esconder
+  o zero.
 - **Em 2026** (18/12): os 19 agrupamentos e "Todas curadas" exportam no país. Por UF, dos 513 pares
-  agrupamento × UF (19 × 27), 307 exportam e 206 têm 2026 em zero. Nenhum fica fora do período dos
-  códigos nem sob a guarda do código indisponível.
+  agrupamento × UF (19 × 27), **307 exportam e 206 têm 2026 em zero**. Nenhum fica fora do período
+  dos códigos nem sob a guarda do código indisponível.
+- **As consultas e os bytes faturados** das duas medidas estão em
+  `docs/audits/valor_agregado_ano_parcial_2026-12-18.md`, com a contagem por agrupamento e o texto
+  de cada consulta, buscado pelo id do job e conferido pelo hash registrado na hora da medida. O
+  censo de 2026 faturou 30,0 MiB (5 consultas, 3 do cache) e a medida de dezembro, 10,0 MiB (5
+  consultas, 4 do cache).
 
 ### Testes
 - **Novos**, em `ViewValueAdded.test.jsx`:
@@ -74,11 +80,28 @@ e diz que a comparação com os anos completos não é direta.
   - a marca na lista da cobertura do preço;
   - o controle: um último ano completo, ou uma série que termina antes do ano aberto, fica sem
     marca.
-
-  E mais: o `xLabelAlias` nos dois gráficos (`StackedArea.test.jsx`, `MultiLineChart.test.jsx`) e
-  o nome no eixo de um ano só (`_base.test.jsx`).
-- **Contraprova**: com estes testes e o código do `main` (a71f7f3), 8 dos 64 testes dos 4 arquivos
-  falham, e são os 8 novos.
+- **Sem a propriedade, o gráfico é o mesmo** (`StackedArea.test.jsx`, 5 casos;
+  `MultiLineChart.test.jsx`, 5 casos e mais 1). Cada gráfico é desenhado sem o `xLabelAlias`, com
+  `null` e com o apelido, num período longo, num curto, num ano só com e sem o apelido, e sem
+  série; no de linhas, também com a linha de tendência e o ponto isolado. O layout inteiro e as
+  séries são comparados: sem a propriedade e com `null`, são idênticos; com ela, só mudam o
+  `labelalias` e, no eixo de um ano só, o `ticktext`. O caso a mais confere que o apelido e o
+  limite do eixo dos pontos isolados convivem.
+- **O eixo dos anos** (`_base.test.jsx`, 11 casos): o `yearAxis` sem anos, com as sobrescritas de
+  uma faixa empilhada, com um ano (número, texto, sem apelido e numa faixa), num período curto, num
+  longo, com o limite dos pontos isolados, sem ano válido e com os meses. Sem `labelalias`, a saída
+  não tem a chave e o eixo de um ano escreve o ano; com ela, só mudam a chave e o `ticktext` desse
+  eixo.
+- **Contraprova**, nos 83 testes dos 4 arquivos, 27 deles novos:
+  - com o código do `main` (a71f7f3), 19 dos 27 falham: os 5 do Valor agregado, os 11 do
+    `xLabelAlias` nos dois gráficos e os 3 eixos de um ano com o apelido. Os outros 8 casos do
+    `yearAxis` conferem o que não pode mudar, e o `main` já os cumpre;
+  - para esses, quatro mutações do código deste ramo quebram "sem rótulo, nada muda", e cada uma
+    reprova testes novos (nos 74 testes dos 3 arquivos dos gráficos): o gráfico de área passando
+    `labelalias: null` sem a propriedade (5 novos, nenhum antigo); o de linhas, igual (5 novos, 1
+    antigo); o `yearAxis` sempre com a chave (21 novos, 6 antigos, e entre eles os 8 casos que o
+    `main` cumpre); o ano sem apelido escrito como número no eixo de um ano (6 novos, 1 antigo). A
+    primeira só os testes novos pegam.
 
 ### Validação
 - **Kit de leituras de tela**, com o `main` (a71f7f3) ao lado deste ramo, cada um com o seu
@@ -92,6 +115,21 @@ e diz que a comparação com os anos completos não é direta.
   **35 mudanças lidas / 35 anunciadas**, e nenhuma outra: 278 caminhos leem igual nos dois lados,
   console sem erro. O ponto de 2026 da semente de milho segue em 0,00 no valor e no volume, agora
   com "2026 (parcial)" na dica, e sem ponto no preço.
+- **Sem a propriedade, nada muda no resto do painel.** Uma sonda fora do repositório desenha os 7
+  gráficos que chamam o `yearAxis`, sem o `xLabelAlias`, com o código do `main` (a71f7f3) e com o
+  deste ramo, e roda o próprio `yearAxis` em 2.528 combinações (8 sobrescritas × 16 conjuntos de
+  anos fixos e 300 sorteados). Os dois lados entregam ao Plotly o mesmo conteúdo, byte a byte
+  (29.977 valores). Dois controles provam que a sonda vê uma mudança pequena: o limite do período
+  curto de 5 para 6 anos muda 23 valores, e um ponto a mais no rótulo de um ano só muda 229.
+  - O `StackedArea` está no Valor agregado (2 gráficos), no Valor e volume (3) e na Qualidade dos
+    dados (1), além da Finalidade econômica, congelada e fora do menu.
+  - O `MultiLineChart` está no Valor agregado, no Cruzamento entre fontes (2), no Comparativo entre
+    produtos, no Rebanho, no Preço: porteira vs. FOB, no Espelho comercial e no Comparativo entre
+    territórios.
+  - O `yearAxis` é chamado por esses dois e por `LineChart`, `StackedPanels`, `DualAxisLineChart`,
+    `YoYBars` e `Heatmap`: 7 gráficos, em 17 perspectivas do menu.
+
+  Só o Valor agregado passa o `xLabelAlias`.
 
 ### Custo (BigQuery)
 - **No painel**, nada muda: nenhuma leitura nova. A marca vem dos metadados do COMEX, que o painel
@@ -99,8 +137,13 @@ e diz que a comparação com os anos completos não é direta.
 - **Na medição**, 730,0 MiB:
   - 660,0 MiB na primeira leitura pela API: os metadados do COMEX, a lista do editor de nível de
     industrialização e o Valor agregado de "Todas curadas" (17 consultas, 2 do cache);
-  - 30,0 MiB no censo de 2026 e 10,0 MiB na medida de dezembro;
+  - 40,0 MiB nas duas medidas: 30,0 MiB no censo de 2026 (20,0 MiB na ponte agrupamento × código
+    e 10,0 MiB nas exportações de cada ano) e 10,0 MiB na medida de dezembro (as exportações de
+    cada mês). Cada faturamento é o mínimo do BigQuery, 10 MiB por tabela lida. O texto e os bytes
+    de cada consulta estão em `docs/audits/valor_agregado_ano_parcial_2026-12-18.md`; buscar os
+    textos pelo id do job não faturou nada;
   - 30,0 MiB nas leituras do `main`; as deste ramo, todas do cache.
+- **Nos testes, nas contraprovas e na sonda dos gráficos**, nada: rodam sem BigQuery.
 
 ### Notas
 - **A perspectiva não tem tabela nem arquivo CSV**: a exportação não é oferecida nela.
