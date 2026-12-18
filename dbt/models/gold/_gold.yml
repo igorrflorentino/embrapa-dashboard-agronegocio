@@ -35,6 +35,7 @@ models:
               - tabela
     columns:
       - name: reference_year
+        description: "Reference year of the survey, as SIDRA publishes it (PEVS starts in 1986)."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
@@ -44,6 +45,7 @@ models:
         description: "December 31 of reference_year. Use as DATE dimension in Looker Studio."
         tests: [not_null]
       - name: state_acronym
+        description: "UF of the município (e.g. 'PA'), parsed from SIDRA's 'Município - UF' label."
         tests: [not_null]
       - name: state_name
         description: "Full state name (e.g. 'Bahia') derived from state_acronym."
@@ -61,12 +63,14 @@ models:
       - name: city_name
         tests: [not_null]
       - name: product_code
+        description: "SIDRA product code: a category of classification 193 in table 289 (extração vegetal, e.g. 3405) or of classification 194 in table 291 (silvicultura, e.g. 3455). It names a produto only together with tabela."
         tests: [not_null]
       - name: tabela
         description: >-
           Source table of the row: '289' (extração vegetal, native forest) or '291' (silvicultura, planted forest). Part of the produto's identity
           (banco, tabela, code) and of this table's grain — stamped in Silver; every human
           label for a table is derived from it, never stored beside it.
+        tests: [not_null]
       - name: family
         description: "Physical-unit family of the quantity: massa|volume|energia|contagem|area|desconhecida. NEVER sum qty_base across families."
         tests:
@@ -125,7 +129,7 @@ models:
       - name: val_real_igpm_eur
         description: "val_real_igpm_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date). NULL before 1990 (see val_real_igpm_brl)."
       - name: val_real_igpdi_brl
-        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1989 (IGP-M)."
+        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1990 (IGP-M)."
       - name: val_real_igpdi_usd
         description: "val_real_igpdi_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date)."
       - name: val_real_igpdi_eur
@@ -151,12 +155,12 @@ models:
       comprehensive `production` fact for crop agriculture. One row per
       (reference_year, state_acronym, city_code, product_code, tabela), pivoting PAM's
       five measures into columns: area_planted_ha / area_harvested_ha (ha),
-      qty_native (t, the 'massa' quantity) / qty_base, yield_kg_ha (kg/ha), and
-      the monetary val_* matrix (same FX + inflation deflation as
-      gold_pevs_production). Full history (1974+): val_raw is nominal R$ via the
-      date-aware historical_currency_factors join in silver_ibge_pam (reform-correct
-      for pre-1994 Cruzeiros/Cruzados/…). serving_pam_annual derives the chart-grain
-      mart from this table.
+      qty_native (t for almost every crop; mil frutos for the count-family abacaxi and
+      coco-da-baía) / qty_base, yield_kg_ha (kg/ha), and the monetary val_* matrix
+      (same FX + inflation deflation as gold_pevs_production). Full history (1974+):
+      val_raw is nominal R$ via the date-aware historical_currency_factors join in
+      silver_ibge_pam (reform-correct for pre-1994 Cruzeiros/Cruzados/…).
+      serving_pam_annual derives the chart-grain mart from this table.
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -168,6 +172,7 @@ models:
               - tabela
     columns:
       - name: reference_year
+        description: "Reference year of the survey, as SIDRA publishes it (PAM starts in 1974)."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
@@ -176,6 +181,7 @@ models:
       - name: reference_date
         tests: [not_null]
       - name: state_acronym
+        description: "UF of the município (e.g. 'MT'), parsed from SIDRA's 'Município - UF' label."
         tests: [not_null]
       - name: state_name
         description: "Full state name derived from state_acronym."
@@ -197,6 +203,7 @@ models:
           Source table of the row: '5457' — PAM is a single-table banco; the id is carried for the symmetry of the identity. Part of the produto's identity
           (banco, tabela, code) and of this table's grain — stamped in Silver; every human
           label for a table is derived from it, never stored beside it.
+        tests: [not_null]
       - name: family
         description: "Physical-unit family of the quantity: 'massa'/t for almost every crop, 'contagem'/un for abacaxi and coco-da-baía (counted in mil frutos in every year — seed pam_count_unit_products)."
         tests:
@@ -251,7 +258,7 @@ models:
       - name: product_description
         description: "Product label as published by the source. Display only — join on product_code."
       - name: unit_native
-        description: "Unit the source publishes the quantity in (e.g. 't', 'mil litros')."
+        description: "Unit label the source publishes the quantity in, verbatim: 'Toneladas', or 'Mil frutos' for the count-family products (abacaxi, coco-da-baía)."
       - name: qty_native
         description: "Quantity in unit_native — the source's own number, unconverted. EXCEPTION (PAM only): the fruits IBGE counted until 2000 (today in the catalog: laranja, limão, tangerina, banana; the seed carries IBGE's 17) are converted to tonnes in Silver — see qty_is_estimated."
       - name: qty_base
@@ -261,7 +268,7 @@ models:
         tests:
           - not_null
       - name: base_unit
-        description: "Base unit that qty_base is expressed in for this row's family (e.g. kg for massa)."
+        description: "Base unit of the family (t, m³, MWh, un, ha) that qty_base is expressed in."
       - name: val_yearfx_brl
         description: "Row value in BRL, nominal at the year of record. For auditing a single year — never compare across years (use val_real_*)."
       - name: val_yearfx_usd
@@ -281,7 +288,7 @@ models:
       - name: val_real_igpm_eur
         description: "val_real_igpm_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date). NULL before 1990 (see val_real_igpm_brl)."
       - name: val_real_igpdi_brl
-        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1989 (IGP-M)."
+        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1990 (IGP-M)."
       - name: val_real_igpdi_usd
         description: "val_real_igpdi_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date)."
       - name: val_real_igpdi_eur
@@ -324,6 +331,7 @@ models:
               - tabela
     columns:
       - name: reference_year
+        description: "Reference year of the survey, as SIDRA publishes it (PPM starts in 1974)."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
@@ -332,6 +340,7 @@ models:
       - name: reference_date
         tests: [not_null]
       - name: state_acronym
+        description: "UF of the município (e.g. 'MG'), parsed from SIDRA's 'Município - UF' label."
         tests: [not_null]
       - name: state_name
         description: "Full state name derived from state_acronym."
@@ -353,6 +362,7 @@ models:
           Source table of the row: '3939' (efetivo dos rebanhos, herd heads) or '74' (produção de origem animal). Part of the produto's identity
           (banco, tabela, code) and of this table's grain — stamped in Silver; every human
           label for a table is derived from it, never stored beside it.
+        tests: [not_null]
       - name: measure_kind
         description: "'stock' (herd headcount, no value) vs 'flow' (animal production, qty + value)."
         tests:
@@ -361,7 +371,7 @@ models:
               arguments:
                 values: ["stock", "flow"]
       - name: family
-        description: "Physical-unit family of the quantity (contagem for herd/eggs, volume for milk, massa for honey/wool)."
+        description: "Physical-unit family of the quantity (contagem for herds and eggs, volume for milk, massa for honey, wool and silkworm cocoons)."
         tests:
           - accepted_values:
               arguments:
@@ -393,13 +403,13 @@ models:
       - name: product_description
         description: "Product label as published by the source. Display only — join on product_code."
       - name: unit_native
-        description: "Unit the source publishes the quantity in (e.g. 't', 'mil litros')."
+        description: "Unit label the source publishes the quantity in, verbatim (e.g. 'Cabeças', 'Mil litros', 'Quilogramas', 'Mil dúzias')."
       - name: qty_native
         description: "Quantity in unit_native — the source's own number, unconverted."
       - name: qty_base
         description: "qty_native converted to this row's family base unit (base_unit). NEVER sum across families."
       - name: base_unit
-        description: "Base unit that qty_base is expressed in for this row's family (e.g. kg for massa)."
+        description: "Base unit of the family (t, m³, MWh, un, ha) that qty_base is expressed in."
       - name: val_yearfx_brl
         description: "Row value in BRL, nominal at the year of record. For auditing a single year — never compare across years (use val_real_*)."
       - name: val_yearfx_usd
@@ -419,7 +429,7 @@ models:
       - name: val_real_igpm_eur
         description: "val_real_igpm_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date). NULL before 1990 (see val_real_igpm_brl)."
       - name: val_real_igpdi_brl
-        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1989 (IGP-M)."
+        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1990 (IGP-M)."
       - name: val_real_igpdi_usd
         description: "val_real_igpdi_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date)."
       - name: val_real_igpdi_eur
@@ -470,18 +480,21 @@ models:
               - transport_route_code
     columns:
       - name: flow
+        description: "Direction of the trade, from Brazil's side: export or import. MDIC publishes each in its own file (EXP_<year>.csv / IMP_<year>.csv)."
         tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["export", "import"]
       - name: reference_year
+        description: "Year of the record (CO_ANO in MDIC's file); Comex Stat starts in 1997."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "between 1997 and extract(year from current_date()) + 1"
       - name: reference_month
+        description: "Month of the record, 1–12 (CO_MES in MDIC's file). The latest year covers only the months published so far."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
@@ -493,7 +506,7 @@ models:
       - name: ncm_code
         description: >-
           8-digit NCM code of a cataloged produto. The scope follows the curation catalog,
-          not a fixed list: on 2026-09-25 it was 110 codes in HS chapters 07, 08, 10, 11,
+          not a fixed list: on 2026-12-18 it was 121 codes in HS chapters 07, 08, 10, 11,
           12, 14, 15, 19, 20, 23 and 44 (wood alone is 71 of them).
         tests: [not_null]
       - name: tabela
@@ -501,6 +514,7 @@ models:
           Source table of the row: 'ncm' — a project-chosen id (COMEX is not SIDRA), carried for the symmetry of the identity. Part of the produto's identity
           (banco, tabela, code) and of this table's grain — stamped in Silver; every human
           label for a table is derived from it, never stored beside it.
+        tests: [not_null]
       - name: ncm_description
         description: "Portuguese NCM description (seed comex_ncm). NULL only for a code OUTSIDE the ingested scope — a code that reaches this table unnamed is a seed gap, caught by assert_trade_codes_have_a_description."
       - name: hs_chapter
@@ -575,9 +589,9 @@ models:
       - name: val_yearfx_usd
         description: "The source's own value in USD — nominal, no conversion applied. The trade base is USD, so this is the raw figure the source published."
       - name: val_yearfx_brl
-        description: "val_yearfx_usd converted at that year's average PTAX. Nominal — never compare across years (use val_real_*)."
+        description: "val_yearfx_usd converted at that MONTH's average PTAX (COMEX is monthly; the annual tables use the year's). Nominal — never compare across years (use val_real_*)."
       - name: val_yearfx_eur
-        description: "val_yearfx_usd converted at that year's average PTAX. Nominal — same cross-year caveat."
+        description: "val_yearfx_usd converted at that MONTH's average PTAX, triangulated through BRL (NULL before 1999: the euro did not exist). Nominal — same cross-year caveat."
       - name: val_real_ipca_brl
         description: "Value deflated by the IPCA chain index to the prices of ipca_base_month (the IPCA's latest month when the table was built) — for cross-year comparison; a change of unit, with no interest rate applied. COMEX is monthly: each row is deflated by its OWN month's index."
       - name: val_real_ipca_usd
@@ -591,7 +605,7 @@ models:
       - name: val_real_igpm_eur
         description: "val_real_igpm_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date). NULL before 1990 (see val_real_igpm_brl)."
       - name: val_real_igpdi_brl
-        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1989 (IGP-M)."
+        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1990 (IGP-M)."
       - name: val_real_igpdi_usd
         description: "val_real_igpdi_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date)."
       - name: val_real_igpdi_eur
@@ -620,14 +634,17 @@ models:
       Gold table for UN Comtrade — the single comprehensive `flows` table for
       this source (naming: gold_<source>_<form>; `flows` = origin→destination
       trade). The global complement to gold_comex_flows. One row per (flow,
-      customs_code, reference_year, reporter_code, partner_code, cmd_code, tabela); the Silver
-      source grain (also split by partner2 / mode-of-supply / mode-of-transport /
-      qty-unit) is summed up here. The CUSTOMS PROCEDURE (regime aduaneiro) is preserved
-      as a dimension (C00 = todos os regimes / total; the only value for ~86% of trade).
-      Coarser cuts derived at query time via GROUP BY. The World partner (0) is dropped
-      in Silver, so SUM over partner_code is a true bilateral total. Products are HS6;
-      flow ∈ the ten UN trade regimes (export/import/re-export/re-import + six processing
-      regimes, the latter empty until re-ingested).
+      customs_code, reference_year, reporter_code, partner_code, cmd_code, tabela). The
+      base is TOTALS-ONLY since v1.13.0: silver_comtrade_flows keeps, per key, only the
+      record aggregated over every other dimension (customs procedure, transport mode,
+      mode of supply, second partner), so customs_code (regime aduaneiro) stays in the
+      grain with the single value C00 (todos os regimes / total), and the only collapse
+      this table can still make is of reported HS codes that comtrade_hs_succession maps
+      to one current cmd_code (source_rows counts the rows collapsed). Coarser cuts
+      derived at query time via GROUP BY. The World partner (0) is dropped in Silver,
+      so SUM over partner_code is a true bilateral total. Products are HS6; flow is
+      export or import, the two direction totals (the other UN flows are subsets of
+      them, neither ingested nor kept).
 
       Annual source value is nominal US$ (primaryValue): val_yearfx_{usd,brl,eur}
       (at the year-average FX), val_real_ipca_{brl,usd,eur} / val_real_igpm_* /
@@ -647,18 +664,21 @@ models:
               - tabela
     columns:
       - name: flow
+        description: "Direction of the trade as the REPORTER declared it: export (UN flowCode X) or import (M), the two direction totals (see the model description)."
         tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ["export", "import", "re-export", "re-import",
-                         "national-export", "foreign-import",
-                         "import-inward-processing", "import-outward-processing",
-                         "export-inward-processing", "export-outward-processing"]
+                # Only the two direction totals reach Gold: silver_comtrade_flows keeps flowCode
+                # X and M. The sub-flows it drops (re-export, re-import, the processing regimes)
+                # are parts of X and M, so a row of one of them here would double-count its
+                # parent total: the test fails on it instead of accepting it.
+                values: ["export", "import"]
       - name: customs_code
-        description: "UN Comtrade customs procedure (regime aduaneiro). C00 = todos os regimes / total; specific procedures otherwise. SUM over customs_code = the bilateral total (no double-count)."
+        description: "UN Comtrade customs procedure (regime aduaneiro). Always C00 (todos os regimes / total) since the totals-only base (v1.13.0): silver_comtrade_flows keeps only that record, so the column carries no per-regime split."
         tests: [not_null]
       - name: reference_year
+        description: "Reference year of the annual record (refYear)."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
@@ -670,7 +690,7 @@ models:
       - name: cmd_code
         description: >-
           HS6 code of a cataloged produto. The scope follows the curation catalog, not a
-          fixed list: on 2026-09-25 it was 89 codes in HS chapters 07, 08, 10, 11, 12, 14,
+          fixed list: on 2026-12-18 it was 100 codes in HS chapters 07, 08, 10, 11, 12, 14,
           15, 19, 20, 23 and 44 (wood alone is 63 of them).
         tests: [not_null]
       - name: tabela
@@ -678,6 +698,7 @@ models:
           Source table of the row: 'hs' — a project-chosen id (COMTRADE is not SIDRA), carried for the symmetry of the identity. Part of the produto's identity
           (banco, tabela, code) and of this table's grain — stamped in Silver; every human
           label for a table is derived from it, never stored beside it.
+        tests: [not_null]
       - name: cmd_description
         description: "Portuguese HS description (seed comtrade_hs). NULL only for a code OUTSIDE the ingested scope — a code that reaches this table unnamed is a seed gap, caught by assert_trade_codes_have_a_description."
       - name: hs_chapter
@@ -744,11 +765,11 @@ models:
       - name: qty_unit_code
         description: "Quantity-unit code of the DOMINANT unit in the collapsed group — the one carrying the largest qty_native."
       - name: unit_native
-        description: "Unit the source publishes the quantity in (e.g. 't', 'mil litros')."
+        description: "Label of qty_unit_code (seed comtrade_unit), e.g. 'Peso em quilogramas', 'Volume em metros cúbicos', 'Número de itens'."
       - name: unit_native_symbol
         description: "Display symbol for unit_native (e.g. 'kg', 'm³')."
       - name: base_unit
-        description: "Base unit that qty_base is expressed in for this row's family (e.g. kg for massa)."
+        description: "Base unit of the family (t, m³, MWh, un, ha) that qty_base is expressed in; NULL for desconhecida, whose quantity has no conversion."
       - name: gross_weight_kg
         description: "Sum of the source's gross weight (kg) over the rows collapsed into this one."
       - name: val_yearfx_usd
@@ -770,7 +791,7 @@ models:
       - name: val_real_igpm_eur
         description: "val_real_igpm_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date). NULL before 1990 (see val_real_igpm_brl)."
       - name: val_real_igpdi_brl
-        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1989 (IGP-M)."
+        description: "As val_real_ipca_brl but via the IGP-DI (FGV) chain — published since 1944 and ingested from BCB_START_YEAR (1974, the first PAM/PPM year), so the only deflator here that covers reference years before 1980 (IPCA) and 1990 (IGP-M)."
       - name: val_real_igpdi_usd
         description: "val_real_igpdi_brl converted at the latest PTAX rate of its currency (fx_usd_base_date / fx_eur_base_date)."
       - name: val_real_igpdi_eur
@@ -796,12 +817,17 @@ models:
 
   - name: gold_produto_agrupamento
     description: |
-      Cross-source product bridge (resolved): exact (source, code) → commodity,
-      from an exact-code join between the editable Curadoria catalog
-      (core/dim_produto_catalog, each commodity registered by its exact code) and the
-      codes that actually appear in the Gold fact tables. A consumer joins each fact's
-      product code on (source, code) to group the SAME commodity across PEVS / COMEX /
-      COMTRADE. Codes matching no commodity are absent ("unlinked").
+      Cross-source product bridge (resolved): each produto of the five Gold fact tables
+      (PEVS, PAM, PPM, COMEX, COMTRADE), identified by the trio (source, code, tabela) that
+      every banco uses since v1.47.0, mapped to the agrupamento a researcher assigned it in
+      the editable Curadoria catalog (core/dim_produto_catalog). One row per
+      (source, code, tabela), from an exact join on the WHOLE trio between the catalog and
+      the produtos that actually appear in the facts, so a Gold produto resolves to at most
+      one agrupamento and the serving marts' left joins on this table cannot fan out. A
+      consumer joins a fact row on (source, code, tabela), never on the pair (source, code):
+      in a multi-table banco (pevs, ppm) one code could name a produto in each table. A Gold
+      produto with no catalog row, or registered without an agrupamento, is absent
+      ("unlinked").
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -811,26 +837,41 @@ models:
               - tabela
     columns:
       - name: agrupamento_id
-        description: "Stable commodity slug (e.g. castanha_do_para, madeira, soja)."
+        description: "Stable agrupamento slug (e.g. castanha_do_para, madeira, soja): the cross-source concept the catalog groups the produto under."
         tests: [not_null]
       - name: agrupamento_nome
+        description: "Display name of the agrupamento, in pt-BR (e.g. 'Castanha-do-pará'), from the catalog."
         tests: [not_null]
       - name: source
+        description: "Short source token of the fact table (pevs, pam, ppm, comex, comtrade), as in the catalog; not the banco id of gold_source_metadata (ibge_pevs, mdic_comex, …)."
         tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["pevs", "pam", "ppm", "comex", "comtrade"]
       - name: code
-        description: "Exact product code in that source (PEVS code / NCM8 / HS6)."
+        description: "Exact product code in that source and table: the SIDRA product code (pevs, pam, ppm), the 8-digit NCM (comex) or the 6-digit HS (comtrade)."
         tests: [not_null]
+      - name: tabela
+        description: >-
+          Source table of the produto, part of its identity (source, code, tabela) and of this
+          table's grain: '289' (extração vegetal) or '291' (silvicultura) for pevs, '5457' for
+          pam, '3939' (efetivo dos rebanhos) or '74' (produção de origem animal) for ppm, and
+          the project-chosen ids 'ncm' and 'hs' for comex and comtrade. Copied from the fact
+          table, and matched exactly against the catalog's tabela.
+        tests:
+          # A NULL cannot reach this table today: the join requires c.tabela = x.tabela, and an
+          # equality drops a NULL on either side. The test guards that join, so a NULL-safe
+          # comparison or a LEFT JOIN cannot let a produto through with part of its identity.
+          - not_null
 
   - name: gold_source_metadata
     description: |
       Per-source provenance for the frontend metadata seam (dataStore.meta(id)):
       table, cadence, coverage (year_start/end), counters (total_rows,
       products_total, ufs_total) and freshness (last_refresh), all derived from
-      the Gold fact tables. One row per source. implStatus / visible / preview are
+      the Gold fact tables after the F7 visibility gate (a produto a researcher marked
+      indisponível is not counted). One row per source. implStatus / visible / preview are
       runtime config (not data) — see docs/frontend_data_contract.md.
     tests:
       - dbt_utils.unique_combination_of_columns:
@@ -862,10 +903,10 @@ models:
         description: "Latest reference_year present. Coverage end / yearEnd / PEVS lastCrop."
         tests: [not_null]
       - name: total_rows
-        description: "Row count of the Gold table (totalRows counter)."
+        description: "Row count of the Gold table after the visibility gate (totalRows counter)."
         tests: [not_null]
       - name: products_total
-        description: "Distinct product codes (productsTotal): PEVS product / NCM8 / HS6."
+        description: "Distinct product codes (productsTotal): the SIDRA product code (PEVS, PAM, PPM), NCM8 (COMEX) or HS6 (COMTRADE). Codes, not (code, tabela) produtos: a code in both tables of a multi-table banco would count once."
         tests: [not_null]
       - name: ufs_total
         description: "Distinct Brazilian UFs (ufsTotal). NULL for COMTRADE (country↔country, no UF)."
