@@ -780,6 +780,26 @@ describe('ViewValueVolume — layers with no point in the window leave the stack
       + 'janela, por isso não entra no empilhamento.');
   });
 
+  it('the reasons agree in number: two products read "Não têm", "deles", "entram"', () => {
+    const semValor = base();
+    semValor.products.push({ code: 'P5', name: 'Babaçu', family: 'mass' });
+    semValor.productTS.P3 = ANOS.map((y) => ponto(y, null, 7, 'mass'));
+    semValor.productTS.P5 = ANOS.map((y) => ponto(y, null, 3, 'mass'));
+    const c1 = renderWith(semValor);
+    expect(card(c1, 'Empilhamento por produto').textContent).toContain(
+      'Sem valor nesta convenção: Babaçu, Castanha. Não têm valor nesta convenção em nenhum ano da '
+      + 'janela, por isso não entram no empilhamento.');
+
+    const semQuantidade = base();
+    semQuantidade.products.push({ code: 'P5', name: 'Babaçu', family: 'mass' });
+    semQuantidade.productTS.P3 = ANOS.map((y) => ponto(y, 0.3, null, 'mass'));
+    semQuantidade.productTS.P5 = ANOS.map((y) => ponto(y, 0.2, null, 'mass'));
+    const c2 = renderWith(semQuantidade);
+    expect(card(c2, 'Produtos em massa').textContent).toContain(
+      'Sem quantidade na janela: Babaçu, Castanha. A fonte não traz a quantidade deles em nenhum ano '
+      + 'da janela, por isso não entram no empilhamento.');
+  });
+
   it('the family comes from the product: an empty window is named in its own family’s card', () => {
     const fx = base();
     fx.products[2] = { code: 'P3', name: 'Castanha', family: 'volume' };
