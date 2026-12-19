@@ -213,14 +213,19 @@ import './countUnits.js';
     //   - A sub-UF recorte (`recorteDaSerie`): the recorte's. Only the aggregate reaches one; the
     //     per-product series go no finer than a whole UF, and their file refuses it.
     //   - A UF subset: the UFs', when the series are theirs (`porUf`). Without series per UF the
-    //     banco gives Brazil's, and the column says so instead of naming the UFs over them.
+    //     banco gives Brazil's, and the column says so instead of naming the UFs over them. A
+    //     whole region goes by its name, as the filter says it ("Nordeste"), and every other UF
+    //     by abbreviation, in one prose list ("Nordeste e MG", "AM e PA"): the file never counts,
+    //     and the ABNT citation writes this very text (filterSummary.ufsLongText, v1.108.61).
     //   - Otherwise Brazil's.
     const abrangenciaDe = (porUf, recorteDaSerie) => {
       if (eixos.reporter) return nomeado(eixos.reporter);
       if (recorteDaSerie) return recorteDaSerie;
       if (!f.productUfRequested) return 'Brasil';
       if (!porUf) return 'Brasil (este banco não tem séries por UF)';
-      return [...((summary || {}).states || [])].sort().join(', ');
+      const ufs = [...((summary || {}).states || [])];
+      return (window.filterSummary && window.filterSummary.ufsLongText(ufs))
+        || ufs.sort().join(', ');
     };
     // A sub-UF narrowing still on its way, or failed for good, leaves applyFilters without
     // the selection's numbers: the series falls back to the national one, the grid to

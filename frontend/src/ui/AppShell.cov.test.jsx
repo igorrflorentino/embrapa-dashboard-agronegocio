@@ -25,6 +25,8 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import './chipFmt.js';
 import './scopeChips.js';
 import './filtersSchema.js';
+// The geography texts the reference quotes, as the chip paths write them (v1.108.61).
+import './filterSummary.js';
 
 const BANCOS = [
   { id: 'ibge_pevs', short: 'IBGE PEVS', label: 'Produção · Extração vegetal', maturity: 'estavel', status: 'live' },
@@ -1350,6 +1352,67 @@ describe('citação — o recorte abaixo da UF por inteiro', () => {
       geo: 'Não se aplica', geoApplies: false, geoLonga: 'Marajó (PA)',
     })} />);
     expect(openAndPick(container, 'Consulta detalhada')).not.toContain('Território');
+  });
+});
+
+// ---------------------------------------------------------------------------------
+// Uma seleção de UFs vai pelas siglas na referência (v1.108.61). A referência citava o chip,
+// que conta: "Território: 1 nação · 3 UFs", sem dizer quais. Ela diz as siglas agora, como o
+// arquivo já diz, com a região inteira pelo nome. Com todas as UFs, nada muda. O resumo é
+// montado como os dois caminhos do chip o montam (filterSummary.geoChipText ao lado de
+// geoLongText, com um só conjunto de argumentos), e a referência é lida na tela.
+// ---------------------------------------------------------------------------------
+describe('citação — uma seleção de UFs pelas siglas (v1.108.61)', () => {
+  const openAndPick = (container, label) => {
+    fireEvent.click([...container.querySelectorAll('.util-action')]
+      .find((b) => b.textContent.includes('Citar painel')));
+    [...container.querySelectorAll('.cite-level')]
+      .find((l) => l.textContent.includes(label)).querySelector('input').click();
+    return [...container.querySelectorAll('.cite-text')]
+      .find((n) => !n.classList.contains('cite-text-inline')).textContent;
+  };
+  const ufsOf = (regiao) => window.UF_DATA.filter((u) => u.region === regiao).map((u) => u.uf);
+  // The chip and the long text from ONE set of arguments, as main.jsx and the menu call them.
+  const comoOPainel = (ufs) => {
+    const args = {
+      hasGeo: true, nationsSize: 1, nationsTotal: 1, hasOnlyBR: true,
+      regionsSize: 5, regionsTotal: 5, statesSize: ufs.length, statesTotal: 27,
+      munisSize: 0, munisTotal: 0, muniSliceable: false, muniUniverseUnknown: false, ufs,
+    };
+    return {
+      geo: window.filterSummary.geoChipText({ ...args, subUf: null }),
+      geoLonga: window.filterSummary.geoLongText({ ...args, longa: null }),
+    };
+  };
+  const citar = (ufs) => {
+    const { container } = render(<AppShell {...baseProps()} summary={{
+      startDate: '2010', endDate: '2024', products: 'Todos (7)', geoApplies: true,
+      states: ufs, ...comoOPainel(ufs),
+    }} />);
+    return openAndPick(container, 'Consulta detalhada');
+  };
+
+  it('uma UF: a sigla, onde o chip diz "1 nação · 1 UF"', () => {
+    expect(comoOPainel(['PE']).geo).toBe('1 nação · 1 UF');
+    expect(citar(['PE'])).toContain('Território: PE.');
+  });
+
+  it('várias UFs: todas as siglas, em ordem, numa lista corrida', () => {
+    const txt = citar(['PE', 'BA', 'CE']);
+    expect(txt).toContain('Território: BA, CE e PE.');
+    expect(txt).not.toContain('3 UFs');
+  });
+
+  it('região inteira e UF avulsa: a região pelo nome, a UF pela sigla', () => {
+    expect(comoOPainel([...ufsOf('NE'), 'MG']).geo).toBe('Nordeste e mais 1 UF');
+    expect(citar([...ufsOf('NE'), 'MG'])).toContain('Território: Nordeste e MG.');
+    expect(citar(ufsOf('NE'))).toContain('Território: Nordeste.');
+  });
+
+  it('todas as UFs: o texto de sempre', () => {
+    const todas = window.UF_DATA.map((u) => u.uf);
+    expect(comoOPainel(todas).geoLonga).toBeNull();
+    expect(citar(todas)).toContain('Território: Brasil · 27 UFs.');
   });
 });
 

@@ -95,6 +95,20 @@ export function isRegionExpansion(summary, regionUfs) {
   return regionUfs.every((u) => states.includes(u));
 }
 
+/** The name of the crumb for several UFs under no single region crumb.
+ *
+ *  The whole regions among them are named with the filter's own rule and words
+ *  (filterSummary.regionsChipText): "Nordeste e Sul", "Nordeste e mais 1 UF". Until v1.108.61
+ *  the crumb counted them, so two regions chosen in the menu read "Brasil › 12 UFs" beside a
+ *  filter that said "Nordeste e Sul". With no whole region, or without the filter's module
+ *  (read at call time, like every module here), the count stays: part of a region is never
+ *  named as the region. */
+function ufsCrumbLabel(states) {
+  const fs = typeof window !== 'undefined' ? window.filterSummary : null;
+  const named = fs && typeof fs.regionsChipText === 'function' ? fs.regionsChipText(states) : null;
+  return named || `${states.length} UFs`;
+}
+
 /** The trail from Brasil to the current selection, for a breadcrumb.
  *
  *  "Click outside to go back" is invisible until someone discovers it, and a map with
@@ -117,11 +131,16 @@ export function drillTrail(
     // render exactly like all seven UFs of Norte — the trail naming a set strictly larger
     // than the data, which is the no-invisible-filtering rule broken by the orientation
     // device itself. The region's own expansion is NOT such a rung and stays suppressed.
+    // This rung is counted, never named: a narrowing inside one region holds no whole
+    // region, and without the region's UF list (isRegionExpansion) a name would read
+    // "Norte › Norte" where the count reads "Norte › 7 UFs".
     if (states.length > 1 && !isRegionExpansion(s, regionUfs)) {
       trail.push({ level: 'uf', label: `${states.length} UFs`, ufs: true });
     }
   } else if (states.length > 1) {
-    trail.push({ level: 'uf', label: `${states.length} UFs`, ufs: true });
+    // Several regions (the menu, a link with `rg=NE,S`), or UFs with no region checked: one
+    // crumb for all of them, which names the whole regions as the filter does.
+    trail.push({ level: 'uf', label: ufsCrumbLabel(states), ufs: true });
   }
   if (states.length === 1) {
     trail.push({ level: 'municipio', label: ufName || states[0], uf: states[0] });
@@ -378,8 +397,8 @@ export function stepOut(summary, regionUfs) {
     // expansion, which is what enterRegion writes. A region reaches the data only through its
     // states: keeping `regions` and clearing `states` left the trail on the region while every
     // number was the country's, and the URL then carried `rg` with no `st`. Without the
-    // region's UF list, or with several regions (which have no crumb of their own), the way
-    // back is Brasil, never a region with no states.
+    // region's UF list, or with several regions (named together in one crumb, never one crumb
+    // each), the way back is Brasil, never a region with no states.
     if (regions.length === 1 && Array.isArray(regionUfs) && regionUfs.length) {
       return { states: [...regionUfs], mesos: null, micros: null, inters: null, imediatas: null, munis: null };
     }

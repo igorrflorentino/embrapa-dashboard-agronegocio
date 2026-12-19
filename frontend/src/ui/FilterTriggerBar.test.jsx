@@ -62,6 +62,36 @@ describe('FilterTriggerBar — capability-driven chips', () => {
     expect(container.textContent).toContain('Importação'); // resolved via window.flowOptionsFor
   });
 
+  // v1.108.61: the menu stopped writing `summary.origem`, which nothing read, and the resolver
+  // stopped reading `summary.tabelaLabel`, which nothing wrote. The PEVS half's chip comes from
+  // the raw `tabela` alone, so it has no stored text that a patch of `tabela` ("Ver raio-x")
+  // could leave stale.
+  it('the Origem chip is the raw tabela resolved, never a text stored beside it', () => {
+    const real = window.tabelaOptionsFor;
+    window.tabelaOptionsFor = (id) => (id === 'ibge_pevs'
+      ? [{ value: 'all', label: 'Ambas' }, { value: '289', label: 'Extração vegetal (nativa)' },
+         { value: '291', label: 'Silvicultura (plantada)' }]
+      : null);
+    const banco = { id: 'ibge_pevs', short: 'IBGE PEVS', provides: ['product', 'geo', 'quality'] };
+    const origem = (summary) => {
+      const { container } = render(<FilterTriggerBar summary={summary} banco={banco} live />);
+      const chip = [...container.querySelectorAll('.fm-chip-filter')]
+        .find((c) => c.querySelector('.fm-chip-k').textContent === 'Origem');
+      const v = chip ? chip.textContent.slice('Origem'.length) : null;
+      cleanup();
+      return v;
+    };
+    try {
+      expect(origem({ ...SUMMARY, tabela: '289' })).toBe('Extração vegetal (nativa)');
+      expect(origem({ ...SUMMARY, tabela: null })).toBe('Ambas');
+      const velho = 'Extração vegetal (nativa)';
+      expect(origem({ ...SUMMARY, tabela: '291', origem: velho, tabelaLabel: velho }))
+        .toBe('Silvicultura (plantada)');
+    } finally {
+      window.tabelaOptionsFor = real;
+    }
+  });
+
   // ── a ação fica FIXA à direita, não importa quantos chips o banco expõe ──────────────
   //
   // O jsdom não aplica CSS, então o que prende o comportamento aqui é a ESTRUTURA que o
