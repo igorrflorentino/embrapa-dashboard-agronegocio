@@ -158,6 +158,6 @@ left join {{ ref('dim_geo_br') }} g
     on g.state_acronym = p.state_acronym
 left join {{ ref('gold_produto_agrupamento') }} x
     on x.source = 'pevs' and x.code = p.product_code
-    -- O TRIO no join: sem a tabela, um código presente nas duas tabelas de um banco
-    -- casaria DUAS linhas do agrupamento e o LEFT JOIN dobraria as somas.
+    -- The TRIO in the join: without the table, a code present in both tables of a banco
+    -- would match TWO bridge rows and the LEFT JOIN would double the sums.
     and x.tabela = p.tabela

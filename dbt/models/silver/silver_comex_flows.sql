@@ -98,12 +98,12 @@ parsed as (
 -- net_weight_kg is left untouched: it is always kilograms (massa), the only
 -- quantity comparable across NCMs, and is summed directly in Gold.
 select
-    -- A TABELA da fonte, carimbada AQUI, na primeira camada tipada — cada modelo Silver
-    -- sabe de qual tabela ele lê, então a informação nasce onde é conhecida em vez de ser
-    -- reconstituída depois. Fecha o trio `(banco, tabela, código)` em TODOS os bancos:
-    -- COMEX não vem do SIDRA: id é um nome do PROJETO (config.py).
-    -- Com isso as uniões do Gold são `select *` puro e nenhum consumidor ramifica por
-    -- banco para saber se há tabela. Ver docs/audits/chave_produto_audit_2026-08-30.md.
+    -- The source's TABLE, stamped HERE, in the first typed layer: each Silver model knows
+    -- which table it reads, so the fact is born where it is known instead of being rebuilt
+    -- later. It closes the trio `(banco, tabela, código)` in EVERY banco:
+    -- COMEX does not come from SIDRA: the id is a name the PROJECT chose (config.py).
+    -- So the Gold unions are a plain `select *` and no consumer branches on the banco to
+    -- learn whether it has a table. See docs/audits/chave_produto_audit_2026-08-30.md.
     '{{ var("comex_table_id") }}' as tabela,
     p.flow,
     p.reference_year,

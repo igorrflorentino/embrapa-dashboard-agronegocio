@@ -34,9 +34,9 @@ with pam as (
         reference_year,
         state_acronym,
         product_code,
-        -- A TABELA no grão, como em todos os bancos. Constante aqui (banco de UMA tabela
-        -- só), e é justamente por isso que precisa estar: com o trio valendo nos cinco, a
-        -- mart tem a MESMA forma em todos e o consumidor não ramifica por banco.
+        -- `tabela` is in the grain, as in every banco. It is constant here (a banco with
+        -- ONE table), and that is exactly why it must be here: with the trio holding in
+        -- all five bancos, every mart has the SAME shape and no consumer branches on the banco.
         tabela,
         family,
         -- Which of the summed measures these Gold rows lack, IN the grain: every Gold row
@@ -127,11 +127,11 @@ pam_xwalk as (
         x.agrupamento_nome,
         c.product_code as code
     from pam_codes c
-    -- Junta sem a tabela SIDRA, e aqui isso NÃO é suposição: o PAM é banco de tabela
-    -- única (5457), então um código nunca aparece duas vezes na dim e o join não pode
-    -- fazer fan-out. Nos bancos multi-tabela (PEVS, PPM) o join usa a chave inteira desde
-    -- v1.46.0, quando o id da tabela passou a viajar no fato — antes disso ele era uma
-    -- suposição de verdade, presa por `tests/assert_catalog_join_cannot_fan_out.sql`.
+    -- Joins without the SIDRA table, and here that is NOT an assumption: PAM is a
+    -- single-table banco (5457), so a code never appears twice in the dim and the join
+    -- cannot fan out. In the multi-table bancos (PEVS, PPM) the join uses the whole key
+    -- since v1.46.0, when the table id started to travel in the fact; before that it was
+    -- a real assumption, pinned by `tests/assert_catalog_join_cannot_fan_out.sql`.
     join {{ ref('dim_produto_catalog') }} x
         on x.source = 'pam'
         and c.product_code = x.codigo_produto

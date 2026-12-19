@@ -42,9 +42,9 @@ with comtrade as (
         -- guaranteed in silver_comtrade_flows). The regime filter narrows on it.
         customs_code,
         cmd_code,
-        -- A TABELA no grão, como em todos os bancos. Constante aqui (banco de UMA tabela
-        -- só), e é justamente por isso que precisa estar: com o trio valendo nos cinco, a
-        -- mart tem a MESMA forma em todos e o consumidor não ramifica por banco.
+        -- `tabela` is in the grain, as in every banco. It is constant here (a banco with
+        -- ONE table), and that is exactly why it must be here: with the trio holding in
+        -- all five bancos, every mart has the SAME shape and no consumer branches on the banco.
         tabela,
         reporter_code,
         partner_code,
@@ -189,8 +189,8 @@ select
 from comtrade ct
 left join {{ ref('gold_produto_agrupamento') }} x
     on x.source = 'comtrade' and x.code = ct.cmd_code
-    -- O TRIO no join: sem a tabela, um código presente nas duas tabelas de um banco
-    -- casaria DUAS linhas do agrupamento e o LEFT JOIN dobraria as somas.
+    -- The TRIO in the join: without the table, a code present in both tables of a banco
+    -- would match TWO bridge rows and the LEFT JOIN would double the sums.
     and x.tabela = ct.tabela
 -- Edit-driven market-nature (current classification per customs procedure × flow). GUARDED
 -- behind enable_curation: only ref() the gated dim_flow_market_scd2 when curation is on, so a

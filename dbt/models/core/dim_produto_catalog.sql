@@ -48,12 +48,12 @@ with log as (
         edited_by,
         edited_at,
         change_id,
-        -- Parte da identidade do produto (banco + TABELA + código): PEVS e PPM unem duas
-        -- tabelas SIDRA sob um token só. Precisa chegar até aqui porque o latest-wins
-        -- particiona por ela — ver o macro chave_produto.
-        -- Padrão do banco quando o log histórico não traz tabela (comex/comtrade/pam
-        -- nasceram sem ela). ÚNICO ponto do projeto que trata a ausência; daqui para
-        -- baixo o trio é NÃO-NULO em todas as camadas.
+        -- Part of the produto identity (banco + TABELA + code): PEVS and PPM each join
+        -- two SIDRA tables under one token. It has to reach this point because the
+        -- latest-wins partitions by it; see the chave_produto macro.
+        -- The banco's default when the historical log carries no table (comex/comtrade/pam
+        -- were born without one). The ONLY place in the project that handles the absence;
+        -- from here down the trio is NOT NULL in every layer.
         {{ tabela_com_padrao('tabela', 'banco') }} as tabela
     from {{ source('research_inputs', 'produto_catalog_log') }}
 

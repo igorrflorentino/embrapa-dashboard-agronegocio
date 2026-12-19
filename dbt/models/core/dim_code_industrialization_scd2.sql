@@ -35,8 +35,8 @@
 -- universe — an unclassified code surfaces as "a classificar" (the dynamic worklist).
 -- That reader matches on the pair, not on the whole (source, code, tabela).
 --
--- Grain: one row per (source, code, tabela, version). A tabela entra na chave
--- porque PEVS e PPM unem duas tabelas SIDRA sob um token de fonte só.
+-- Grain: one row per (source, code, tabela, version). `tabela` is in the key
+-- because PEVS and PPM each join two SIDRA tables under one source token.
 -- ────────────────────────────────────────────────────────────────────────────
 
 with log as (
@@ -49,12 +49,12 @@ with log as (
         edited_by,
         edited_at,
         change_id,
-        -- Parte da identidade do produto (banco/source + TABELA + código): PPM e PEVS
-        -- unem duas tabelas SIDRA sob um token só. Precisa vir até aqui porque a window
-        -- de versionamento particiona por ela.
-        -- Padrão do banco quando o log histórico não traz tabela (comex/comtrade/pam
-        -- nasceram sem ela). ÚNICO ponto do projeto que trata a ausência; daqui para
-        -- baixo o trio é NÃO-NULO em todas as camadas.
+        -- Part of the produto identity (banco/source + TABELA + code): PPM and PEVS
+        -- each join two SIDRA tables under one token. It has to reach this point
+        -- because the versioning window partitions by it.
+        -- The banco's default when the historical log carries no table (comex/comtrade/pam
+        -- were born without one). The ONLY place in the project that handles the absence;
+        -- from here down the trio is NOT NULL in every layer.
         {{ tabela_com_padrao('tabela', 'source') }} as tabela
     from {{ source('research_inputs', 'code_industrialization_log') }}
 
@@ -82,7 +82,7 @@ versioned as (
 select
     source,
     code,
-    -- Ver dim_produto_catalog: parte da identidade do produto.
+    -- See dim_produto_catalog: part of the produto identity.
     tabela,
     version,
     industrialization_level,

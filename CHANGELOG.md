@@ -9,20 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ## [1.108.58] - 2026-12-18
 
-**A ponte entre bancos (`gold_produto_agrupamento`) e as dimensões do core que leem a curadoria
-passam a se descrever pelo trio (banco, tabela, código), e a coluna `tabela` ganha `not_null` em
-oito tabelas: as seis do Gold que a têm na chave, o catálogo (`dim_produto_catalog`) e a
-classificação por nível de industrialização (`dim_code_industrialization_scd2`).** A descrição da
-ponte ainda dizia "exact (source, code) → commodity" e "PEVS / COMEX / COMTRADE". Ficou para trás
-duas vezes: na v1.24.18 (2026-08-20), quando a PAM e o PPM entraram na ponte, e na v1.47.0
-(2026-08-30), quando a identidade do produto virou o trio (banco, tabela, código) e `tabela` entrou
-na chave da ponte. A coluna nem estava declarada no `_gold.yml`: não tinha descrição (o BigQuery a
-mostrava vazia) nem `not_null`. Nas cinco tabelas de fatos ela tem descrição desde a v1.95.4, mas
-também nenhum `not_null`. No core, a v1.47.0 anunciou o `not_null` sobre `tabela` "nas dims", mas,
-das três que têm `tabela` na chave, só a de visibilidade o recebeu: no catálogo e na classificação,
-a coluna nem estava declarada. Nenhum número muda. Fora dos comentários, o SQL compilado é o mesmo
-do `main`: o PR só mexe em descrições e testes, como mostra a impressão digital do build. E o build
-de dev da ponte bate linha a linha com a tabela de produção.
+**Todo modelo do dbt passa a declarar o próprio grão, nas quatro camadas (Silver, core, Gold e
+Serving): cada coluna da chave tem descrição e `not_null`, e a descrição do modelo nomeia a chave
+inteira. A ponte entre bancos (`gold_produto_agrupamento`) e as dimensões do core que leem a
+curadoria passam a se descrever pelo trio (banco, tabela, código), e a coluna `tabela` ganha
+`not_null` nas 18 tabelas que a têm na chave e ainda não o tinham: seis do Gold, duas do core,
+quatro do Silver e seis tabelas pré-agregadas.** A descrição da ponte ainda dizia "exact (source,
+code) → commodity" e "PEVS / COMEX / COMTRADE". Ficou para trás duas vezes: na v1.24.18
+(2026-08-20), quando a PAM e o PPM entraram na ponte, e na v1.47.0 (2026-08-30), quando a
+identidade do produto virou o trio (banco, tabela, código) e `tabela` entrou na chave da ponte. A
+coluna nem estava declarada no `_gold.yml`: não tinha descrição (o BigQuery a mostrava vazia) nem
+`not_null`. Nas cinco tabelas de fatos ela tem descrição desde a v1.95.4, mas também nenhum
+`not_null`. No core, a v1.47.0 anunciou o `not_null` sobre `tabela` "nas dims", mas, das três que
+têm `tabela` na chave, só a de visibilidade o recebeu: no catálogo e na classificação, a coluna nem
+estava declarada. No Silver e no Serving, ela não estava declarada em nenhuma das dez tabelas que a
+têm na chave. Nenhum número muda. Fora dos comentários, o SQL compilado é o mesmo do `main`: o PR
+só mexe em descrições e testes, como mostra a impressão digital do build. E o build de dev da ponte
+bate linha a linha com a tabela de produção.
 
 ### Corrigido (documentação do Gold no dbt, que o BigQuery e o Looker Studio exibem)
 - **`gold_produto_agrupamento`, a ponte entre bancos:**
@@ -121,7 +124,61 @@ de dev da ponte bate linha a linha com a tabela de produção.
     Na malha, só um dos 5.571 municípios está sem eles: Boa Esperança do Norte (MT, 5101837),
     criado depois que a divisão de 2017 substituiu a clássica.
 
-### Corrigido (comentários de SQL, sem efeito no build)
+### Corrigido (documentação do Silver e do Serving no dbt, que o BigQuery e o Looker Studio exibem)
+- **O grão de cada modelo, declarado e descrito.** O teste que já valia para o Gold e o core (ver
+  Testes), estendido às duas camadas, acusava 191 achados na cabeça anterior do PR:
+  - 38 colunas do grão sem `not_null`, 36 delas nem declaradas. No Silver:
+    - `city_code`, `tabela` e `unit_of_measure` nas quatro tabelas do IBGE;
+    - `series_code` no câmbio do BCB;
+    - país, UF, via de transporte, unidade da Receita e unidade estatística no COMEX, e o
+      `reference_month`, declarado sem `not_null`;
+    - `customs_code` no COMTRADE, também declarado sem ele.
+
+    No Serving:
+    - o código do produto e `tabela` nas três tabelas pré-agregadas do IBGE;
+    - `tabela`, UF, país e família no COMEX anual;
+    - ano, direção, NCM, `tabela` e UF na sazonalidade do COMEX;
+    - `tabela`, país declarante e país parceiro no COMTRADE.
+
+    Cada uma ganha `not_null` só depois de medir zero nulos na produção: os 43 testes novos rodaram
+    sobre as tabelas de produção em 18/12 e passaram;
+  - 72 colunas do grão sem descrição (38 no Silver e 34 no Serving). Agora todas dizem de onde vem o
+    valor e que valores ele toma, medidos na produção em 18/12. A UF do COMEX, por exemplo, traz,
+    além das 27 UFs, quatro códigos especiais do MDIC que não são UF (ND, ZN, MN e RE);
+  - 16 descrições de modelo que não nomeavam o grão inteiro (9 no Silver e 7 no Serving). As do
+    Silver da PAM e do PPM diziam "one row per (year, city, product, variable)", sem `tabela` e sem
+    a unidade, pela qual a deduplicação também particiona; as do PEVS e da silvicultura nem falavam
+    do grão;
+  - as duas views de série, `silver_inflation` e `silver_currency`, não declaravam grão. Cada uma
+    ganha um teste de unicidade sobre (`series_code`, `reference_date`) e o `not_null` das duas
+    colunas. Na `silver_inflation`, a união dos índices brasileiros com os estrangeiros, cada metade
+    já é única: só a união podia repetir uma chave, se um código de série aparecesse nas duas;
+  - duas colunas declaradas duas vezes: `ncm_code` no Silver do COMEX e `cmd_code` no do COMTRADE.
+    O dbt guarda só a última declaração de uma coluna, e a descrição estava na primeira: no BigQuery
+    de produção, as duas estão sem descrição (lido em 18/12). Agora cada uma é declarada uma vez,
+    com a descrição e o teste juntos.
+- **Descrições desatualizadas no `_serving.yml`, medidas na produção:**
+  - PAM, `family`: dizia "sempre 'massa'/t". O abacaxi e o coco-da-baía são contados em mil frutos
+    (v1.100.0) e ficam na família `contagem` (un); os outros 12 produtos, em `massa` (t);
+  - PAM, a tabela: dizia que área e rendimento eram uma expansão planejada. A tabela já carrega as
+    áreas e alimenta a perspectiva de produtividade, que divide a quantidade pela área colhida; o
+    rendimento ela não carrega, porque uma razão não se soma;
+  - PPM, `family`: faltava o casulo do bicho-da-seda, que também é massa, como já diz o Gold;
+  - COMTRADE, `customs_code`: apresentava a coluna como um eixo de filtro por regime, como se
+    houvesse vários. Desde a v1.13.0 ela vale sempre C00, e o filtro opcional do BFF só tem esse
+    valor para escolher;
+  - COMTRADE, `market_nature`: dizia que a coluna fica nula porque o `enable_curation` vem
+    desligado. Ele está ligado no `dbt_project.yml`, e a coluna é nula nas 2.550.655 linhas porque a
+    tabela só guarda o C00, e as 25 classificações vigentes nomeiam regimes específicos (medido em
+    18/12);
+  - as três tabelas pré-agregadas do IBGE: a lista das colunas corrigidas pela inflação não citava
+    as dos índices estrangeiros (`val_real_cpi_usd` e `val_real_hicp_eur`), que elas carregam desde
+    a v1.82.0;
+  - PEVS: o `agrupamento_id` vinha "do crosswalk", o seed retirado; vem da ponte;
+  - `serving_quality_by_source`, `source`: não tinha descrição. É o id do banco, como no
+    `gold_source_metadata`, e não a sigla curta da fonte que o catálogo usa.
+
+### Corrigido (comentários de SQL e de YAML, sem efeito no build)
 - `gold_produto_agrupamento.sql`: o cabeçalho cita os cinco bancos e o trio. Os trechos em
   português passam para o inglês.
 - `serving_pam_annual.sql` e `serving_ppm_annual.sql`: diziam que a ponte nunca emite linhas da PAM e
@@ -135,16 +192,40 @@ de dev da ponte bate linha a linha com a tabela de produção.
   - registram que o `dbt_project.yml` liga `enable_curation`;
   - dão a escala de industrialização em 8 níveis;
   - anotam que o leitor do painel para a industrialização ainda casa pelo par (relatado abaixo).
-- **Prova de que não mudam o build:** a impressão digital do build (`scripts/dbt_build_fingerprint.py`,
-  sobre a mesma compilação de produção que o CI faz) foi calculada em três pontos:
-  - na cabeça anterior do PR: `a6c4aeeeb3eda1a4`;
-  - só com o `_core.yml` deste PR: `d6750db81bf76d13`. Mudam 9 partes: os 7 modelos do core, cujas
-    descrições mudaram, e os 2 testes novos;
-  - com o `_core.yml` e os comentários de SQL: o mesmo `d6750db81bf76d13` (`compare`: idêntica, 493
-    partes). Medida de novo na árvore final, que dá o mesmo valor.
+- **Comentários em português passam para o inglês**, como pede a regra de idioma do projeto (o texto
+  lido só pela equipe é escrito em inglês), em 19 arquivos:
+  - os de `serving_pam_annual.sql`, `serving_ppm_annual.sql` e dos testes de unidade do `_gold.yml`,
+    pedidos na revisão;
+  - os que a segunda rodada deixou nos arquivos que ela mesma editou: três SQL do core da curadoria,
+    `gold_comtrade_flows.sql` e `silver_ibge_silvicultura.sql`;
+  - os vizinhos, nos SQL do Silver e do Serving que o PR toca e num comentário do `_serving.yml`.
 
-  Nenhum modelo do Gold, do Serving ou do Silver aparece entre as partes que mudam, embora cinco
-  arquivos SQL deles tenham comentários editados.
+  Ficam em português só os dados citados: nomes próprios, rótulos da SIDRA ("Açaí - fruto",
+  "Cabeças") e uma frase da tela entre aspas.
+- **Dois comentários diziam algo que deixou de valer:**
+  - `silver_ibge_ppm.sql`: `measure_kind` é derivado da tabela no select final deste modelo, e não
+    "lá na Gold", que só o carrega. E "cinco telas" virou "as telas", porque o número não foi
+    conferido;
+  - `_gold.yml`, o teste de unidade do curinga da visibilidade: dizia que `tabela` é opcional numa
+    entrada do PEVS. Desde a v1.47.0, o `not_null` da dim reprova o build numa linha do PEVS ou do
+    PPM sem tabela, e o curinga fica como defesa.
+- **Prova de que os comentários não mudam o build:** a impressão digital do build
+  (`scripts/dbt_build_fingerprint.py`, sobre a mesma compilação de produção que o CI faz) foi
+  calculada nas três rodadas:
+  - na primeira cabeça do PR (`30aff760`): `a6c4aeeeb3eda1a4`;
+  - só com o `_core.yml` da segunda rodada: `d6750db81bf76d13`. Mudam 9 partes: os 7 modelos do
+    core, cujas descrições mudaram, e os 2 testes novos;
+  - com o `_core.yml` e os comentários de SQL da segunda rodada, na cabeça `dca16b90`: o mesmo
+    `d6750db81bf76d13` (`compare`: idêntica, 493 partes);
+  - com os comentários traduzidos na terceira rodada, sobre `dca16b90`: o mesmo
+    `d6750db81bf76d13`;
+  - na árvore final, com o YAML novo do Silver e do Serving: `3b2c712f24a53fb8`, 536 partes. Mudam
+    62: os 43 testes novos e 19 modelos (11 do Silver e 8 do Serving). Nos 19, mudam só descrições
+    e declarações de coluna: o SQL compilado e a configuração são idênticos, conferidos modelo a
+    modelo.
+
+  Os SQL também foram comparados sem os comentários, arquivo a arquivo: os 17 que esta rodada edita
+  são idênticos aos de `dca16b90` fora deles.
 
 ### Corrigido (documentação técnica)
 - `ARCHITECTURE.md`:
@@ -154,49 +235,63 @@ de dev da ponte bate linha a linha com a tabela de produção.
   - o "~6×" entre as metades, que não medi, virou "várias vezes";
   - o parágrafo da curadoria dizia "por (source, code)" e que o `enable_curation` vinha desligado;
   - o mesmo parágrafo dizia que o tipo de mercado não tinha view de vigência, mas o leitor
-    (`fetch_current_flow_market`) lê a `dim_flow_market_scd2`.
+    (`fetch_current_flow_market`) lê a `dim_flow_market_scd2`;
+  - a tabela dos grãos das tabelas pré-agregadas ganha `tabela` nas seis, a família no COMEX anual
+    e a aduana (`customs_code`) no COMTRADE, como no `_serving.yml`.
 - `docs/frontend_data_contract.md`:
   - a tabela da §1 ganha `tabela` nos grãos, a aduana no COMTRADE e a linha do PPM, que faltava;
   - a lista de colunas da §8 ganha `tabela` (e `customs_code` no COMTRADE), as linhas da PAM e do
     PPM e a ponte com `tabela`.
 
 ### Testes
-- pytest, 10 testes em `tests/test_dbt_yml_grain.py`. O arquivo foi criado nesta versão como
-  `tests/test_gold_yml_grain.py`, com 5 testes, e mudou de nome quando passou a cobrir também o
-  core. As mesmas 5 regras valem agora para as duas camadas. Elas leem o YAML de cada camada sem
+- pytest, 24 testes em `tests/test_dbt_yml_grain.py`: 6 regras nas 4 camadas (Silver, core, Gold e
+  Serving). O arquivo foi criado nesta versão como `tests/test_gold_yml_grain.py`, com 5 testes, e
+  mudou de nome quando passou a cobrir também o core. As regras leem o YAML de cada camada sem
   acessar o BigQuery e valem para toda coluna do grão (a chave do teste de unicidade) de todo
   modelo:
-  - todo modelo da camada declara o grão, para as regras abaixo não passarem no vazio;
+  - todo modelo da camada declara o grão, as views incluídas, para as regras abaixo não passarem no
+    vazio;
   - toda coluna do grão está declarada e tem `not_null`;
   - toda coluna do grão tem descrição;
   - a descrição do modelo nomeia toda coluna do grão;
   - se a descrição do modelo enumera os valores aceitos de uma coluna do grão (nomeia dois ou mais),
-    nomeia todos.
-
-  O Silver e o Serving ficam de fora por enquanto, porque têm achados do mesmo tipo (relatados
-  abaixo).
+    nomeia todos. No `serving_comex_seasonality`, ela leu "matrix[year][1..12]" como uma enumeração
+    dos meses 1 e 12; a redação virou "a year × month matrix";
+  - nenhuma coluna é declarada duas vezes, a regra nova desta rodada.
 - Contraprova: cópia do teste numa árvore à parte, com os YAML e os SQL de cada lado:
-  - com os do `main`, 7 dos 10 falham, cada um pelo motivo certo, lido na saída:
-    - Gold: `not_null` 6 (o `tabela` das cinco tabelas de fatos e o da ponte, que nem estava
+  - com os do `main`, 16 dos 24 falham, cada um pelo motivo certo, lido na saída:
+    - Gold, 4: `not_null` 6 (o `tabela` das cinco tabelas de fatos e o da ponte, que nem estava
       declarado), descrição 14 (as 12 colunas da chave das tabelas de fatos, mais `source` e
       `tabela` da ponte), grão na descrição 1 (a ponte não nomeava `tabela`) e enumeração 2 (a ponte
       nomeava 3 das 5 fontes, e a do COMTRADE 4 dos 10 valores de `flow`);
-    - core: `not_null` 2 e descrição 2 (o `tabela` do catálogo e o da classificação, nem
+    - core, 3: `not_null` 2 e descrição 2 (o `tabela` do catálogo e o da classificação, nem
       declarados), grão na descrição 2 (o `dim_date` não nomeava `date_month`, e o catálogo não
-      nomeava `tabela`).
+      nomeava `tabela`);
+    - Silver, 5: grão não declarado nas 2 views, `not_null` 20, descrição 38, grão na descrição 40
+      (em 9 modelos) e 2 colunas declaradas duas vezes;
+    - Serving, 4: `not_null` 18, descrição 34, grão na descrição 36 (em 7 modelos) e enumeração 1
+      (os meses da sazonalidade do COMEX).
 
-    Os 3 que passam fixam o que já valia: os 2 de grão declarado (todo modelo das duas camadas tem
-    um) e o de enumeração do core;
-  - com os da cabeça anterior do PR (`30aff760`): os 3 do core falham, pelos mesmos motivos, e os 7
-    restantes passam;
-  - com os deste PR: os 10 passam.
-- dbt: 8 `not_null` novos, um no `tabela` de cada tabela do Gold e dois no core, e o
-  `accepted_values` do `flow` do COMTRADE trocado de dez valores para dois.
+    Os 8 que passam fixam o que já valia: o grão declarado no Gold, no core e no Serving, a
+    enumeração no core e no Silver e nenhuma coluna duplicada no Gold, no core e no Serving;
+  - com os da cabeça anterior do PR (`dca16b90`): os 9 do Silver e do Serving falham, pelos mesmos
+    motivos, e os 15 restantes passam;
+  - com os deste PR: os 24 passam.
+- dbt: 49 `not_null` novos e 2 testes de unicidade, e o `accepted_values` do `flow` do COMTRADE
+  trocado de dez valores para dois. Dos `not_null`, 6 são do Gold e 2 do core (o `tabela` de cada
+  tabela), 23 do Silver e 18 do Serving. Os 41 do Silver e do Serving são as 38 colunas do grão
+  acima e 3 das duas views de série, que só passaram a ter grão declarado nesta rodada. Os testes de
+  unicidade são os dessas duas views.
 
 ### Validação
 - `dbt parse` sem erro, com o mapa de variáveis da produção. A compilação de produção da árvore
-  final encontra 33 modelos, 390 testes de dados (2 a mais que na cabeça anterior do PR) e 17 testes
-  unitários.
+  final encontra 33 modelos, 433 testes de dados (43 a mais que na cabeça anterior do PR e 51 a mais
+  que no `main`) e 17 testes unitários.
+- Os 43 testes novos da terceira rodada rodaram em dev, com `--defer --favor-state`, sobre as
+  tabelas de produção (`silver.*` e `serving.*`), e passaram em 18/12: nenhuma coluna com
+  `not_null` novo tem nulo, e as duas views de série são únicas no grão. Não rodei build de dev do
+  Silver nem do Serving: as descrições só chegam ao BigQuery pelo build do merge, e o `dbt parse` e
+  o teste estrutural bastam para conferi-las.
 - Build de dev da ponte, com `--defer --favor-state` sobre o estado da produção e o mapa único
   `--vars '{enable_curation: true, enable_foreign_inflation: true}'`: a tabela e os 7 testes dela
   passaram, o `not_null` novo incluído. A tabela de dev leu as tabelas de produção (`gold.*`) e bate
@@ -217,10 +312,10 @@ de dev da ponte bate linha a linha com a tabela de produção.
 - `test_no_persisted_description_names_a_month` passa: nenhuma das sete colunas da base de preços
   foi tocada. A data que entrou (o escopo do comércio "em 2026-12-18") é fixa no texto, não
   calculada no build, então não muda a impressão digital a cada dado novo.
-- SQLFluff como no CI (`sqlfluff lint models`, de `dbt/`): limpo, nas duas rodadas.
-- `ruff check` e `ruff format --check` limpos. pytest: 2.946 passando (15 pulados no Windows, que
-  só rodam no Linux), cobertura de 99,36%. A lista de testes vai de 2.951 no `main` para 2.961: os
-  10 a mais são todos do arquivo novo, e nenhum some.
+- SQLFluff como no CI (`sqlfluff lint models`, de `dbt/`): limpo, nas três rodadas.
+- `ruff check` e `ruff format --check` limpos. pytest: 2.960 passando (15 pulados no Windows, que
+  só rodam no Linux), cobertura de 99,36%. A lista de testes vai de 2.951 no `main` para 2.975: os
+  24 a mais são todos do arquivo novo, e nenhum some.
 
 ### Custo (BigQuery)
 - **Primeira rodada, 871 MiB:**
@@ -241,7 +336,30 @@ de dev da ponte bate linha a linha com a tabela de produção.
     batem com o `run_results.json`;
   - as 4 compilações da impressão digital e o SQLFluff: 0 byte. Cada compilação roda uma consulta,
     a do calendário do `dim_date`, que não fatura.
-- Total do PR: 1.573 MiB.
+- **Terceira rodada, 130 MiB:**
+  - só leitura na produção: 4 consultas de medição, 90 MiB. O Silver do COMEX custou 20 MiB; as
+    séries de câmbio e de inflação, 30 MiB; a tabela pré-agregada do COMEX, 10 MiB; as famílias das
+    três tabelas pré-agregadas do IBGE, 30 MiB;
+  - os 43 testes novos sobre as tabelas de produção: 40 MiB. Os 41 `not_null` processaram 0 byte,
+    sem cache. A unicidade da `silver_inflation` custou 20 MiB, a da `silver_currency` 10 MiB, e o
+    gancho do fim do build 10 MiB;
+  - as compilações, as leituras de descrições gravadas (só metadados), o SQLFluff e as listagens de
+    jobs: 0 byte. Toda a janela da rodada (18/12, das 21:30 às 23:45, horário de Brasília) tem 89
+    jobs no projeto, e eles somam os mesmos 130,0 MiB.
+- Total do PR: 1.703 MiB.
+- **O que os testes novos acrescentam a cada build de produção: 60 MiB.**
+  - Os dois testes de unicidade nas views de série custam 30 MiB. O BigQuery cobra no mínimo 10 MiB
+    por tabela lida, e a `silver_inflation` lê duas.
+  - Os `not_null` novos da ponte e das duas dims do core custam 10 MiB cada, como os outros
+    `not_null` dessas tabelas no build de 17/12: leem poucos KB, e o BigQuery cobra o mínimo.
+  - Os outros 46 `not_null` (5 nas tabelas de fatos e 41 no Silver e no Serving) processam 0 byte,
+    como os 51 `not_null` das tabelas de fatos e os 42 do Silver no build de 17/12.
+  - O `accepted_values` do `flow` do COMTRADE só troca a lista de valores do teste que já existia,
+    que custou 17 MiB nesse build.
+
+  Em tempo, os 43 testes desta rodada somaram 99 s de execução, rodando 4 consultas em paralelo; o
+  build de produção roda 8, e deve levar cerca de 12 s a mais. Essa é uma estimativa, que não medi
+  num build.
 - **O merge dispara o build de produção** (gatilho de push em `dbt/**`): as descrições fazem parte
   da impressão digital do build (v1.97.0), e é esse build que as grava no BigQuery. Medido nos dois
   builds mais recentes (15/12 e 17/12): cerca de 23,6 GiB cada. Leva tag: como na v1.95.4, as
@@ -262,10 +380,11 @@ de dev da ponte bate linha a linha com a tabela de produção.
     'pevs', quando ele pede 'pevs' e 'pam'.
 - O CLAUDE.md ainda diz que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas do Gold (medido
   em 30/08). A view está vazia (medido em 18/12). Editar o CLAUDE.md pede o aval do Igor.
-- O YAML do Silver e o do Serving têm achados do mesmo tipo:
-  - 38 colunas do grão não declaradas ou sem `not_null` (20 no Silver e 18 no Serving; 36 não
-    declaradas e 2 declaradas sem `not_null`);
-  - 16 descrições de modelo que não nomeiam o grão inteiro (9 e 7).
+- `docs/gold_data_model.md` (linhas 212 a 217) tem a mesma tabela de grãos das tabelas
+  pré-agregadas que este PR corrige no `ARCHITECTURE.md`, com a mesma falta: sem `tabela` nas seis,
+  sem a família no COMEX anual e sem a aduana no COMTRADE.
+- Comentários em português nos arquivos que este PR não toca: os SQL do Gold do PEVS, do PPM, do
+  COMEX e da PAM, seis macros e seis testes de dados.
 
 ---
 

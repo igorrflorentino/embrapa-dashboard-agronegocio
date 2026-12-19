@@ -87,8 +87,8 @@ base_flows as (
         reporter_code,
         partner_code,
         cmd_code,
-        -- A TABELA no grão da CTE base, vinda do Silver — o trio atravessa o Gold
-        -- inteiro em vez de ser reconstituído no select final.
+        -- `tabela` in the base CTE's grain, carried from Silver: the trio crosses the
+        -- whole Gold model instead of being rebuilt in the final select.
         tabela,
         any_value(hs_chapter)                     as hs_chapter,
         -- The unit fields are picked together from the group's dominant-quantity
@@ -153,7 +153,7 @@ enriched as (
             then (b.primary_value_usd * fy.brl_per_usd_avg)
                 * safe_divide(il.igpdi_current, iy.igpdi_year_avg) end                        as val_real_igpdi_brl,
 
-        -- ── Correção no PRÓPRIO nível de preços da moeda ────────────────────────
+        -- ── Correction by the currency's OWN price level ─────────────────────────
         -- The source value here IS US$ — a customs declaration, not a conversion — so
         -- correcting it by US inflation is the one reading of "real dollars" that never
         -- touches an exchange rate at all. Every val_real_*_usd above is the same value
@@ -182,9 +182,9 @@ enriched as (
 )
 
 select
-    -- A TABELA da fonte, carregada do Silver (que a carimba). Fecha o trio
-    -- `(banco, tabela, código)` neste banco de uma tabela só — a simetria é o ponto:
-    -- com o trio valendo nos cinco, nenhum consumidor ramifica por banco.
+    -- The source's table, carried from Silver (which stamps it). It closes the trio
+    -- `(banco, tabela, código)` in this single-table banco, and the symmetry is the
+    -- point: with the trio holding in all five bancos, no consumer branches on the banco.
     tabela,
     -- ── Time ─────────────────────────────────────────────────────────────────
     reference_year,

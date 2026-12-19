@@ -411,12 +411,12 @@ materialized pre-aggregation, partitioned by year and clustered by the filters.
 
 | Mart (`serving`) | Grain | Feeds |
 |---|---|---|
-| `serving_pevs_annual` | year × UF × produto × família × `absent_measures` | overviewTS · productTS · ufData (PEVS) |
-| `serving_pam_annual` | year × UF × produto × família × `absent_measures` | overview · produtividade (área × rendimento) (PAM) |
-| `serving_ppm_annual` | year × UF × produto × família × `absent_measures` (measure_kind stock\|flow) | overview · Rebanho (PPM herd + animal production) |
-| `serving_comex_annual` | year × flow × NCM × UF × country × `absent_measures` | overview · produto · UF · partner · flow (COMEX) |
-| `serving_comex_seasonality` | year × month × flow × NCM × UF × `absent_measures` | monthlyData / sazonalidade (dual-metric value\|weight) |
-| `serving_comtrade_annual` | year × flow × cmd × reporter × partner × `absent_measures` | partner · flow · market-share (COMTRADE) |
+| `serving_pevs_annual` | year × UF × produto × `tabela` × família × `absent_measures` | overviewTS · productTS · ufData (PEVS) |
+| `serving_pam_annual` | year × UF × produto × `tabela` × família × `absent_measures` | overview · produtividade (área × rendimento) (PAM) |
+| `serving_ppm_annual` | year × UF × produto × `tabela` × família × `absent_measures` (measure_kind stock\|flow) | overview · Rebanho (PPM herd + animal production) |
+| `serving_comex_annual` | year × flow × NCM × `tabela` × UF × country × família × `absent_measures` | overview · produto · UF · partner · flow (COMEX) |
+| `serving_comex_seasonality` | year × month × flow × NCM × `tabela` × UF × `absent_measures` | monthlyData / sazonalidade (dual-metric value\|weight) |
+| `serving_comtrade_annual` | year × flow × `customs_code` × cmd × `tabela` × reporter × partner × `absent_measures` | partner · flow · market-share (COMTRADE) |
 | `serving_quality_by_source` | source × data_quality_flag | quality donut |
 | `serving_quality_history` | build × source × data_quality_flag | not read by the BFF — append-only history the `doctor` `quality-drift` check compares builds against (`full_refresh=false`) |
 

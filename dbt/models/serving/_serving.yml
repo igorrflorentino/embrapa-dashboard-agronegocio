@@ -3,14 +3,19 @@ version: 2
 models:
   - name: serving_pevs_annual
     description: |
-      Pre-aggregated PEVS mart (Pushdown Computing serving layer). Gold rolled
-      from year×UF×city×product up to year×UF×product×family — the municipality
-      grain dropped — so the dashboard scans MB, not GB. Backs overviewTS /
-      productTS / ufData. Carries the cross-source agrupamento_id (from the crosswalk).
+      Pre-aggregated PEVS mart (Pushdown Computing serving layer). Gold rolled up to
+      one row per (reference_year, state_acronym, product_code, tabela, family,
+      absent_measures) — the municipality grain dropped — so the dashboard scans MB,
+      not GB. tabela keeps the two halves of PEVS apart (289 extraction, 291
+      silviculture); absent_measures keeps apart the Gold rows that disagree on which
+      measures they carry. Backs overviewTS / productTS / ufData. Carries the
+      cross-source agrupamento_id (from gold_produto_agrupamento).
       Monetary measures: nominal + real IPCA in all three currencies (BRL/USD/EUR);
-      real IGP-M / IGP-DI in BRL and EUR only. The IGP-M/IGP-DI × USD combos are
-      deliberately NOT materialized — the serving allowlist (sql.ALLOWED_VALUE_COLUMNS)
-      omits them, so the BFF can never SELECT them.
+      real IGP-M / IGP-DI in BRL and EUR only; and the own-currency deflators
+      val_real_cpi_usd (US CPI-U) and val_real_hicp_eur (euro-area HICP), as in the
+      trade marts. The IGP-M/IGP-DI × USD combos are deliberately NOT materialized —
+      the serving allowlist (sql.ALLOWED_VALUE_COLUMNS) omits them, so the BFF can
+      never SELECT them.
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -23,8 +28,16 @@ models:
               - absent_measures
     columns:
       - name: reference_year
+        description: "Survey year (Gold's reference_year)."
         tests: [not_null]
       - name: state_acronym
+        description: "UF of the municípios summed into the row (Gold's state_acronym)."
+        tests: [not_null]
+      - name: product_code
+        description: "SIDRA product code: classification 193 in table 289, 194 in table 291. It names a produto only together with tabela."
+        tests: [not_null]
+      - name: tabela
+        description: "SIDRA table of the row: '289' (extração vegetal, native forest) or '291' (silvicultura, planted forest). In the grain so the two halves never sum into one row."
         tests: [not_null]
       - name: region_abbrev
         description: "From dim_geo_br (N/NE/CO/SE/S)."
@@ -56,11 +69,14 @@ models:
       Pre-aggregated PAM mart (Pushdown Computing serving layer). COLUMN-IDENTICAL
       to serving_pevs_annual (plus area_planted_ha / area_harvested_ha extras), so
       the source-parameterized gateway readers serve PAM with no per-source SQL.
-      Gold rolled from year×UF×city×product up to year×UF×product×family. Backs
-      overviewTS / productTS / ufData for the ibge_pam banco (quantity + value
-      today; área/rendimento are a planned expansion off the same Gold). Monetary
-      measures: nominal + real IPCA in all three currencies (BRL/USD/EUR); real
-      IGP-M / IGP-DI in BRL and EUR only. The IGP-M/IGP-DI × USD combos are
+      Gold rolled up to one row per (reference_year, state_acronym, product_code,
+      tabela, family, absent_measures), the município grain dropped. Backs
+      overviewTS / productTS / ufData for the ibge_pam banco, and the productivity
+      view, which reads the summed areas and divides quantity by harvested area itself
+      (serving/sql.productivity): the mart carries no yield, since a ratio does not sum.
+      Monetary measures: nominal + real IPCA in all three currencies (BRL/USD/EUR); real
+      IGP-M / IGP-DI in BRL and EUR only; and the own-currency deflators
+      val_real_cpi_usd and val_real_hicp_eur. The IGP-M/IGP-DI × USD combos are
       deliberately NOT materialized — the serving allowlist (sql.ALLOWED_VALUE_COLUMNS)
       omits them, so the BFF can never SELECT them.
     tests:
@@ -75,11 +91,19 @@ models:
               - absent_measures
     columns:
       - name: reference_year
+        description: "Survey year (Gold's reference_year)."
         tests: [not_null]
       - name: state_acronym
+        description: "UF of the municípios summed into the row (Gold's state_acronym)."
+        tests: [not_null]
+      - name: product_code
+        description: "SIDRA classification-782 crop code (e.g. 40124 = Soja)."
+        tests: [not_null]
+      - name: tabela
+        description: "'5457', PAM's only SIDRA table, carried for the symmetry of the identity (banco, tabela, código)."
         tests: [not_null]
       - name: family
-        description: "Physical-unit family (always 'massa'/t for the lean crops)."
+        description: "Physical-unit family: 'contagem'/un for the crops IBGE counts in mil frutos (seed pam_count_unit_products: abacaxi and coco-da-baía), 'massa'/t for every other crop."
         tests: [not_null]
       - name: area_harvested_ha
         description: "Área colhida summed across cities (additive). Yield is NOT carried (a ratio is not summable)."
@@ -107,10 +131,13 @@ models:
       COLUMN-SHAPED like serving_pevs_annual (NO área/yield — livestock), plus a
       measure_kind discriminator (stock herd headcount vs flow animal production),
       so the source-parameterized gateway readers serve PPM with no per-source SQL.
-      Gold rolled from year×UF×city×product up to year×UF×product×family — family in
-      the grain so qty is summed WITHIN a family only (PPM spans contagem/volume/massa).
+      Gold rolled up to one row per (reference_year, state_acronym, product_code,
+      tabela, family, absent_measures), the município grain dropped — tabela keeps a
+      herd (3939) apart from an animal product (74), and family is in the grain so qty
+      is summed WITHIN a family only (PPM spans contagem/volume/massa).
       Backs overviewTS / productTS / ufData for the ibge_ppm banco. Same monetary
-      matrix as PEVS/PAM (nominal + real IPCA in BRL/USD/EUR; IGP-M/IGP-DI in BRL/EUR).
+      matrix as PEVS/PAM (nominal + real IPCA in BRL/USD/EUR; IGP-M/IGP-DI in BRL/EUR;
+      val_real_cpi_usd and val_real_hicp_eur).
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -123,11 +150,19 @@ models:
               - absent_measures
     columns:
       - name: reference_year
+        description: "Survey year (Gold's reference_year)."
         tests: [not_null]
       - name: state_acronym
+        description: "UF of the municípios summed into the row (Gold's state_acronym)."
+        tests: [not_null]
+      - name: product_code
+        description: "SIDRA herd code (c79, e.g. 2670 = Bovino) or animal-product code (c80, e.g. 2682 = Leite). It names a produto only together with tabela."
+        tests: [not_null]
+      - name: tabela
+        description: "SIDRA table of the row: '3939' (efetivo dos rebanhos, herd heads) or '74' (produção de origem animal). measure_kind follows from it (silver_ibge_ppm derives it from the table)."
         tests: [not_null]
       - name: family
-        description: "Physical-unit family (contagem for herd/eggs, volume for milk, massa for honey/wool)."
+        description: "Physical-unit family: contagem for herds and eggs, volume for milk, massa for honey, wool and silkworm cocoons."
         tests: [not_null]
       - name: measure_kind
         description: "'stock' (herd headcount) vs 'flow' (animal production)."
@@ -157,7 +192,8 @@ models:
   - name: serving_comex_annual
     description: |
       Pre-aggregated COMEX mart, annual. Month and transport route (via)
-      collapsed out of the Gold grain down to year×flow×NCM×UF×country. Backs
+      collapsed out of the Gold grain: one row per (reference_year, flow, ncm_code,
+      tabela, state_acronym, country_code, family, absent_measures). Backs
       overviewTS / productTS / ufData / partnerData / flowData. Raw US$/kg
       magnitudes (the BFF scales to display units). Monetary measures: the REAL
       year-FX / deflated values Gold computes — nominal + real IPCA in all three
@@ -192,10 +228,25 @@ models:
               - absent_measures
     columns:
       - name: reference_year
+        description: "Year of the record (Gold's reference_year). The latest year covers only the months published so far."
         tests: [not_null]
       - name: flow
+        description: "Direction of the trade, from Brazil's side: export or import."
         tests: [not_null]
       - name: ncm_code
+        description: "8-digit NCM of a cataloged produto, normalized to the current code (Gold's ncm_code)."
+        tests: [not_null]
+      - name: tabela
+        description: "'ncm', the project-chosen table id of COMEX (not SIDRA), carried for the symmetry of the identity (banco, tabela, código)."
+        tests: [not_null]
+      - name: state_acronym
+        description: "UF of the NCM (SG_UF_NCM). May be one of MDIC's special non-UF codes (ND, ZN, …), which dim_geo_br does not know."
+        tests: [not_null]
+      - name: country_code
+        description: "MDIC numeric country code (CO_PAIS)."
+        tests: [not_null]
+      - name: family
+        description: "Physical-unit family of qty_native. In the grain, so a rare NCM whose rows span two families splits into one row per family instead of summing across them."
         tests: [not_null]
       - name: ipca_base_month
         description: "Price base of val_real_ipca_* — the IPCA's latest month when Gold was built (Gold's ipca_base_month, lifted with max(); constant). The BFF reads it in the same SELECT that sums the value it dates."
@@ -217,8 +268,11 @@ models:
 
   - name: serving_comex_seasonality
     description: |
-      Monthly COMEX mart — the only serving mart that keeps reference_month.
-      Backs the seasonality view (matrix[year][1..12], monthlyAvg). `state_acronym`
+      Monthly COMEX mart — the only serving mart that keeps reference_month. One row
+      per (reference_year, reference_month, flow, ncm_code, tabela, state_acronym,
+      absent_measures): country and transport route are summed away, and family has no
+      place in the key because the only quantity carried is net_weight_kg. Backs the
+      seasonality view (a year × month matrix, monthlyAvg). `state_acronym`
       is KEPT in the grain so the seasonal profile can be narrowed to one origin UF
       (P6 per-UF scoping). Joined to dim_date for the pt-BR month label. Monetary
       measures: the same currency matrix as serving_comex_annual (val_yearfx_{brl,usd,eur}
@@ -245,7 +299,11 @@ models:
               - state_acronym
               - absent_measures
     columns:
+      - name: reference_year
+        description: "Year of the record (Gold's reference_year)."
+        tests: [not_null]
       - name: reference_month
+        description: "Month of the record, 1–12 (Gold's reference_month). The latest year has only the months published so far."
         tests:
           - not_null
           - accepted_values:
@@ -253,6 +311,18 @@ models:
                 values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
                 # INT64 column: compare numerically, not as quoted strings.
                 quote: false
+      - name: flow
+        description: "Direction of the trade, from Brazil's side: export or import."
+        tests: [not_null]
+      - name: ncm_code
+        description: "8-digit NCM of a cataloged produto, normalized to the current code (Gold's ncm_code)."
+        tests: [not_null]
+      - name: tabela
+        description: "'ncm', the project-chosen table id of COMEX (not SIDRA), carried for the symmetry of the identity (banco, tabela, código)."
+        tests: [not_null]
+      - name: state_acronym
+        description: "UF of the NCM (SG_UF_NCM). May be one of MDIC's special non-UF codes (ND, ZN, …), which dim_geo_br does not know."
+        tests: [not_null]
       - name: month_name_pt
         description: "From dim_date (Janeiro … Dezembro)."
       - name: ipca_base_month
@@ -275,8 +345,9 @@ models:
 
   - name: serving_comtrade_annual
     description: |
-      Pre-aggregated COMTRADE mart (global bilateral). Same grain as Gold —
-      the win is column pruning + clustering + crosswalk conformance. Backs
+      Pre-aggregated COMTRADE mart (global bilateral). Same grain as Gold, one row per
+      (reference_year, flow, customs_code, cmd_code, tabela, reporter_code,
+      partner_code) — the win is column pruning + clustering + crosswalk conformance. Backs
       partnerData / flowData / market-share. world_exp derived by SUM over
       reporters at query time (World partner already dropped in Silver). Monetary
       measures: the REAL year-FX / deflated values Gold computes — nominal + real
@@ -310,23 +381,37 @@ models:
               # them is the stronger test: it fails if a group ever holds two Gold rows.
     columns:
       - name: reference_year
+        description: "Reference year of the annual record (Gold's reference_year, UN refYear)."
         tests: [not_null]
       - name: flow
+        description: "Direction of the trade as the REPORTER declared it: export or import."
         tests: [not_null]
       - name: customs_code
-        description: "UN customs procedure (regime aduaneiro). C00 = total; a reader summing over it gets the bilateral total. Server-side regime filter axis."
+        description: "UN customs procedure (regime aduaneiro). Always C00 (todos os regimes / total) since the totals-only base (v1.13.0), so the BFF's optional regime filter has one value to select and a sum over the column is the bilateral total."
+        tests: [not_null]
+      - name: tabela
+        description: "'hs', the project-chosen table id of COMTRADE (not SIDRA), carried for the symmetry of the identity (banco, tabela, código)."
+        tests: [not_null]
+      - name: reporter_code
+        description: "Reporting country, M49 numeric: the origin of an export, the destination of an import."
+        tests: [not_null]
+      - name: partner_code
+        description: "Partner country, M49 numeric. Never '0' (the World aggregate is dropped in Silver)."
         tests: [not_null]
       - name: market_nature
-        description: "Tipo de mercado (consumo/processamento) — the current classification per (customs_code × flow), edit-driven via dim_flow_market_scd2 (LEFT JOIN, is_current; reverted from the comtrade_market_nature seed, v1.9.0). NULL where the pair is unclassified. Server-side market filter axis + the 'Finalidade econômica' analysis; reflects a matrix edit after the next dbt build."
+        description: "Tipo de mercado (consumo/processamento) — the current classification per (customs_code × flow), edit-driven via dim_flow_market_scd2 (LEFT JOIN, is_current; reverted from the comtrade_market_nature seed, v1.9.0). NULL where the pair is unclassified, which since the totals-only base (v1.13.0) is every row: the mart holds only C00 (all procedures) and the two direction totals, and a classification of a specific procedure can never reach it, so the feature is FROZEN (see dim_flow_market_scd2). Server-side market filter axis + the 'Finalidade econômica' analysis; reflects a matrix edit after the next dbt build."
         tests:
           # Pin the Tipo de Mercado vocabulary — the SAME literal set the SPA filter
           # (_ALLOWED_MARKETS in webapi/routes.py) and the matrix UI (ENRICH_MARKETS) couple on.
-          # NULL passes (accepted_values ignores nulls): the column is NULL under the frozen
-          # default (enable_curation off) and carries a classification only when the feature is on.
+          # NULL passes (accepted_values ignores nulls). enable_curation is on in
+          # dbt_project.yml, and the column is NULL anyway: the totals-only base holds only
+          # C00, and the current classifications all name specific procedures (25 of them,
+          # C01–C09 and C12–C15, measured 2026-12-18; 0 of the 2,550,655 mart rows filled).
           - accepted_values:
               arguments:
                 values: ["consumo", "processamento"]
       - name: cmd_code
+        description: "HS6 code of a cataloged produto, normalized to the current code (Gold's cmd_code)."
         tests: [not_null]
       - name: ipca_base_month
         description: "Price base of val_real_ipca_* — the IPCA's latest month when Gold was built (Gold's ipca_base_month, lifted with max(); constant). The BFF reads it in the same SELECT that sums the value it dates."
@@ -362,6 +447,7 @@ models:
               - data_quality_flag
     columns:
       - name: source
+        description: "Banco id, as in gold_source_metadata and bancos.js — not the short source token of the catalog (pevs, comex, …)."
         tests:
           - not_null
           - accepted_values:
@@ -374,11 +460,11 @@ models:
           is IBGE-only, so no single source emits all of these.
         tests:
           - not_null
-          # As cinco tabelas Gold têm esta guarda; o mart, que é o que a tela LÊ, não
-          # tinha. Uma flag nova (ou com typo) chegaria ao donut sem rótulo pt-BR — o
-          # `_FLAG_LABEL_PT` do serializer não a conheceria e o decorate cairia no id em
-          # inglês, violando a regra de idioma justamente na tela do pesquisador. Falhar
-          # o build é mais barato que descobrir isso em produção.
+          # The five Gold tables carry this guard; the mart, which is what the screen
+          # READS, did not. A new flag (or a typo) would reach the donut with no pt-BR
+          # label: the serializer's `_FLAG_LABEL_PT` would not know it and the decorate
+          # would fall back to the English id, breaking the language rule on the
+          # researcher's own screen. Failing the build is cheaper than finding it in prod.
           - accepted_values:
               arguments:
                 values: ["OK", "MISSING_VALUE", "MISSING_QUANTITY", "MISSING_WEIGHT", "INCOMPLETE", "OUTLIER_QUANTITY", "PROBLEMATIC_QUANTITY", "OUTLIER_VALUE", "PROBLEMATIC_VALUE", "INFERRED_QUANTITY", "INFERRED_VALUE", "AREA_INCONSISTENT", "ISOLATED_SPIKE", "UNSCORED"]
@@ -397,7 +483,8 @@ models:
   - name: serving_quality_history
     description: |
       Append-only history of serving_quality_by_source: one copy of the donut per dbt
-      build, stamped with `built_at` and the dbt `invocation_id`. `embrapa doctor`
+      build, stamped with `built_at` and the dbt `invocation_id`, so one row per
+      (invocation_id, source, data_quality_flag). `embrapa doctor`
       (quality-drift) compares consecutive builds and warns when a tag's share moves.
       `full_refresh=false`: a `--full-refresh` build must not erase it — it is the one
       table here that cannot be recomputed from the sources. Not read by the dashboard.
@@ -416,8 +503,10 @@ models:
         description: "The dbt invocation that appended these rows; the build's identity."
         tests: [not_null]
       - name: source
+        description: "Banco id, as in serving_quality_by_source at that build."
         tests: [not_null]
       - name: data_quality_flag
+        description: "The flag, as in serving_quality_by_source at that build."
         tests: [not_null]
       - name: n_rows
         tests: [not_null]

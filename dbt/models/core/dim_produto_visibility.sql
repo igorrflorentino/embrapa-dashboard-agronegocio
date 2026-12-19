@@ -31,11 +31,12 @@ with current_catalog as (
     select
         banco           as source,
         codigo_produto,
-        -- Parte da identidade do produto. O `partition by` abaixo funciona sem ela porque
-        -- avalia sobre a tabela de origem; o SELECT final, não — ele lê desta CTE.
-        -- Padrão do banco quando o log histórico não traz tabela (comex/comtrade/pam
-        -- nasceram sem ela). ÚNICO ponto do projeto que trata a ausência; daqui para
-        -- baixo o trio é NÃO-NULO em todas as camadas.
+        -- Part of the produto identity. The `partition by` below works without it
+        -- because it is evaluated over the source relation; the final SELECT does not,
+        -- since it reads this CTE.
+        -- The banco's default when the historical log carries no table (comex/comtrade/pam
+        -- were born without one). The ONLY place in the project that handles the absence;
+        -- from here down the trio is NOT NULL in every layer.
         {{ tabela_com_padrao('tabela', 'banco') }} as tabela,
         {{ catalog_visibilidade() }} as visibilidade_efetiva,
         active,
@@ -54,7 +55,7 @@ with current_catalog as (
 select
     source,
     codigo_produto as code,
-    -- Ver dim_produto_catalog: parte da identidade do produto.
+    -- See dim_produto_catalog: part of the produto identity.
     tabela
 from current_catalog
 where _rn = 1

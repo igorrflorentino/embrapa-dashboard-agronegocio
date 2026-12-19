@@ -956,10 +956,10 @@ unit_tests:
   # else changing shape. Same product NAME in both halves on purpose: that is the
   # confusable case, and the one that used to merge two produtos into one bar before
   # the id travelled with the row (v1.46.0).
-  # Desde v1.47.0 o carimbo vive no SILVER (cada modelo sabe de qual tabela lê) e o Gold
-  # apenas une — as fixtures abaixo trazem a coluna por isso. O invariante guardado é o
-  # mesmo e continua sendo o que importa: cada metade chega ao Gold com a SUA tabela, e
-  # duas linhas de mesmo nome não se confundem.
+  # Since v1.47.0 the stamp lives in SILVER (each model knows which table it reads) and
+  # Gold only unions, which is why the fixtures below carry the column. The invariant it
+  # guards is the same and is still what matters: each half reaches Gold with ITS OWN
+  # table, and two rows with the same name are not confused.
   - name: test_pevs_tabela_survives_the_union_from_each_half
     model: gold_pevs_production
     given:
@@ -1153,49 +1153,50 @@ unit_tests:
         - {reference_year: 2001, product_code: "0001", val_real_ipca_brl: 1200}
 
 
-  # ── O gate de visibilidade casa a TABELA, não só o código ────────────────────
-  # A identidade de um produto é (banco, tabela, código). Esconder a metade extração
-  # (289) de um código tem de deixar a metade silvicultura (291) visível — até a
-  # v1.46.4 o predicado casava só (source, code) e as duas sumiam juntas.
+  # ── The visibility gate matches the TABLE, not only the code ─────────────────
+  # A produto's identity is (banco, tabela, código). Hiding the extraction half (289) of
+  # a code must leave the silviculture half (291) visible; until v1.46.4 the predicate
+  # matched only (source, code) and both halves vanished together.
   #
-  # Este teste roda o SQL DE VERDADE no BigQuery, e é por isso que ele existe aqui e
-  # não em Python: a armadilha é de RESOLUÇÃO DE NOME, e quem decide é o BigQuery.
-  # Dentro do `not exists`, um `tabela` sem qualificar resolve para o escopo
-  # INTERNO — `v.tabela = tabela` vira tautologia e volta a esconder as
-  # duas metades, com aparência de correto. A macro evita isso expondo a coluna do
-  # gate como `_vis_tabela`; se alguém "simplificar" esse rename, ESTE teste
-  # cai (total_rows 2 → 1), que é onde precisa cair.
+  # This test runs the REAL SQL on BigQuery, which is why it lives here and not in
+  # Python: the trap is one of NAME RESOLUTION, and BigQuery is what decides it.
+  # Inside the `not exists`, an unqualified `tabela` resolves to the INNER scope:
+  # `v.tabela = tabela` becomes a tautology and hides both halves again, while
+  # looking right. The macro avoids it by exposing the gate's column as
+  # `_vis_tabela`; if someone "simplifies" that rename away, THIS test fails
+  # (total_rows 2 → 1), which is where it has to fail.
   #
-  # gold_source_metadata foi escolhido por ser o modelo mais barato que usa a macro:
-  # os outros quatro `ref` sem fixture entram vazios e o `having count(*) > 0` os
-  # elimina, então o expect tem uma linha só.
+  # gold_source_metadata was chosen because it is the cheapest model that uses the
+  # macro: the other four `ref`s come in as empty fixtures and the
+  # `having count(*) > 0` drops them, so the expect has one row only.
   - name: test_hidden_code_predicate_matches_the_sidra_table_not_only_the_code
     model: gold_source_metadata
     given:
       - input: ref('dim_produto_visibility')
         rows:
-          # esconde SÓ a metade extração (289) do código 3405
+          # hides ONLY the extraction half (289) of code 3405
           - {source: 'pevs', code: '3405', tabela: '289'}
       - input: ref('gold_pevs_production')
         rows:
           - {reference_year: 2020, product_code: '3405', tabela: '289', state_name: 'Pará', state_acronym: 'PA', last_refresh: '2026-01-01 00:00:00'}
           - {reference_year: 2021, product_code: '3405', tabela: '291', state_name: 'Pará', state_acronym: 'PA', last_refresh: '2026-01-01 00:00:00'}
           - {reference_year: 2021, product_code: '9999', tabela: '289', state_name: 'Pará', state_acronym: 'PA', last_refresh: '2026-01-01 00:00:00'}
-      # os demais bancos entram vazios: o `having count(*) > 0` os elimina, e o expect
-      # fica com uma linha só. dbt exige fixture para TODO ref do modelo.
+      # the other bancos come in empty: the `having count(*) > 0` drops them, and the
+      # expect keeps one row only. dbt requires a fixture for EVERY ref of the model.
       - {input: "ref('gold_pam_production')", rows: []}
       - {input: "ref('gold_ppm_production')", rows: []}
       - {input: "ref('gold_comex_flows')", rows: []}
       - {input: "ref('gold_comtrade_flows')", rows: []}
     expect:
-      # sobrevivem a metade 291 do 3405 e o 9999 — o predicado antigo devolveria 1/1
+      # the 291 half of 3405 and code 9999 survive; the old predicate would return 1/1
       rows:
         - {source: 'ibge_pevs', year_start: 2021, year_end: 2021, total_rows: 2, products_total: 2, ufs_total: 1}
 
-  # Uma linha do gate SEM tabela é CORINGA: esconde as duas metades. É o
-  # comportamento anterior preservado — `tabela` é opcional numa entrada de
-  # PEVS, e uma tag ausente tem de continuar escondendo tudo, jamais nada. Sem esta
-  # regra a mudança acima seria fail-open: um produto escondido reapareceria.
+  # A gate row WITHOUT a table is a WILDCARD: it hides both halves. That is the earlier
+  # behaviour, kept as a defence: since v1.47.0 the dim's not_null fails the build on a
+  # PEVS or PPM row without its table, but should one ever reach the predicate, a
+  # missing tag must keep hiding everything, never nothing. Without this rule the change
+  # above would fail open: a hidden produto would reappear.
   - name: test_hidden_code_predicate_untagged_row_hides_both_halves
     model: gold_source_metadata
     given:
@@ -1207,8 +1208,8 @@ unit_tests:
           - {reference_year: 2020, product_code: '3405', tabela: '289', state_name: 'Pará', state_acronym: 'PA', last_refresh: '2026-01-01 00:00:00'}
           - {reference_year: 2020, product_code: '3405', tabela: '291', state_name: 'Pará', state_acronym: 'PA', last_refresh: '2026-01-01 00:00:00'}
           - {reference_year: 2021, product_code: '9999', tabela: '289', state_name: 'Pará', state_acronym: 'PA', last_refresh: '2026-01-01 00:00:00'}
-      # os demais bancos entram vazios: o `having count(*) > 0` os elimina, e o expect
-      # fica com uma linha só. dbt exige fixture para TODO ref do modelo.
+      # the other bancos come in empty: the `having count(*) > 0` drops them, and the
+      # expect keeps one row only. dbt requires a fixture for EVERY ref of the model.
       - {input: "ref('gold_pam_production')", rows: []}
       - {input: "ref('gold_ppm_production')", rows: []}
       - {input: "ref('gold_comex_flows')", rows: []}
