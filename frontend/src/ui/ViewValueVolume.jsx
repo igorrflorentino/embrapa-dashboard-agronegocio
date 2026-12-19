@@ -9,7 +9,7 @@ import './RecorteNote.jsx';
 import './CollapsingNameList.jsx';
 
 // The layers a stack leaves out, named under it by reason, with the Concentração's titles and
-// order: no measure, then no record in the window, then the herd (v1.108.58).
+// order: no measure, then no record in the window, then the herd (v1.108.60).
 function ForaDoEmpilhamento({ fora, medida }) {
   const um = (l) => l.length === 1;
   const entra = (l) => (um(l) ? 'entra' : 'entram');
@@ -39,7 +39,7 @@ function ForaDoEmpilhamento({ fora, medida }) {
 // One stack card's body: the chart of the layers the stack draws, and under it the ones it leaves
 // out. A stack with no layer left draws no chart, which would be an empty frame: the names under
 // it say why. When the recorte has no product of the stack at all, there is no name to give, and
-// one sentence says so (v1.108.58). The value stack takes every family, so its sentence names no
+// one sentence says so (v1.108.60). The value stack takes every family, so its sentence names no
 // family. It shows only when two reads disagree: the total sums a UF grid (a UF subset, or a
 // basket's cube) and the products come from another read, which nothing but the data keeps from
 // answering empty beside a total above zero. Read from the snapshot alone, a total above zero
@@ -107,13 +107,13 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   });
   // Labelled together, so a name both halves of a PEVS table share reads its half in the legend,
   // the hover and the notes (labelProductRows). Madeira em tora, Lenha and Carvão vegetal each
-  // read twice in the legend, with nothing to tell the extração from the silvicultura (v1.108.58).
+  // read twice in the legend, with nothing to tell the extração from the silvicultura (v1.108.60).
   const nomes = window.labelProductRows(linhas, database).map(r => r.name);
   const entradas = linhas.map((l, i) => ({
     ...l,
     name: nomes[i],
     // The product's family, not its first point's: a window with no point has no first point,
-    // and the quantity stacks dropped that product without a word (v1.108.58).
+    // and the quantity stacks dropped that product without a word (v1.108.60).
     family: l.prod.family || l.data[0]?.family,
     color: COLORS[i % COLORS.length],
   }));
@@ -127,7 +127,7 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   // 33 of 109 (prod, 2026-12-18; v1.108.54's readings had 31 of 39 in ES). The quantity stacks
   // took them out with no word instead (`family` above). A herd leaves the value stack by its
   // kind, first, as in the Concentração: a stock has no money value in any convention
-  // (v1.108.58).
+  // (v1.108.60).
   //   scalePresent, not `d[key] * mul`: a year with no quantity in the product's unit (UN
   //   Comtrade, since v1.108.8) has q null, and `null * mul === 0` drew it as a layer at zero.
   const separar = (lista, key, mul) => {
@@ -164,7 +164,7 @@ function ViewValueVolume({ families, conventions, summary, database }) {
 
   // Stacked: scale each layer using the same factor (sum-based ref)
   const _scaleStack = (layers, key, unit) => {
-    // Every layer has a point now (separar). Until v1.108.58 the FIRST layer decided: an empty
+    // Every layer has a point now (separar). Until v1.108.60 the FIRST layer decided: an empty
     // one returned the whole stack unscaled, whatever the others held.
     if (!layers.length) return { layers, label: unit };
     if (!conv.autoScale) return { layers, label: unit };

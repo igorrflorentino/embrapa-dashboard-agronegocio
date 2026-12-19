@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.58] - 2026-12-18
+## [1.108.60] - 2026-12-19
 
 **Valor e volume: a camada sem ponto na janela sai do empilhamento, e o cartão diz quais saíram.**
 Sem cesta, o empilhamento por produto desenhava uma camada para cada código que o recorte operou em

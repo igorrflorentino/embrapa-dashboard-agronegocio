@@ -677,7 +677,7 @@ describe('ViewValueVolume — a selection that produced nothing says so, and bla
   });
 });
 
-// ── Layers with no point in the window leave the stack, named under it (v1.108.58) ───────────
+// ── Layers with no point in the window leave the stack, named under it (v1.108.60) ───────────
 // With no basket, every code the recorte operated in ANY year was a layer of the value stack, those
 // that operated only outside the window included: they drew nothing and took a place in the
 // legend. MDIC COMEX, import, 2015–2018, prod 2026-12-18: in ES 31 of 40 layers, in Brazil 33 of
@@ -908,7 +908,7 @@ describe('ViewValueVolume — layers with no point in the window leave the stack
     fx.productTS = { P0: [], ...fx.productTS };
     fx.productTS.P1 = ANOS.map((y) => ponto(y, 5, 50, 'mass'));
     renderWith(fx, { conv: { ...CONV, autoScale: true } });
-    // 5 mi of R$ a year in P1: the stack reads in R$ (mi). Until v1.108.58 the empty P0, first
+    // 5 mi of R$ a year in P1: the stack reads in R$ (mi). Until v1.108.60 the empty P0, first
     // among productTS's codes, returned the whole stack unscaled, in R$.
     expect(stackOf('v').label).toBe('R$ (mi)');
     expect(codes(stackOf('v'))).toEqual(['P1', 'P2']);
