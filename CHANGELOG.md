@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.58] - 2026-12-18
+## [1.108.59] - 2026-12-19
 
 Reúne num PR só os dois PRs de grupo que o Dependabot abriu em 14/12, o #661 (painel, 4 atualizações
 em `frontend/`) e o #662 (Python, 4 atualizações no `uv.lock`), e entram os dois inteiros, mais o
