@@ -7,6 +7,146 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.60] - 2026-12-19
+
+**Valor e volume: a camada sem ponto na janela sai do empilhamento, e o cartão diz quais saíram.**
+Sem cesta, o empilhamento por produto desenhava uma camada para cada código que o recorte operou em
+qualquer ano, inclusive os que só operaram fora da janela escolhida. Essas camadas não desenhavam
+nada e ocupavam a legenda. A v1.108.54 mediu isso no COMEX: no ES, de 2015 a 2018, 31 das 39
+camadas ficavam sem ponto. A causa estava na tela, não no servidor. Sem cesta, `applyFilters` dá ao
+código que o recorte só operou fora da janela uma série vazia nela, de propósito (é a janela vazia
+que o `main` já tinha), e a tela fazia dessa série uma camada.
+
+Agora uma camada fica no empilhamento quando algum ano da janela traz a sua medida, zero medido
+incluído. As outras saem do gráfico e da legenda, e o cartão as nomeia abaixo do gráfico, pelo
+motivo, com os títulos da Concentração e desigualdade:
+- "Sem valor nesta convenção" (no empilhamento de valor) ou "Sem quantidade na janela" (nos de
+  massa e de volume): o produto tem linha na janela, mas nenhum ano traz a medida;
+- "Sem registro na janela": nenhum ano da janela traz linha do produto;
+- "Efetivo de rebanho": o estoque não tem valor monetário e sai do empilhamento de valor, como na
+  Concentração e desigualdade.
+
+Uma lista com mais de 10 nomes mostra a contagem e o motivo, e os nomes ficam em "Ver quais"
+(`window.CollapsingNameList`, a mesma da `window.MaterialityFloorNote`). No painel, só a tela da
+perspectiva muda (`ViewValueVolume.jsx`); nenhum ajudante comum.
+
+### Corrigido
+- **As camadas sem ponto na janela** (COMEX, importação, sem cesta, de 2015 a 2018, nas respostas
+  da produção de 2026-12-18):
+  - no ES, o empilhamento de valor passa de 40 camadas a 9. Os 31 códigos que saem são nomeados
+    nos três cartões: os 31 no de valor, 23 no de massa e 8 no de volume;
+  - no Brasil, passa de 109 camadas a 76. Os 33 que saem são nomeados: 33 no de valor, 12 no de
+    massa e 21 no de volume.
+- **Os empilhamentos de massa e de volume tiravam os mesmos produtos sem dizer.** A família da
+  camada vinha do primeiro ponto da série, e uma janela sem ponto não tem primeiro ponto. Agora a
+  família vem do produto, e o produto é nomeado no cartão da sua família. Na PAM, de 2005 a 2010,
+  o açaí (série desde 2015) era uma camada vazia no empilhamento de valor e saía calado do em
+  massa; agora sai dos dois e aparece em "Sem registro na janela" nos dois cartões.
+- **Os 8 rebanhos da PPM eram camadas do empilhamento de valor sem valor em ano nenhum.** Saem, e o
+  cartão diz "Efetivo de rebanho: Bovino, Bubalino, Caprino, Codornas, Equino, Galináceos - total,
+  Ovino, Suíno - total. O efetivo é um estoque, sem valor monetário, e não entra no
+  empilhamento." O empilhamento de valor passa de 14 camadas a 6.
+- **A legenda do PEVS repetia o nome das duas metades.** Carvão vegetal, lenha e madeira em tora
+  existem na extração e na silvicultura com o mesmo nome, e cada um aparecia duas vezes, sem nada
+  que dissesse qual metade era qual. Agora a legenda, o texto ao passar o mouse e as notas dizem
+  "Carvão vegetal · extração" e "Carvão vegetal · silvicultura" (`window.labelProductRows`), nos
+  três empilhamentos.
+- **Um empilhamento sem camada desenhava um quadro vazio.** No ES, de 2015 a 2018, nenhum dos 8
+  códigos em volume tem ponto, e o cartão de volume mostrava eixos sem nada. Agora não desenha o
+  gráfico, e as notas dizem por quê. Um cartão sem produto nenhum no recorte diz isso numa frase:
+  - os de massa e de volume: "Nenhum produto desta família de unidades tem registro no recorte.";
+  - o de valor, que junta todas as famílias: "Nenhum produto tem registro no recorte."
+
+  O cartão de valor só chega a esse caso quando o total e os produtos vêm de leituras diferentes
+  e discordam. Isso acontece com um subconjunto de UFs ou com o cubo de uma cesta carregado: o
+  total soma a grade por UF, e os produtos vêm de outra leitura. Quando os dois vêm do snapshot, um
+  total acima de zero sempre traz o seu produto.
+- **A escala automática dependia da primeira camada.** Uma primeira camada vazia deixava o
+  empilhamento inteiro sem escala, fossem quais fossem as outras. Só com a escala automática
+  ligada (`as=1`), que vem desligada.
+
+### Mantido
+- **O zero medido continua sendo camada.** O pinheiro brasileiro (madeira em tora) da extração, de
+  valor zero em todos os 40 anos da série (1986–2025), segue no empilhamento de valor do PEVS. Com
+  cesta, os cocos frescos (08011900) no ES de 2015 a 2018, sem linha na janela mas dentro do
+  período do código, seguem como uma camada de zeros.
+- **A cor de cada produto** é a mesma nos três empilhamentos e não muda quando outra camada sai.
+
+### Testes
+- **14 novos** em `ViewValueVolume.cov.test.jsx` (48 no arquivo):
+  - a camada sem ponto sai e é nomeada; a de zeros medidos fica; o rebanho sai por ser estoque;
+  - os quatro motivos, com a concordância de número dos três que a têm;
+  - a família vinda do produto; a lista que recolhe depois de 10 nomes;
+  - o cartão sem camada, sem gráfico; a família sem produto; o cartão de valor sem produto nenhum,
+    com a sua frase;
+  - as metades do PEVS; a cor de cada produto; a escala automática com a primeira camada vazia.
+- **O arquivo de teste passa a importar o `views.js` e o `filtersSchema.js` reais, nessa ordem**,
+  que é a do `main.jsx`, porque a tela agora usa o `labelProductRows`. Sem o `views.js` antes, a
+  auditoria do `filtersSchema.js` não acha o `CAPABILITIES` e imprime um falso aviso de deriva. É o
+  que acontece hoje em 12 arquivos de teste do `main`, que este PR não toca.
+- **Contraprova**: com os testes deste ramo e a tela do `main`, 13 dos 14 testes novos falham, cada
+  um numa expectativa nova. O 14º, a cor de cada produto, já valia no `main` e guarda o que a
+  mudança precisava manter. Os 34 testes que já existiam passam nos dois.
+- **A suíte inteira**: 3.233 testes em 126 arquivos (o `main` tem 3.219), a cobertura acima dos
+  pisos e o ESLint sem aviso.
+
+### Validação
+- **Leituras de tela** em Chrome sem janela, em 2026-12-18 entre 21h31 e 21h37 UTC, sobre a
+  produção, só leitura. São 7 cenas, cada uma lida no `main` (a71f7f3) e neste ramo (78dad3e),
+  cada lado com o seu servidor. As cenas:
+  - no COMEX, importação, sem cesta: o ES de 1997 a 2026 e de 2015 a 2018, e o Brasil de 2015 a
+    2018;
+  - o mesmo ES de 2015 a 2018, com a cesta dos cocos (08011100 e 08011900);
+  - a PPM e o PEVS no período todo, e a PAM de 2005 a 2010.
+
+  O que cada leitura devia ler veio das respostas da API das duas versões, iguais byte a byte, salvo
+  o número da versão no `source-meta`. Nenhum build de produção rodou entre elas: o último terminou
+  em 2026-12-17, às 17h19 UTC. A primeira rodada, entre 20h25 e 20h31, leu o bdffb54, de antes da
+  frase do cartão de valor. As duas rodadas dão o mesmo hash nas 14 leituras, porque nenhuma cena
+  chega a um cartão sem produto.
+  - as 14 leituras conferem;
+  - 204 mudanças lidas, as 204 anunciadas: 66 no ES de 2015 a 2018, 69 no Brasil, 17 na PPM, 48 no
+    PEVS, 4 na PAM, nenhuma no ES de 1997 a 2026 e nenhuma com a cesta;
+  - 16 afirmações, conferidas nos dois lados: as contagens e os textos das notas, o quadro vazio do
+    volume no ES de 2015 a 2018, a metade do carvão vegetal na legenda do PEVS e as duas camadas de
+    zeros medidos que ficam;
+  - nenhum erro nem aviso no console do navegador.
+- **Contraprova da conferência**: com 6 erros plantados no anúncio (uma camada que sai omitida,
+  "30 produtos" no lugar de 31, as metades do carvão trocadas, um rebanho inventado, um gráfico a
+  mais e uma afirmação falsa sobre os cocos), a conferência recusa os 6.
+- **O pacote lido é o deste PR**: o `dist` do último commit, feito com `npm run build`, é idêntico
+  byte a byte ao que o kit leu (78dad3e, 68 arquivos). Depois de 78dad3e só muda o `CHANGELOG.md`,
+  que a tela não importa.
+
+### Custo (BigQuery)
+Só leitura, na produção, e nenhum build de dev (o `dbt/` não muda):
+- a medição das camadas no `main`, antes da mudança: 37 consultas, 872,0 MiB;
+- as respostas da API do `main` para o kit: 111 consultas (46 do cache), 2.602,0 MiB, e uma segunda
+  passada, 3 consultas (2 do cache), 11,0 MiB;
+- as respostas da API deste ramo, uma vez em cada rodada (bdffb54 e 78dad3e): 113 consultas cada
+  vez, todas do cache, 0 MiB;
+- as leituras no Chrome: as consultas com SQL do kit na janela de cada rodada (336 na primeira, 319
+  na segunda) vieram todas do cache, 0 MiB;
+- o histórico de consultas que mediu as linhas acima, uma vez por rodada: 20,0 MiB cada vez.
+
+Total: 3.525,0 MiB. Na janela das leituras da primeira rodada caem ainda 5 consultas faturadas,
+56,0 MiB, com SQL do servidor que o kit não registrou. Não são das leituras: o mesmo SQL volta do
+cache 25 s depois, na mesma ordem, e o segundo servidor do kit, cujo cache é só seu, não o repetiu.
+Contadas, o total iria a 3.581,0 MiB. Na segunda rodada, nenhuma consulta de fora caiu nas janelas.
+
+### Notas
+- **Os números mudaram desde a v1.108.54.** As leituras daquela versão, de 2026-12-12, contavam no
+  ES 39 camadas de 1997 a 2026 e 39 de 2015 a 2018, e no Brasil 106 de 2015 a 2018. As desta, de
+  2026-12-18, sobre a produção reconstruída depois delas (a última vez em 2026-12-17), contam 40,
+  40 e 109. A v1.108.54 dizia "em cada janela, 31 camadas do empilhamento ficam sem ponto"; nesta
+  leitura são 31 no ES e 33 no Brasil. A comparação é das contagens, não dos códigos.
+- **"Sem valor nesta convenção", "Sem quantidade na janela" e as duas frases do cartão sem produto
+  não aparecem nas cenas medidas.** Nenhum produto delas tem linha na janela sem a medida em todos
+  os anos, além dos rebanhos, que têm motivo próprio, e nenhum cartão lido ficou sem produto. Os
+  títulos seguem os da Concentração e desigualdade, e os testes cobrem os quatro textos.
+
+---
+
 ## [1.108.59] - 2026-12-19
 
 Reúne num PR só os dois PRs de grupo que o Dependabot abriu em 14/12, o #661 (painel, 4 atualizações
