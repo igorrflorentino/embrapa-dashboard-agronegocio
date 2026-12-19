@@ -84,7 +84,7 @@ select
     agrupamento     as agrupamento_nome,
     banco           as source,
     codigo_produto,
-    -- Parte da identidade: (banco, TABELA, código).
+    -- Part of the identity: (banco, TABELA, código).
     tabela,
     descricao_produto,
     -- The lifecycle, as the two EFFECTIVE coded axes (legacy prose already translated by

@@ -200,8 +200,8 @@ bate linha a linha com a tabela de produção.
     `gold_comtrade_flows.sql` e `silver_ibge_silvicultura.sql`;
   - os vizinhos, nos SQL do Silver e do Serving que o PR toca e num comentário do `_serving.yml`.
 
-  Ficam em português só os dados citados: nomes próprios, rótulos da SIDRA ("Açaí - fruto",
-  "Cabeças") e uma frase da tela entre aspas.
+  Ficam em português só os dados citados: rótulos da SIDRA ("Açaí - fruto", "Cabeças") e textos
+  da tela entre aspas.
 - **Dois comentários diziam algo que deixou de valer:**
   - `silver_ibge_ppm.sql`: `measure_kind` é derivado da tabela no select final deste modelo, e não
     "lá na Gold", que só o carrega. E "cinco telas" virou "as telas", porque o número não foi
@@ -350,8 +350,11 @@ bate linha a linha com a tabela de produção.
 - **O que os testes novos acrescentam a cada build de produção: 60 MiB.**
   - Os dois testes de unicidade nas views de série custam 30 MiB. O BigQuery cobra no mínimo 10 MiB
     por tabela lida, e a `silver_inflation` lê duas.
-  - Os `not_null` novos da ponte e das duas dims do core custam 10 MiB cada, como os outros
-    `not_null` dessas tabelas no build de 17/12: leem poucos KB, e o BigQuery cobra o mínimo.
+  - Os `not_null` novos da ponte e das duas dims do core custam 10 MiB cada: leem poucos KB, e o
+    BigQuery cobra o mínimo. Foram medidos nos builds de dev da ponte e do core, e os outros quatro
+    `not_null` da ponte custaram o mesmo no build de 17/12. Na classificação por
+    industrialização, o custo varia com a coluna: em 17/12, cinco dos sete `not_null` dela
+    processaram 0 byte e dois cobraram o mínimo.
   - Os outros 46 `not_null` (5 nas tabelas de fatos e 41 no Silver e no Serving) processam 0 byte,
     como os 51 `not_null` das tabelas de fatos e os 42 do Silver no build de 17/12.
   - O `accepted_values` do `flow` do COMTRADE só troca a lista de valores do teste que já existia,
