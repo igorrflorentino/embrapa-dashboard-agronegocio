@@ -969,8 +969,33 @@ describe('FilterMenu — o chip diz o recorte inteiro, e publica a forma longa',
     expect(aplicado.geoLonga).toBe('Marajó, Metropolitana de Belém e Nordeste Paraense (PA)');
   });
 
-  it('sem recorte abaixo da UF não há forma longa: a citação cita o chip', () => {
+  // Until v1.108.58 a selection of UFs had no long form either, and the citation quoted the
+  // chip's count. It names the UFs now (filterSummary.geoLongText).
+  it('sem recorte abaixo da UF, a forma longa diz a UF que o chip conta', () => {
     const { aplicado } = aplicar({ states: ['PA'] });
+    expect(aplicado.geo).toBe('1 nação · 1 UF');
+    expect(aplicado.geoLonga).toBe('PA');
+  });
+
+  // v1.108.58: the município list follows the chosen UFs (useGeoCascade), so a UF alone holds its
+  // own municípios, fewer than the mesh's. The menu measured that list against the whole mesh, and
+  // a UF with no município chosen read as a município recorte: "1 UF · 6 municípios" on the chip
+  // after "Aplicar" (in production, the Pará's 144), and on the menu's line, while a link to the
+  // same UF said "1 nação · 1 UF". The universe is what the chosen UFs can show, the rule
+  // facetNarrows already followed (v1.93.7), and the selection publishes no município.
+  it('uma UF sem município escolhido não vira recorte de municípios, no chip nem na linha', () => {
+    const { aplicado, linhaDoMenu } = aplicar({ states: ['PA'] });
+    expect(aplicado.geo).toBe('1 nação · 1 UF');
+    expect(linhaDoMenu).toContain('1 nação(ões), 1 UF, todos os municípios');
+    expect(aplicado.munis).toBeNull();
+    // A município left out is still a recorte, counted against the Pará's six.
+    const dois = aplicar({ states: ['PA'], munis: ['1501808', '1504505'] });
+    expect(dois.aplicado.geo).toBe('1 UF · 2 municípios');
+  });
+
+  it('sem recorte e com todas as UFs não há forma longa: a citação cita o chip', () => {
+    const { aplicado } = aplicar(null);
+    expect(aplicado.geo).toBe('Brasil · 27 UFs');
     expect(aplicado.geoLonga).toBeNull();
   });
 });
@@ -996,8 +1021,8 @@ describe('FilterMenu — a whole region is named on the chip and on the menu lin
     const { aplicado, linhaDoMenu } = aplicar({ regions: ['NE'], states: ufsOf('NE') });
     expect(aplicado.geo).toBe('Nordeste');
     expect(linhaDoMenu).toMatch(/ · Nordeste$/);
-    // The citation quotes the chip: there is no long form above the UF.
-    expect(aplicado.geoLonga).toBeNull();
+    // The citation's long form names it too (filterSummary.geoLongText).
+    expect(aplicado.geoLonga).toBe('Nordeste');
     expect(aplicado.states).toHaveLength(9);
   });
 
@@ -1016,5 +1041,25 @@ describe('FilterMenu — a whole region is named on the chip and on the menu lin
     const { aplicado, linhaDoMenu } = aplicar({ states: ['BA', 'CE', 'PE'] });
     expect(aplicado.geo).toBe('1 nação · 3 UFs');
     expect(linhaDoMenu).toMatch(/ · 1 nação\(ões\), 3 UFs$/);
+  });
+
+  // v1.108.58: the ABNT citation quotes `geoLonga` before the chip, and it names what the chip
+  // counts: every UF by abbreviation, a whole region by its name (filterSummary.geoLongText).
+  it('the citation names what the chip counts: one UF, several, a region with a loose UF', () => {
+    const casos = [
+      [['PE'], '1 nação · 1 UF', 'PE'],
+      [['BA', 'CE', 'PE'], '1 nação · 3 UFs', 'BA, CE e PE'],
+      [[...ufsOf('NE'), 'MG'], 'Nordeste e mais 1 UF', 'Nordeste e MG'],
+      [[...ufsOf('S'), ...ufsOf('NE')], 'Nordeste e Sul', 'Nordeste e Sul'],
+    ];
+    for (const [states, chip, longa] of casos) {
+      const { aplicado } = aplicar({ states });
+      expect([aplicado.geo, aplicado.geoLonga]).toEqual([chip, longa]);
+    }
+  });
+
+  it('every UF: no long form, and the citation quotes the chip, as before', () => {
+    const { aplicado } = aplicar(null);
+    expect([aplicado.geo, aplicado.geoLonga]).toEqual(['Brasil · 27 UFs', null]);
   });
 });

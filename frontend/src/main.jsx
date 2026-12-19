@@ -193,7 +193,9 @@ function withChips(summary, database, conventions) {
       (window.geoMesh && window.geoMesh()) || [],
     )
     : null;
-  const geoChip = window.filterSummary.geoChipText({
+  // The selection, ONE object for the chip and for the citation's long text below, so the two
+  // describe one selection (v1.108.58).
+  const geoArgs = {
     hasGeo,
     nationsSize: 1, nationsTotal: 1, hasOnlyBR: true,
     regionsSize: 5, regionsTotal: 5,
@@ -204,16 +206,26 @@ function withChips(summary, database, conventions) {
     // mesh loads — and for good when it failed — that list is still a narrowing, and the
     // chip must not read "1 nação · 1 UF" over it (filterSummary.muniNarrowing, v1.108.1).
     muniUniverseUnknown: muniLevel && meshLen === 0,
-    // The four aggregate sub-UF facets narrow the data without touching any count
-    // above, so the chip has to be told about them explicitly or it reports the
-    // unfiltered country — and the ABNT citation repeats that. The municípios beside
-    // them, counted as the data covers them, travel in the same text.
-    subUf: recorte ? recorte.curta : null,
     // The UFs the data is read through. A whole region among them is named ("Nordeste")
     // instead of counted: this call passed the five regions and no UF, so a link to the
     // Nordeste chipped "1 nação · 9 UFs" under a trail that said "Brasil › Nordeste"
     // (filterSummary.wholeRegions, v1.108.58).
     ufs: s.states,
+  };
+  const geoChip = window.filterSummary.geoChipText({
+    ...geoArgs,
+    // The four aggregate sub-UF facets narrow the data without touching any count
+    // above, so the chip has to be told about them explicitly or it reports the
+    // unfiltered country — and the ABNT citation repeats that. The municípios beside
+    // them, counted as the data covers them, travel in the same text.
+    subUf: recorte ? recorte.curta : null,
+  });
+  // What the citation writes instead of the chip's count: the recorte below the UF in full,
+  // or the UFs by region and abbreviation ("Nordeste e MG"); null where the chip says it all,
+  // and the citation quotes the chip (filterSummary.geoLongText, v1.108.58).
+  const geoLonga = window.filterSummary.geoLongText({
+    ...geoArgs,
+    longa: recorte ? recorte.longa : null,
   });
   const chips = {
     products: window.chipFmt.products(basket ? basket.length : null, total, firstName),
@@ -225,9 +237,9 @@ function withChips(summary, database, conventions) {
     // put "Território: Não se aplica" next to a Brasil→China country pair, and what
     // turns a still-loading snapshot into a claim about the banco.
     geoApplies: hasGeo,
-    // The recorte below the UF in full, for the citation (null when there is none: the
+    // The recorte, or the UFs, in full, for the citation (null when the chip says it all: the
     // citation then quotes the chip).
-    geoLonga: hasGeo && recorte ? recorte.longa : null,
+    geoLonga,
     // Nível de industrialização: mesma regra do chip do menu — "Todos (N)" quando nada
     // estreita, o rótulo quando é um só, a contagem quando são vários.
     nivel: (() => {

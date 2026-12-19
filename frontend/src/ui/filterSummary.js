@@ -7,7 +7,9 @@
 // muni-SLICEABLE (a capability), the chip on whether the muni selection is FULL.
 // They were buried in the 1101-line component as two inline ternary chains that
 // had already drifted; co-locating them here (with a shared test) makes the
-// difference explicit and keeps the two from silently diverging further.
+// difference explicit and keeps the two from silently diverging further. Beside the
+// chip travels a third text, the long form the ABNT citation quotes (geoLongText),
+// built here from the chip's own arguments for the same reason.
 //
 // String functions with no React and no state of their own, so they're unit-tested
 // directly (filterSummary.test.js). They read two shared things at CALL time, never at
@@ -42,14 +44,16 @@ function muniNarrowing({ munisSize, munisTotal, muniSliceable, muniUniverseUnkno
 //   - a region whose every UF is selected is named, in the registry's (IBGE's) order:
 //     "Nordeste", "Nordeste e Sul";
 //   - a UF that completes no region is COUNTED on the screen ("Nordeste e mais 1 UF") and
-//     written by its abbreviation in a file, which never counts ("Nordeste e MG");
-//   - with no whole region the selection keeps its count ("1 nação · 5 UFs"): part of a
-//     region is never named as the region, which would state the recorte WIDER than it is;
+//     written by its abbreviation where the text leaves the screen, in the ABNT citation and
+//     the file, which never count ("Nordeste e MG");
+//   - with no whole region the screen keeps its count ("1 nação · 5 UFs"), and the citation
+//     and the file write every abbreviation ("BA, CE e PE"): part of a region is never named
+//     as the region, which would state the recorte WIDER than it is;
 //   - all five regions are Brasil and keep Brasil's text, and a code the registry does not
-//     know (a COMEX pseudo-origin) completes no region and is counted with the loose UFs;
+//     know (a COMEX pseudo-origin) completes no region and goes with the loose UFs;
 //   - a município or a recorte below the UF keeps the recorte's text: the region holding it
 //     is wider than the data. The callers check that before asking for a region.
-// Without the registries (or the prose list) nothing is named, and the count stays.
+// Without the registries (or the prose list) nothing is named: the screen keeps the count.
 function wholeRegions(ufs) {
   if (!Array.isArray(ufs) || !ufs.length || typeof window === 'undefined') return null;
   const regions = Array.isArray(window.REGIONS) ? window.REGIONS : [];
@@ -78,18 +82,28 @@ function regionsChipText(ufs) {
   return window.listaComE(n ? [...r.names, `mais ${n} ${n === 1 ? 'UF' : 'UFs'}`] : r.names);
 }
 
-// A file's form, which never counts: the whole regions named, the other UFs by abbreviation.
-// Null when no region is whole, and the file keeps its own list of abbreviations.
-function regionsFileText(ufs) {
-  const r = wholeRegions(ufs);
-  if (!r || typeof window.listaComE !== 'function') return null;
-  return window.listaComE([...r.names, ...r.loose]);
+// The form of what leaves the screen, the ABNT citation and the file, which never count: the
+// whole regions named, every other UF by its abbreviation, all of them in one prose list, as
+// the region names and the loose UFs are ordered above ("Nordeste e MG", "BA, CE e PE"). It is
+// how the recorte below the UF leaves the screen too, every name in one list, however long
+// (geoDrill.recorteTerritorial's long form, v1.108.39): a selection of UFs is at most 26
+// abbreviations. Null for no UF, and for every UF of the registry, which is Brasil: each
+// caller keeps its own text there. Without the registries no region is named, and the
+// abbreviations stay.
+function ufsLongText(ufs) {
+  if (!Array.isArray(ufs) || !ufs.length || typeof window === 'undefined') return null;
+  if (typeof window.listaComE !== 'function') return null;
+  const chosen = [...new Set(ufs.map(String))];
+  const tiles = Array.isArray(window.UF_DATA) ? window.UF_DATA : [];
+  if (tiles.length && tiles.every((t) => chosen.includes(t.uf))) return null;
+  const r = wholeRegions(chosen);
+  return window.listaComE(r ? [...r.names, ...r.loose] : chosen.sort());
 }
 
 const filterSummary = {
   wholeRegions,
   regionsChipText,
-  regionsFileText,
+  ufsLongText,
 
   // Live header line (FilterMenu.summary.geoTxt). Lowercase prose.
   geoHeaderText({
@@ -201,6 +215,33 @@ const filterSummary = {
     const regions = regionsChipText(ufs);
     if (regions) return regions;
     return `${nationsSize} ${nationsSize === 1 ? 'nação' : 'nações'} · ${statesSize} ${statesSize === 1 ? 'UF' : 'UFs'}`;
+  },
+
+  // The ABNT citation's text (summary.geoLonga), published beside the chip. The chip counts;
+  // the citation leaves the screen with nothing beside it, so it names: the recorte below the
+  // UF in full, as the caller formed it (`longa`, geoDrill.recorteTerritorial, v1.108.39), and
+  // a selection of UFs by region and abbreviation (ufsLongText, v1.108.58): "PE", "BA, CE e
+  // PE", "Nordeste e MG". Until v1.108.58 a selection of UFs had no long form, and the
+  // citation quoted the chip's "1 nação · 3 UFs". Null where the chip's text is the
+  // citation's: no geography, every UF, and municípios whose names are not known yet (the
+  // mesh on its way, or failed: muniNarrowing), where the UFs would state the recorte WIDER
+  // than it is. Called with the chip's own arguments, so the two describe one selection.
+  geoLongText({
+    hasGeo,
+    statesSize,
+    statesTotal,
+    munisSize,
+    munisTotal,
+    muniSliceable,
+    muniUniverseUnknown,
+    longa,
+    ufs,
+  }) {
+    if (!hasGeo) return null;
+    if (longa) return longa;
+    if (muniNarrowing({ munisSize, munisTotal, muniSliceable, muniUniverseUnknown })) return null;
+    if (!(statesSize < statesTotal)) return null;
+    return ufsLongText(ufs);
   },
 };
 

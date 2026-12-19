@@ -932,6 +932,13 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
   // (filterSummary.muniNarrowing, v1.108.1).
   const muniUniverseUnknown = showMunis && !muniUniverseLive;
   const munisCounted = muniUniverseUnknown ? ((value && value.munis) || []).length : munis.size;
+  // The universe the município selection narrows: what the chosen UFs and facets can show
+  // (eligibleMunis), the rule facetNarrows already follows (v1.93.7). It was the whole mesh, and
+  // the município list follows the chosen UFs, so a UF alone read as a município recorte: after
+  // "Aplicar", the Pará chipped "1 UF · 144 municípios" and the Nordeste with MG "10 UFs · 2647
+  // municípios", over a selection of no município, while a link to the same UFs said "1 nação ·
+  // 1 UF" and "Nordeste e mais 1 UF" (v1.108.58).
+  const munisUniverse = eligibleMuniCodes.length;
 
   // summary
   const summary = useMemo(() => {
@@ -949,7 +956,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       statesSize: states.size,
       statesTotal: STATES.length,
       munisSize: munisCounted,
-      munisTotal: MUNIS.length,
+      munisTotal: munisUniverse,
       muniSliceable,
       muniUniverseUnknown,
       subUf: subUfText,
@@ -957,7 +964,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       ufs: [...states],
     });
     return { prodTxt, period, geoTxt };
-  }, [productsVisible, startDate, endDate, nations, regions, states, munisCounted, muniUniverseUnknown, hasGeo, muniSliceable, MUNIS, PRODS.length, subUfText]);
+  }, [productsVisible, startDate, endDate, nations, regions, states, munisCounted, munisUniverse, muniUniverseUnknown, hasGeo, muniSliceable, PRODS.length, subUfText]);
 
   // chip-bar summary published on apply (display strings only)
   const buildChipSummary = () => {
@@ -967,7 +974,8 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
     // uses chipFmt.period), because the underlying filter is year-granular — showing
     // MM/AAAA here made the chip change shape between apply and reload (L1).
     const periodChip = window.chipFmt.period(startDate.slice(0, 4), endDate.slice(0, 4));
-    const geoChip = window.filterSummary.geoChipText({
+    // The selection, ONE object for the chip and the citation's long text (v1.108.58).
+    const geoArgs = {
       hasGeo,
       nationsSize: nations.size,
       nationsTotal: NATIONS.length,
@@ -977,23 +985,30 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       statesSize: states.size,
       statesTotal: STATES.length,
       munisSize: munisCounted,
-      munisTotal: MUNIS.length,
+      munisTotal: munisUniverse,
       muniSliceable,
       muniUniverseUnknown,
-      // The chip states the whole recorte in its short form — under municípios alone too, so
-      // it counts the municípios the data covers (geoDrill.recorteTerritorial, v1.108.39).
-      subUf: recorte.formas ? recorte.formas.curta : null,
       // The selected UFs, not the region boxes: a region reaches the data only through its
       // states, so its nine UFs chosen one by one are the Nordeste too (v1.108.58).
       ufs: [...states],
+    };
+    const geoChip = window.filterSummary.geoChipText({
+      ...geoArgs,
+      // The chip states the whole recorte in its short form — under municípios alone too, so
+      // it counts the municípios the data covers (geoDrill.recorteTerritorial, v1.108.39).
+      subUf: recorte.formas ? recorte.formas.curta : null,
     });
     // Published beside the chip on this path too — see main.jsx. (The two paths derive
     // hasGeo differently: capability here, loaded UF universe there. Both are the right
     // answer for their moment, and each ships the one that made ITS chip, so the
     // citation can never quote a chip while disagreeing about whether it applies.)
     const geoApplies = hasGeo;
-    // The recorte in full, for the citation (see main.jsx); null when there is none.
-    const geoLonga = hasGeo && recorte.formas ? recorte.formas.longa : null;
+    // The recorte, or the UFs, in full, for the citation (see main.jsx); null when the chip
+    // says it all.
+    const geoLonga = window.filterSummary.geoLongText({
+      ...geoArgs,
+      longa: recorte.formas ? recorte.formas.longa : null,
+    });
     const qualityChip = window.chipFmt.quality([...flags], QUALITY.length, qualityLabelOf);
     // Guard on flowOptions too (not just hasFlow): a banco could declare provides:['flow']
     // before its FLOW_OPTIONS entry exists — then flowOptions is null and .find would

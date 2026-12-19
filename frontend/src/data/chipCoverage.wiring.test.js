@@ -8,7 +8,8 @@
 // and `period` as finished: after an "Aplicar", a click into the Nordeste left the chip, the
 // ABNT reference and the CSV window at "Brasil · 27 UFs". So this reads the sources, by syntax
 // tree: a comment that mentions the right names cannot satisfy it. The last block holds the
-// geography chip to its one formatter, and the three facts that make it always present.
+// geography chip to its one formatter, and the three facts that make it always present, and the
+// citation's long text to the chip's own arguments.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -158,5 +159,42 @@ describe('main.jsx — the geography chip has one formatter, and it is always th
       });
     }
     expect(others).toEqual([]);
+  });
+
+  // v1.108.58: the ABNT citation quotes `geoLonga` before the chip, and a selection of UFs, which
+  // had no long text, is named there now (filterSummary.geoLongText). Both paths build it from
+  // ONE object of arguments, spread into the chip's call and into this one, so the chip and the
+  // citation cannot describe two selections. withChips cannot run in a test (main.jsx mounts the
+  // app on import), so its wiring is read here; the menu's is held the same way.
+  it('the citation’s long text is geoLongText’s, over the very arguments of the chip', () => {
+    const callOf = (root, name) => find(root, (n) => n.type === 'CallExpression'
+      && n.callee.type === 'MemberExpression' && !n.callee.computed
+      && isWindowMember(n.callee.object, 'filterSummary') && n.callee.property.name === name);
+    const spreads = (call) => {
+      const [arg] = call.arguments;
+      return arg && arg.type === 'ObjectExpression'
+        ? arg.properties.filter((p) => p.type === 'SpreadElement').map((p) => p.argument.name)
+        : [];
+    };
+    const withChips = find(main, (n) => n.type === 'FunctionDeclaration' && n.id && n.id.name === 'withChips');
+    const chips = find(withChips, (n) => n.type === 'VariableDeclarator' && n.id.name === 'chips').init;
+    const buildChipSummary = find(tree('ui/FilterMenu.jsx'),
+      (n) => n.type === 'VariableDeclarator' && n.id.name === 'buildChipSummary').init;
+    const returned = buildChipSummary.body.body.find((n) => n.type === 'ReturnStatement').argument;
+    for (const [where, root, published] of [
+      ['main.jsx withChips', withChips, chips],
+      ['FilterMenu buildChipSummary', buildChipSummary, returned],
+    ]) {
+      const chip = callOf(root, 'geoChipText');
+      const longa = callOf(root, 'geoLongText');
+      expect(longa, `${where}: window.filterSummary.geoLongText(…)`).toBeTruthy();
+      expect(spreads(chip), `${where}: one object of arguments`).toHaveLength(1);
+      expect(spreads(longa), `${where}: the chip's object`).toEqual(spreads(chip));
+      // The text published as `geoLonga` is that call's.
+      const prop = published.properties.find((p) => keyName(p) === 'geoLonga');
+      expect(prop.value.type, `${where}: geoLonga: <a local>`).toBe('Identifier');
+      const decl = find(root, (n) => n.type === 'VariableDeclarator' && n.id.name === prop.value.name);
+      expect(decl.init, `${where}: ${prop.value.name} = geoLongText(…)`).toBe(longa);
+    }
   });
 });

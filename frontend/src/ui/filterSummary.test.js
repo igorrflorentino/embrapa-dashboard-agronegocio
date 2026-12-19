@@ -192,8 +192,10 @@ describe('malha do IBGE ausente — a lista de municípios continua sendo um rec
 // "Brasil › Nordeste". The rule, case by case, over the REAL registries (data.js, loaded by
 // vitest.setup.js) and the panel's one prose list (seriesUtils.js, same):
 //   - a whole region → its name; several → the names, in the registry's (IBGE's) order;
-//   - whole regions plus loose UFs → the regions named, the rest counted;
-//   - a partial selection (no whole region) → the count, as before;
+//   - whole regions plus loose UFs → the regions named, the rest counted on the screen and
+//     written by abbreviation in the citation and the file;
+//   - a partial selection (no whole region) → the count on the screen, as before, and every
+//     abbreviation in the citation and the file;
 //   - municípios, or a recorte below the UF → the recorte, never the region;
 //   - all five regions → Brasil.
 // ---------------------------------------------------------------------------
@@ -287,19 +289,95 @@ describe('a whole region is named, the other UFs counted (v1.108.58)', () => {
       window.UF_DATA = UF_DATA;
       window.listaComE = undefined;
       expect(chip(NE)).toBe('1 nação · 9 UFs');
-      expect(filterSummary.regionsFileText(NE)).toBeNull();
+      expect(filterSummary.ufsLongText(NE)).toBeNull();
     } finally {
       Object.assign(window, { REGIONS, UF_DATA, listaComE });
     }
     expect(chip(NE)).toBe('Nordeste');
   });
 
-  it('a file never counts: the regions named, the loose UFs by abbreviation', () => {
-    const { regionsFileText } = filterSummary;
-    expect(regionsFileText(NE)).toBe('Nordeste');
-    expect(regionsFileText([...SUL, ...NE])).toBe('Nordeste e Sul');
-    expect(regionsFileText([...NE, 'SP', 'MG'])).toBe('Nordeste, MG e SP');
-    // No whole region: null, and the file keeps its own list.
-    expect(regionsFileText(['BA', 'CE'])).toBeNull();
+  it('the citation and the file never count: the regions named, every other UF by abbreviation', () => {
+    const { ufsLongText } = filterSummary;
+    expect(ufsLongText(NE)).toBe('Nordeste');
+    expect(ufsLongText([...SUL, ...NE])).toBe('Nordeste e Sul');
+    expect(ufsLongText([...NE, 'SP', 'MG'])).toBe('Nordeste, MG e SP');
+    // No whole region: every abbreviation, sorted, in the same prose list (v1.108.58; it was
+    // null, and the file kept a comma list of its own).
+    expect(ufsLongText(['CE', 'BA'])).toBe('BA e CE');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The ABNT citation names a selection of UFs (v1.108.58). It quoted the chip, which counts:
+// "Território: 1 nação · 3 UFs", in a reference that leaves the screen with nothing beside it.
+// geoLongText is the text it quotes instead (summary.geoLonga), built from the chip's own
+// arguments: the regions named and every other UF by abbreviation, as the file writes them
+// (ufsLongText); the recorte below the UF in full, as before (v1.108.39); and the chip's own
+// text wherever it already says everything — no geography, every UF, and municípios whose
+// names are not known yet. Over the REAL registries and prose list (vitest.setup.js).
+// ---------------------------------------------------------------------------
+describe('geoLongText — the ABNT citation names the UFs the chip counts (v1.108.58)', () => {
+  const { geoLongText } = filterSummary;
+  const ufsOf = (region) => window.UF_DATA.filter((u) => u.region === region).map((u) => u.uf);
+  const TODAS = () => window.UF_DATA.map((u) => u.uf);
+  // As main.jsx and the menu call it: the chip's arguments, beside the recorte's long form.
+  const citacao = (ufs, over = {}) =>
+    geoLongText({ ...BRASIL_ALL, statesSize: ufs.length, ufs, longa: null, ...over });
+
+  it('one UF: its abbreviation, where the chip says "1 nação · 1 UF"', () => {
+    expect(citacao(['PE'])).toBe('PE');
+    expect(geoChipText({ ...BRASIL_ALL, statesSize: 1, ufs: ['PE'] })).toBe('1 nação · 1 UF');
+  });
+
+  it('several UFs: every abbreviation, sorted, in one prose list', () => {
+    expect(citacao(['PE', 'BA', 'CE'])).toBe('BA, CE e PE');
+    expect(citacao(['SP', 'MG'])).toBe('MG e SP');
+    // Eight of the nine UFs of the Nordeste are not the Nordeste: all eight, by abbreviation.
+    expect(citacao(ufsOf('NE').filter((uf) => uf !== 'SE'))).toBe('AL, BA, CE, MA, PB, PE, PI e RN');
+  });
+
+  it('a whole region and a loose UF: the region named, the UF by abbreviation', () => {
+    expect(citacao([...ufsOf('NE'), 'MG'])).toBe('Nordeste e MG');
+    expect(citacao(['SP', ...ufsOf('NE'), 'MG'])).toBe('Nordeste, MG e SP');
+    expect(citacao([...ufsOf('S'), ...ufsOf('NE')])).toBe('Nordeste e Sul');
+    expect(citacao(ufsOf('NE'))).toBe('Nordeste');
+  });
+
+  it('many UFs: every one, as the citation writes the recorte below the UF, however long', () => {
+    // All but the Distrito Federal: four whole regions and the three other UFs of the Centro-Oeste.
+    const semDf = TODAS().filter((uf) => uf !== 'DF');
+    expect(citacao(semDf)).toBe('Norte, Nordeste, Sudeste, Sul, GO, MS e MT');
+    // No whole region at all, and many UFs: none is counted.
+    const umaDeCada = ['AC', 'AL', 'DF', 'ES', 'PR'];
+    expect(citacao(umaDeCada)).toBe('AC, AL, DF, ES e PR');
+  });
+
+  it('every UF is Brasil: no long text, and the citation quotes the chip, as before', () => {
+    expect(citacao(TODAS())).toBeNull();
+    expect(geoChipText({ ...BRASIL_ALL, statesSize: 27, ufs: TODAS() })).toBe('Brasil · 27 UFs');
+    // A selection the caller counts as full, whatever list rides beside it.
+    expect(citacao(['PE'], { statesSize: 27 })).toBeNull();
+    expect(citacao([], { ufs: undefined, statesSize: 27 })).toBeNull();
+  });
+
+  it('a recorte below the UF: its long form, never the UFs that hold it', () => {
+    const longa = 'Breves (PA) e Melgaço (PA)';
+    expect(citacao(['PA'], { longa, munisSize: 2 })).toBe(longa);
+    expect(citacao(ufsOf('NE'), { longa: 'Recôncavo Baiano (BA)' })).toBe('Recôncavo Baiano (BA)');
+  });
+
+  it('municípios with no name to give (the mesh unknown): the chip, never the UFs', () => {
+    const semMalha = { munisSize: 2, munisTotal: 0, muniSliceable: false, muniUniverseUnknown: true };
+    expect(citacao(['PA'], semMalha)).toBeNull();
+    expect(geoChipText({ ...BRASIL_ALL, statesSize: 1, ufs: ['PA'], ...semMalha })).toBe('1 UF · 2 municípios');
+  });
+
+  it('no geography, or no UF chosen: no long text', () => {
+    expect(citacao(['PE'], { hasGeo: false })).toBeNull();
+    expect(citacao([], { statesSize: 0 })).toBeNull();
+  });
+
+  it('a code the registry does not know goes by itself, with the loose UFs', () => {
+    expect(citacao([...ufsOf('NE'), 'ND'])).toBe('Nordeste e ND');
   });
 });

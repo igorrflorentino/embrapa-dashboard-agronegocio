@@ -30,7 +30,7 @@ import './MetricConventions.jsx';
 import './chipFmt.js';
 import './scopeChips.js';
 // The REAL geography text (v1.108.58): a whole region goes by its name in the file as on the
-// filter (filterSummary.regionsFileText).
+// filter, and the UFs go as the ABNT citation writes them (filterSummary.ufsLongText).
 import './filterSummary.js';
 // The REAL industrialization scale (v1.108.38), the editor's own registry, which filtersSchema.
 // nivelOptionsFor reads: the files name a level with the label the filter offers. The level column
@@ -1216,8 +1216,11 @@ describe('exportActiveTableCSV — per-product series of a UF subset', () => {
     window.exportActiveTableCSV({ view, summary: { states: ['PA', 'AM'] }, database: 'ibge_ppm' });
     const [cabecalho, primeira] = linhas();
     expect(cabecalho.split(';')).toContain('abrangencia_geografica');
-    // The comma makes the CSV quote the cell.
-    expect(primeira).toContain(';"AM, PA";');
+    // One prose list, as the ABNT citation writes it (v1.108.58; it read "AM, PA", which the
+    // comma made the CSV quote). A longer list still has a comma, and is still quoted.
+    expect(primeira).toContain(';AM e PA;');
+    window.exportActiveTableCSV({ view, summary: { states: ['PA', 'AM', 'AC'] }, database: 'ibge_ppm' });
+    expect(linhas()[1]).toContain(';"AC, AM e PA";');
   });
 
   it('a banco with no series by UF keeps the national ones, and the file says so', () => {
@@ -1338,7 +1341,7 @@ describe('exportActiveTableCSV — per-product series of UN COMTRADE name their 
     expect(abrangencias()).toEqual(['Brasil', 'Brasil']);
     exportar('product_profile', { reporters: '__all__', states: ['PA', 'AM'] }, PAM,
       { ...SERIES, productUfRequested: true });
-    expect(abrangencias()).toEqual(['"AM, PA"', '"AM, PA"']);
+    expect(abrangencias()).toEqual(['AM e PA', 'AM e PA']);
   });
 });
 
@@ -1649,7 +1652,7 @@ describe('exportActiveTableCSV — the aggregate series says whose it is, by the
   it('a UF subset: the UFs, when the series were summed from their grid', () => {
     expect(nosDois({ states: ['PA', 'AM'] }, IBGE_PAM,
       { productUfRequested: true, tsFromGrid: true }, { productUfRequested: true }))
-      .toEqual(['"AM, PA"', '"AM, PA"']);
+      .toEqual(['AM e PA', 'AM e PA']);
   });
 
   it('a UF subset the series could not follow: Brazil, said as such, in both files', () => {
@@ -1688,8 +1691,37 @@ describe('exportActiveTableCSV — the aggregate series says whose it is, by the
         .toEqual(['Nordeste e MG', 'Nordeste e MG']);
       expect(nosDois({ states: ['SP', ...NE, 'MG'] }, IBGE_PAM, ...porUf))
         .toEqual(['"Nordeste, MG e SP"', '"Nordeste, MG e SP"']);
-      // No whole region: the abbreviations, as before.
-      expect(nosDois({ states: ['PE', 'BA'] }, IBGE_PAM, ...porUf)).toEqual(['"BA, PE"', '"BA, PE"']);
+      // No whole region: every abbreviation, in the same prose list (it read "BA, PE").
+      expect(nosDois({ states: ['PE', 'BA'] }, IBGE_PAM, ...porUf)).toEqual(['BA e PE', 'BA e PE']);
+    } finally {
+      delete window.UF_DATA;
+    }
+  });
+
+  // v1.108.58: the ABNT citation names the UFs as this column does (it counted them, quoting the
+  // chip's "1 nação · 3 UFs"), from the same function: filterSummary.ufsLongText, through the
+  // geoLongText the two chip paths call. Its text is computed here as those paths compute it, so
+  // the column and the citation cannot describe one selection in two texts.
+  it('the column says what the ABNT citation says, for every selection of UFs', () => {
+    window.UF_DATA = UF_DATA_REAL;
+    try {
+      const ufsOf = (r) => UF_DATA_REAL.filter((u) => u.region === r).map((u) => u.uf);
+      const porUf = [{ productUfRequested: true, tsFromGrid: true }, { productUfRequested: true }];
+      const citacao = (ufs) => window.filterSummary.geoLongText({
+        hasGeo: true, statesSize: ufs.length, statesTotal: 27,
+        munisSize: 0, munisTotal: 0, muniSliceable: false, muniUniverseUnknown: false,
+        longa: null, ufs,
+      });
+      const semAspas = (celula) => celula.replace(/^"(.*)"$/, '$1');
+      for (const [ufs, texto] of [
+        [['PE'], 'PE'],
+        [['PE', 'BA', 'CE'], 'BA, CE e PE'],
+        [[...ufsOf('NE'), 'MG'], 'Nordeste e MG'],
+        [[...ufsOf('S'), ...ufsOf('NE')], 'Nordeste e Sul'],
+      ]) {
+        expect(citacao(ufs)).toBe(texto);
+        expect(nosDois({ states: ufs }, IBGE_PAM, ...porUf).map(semAspas)).toEqual([texto, texto]);
+      }
     } finally {
       delete window.UF_DATA;
     }

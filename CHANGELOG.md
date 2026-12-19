@@ -19,9 +19,18 @@ mesma regra ("Brasil › Nordeste e Sul"). A regra lê as UFs escolhidas, e não
 do menu: uma região chega aos dados só pelos seus estados, e as nove UFs do Nordeste marcadas uma
 a uma também são o Nordeste.
 
+A citação também passa a nomear as UFs que o chip conta. De uma seleção sem região inteira, ela
+dizia "Território: 1 nação · 3 UFs", e agora diz "Território: BA, CE e PE". De uma região com uma
+UF avulsa, dizia "Nordeste e mais 1 UF", e agora diz "Nordeste e MG", como os arquivos de séries.
+O chip segue contando.
+
 O mesmo texto tinha mais um defeito. Depois de um "Aplicar filtros", entrar numa região pelo mapa
 da Geografia não mudava o chip: o caminho ia a "Brasil › Nordeste" e o arquivo tinha as nove UFs,
 mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
+
+Nos bancos do IBGE havia um terceiro: o menu tomava os municípios das UFs escolhidas por um recorte
+de municípios. Depois de um "Aplicar filtros", o Pará virava "1 UF · 144 municípios" no chip e na
+citação, onde um link para a mesma UF dizia "1 nação · 1 UF".
 
 ### Alterado
 - **O texto da geografia** (`filterSummary.js`), uma regra só para o chip, a linha do menu, a
@@ -29,13 +38,20 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
   - uma região inteira: o nome dela ("Nordeste");
   - mais de uma: os nomes, na ordem do IBGE ("Nordeste e Sul", "Norte, Nordeste e Sul");
   - região inteira com UFs avulsas: na tela, as regiões pelo nome e as outras UFs contadas
-    ("Nordeste e mais 1 UF"); no arquivo, que nunca conta, as siglas ("Nordeste e MG");
-  - sem região inteira, a contagem de sempre ("1 nação · 3 UFs");
+    ("Nordeste e mais 1 UF"); na citação e no arquivo, que nunca contam, as UFs pela sigla
+    ("Nordeste e MG");
+  - sem região inteira: na tela, a contagem de sempre ("1 nação · 3 UFs"); na citação e no
+    arquivo, todas as siglas, em ordem alfabética, numa lista corrida ("BA, CE e PE", e de uma
+    UF só, "PE");
   - as cinco regiões são o Brasil, e o texto segue o de antes ("Brasil · 27 UFs");
   - municípios e recortes abaixo da UF: o texto do recorte, como antes.
 
-  A citação não muda de código: ela cita o chip (`AppShell.jsx`). A janela do CSV também lê o chip
-  (`scopeChips.js`).
+  A citação escreve o texto que o painel publica para ela ao lado do chip (`summary.geoLonga`,
+  `filterSummary.geoLongText`), calculado com os argumentos do próprio chip, tanto no "Aplicar
+  filtros" quanto num link; sem esse texto, ela cita o chip (`AppShell.jsx`). Uma lista longa vai
+  inteira, como a citação já escreve o recorte abaixo da UF desde a v1.108.39: o texto mais longo
+  possível tem 89 caracteres (o Centro-Oeste e 19 siglas), e a lista mais longa, 22 siglas. A
+  janela do CSV lê o chip (`scopeChips.js`).
 - **O caminho da Geografia** (`geoDrill.js`) nomeia as regiões inteiras com a mesma regra e as
   mesmas palavras do chip:
   - duas regiões, escolhidas no menu ou pelo endereço (`rg=NE,S`): "Brasil › Nordeste e Sul", e
@@ -48,8 +64,10 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
   a ele mantém as UFs, como antes; só o nome muda.
 - **Os arquivos de séries**, o agregado (Visão geral e Valor e volume) e o por produto (Perfil do
   produto e Comparativo entre produtos): a coluna `abrangencia_geografica` diz "Nordeste" onde
-  listava as nove siglas, e "Nordeste e MG" onde listava dez. O arquivo da Geografia não muda:
-  cada linha é uma UF, e a coluna `recorte_geografico` fala só do recorte abaixo da UF.
+  listava as nove siglas, e "Nordeste e MG" onde listava dez. Sem região inteira, as siglas vão
+  na lista corrida da citação, com o mesmo texto: "BA, CE e PE", onde dizia "BA, CE, PE". O
+  arquivo da Geografia não muda: cada linha é uma UF, e a coluna `recorte_geografico` fala só do
+  recorte abaixo da UF.
 
 ### Corrigido
 - **O chip não acompanhava um gesto feito por fora do menu depois de um "Aplicar filtros".** O
@@ -64,6 +82,19 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
   estava no chip de Produtos: o "Ver raio-x" abre o Perfil do território com todos os produtos, e
   o chip continuava contando a cesta do menu ("120 de 121"). A tela foi lida na entrada pelo mapa
   e no "Ver raio-x"; o clique numa UF, o clique num município e o caminho estão nos testes.
+- **Nos bancos do IBGE, uma UF sem município escolhido virava um recorte de municípios**
+  (`FilterMenu.jsx`). A lista de municípios do menu acompanha as UFs escolhidas, e o menu a media
+  contra a malha inteira, de 5.571 municípios: o Pará, com os seus 144, lia como um recorte.
+  - Depois de um "Aplicar filtros", o chip, a citação e a janela do CSV diziam "1 UF · 144
+    municípios", "3 UFs · 786 municípios" com BA, CE e PE, e "10 UFs · 2647 municípios" com o
+    Nordeste e MG. Um link para as mesmas UFs dizia "1 nação · 1 UF", "1 nação · 3 UFs" e
+    "Nordeste e mais 1 UF".
+  - A linha do menu dizia "1 nação(ões), 1 UF, 144 municípios" mesmo sem o "Aplicar".
+
+  Os dados eram os do link: o menu não gravava município nenhum. Agora o universo é o que as UFs
+  escolhidas podem mostrar, a regra que o recorte já seguia (v1.93.7), e o "Aplicar" dá o texto do
+  link. Uma escolha de municípios segue contada ("1 UF · 2 municípios"). O defeito já estava no
+  `main` e impedia a região inteira de chegar ao chip do IBGE depois do "Aplicar".
 
 ### Removido
 - **O texto da Origem que o menu gravava e ninguém lia** (`summary.origem`, `FilterMenu.jsx`), e a
@@ -98,6 +129,24 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
 
   A varredura de transições do caminho (`geoDrill.test.js`, I1 a I5) anda também por dois gestos
   novos do menu: duas regiões inteiras, e o Nordeste com MG.
+- **Novos na citação das UFs**, 24, em seis arquivos; dois deles tomam o lugar de testes que saem,
+  e o total sobe 22:
+  - a regra da citação (`filterSummary.test.js`, 10): uma UF, várias, região inteira com UF
+    avulsa, muitas UFs, todas as UFs, o recorte abaixo da UF, os municípios sem a malha do IBGE,
+    a seleção sem geografia e um código que o registro não conhece. Um deles toma o lugar do
+    teste do arquivo, que passa a valer para a citação e o arquivo;
+  - a citação como o painel a escreve (`AppShell.cov.test.jsx`, 4): uma UF, várias, região
+    inteira com UF avulsa e todas as UFs;
+  - o menu (`FilterMenu.cov.test.jsx`, 5): a forma longa ao lado do chip e a UF sem município
+    escolhido. Um deles toma o lugar do que dizia não haver forma longa sem recorte;
+  - o arquivo diz o que a citação diz (`csvExport.cov.test.js`, 1);
+  - toda chamada do texto longo passa o recorte, as UFs e o estado da malha
+    (`filterSummary.wiring.test.js`, 3), e, nos dois caminhos, a citação e o chip partem dos
+    mesmos argumentos (`chipCoverage.wiring.test.js`, 1).
+
+  Mudam 7: cinco do arquivo, de "AM, PA" para "AM e PA" e de "BA, PE" para "BA e PE"; o do
+  Nordeste no menu, que passa a publicar a forma longa "Nordeste"; e o da regra sem os registros,
+  que chama a função nova.
 - **Contraprova**: com os testes deste ramo e o código do `main`, 35 dos 387 testes desses 10
   arquivos falham, todos novos; nenhum teste antigo falha. Oito novos passam nos dois lados e são
   de controle: a seleção parcial (na regra, no menu e no caminho), os municípios, o registro das
@@ -107,6 +156,15 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
   Cada um de cinco mutantes o reprova: um `delete window.filterSummary` noutro módulo, uma
   atribuição, um `Object.assign(window, …)`, a atribuição do `filterSummary.js` posta sob um `if`
   e o import tirado do `main.jsx`.
+- **Contraprova da citação das UFs**, com os testes deste ramo e o código da cabeça anterior do PR
+  (50adeb7b): 29 dos 492 testes dos seis arquivos falham, 22 novos e os 7 que mudam; nenhum outro
+  teste antigo falha. Dois novos passam lá e são de controle: todas as UFs, no menu. No ramo, os
+  492 passam.
+- **Cinco dos 22 falhavam lá só porque a função nova não existia.** Numa segunda contraprova, um
+  calço dá ao código da 50adeb7b os dois nomes novos (`geoLongText`, `ufsLongText`) com o
+  comportamento dele, lido das suas fontes. Os cinco passam e são de controle: todas as UFs (na
+  regra e na citação), o recorte abaixo da UF, os municípios sem a malha do IBGE e a seleção sem
+  geografia. Os 17 outros novos e os 7 que mudam seguem falhando.
 
 ### Validação
 - **Kit de leituras de tela**, com o `main` (a71f7f3b) ao lado deste ramo, cada um com o seu
@@ -135,14 +193,16 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
   | o Nordeste pelo endereço ou pelo mapa | Brasil › Nordeste | Brasil › Nordeste |
   | parcial: BA, CE e PE (controle) | Brasil › 3 UFs | Brasil › 3 UFs |
 
-  Neste ramo, o chip e o "Território:" da citação dizem o mesmo texto em toda cena, e a janela do
-  CSV também, nas 14 que oferecem o arquivo (o Perfil do território, aberto pelo "Ver raio-x", não o
-  oferece). Quando há região inteira, a linha do menu e o último degrau do caminho também o dizem.
-  Na contagem, a linha do menu segue no seu formato ("1 nação(ões), 3 UFs"), nos dois lados. No
-  `main`, depois do "Aplicar", a linha do menu (que lê a seleção) dizia "9 UFs" e o chip, "27". O
-  arquivo das séries da Visão geral passa de "AL, BA, CE, MA, PB, PE, PI, RN, SE" a "Nordeste", e
-  com MG a "Nordeste e MG"; o controle segue "BA, CE, PE". O "Ver raio-x" depois de tirar um
-  produto no menu: o chip de Produtos passa de "120 de 121" a "Todos (121)".
+  Neste ramo, a janela do CSV diz o texto do chip, nas 14 cenas que oferecem o arquivo (o Perfil
+  do território, aberto pelo "Ver raio-x", não o oferece). O "Território:" da citação diz o texto
+  do chip quando ele não conta UF nenhuma, e escreve pela sigla as UFs que ele conta (a leitura da
+  citação das UFs, abaixo). Quando há região inteira, a linha do menu e o último degrau do caminho
+  também dizem o texto do chip. Na contagem, a linha do menu segue no seu formato ("1 nação(ões), 3
+  UFs"), nos dois lados. No `main`, depois do "Aplicar", a linha do menu (que lê a seleção) dizia
+  "9 UFs" e o chip, "27". O arquivo das séries da Visão geral passa de "AL, BA, CE, MA, PB, PE, PI,
+  RN, SE" a "Nordeste", com MG a "Nordeste e MG", e sem região inteira de "BA, CE, PE" a "BA, CE e
+  PE". O "Ver raio-x" depois de tirar um produto no menu: o chip de Produtos passa de "120 de 121" a
+  "Todos (121)".
 - **A Origem, sem o texto removido, não muda em tela nenhuma.** No PEVS, com a extração vegetal
   escolhida pelo endereço (`tb=289`) e pelo menu, o chip da Origem, a "Origem:" da citação, a
   janela do CSV e a coluna `tabela_sidra` do arquivo dizem "Extração vegetal (nativa)" nos dois
@@ -155,18 +215,52 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
   endereço e pelo menu, e o Nordeste com MG).
 - **Os dois servidores receberam as mesmas chamadas**, 403 de cada lado, na mesma conta por rota,
   e mandaram os mesmos 52 textos de SQL.
-- **O build lido é o do commit**: um build da árvore limpa do commit tem os mesmos sha256 nos 68
-  arquivos.
-- **Conferências**: vitest com 127 arquivos e 3.261 testes, todos passam. O `main` tem 126 e
-  3.219, e a diferença, 42, está toda nos dez arquivos deste ramo: 43 testes novos, menos o do
-  formatador removido. O lint e o build do painel passam. Pytest: 2.936 passam e 15 são pulados,
-  com cobertura de 99,36%; ruff, formato e `uv lock --check` limpos.
+- **A citação das UFs, lida na tela** pelo mesmo kit, com a cabeça anterior do PR (50adeb7b) ao
+  lado da árvore de trabalho: 22 cenas, 44 leituras, 24 células mudam, nenhuma falha e nenhuma
+  mensagem no console. São as 15 cenas acima e 7 novas no PAM, um banco com municípios, pelo
+  endereço e pelo "Aplicar filtros" com a malha carregada. O `main`, lido nas 7 do PAM, lê como a
+  50adeb7b. O "Território:" da citação:
+
+  | cena | 50adeb7b | este ramo |
+  |---|---|---|
+  | BA, CE e PE pelo endereço, no COMEX e no PAM | 1 nação · 3 UFs | BA, CE e PE |
+  | BA, CE e PE no PAM, depois do "Aplicar" | 3 UFs · 786 municípios | BA, CE e PE |
+  | o Nordeste e MG, no COMEX | Nordeste e mais 1 UF | Nordeste e MG |
+  | o Nordeste e MG no PAM, depois do "Aplicar" | 10 UFs · 2647 municípios | Nordeste e MG |
+  | o PA pelo endereço, no PAM | 1 nação · 1 UF | PA |
+  | o PA no PAM, depois do "Aplicar" | 1 UF · 144 municípios | PA |
+  | PE no Perfil do território, aberto pelo "Ver raio-x" | 1 nação · 1 UF | PE |
+  | regiões inteiras e todas as UFs (12 cenas, controle) | o texto do chip | o texto do chip |
+
+  No PAM, depois do "Aplicar", o chip e a janela do CSV passam a dizer o texto do link: "1 nação ·
+  1 UF", "1 nação · 3 UFs" e "Nordeste e mais 1 UF". A linha do menu, com UFs escolhidas, passa de
+  "…, 144 municípios" a "…, todos os municípios", e com o Nordeste e MG, a "Nordeste e mais 1 UF". O
+  arquivo das séries de BA, CE e PE passa de "BA, CE, PE" a "BA, CE e PE", no COMEX e no PAM. Nas
+  12 cenas de controle, nada muda.
+- **Nessa leitura, os dados pedidos são os mesmos nos dois lados.** O endereço, antes e depois das
+  leituras, é o mesmo em toda cena. Os servidores receberam 583 chamadas cada, na mesma conta por
+  cena, e mandaram os mesmos 59 textos de SQL. O número de jobs difere (307 e 328) só em quatro
+  leituras de metadados, que cada servidor refaz quando o próprio cache vence: a maturidade dos
+  bancos e a escala de industrialização a cada 30 s, os anos de cada NCM e as famílias dos
+  agrupamentos a cada 10 min. Sem elas, cada cena mandou os mesmos textos o mesmo número de vezes,
+  190 jobs de cada lado.
+- **As 15 cenas da segunda rodada se repetem campo a campo** no build da 50adeb7b: 150 campos,
+  nenhuma diferença, com a porta de cada servidor e a data de acesso da citação neutras.
+- **O build lido em cada rodada é o do seu commit**: o build da árvore limpa do commit tem os
+  mesmos sha256, nos 68 arquivos, que o build que o kit leu.
+- **Conferências**: vitest com 127 arquivos e 3.283 testes, todos passam. O `main` de que o ramo
+  parte (a71f7f3b) tem 126 e 3.219, e a diferença, 64, está toda nos onze arquivos de teste deste
+  ramo: 67 testes novos, menos os 3 que saem (o do formatador removido e os 2 que trocam de nome
+  na citação das UFs). O lint e o build do painel passam, e os testes dos ganchos também. Pytest:
+  2.936 passam e 15 são pulados, com cobertura de 99,36%; ruff, formato e `uv lock --check`
+  limpos.
 
 ### Custo (BigQuery)
 - **No painel**, nada muda: nenhuma leitura nova, só os textos e o momento de calculá-los. Os
   servidores das leituras, um com o build do `main` e outro com o deste ramo, mandaram os mesmos
-  textos de SQL: 41 nas 11 cenas da primeira rodada, 52 nas 15 da segunda.
-- **As leituras deste PR**, só de leitura, faturaram 206 MiB, todos em consultas que a seleção
+  textos de SQL: 41 nas 11 cenas da primeira rodada, 52 nas 15 da segunda e 59 nas 22 da
+  terceira, a da citação das UFs.
+- **As leituras deste PR**, só de leitura, faturaram 236 MiB, todos em consultas que a seleção
   de uma cena tornou novas. O BigQuery cobra no mínimo 10 MiB por consulta.
   - Leitura de fumaça do `main`: 20 MiB, o Nordeste.
   - Primeira rodada antes/depois: 126 MiB em 12 consultas. São NE e Sul pelo endereço e pelo menu,
@@ -175,17 +269,20 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
   - Segunda rodada, com o caminho, a Origem e o `geoStates`: 60 MiB em 6 consultas, todas do
     lado do `main`, o primeiro a pedir. Duas são do COMEX com as três regiões (19 UFs) e quatro do
     PEVS com a extração vegetal (`tabela=289`). Os outros 371 jobs saíram do cache.
+  - Terceira rodada, a citação das UFs: 30 MiB em 3 consultas, todas da sondagem do PAM no build
+    da 50adeb7b, a primeira a pedir as três seleções: o PA; BA, CE e PE; e o Nordeste com MG. As
+    44 leituras da rodada e as 7 do `main` saíram do cache: 745 jobs.
 
-  Na repetição e na segunda rodada, cada job foi atribuído pelo seu id, que o servidor das
-  leituras registra. Nas duas primeiras, a atribuição foi pelo texto e pelos parâmetros de cada
-  consulta faturada, que levam as UFs da cena. Na janela da fumaça, outros 185 MiB são de outra
-  sessão e ficam fora da conta: o cubo municipal de Pernambuco no IBGE, com 185 municípios.
+  Na repetição, na segunda e na terceira rodada, cada job foi atribuído pelo seu id, que o
+  servidor das leituras registra. Nas duas primeiras, a atribuição foi pelo texto e pelos
+  parâmetros de cada consulta faturada, que levam as UFs da cena. Na janela da fumaça, outros
+  185 MiB são de outra sessão e ficam fora da conta: o cubo municipal de Pernambuco no IBGE, com
+  185 municípios.
 - Nenhum build de dev do dbt.
 
 ### Notas
-- **Uma seleção parcial segue contada.** A citação de BA, CE e PE diz "Território: 1 nação · 3
-  UFs", e a de uma UF só, "1 nação · 1 UF", sem nomear as UFs; os arquivos de séries as nomeiam
-  pelas siglas. Nomeá-las na citação fica fora desta versão.
+- **Na citação, os produtos e os países seguem contados** ("3 de 89", "2 países"); as UFs passam
+  a ir pelo nome da região e pela sigla.
 - O dbt e o servidor não mudam.
 
 ---
