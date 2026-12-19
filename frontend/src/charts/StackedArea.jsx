@@ -5,6 +5,8 @@
 // `showLegend` defaults true (the Plotly-native legend). Set it false when the
 // caller already renders its own legend for the same series (e.g. ViewQuality's
 // qa-legend row, ViewCuratedAnalyses' Legend/pc-legend) so they don't duplicate.
+// `xLabelAlias` ({ '2026': '2026 (parcial)' }, optional) renames a year on the axis and in
+// the hover (yearAxis's `labelalias`): the Valor agregado marks a partial year with it.
 
 import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
 
@@ -34,7 +36,7 @@ export function withEveryYear(series, valueKey) {
   });
 }
 
-function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, showLegend = true }) {
+function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, showLegend = true, xLabelAlias = null }) {
   const palette = vizPalette();
   // One scatter trace per series, all sharing a stackgroup → Plotly stacks them.
   const traces = withEveryYear(series, valueKey).map((sr, i) => {
@@ -79,7 +81,8 @@ function StackedArea({ series = [], valueKey = 'v', label = '', height = 200, sh
       ...ptBrLinearAxis(ymax),
     },
     // Every layer's years: a short window gets one tick per year, an empty one none.
-    xaxis: yearAxis({}, (series || []).flatMap((sr) => (sr.data || []).map((d) => d.y))),
+    xaxis: yearAxis(xLabelAlias ? { labelalias: xLabelAlias } : {},
+      (series || []).flatMap((sr) => (sr.data || []).map((d) => d.y))),
   });
 
   return <Plot traces={traces} layout={layout} height={height} />;

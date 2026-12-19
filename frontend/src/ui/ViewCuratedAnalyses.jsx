@@ -36,6 +36,26 @@ function useEnrichmentTick() {
 }
 
 const caNum = window.numBR, caPct = window.pctBR;
+// The banco Valor agregado reads (seam_attribute_engineering.value_added: COMEX exports).
+const COMEX = 'mdic_comex';
+
+// The note on the partial latest year: how many months it covers and, when the recorte exported
+// nothing in them, that its zero is the published months' and the rest of the year can change it.
+function NotaAnoParcial({ parcial, rotulo, semExportacao }) {
+  const banco = (window.bancoById && window.bancoById(COMEX)?.short) || 'MDIC COMEX';
+  const m = parcial.meses;
+  const cobre = m ? `${m} ${m === 1 ? 'mês' : 'meses'} no ${banco}` : `parte do ano no ${banco}`;
+  const falta = !m || m >= 12 ? 'o restante do ano ainda pode mudar esse número'
+    : 12 - m === 1 ? 'o mês que falta ainda pode mudar esse número'
+      : `os ${12 - m} meses que faltam ainda podem mudar esse número`;
+  return (
+    <p className="caption" style={{ padding: '8px 4px 0' }}>
+      <strong>{rotulo}:</strong> o ano mais recente cobre apenas {cobre}. O valor, o volume e o preço
+      de {parcial.ano} refletem esses meses, e a comparação com os anos completos não é direta.
+      {semExportacao && ` Nenhuma exportação do recorte foi registrada nesse período: ${parcial.ano} aparece em zero, e ${falta}.`}
+    </p>
+  );
+}
 
 // ── Value added: exports across the 8 industrialization levels ─────────
 function ViewValueAdded() {
@@ -50,6 +70,21 @@ function ViewValueAdded() {
   // point of the charts at 0, and has no predominant level to name.
   const last = [...(data.series || [])].reverse()
     .find((pt) => pt.levels && Object.keys(pt.levels).length) || null;
+
+  // COMEX publishes month by month, so the series' latest year can still be open (2026 had 11
+  // months on 2026-12-18). Its numbers stay, as on every screen (CLAUDE.md: "a partial year is
+  // not a full year"), and the screen MARKS it wherever it writes the year: the indicators, the
+  // axis and hover of the three charts, the price coverage list, and a note under the value
+  // chart (v1.108.58). Inside the classified codes' period a year with no export is the zero of
+  // COMEX's single rule; in the open year that zero covers only the months published, so the
+  // note says so instead of letting a 0 pass for the whole year.
+  const fim = (data.series || [])[(data.series || []).length - 1] || null;
+  const anoParcial = fim ? window.anoParcial(COMEX, fim.y) : null;
+  const rotuloAno = (y) => window.rotuloDoAno(COMEX, y);
+  const xLabelAlias = anoParcial ? { [String(anoParcial.ano)]: rotuloAno(anoParcial.ano) } : null;
+  const anoParcialSemExportacao = !!anoParcial && !Object.keys(fim.levels || {}).length;
+  // The year the indicators read, marked when it is the open one.
+  const anoLido = rotuloAno(last?.y) ?? '—';
 
   // One chart series per PRESENT level, in ordinal order (least→most processed),
   // coloured + labelled from the shared ENRICH_LEVELS registry.
@@ -71,7 +106,7 @@ function ViewValueAdded() {
     (parcialPorAno[p.y] = parcialPorAno[p.y] || []).push(`${levelMeta(id).label} ${window.fmtPctSig(p.pricedShare)}`);
   }));
   const precoParcial = Object.keys(parcialPorAno).map(Number).sort((a, b) => a - b)
-    .map(y => `${y} (${parcialPorAno[y].join(' · ')})`);
+    .map(y => `${y} (${[...(anoParcial && y === anoParcial.ano ? ['parcial'] : []), ...parcialPorAno[y]].join(' · ')})`);
 
   const predom = data.predominant;
   const predomLabel = predom ? levelMeta(predom.level).label : '—';
@@ -99,8 +134,9 @@ function ViewValueAdded() {
 
       <div className="kpi-row">
         <window.KpiCardSpark label="Níveis presentes" value={levels.length} sub={`de ${window.ENRICH_LEVELS.length} na escala`} />
-        <window.KpiCardSpark label="Nível predominante" value={predomLabel} sub={predom ? `${caPct(predom.shareV)} do valor em ${last?.y ?? '—'}` : 'sem exportação classificada'} />
-        <window.KpiCardSpark label="Prêmio de processamento" value={data.premium ? '×' + caNum(data.premium, 1) : '—'} sub="preço do mais ÷ menos processado" />
+        <window.KpiCardSpark label="Nível predominante" value={predomLabel} sub={predom ? `${caPct(predom.shareV)} do valor em ${anoLido}` : 'sem exportação classificada'} />
+        <window.KpiCardSpark label="Prêmio de processamento" value={data.premium ? '×' + caNum(data.premium, 1) : '—'}
+          sub={data.premium ? `preço do mais ÷ menos processado em ${anoLido}` : 'preço do mais ÷ menos processado'} />
         <window.KpiCardSpark label="Códigos na análise" value={data.nCodes} sub="incluídos e classificados" />
       </div>
 
@@ -117,9 +153,13 @@ function ViewValueAdded() {
           )
         ) : (
           <>
-            <window.StackedArea series={areaSeries} valueKey="v" label="US$ bi nominais" height={300} showLegend={false} />
+            <window.StackedArea series={areaSeries} valueKey="v" label="US$ bi nominais" height={300} showLegend={false}
+              xLabelAlias={xLabelAlias} />
             <Legend series={areaSeries} />
             <window.NominalSeriesNote />
+            {anoParcial && (
+              <NotaAnoParcial parcial={anoParcial} rotulo={rotuloAno(anoParcial.ano)} semExportacao={anoParcialSemExportacao} />
+            )}
           </>
         )}
       </div>
@@ -128,7 +168,8 @@ function ViewValueAdded() {
         <div className="card">
           <window.SectionHeader overline="Volume exportado por nível · mil t" title="Quanto sai em cada nível (em peso)"
             action={<span className="caption">composição por nível</span>} />
-          <window.StackedArea series={areaSeriesW} valueKey="v" label="mil t" height={260} showLegend={false} />
+          <window.StackedArea series={areaSeriesW} valueKey="v" label="mil t" height={260} showLegend={false}
+            xLabelAlias={xLabelAlias} />
           <Legend series={areaSeriesW} />
         </div>
       )}
@@ -137,7 +178,8 @@ function ViewValueAdded() {
         <div className="card">
           <window.SectionHeader overline="Preço médio por nível · US$/kg nominais" title="Quanto vale o quilo em cada nível"
             action={<span className="caption">{data.premium ? 'prêmio ×' + caNum(data.premium, 1) : '—'}</span>} />
-          <window.MultiLineChart series={priceSeries} valueKey="v" label="US$/kg nominais" height={260} trend />
+          <window.MultiLineChart series={priceSeries} valueKey="v" label="US$/kg nominais" height={260} trend
+            xLabelAlias={xLabelAlias} />
           <window.CollapsingNameList
             titulo="Preço apoiado em parte do valor"
             itens={precoParcial}
