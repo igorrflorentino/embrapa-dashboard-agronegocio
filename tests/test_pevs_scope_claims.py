@@ -98,13 +98,13 @@ def _spa_table_dim() -> dict[str, str]:
     """The string fields of the SPA's PEVS `tabela` dimension. A literal split across lines
     ('a ' + 'b') is joined, as the browser joins it."""
     src = SCHEMA_JS.read_text("utf-8")
-    inicio = src.index("ibge_pevs: {", src.index("window.FILTER_SCHEMAS = {"))
-    bloco = src[inicio : src.index("ibge_pam: {", inicio)]
-    m = re.search(r"\{\s*id:\s*'tabela'.*?\}", bloco, re.S)
+    start = src.index("ibge_pevs: {", src.index("window.FILTER_SCHEMAS = {"))
+    block = src[start : src.index("ibge_pam: {", start)]
+    m = re.search(r"\{\s*id:\s*'tabela'.*?\}", block, re.S)
     assert m, "filtersSchema.js: no `tabela` dimension in the PEVS schema"
     return {
-        nome: "".join(re.findall(r"'([^']*)'", literais))
-        for nome, literais in re.findall(r"(\w+):\s*((?:'[^']*'\s*\+?\s*)+)", m.group(0))
+        name: "".join(re.findall(r"'([^']*)'", literals))
+        for name, literals in re.findall(r"(\w+):\s*((?:'[^']*'\s*\+?\s*)+)", m.group(0))
     }
 
 
@@ -114,11 +114,11 @@ def test_the_backend_table_dimension_mirrors_the_spa() -> None:
     (id and column), the column Gold dropped in v1.46.1, while the SPA said `tabela`."""
     from embrapa_dashboard.webapi.registries import FILTER_SCHEMAS
 
-    segmentos = [d for d in FILTER_SCHEMAS["ibge_pevs"]["dims"] if d.get("type") == "segment"]
-    assert len(segmentos) == 1, f"backend: {len(segmentos)} segment dimensions in PEVS"
-    campos = ("id", "tier", "type", "label", "column", "hint")
+    segments = [d for d in FILTER_SCHEMAS["ibge_pevs"]["dims"] if d.get("type") == "segment"]
+    assert len(segments) == 1, f"backend: {len(segments)} segment dimensions in PEVS"
+    fields = ("id", "tier", "type", "label", "column", "hint")
     spa = _spa_table_dim()
-    assert {c: segmentos[0].get(c) for c in campos} == {c: spa.get(c) for c in campos}
+    assert {c: segments[0].get(c) for c in fields} == {c: spa.get(c) for c in fields}
 
 
 def test_the_product_filter_hint_does_not_promise_what_the_codes_do_not_cover() -> None:
