@@ -339,7 +339,12 @@ export function seriesMax(rows, pick) {
  *  years ('Jan' … 'Dez' in the Perfil sazonal médio): Plotly draws them on a category axis,
  *  which labels each category itself and ignores `tickformat`. Read as years, a label is no
  *  year, and the rule for an empty axis hid all twelve month names (v1.108.25; measured on
- *  2026-12-04 in the Sazonalidade of MDIC COMEX). */
+ *  2026-12-04 in the Sazonalidade of MDIC COMEX).
+ *
+ *  `over.labelalias` ({ '2026': '2026 (parcial)' }) renames a year wherever Plotly writes it:
+ *  the tick it formats and the hover (Plotly's own `labelalias`). Not the one-year axis: Plotly
+ *  takes an ARRAY tick from `ticktext` as given, before the alias, on the axis and in the hover
+ *  alike, so that tick is written with the alias here (v1.108.58). */
 export const SHORT_YEAR_SPAN = 5;
 export function yearAxis(over = {}, years = null) {
   const ax = { tickformat: 'd' };
@@ -348,8 +353,12 @@ export function yearAxis(over = {}, years = null) {
     // at year 0.
     const ys = [...new Set(years.filter((y) => y != null && y !== '').map(Number).filter(Number.isFinite))]
       .sort((a, b) => a - b);
+    const rotulo = (y) => {
+      const apelido = over && over.labelalias && over.labelalias[String(y)];
+      return typeof apelido === 'string' ? apelido : String(y);
+    };
     if (!ys.length) ax.showticklabels = false;
-    else if (ys.length === 1) Object.assign(ax, { tickmode: 'array', tickvals: ys, ticktext: ys.map(String) });
+    else if (ys.length === 1) Object.assign(ax, { tickmode: 'array', tickvals: ys, ticktext: ys.map(rotulo) });
     else if (ys[ys.length - 1] - ys[0] <= SHORT_YEAR_SPAN) Object.assign(ax, { tickmode: 'linear', tick0: ys[0], dtick: 1 });
   }
   return { ...ax, ...over };
