@@ -16,10 +16,12 @@
 -- complement to gold_comex_flows (Brazil-only).
 --
 -- Grain: one row per (flow, customs_code, reference_year, reporter_code,
--- partner_code, cmd_code) — customs_code (regime aduaneiro) IS part of the grain
--- (C00 and its per-regime breakdowns are mutually exclusive per key, so SUM over
--- customs_code stays a clean total). The Silver source grain (which also splits by
--- partner2 / mode-of-supply / mode-of-transport / qty-unit) is summed up to this grain.
+-- partner_code, cmd_code, tabela). The base is TOTALS-ONLY since v1.13.0:
+-- silver_comtrade_flows keeps only the fully aggregated record (customs_code C00 = all
+-- procedures, partner2/mode-of-supply/mode-of-transport 0, the two direction totals),
+-- so customs_code is constant and flow is export or import. The only rows this model
+-- still sums are reported HS codes that comtrade_hs_succession maps to one current
+-- cmd_code (source_rows counts them).
 -- Coarser cuts (by region, by chapter, reporter totals) are derived at query
 -- time via GROUP BY — ONE comprehensive table per source. The World partner
 -- (partner_code='0') is already dropped in Silver, so SUM over partner_code is
@@ -190,11 +192,10 @@ select
 
     -- ── Flow direction + customs regime (regime aduaneiro) ───────────────────
     flow,
-    -- The UN customs procedure. 'C00' = todos os regimes / total (the only value for
-    -- ~86% of trade, which reports no per-regime split); specific procedures otherwise.
-    -- Preserved without double-count (see silver_comtrade_flows): SUM over customs_code
-    -- equals the old C00-only total. A regime filter narrows on this; omitting it sums
-    -- every regime back to the bilateral total.
+    -- The UN customs procedure. Always 'C00' = todos os regimes / total since the base
+    -- became totals-only (v1.13.0): silver_comtrade_flows keeps only that record, so a
+    -- regime filter has nothing to narrow. It stays in the grain and in the cluster key,
+    -- with that one value.
     customs_code,
     -- NOTE: tipo de mercado (consumo/processamento) is NOT a Gold column. It reverted
     -- from the comtrade_market_nature seed (v1.9.0) to the researcher-editable append-log

@@ -9,14 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ## [1.108.58] - 2026-12-18
 
-**A ponte entre bancos (`gold_produto_agrupamento`) passa a se descrever como é, e a coluna `tabela`
-ganha `not_null` nas seis tabelas do Gold que a têm na chave.** A descrição da ponte ainda dizia
-"exact (source, code) → commodity" e "PEVS / COMEX / COMTRADE". Ficou para trás duas vezes: na
-v1.24.18 (2026-08-20), quando a PAM e o PPM entraram na ponte, e na v1.47.0 (2026-08-30), quando a
-identidade do produto virou o trio (banco, tabela, código) e `tabela` entrou na chave da ponte. A
-coluna nem estava declarada no `_gold.yml`: não tinha descrição (o BigQuery a mostrava vazia) nem
-`not_null`. Nas cinco tabelas de fatos ela tem descrição desde a v1.95.4, mas também nenhum
-`not_null`. Nenhum número muda: o build de dev da ponte bate linha a linha com a tabela de produção.
+**A ponte entre bancos (`gold_produto_agrupamento`) e as dimensões do core que leem a curadoria
+passam a se descrever pelo trio (banco, tabela, código), e a coluna `tabela` ganha `not_null` em
+oito tabelas: as seis do Gold que a têm na chave, o catálogo (`dim_produto_catalog`) e a
+classificação por nível de industrialização (`dim_code_industrialization_scd2`).** A descrição da
+ponte ainda dizia "exact (source, code) → commodity" e "PEVS / COMEX / COMTRADE". Ficou para trás
+duas vezes: na v1.24.18 (2026-08-20), quando a PAM e o PPM entraram na ponte, e na v1.47.0
+(2026-08-30), quando a identidade do produto virou o trio (banco, tabela, código) e `tabela` entrou
+na chave da ponte. A coluna nem estava declarada no `_gold.yml`: não tinha descrição (o BigQuery a
+mostrava vazia) nem `not_null`. Nas cinco tabelas de fatos ela tem descrição desde a v1.95.4, mas
+também nenhum `not_null`. No core, a v1.47.0 anunciou o `not_null` sobre `tabela` "nas dims", mas,
+das três que têm `tabela` na chave, só a de visibilidade o recebeu: no catálogo e na classificação,
+a coluna nem estava declarada. Nenhum número muda. Fora dos comentários, o SQL compilado é o mesmo
+do `main`: o PR só mexe em descrições e testes, como mostra a impressão digital do build. E o build
+de dev da ponte bate linha a linha com a tabela de produção.
 
 ### Corrigido (documentação do Gold no dbt, que o BigQuery e o Looker Studio exibem)
 - **`gold_produto_agrupamento`, a ponte entre bancos:**
@@ -75,29 +81,122 @@ coluna nem estava declarada no `_gold.yml`: não tinha descrição (o BigQuery a
   `state_acronym` do PEVS, da PAM e do PPM, `product_code` do PEVS, `flow`, `reference_year` e
   `reference_month` do COMEX, e `flow` e `reference_year` do COMTRADE.
 
+### Corrigido (documentação do core no dbt, que o BigQuery e o Looker Studio exibem)
+- **`dim_produto_catalog`, o catálogo da curadoria:**
+  - `tabela`, a terceira coluna da identidade e do teste de unicidade, passa a ser declarada, com
+    descrição e com `not_null`. A descrição traz os valores de cada banco e o padrão que a macro
+    `tabela_com_padrao` põe nas linhas antigas dos bancos de uma tabela só. A ponte junta o catálogo
+    por igualdade no trio, e um nulo ali sumiria da ponte sem aviso. Medido na produção em 18/12:
+    259 linhas, nenhuma com `tabela` nula;
+  - a descrição da view, a de `codigo_produto` e o comentário do teste de unicidade falavam no par
+    (`codigo_produto`, `source`).
+- **`dim_code_industrialization_scd2`, a classificação por nível de industrialização:**
+  - a mesma falta, com o mesmo conserto. O `not_null` vale para toda versão, não só para a vigente.
+    Uma linha do PEVS ou do PPM gravada sem tabela abriria uma linha do tempo própria, porque a
+    janela de vigência particiona pelo trio, e essa linha teria uma versão vigente ao lado da
+    verdadeira. Medido na produção em 18/12: 376 versões, nenhuma com `tabela` nula, das quais 349
+    vigentes, nas sete tabelas dos cinco bancos;
+  - a descrição dizia "Disabled by default", mas o `dbt_project.yml` liga `enable_curation`.
+    Também dizia "por (source, code)", e a coluna `source` citava só três dos cinco bancos.
+- **`dim_produto_visibility`, o registro dos produtos ocultos:**
+  - a descrição dizia que 3 códigos do COMEX estavam ocultos (medido em 30/08). A view está vazia:
+    os 259 produtos do catálogo estão visíveis (medido em 18/12). A descrição agora diz o que a view
+    guarda, sem um número que envelheça: a decisão de um pesquisador, que muda a cada edição do
+    catálogo;
+  - a descrição de `tabela` terminava em "Sem `not_null` por isso", e o `not_null` existe desde a
+    v1.47.0. Agora ela diz que o predicado ainda lê um nulo como curinga, mas que a view nunca
+    emite um. Essa descrição e o comentário ao lado estavam em português e passam para o inglês,
+    como o resto do YAML.
+- **`dim_flow_market_scd2`, a classificação do tipo de mercado:** dizia "Disabled by default". A
+  descrição agora explica por que a funcionalidade está congelada: desde a v1.13.0, a tabela
+  pré-agregada do COMTRADE guarda só o C00 e os dois totais de direção, e nenhuma das 25
+  classificações vigentes (regimes C01 a C09 e C12 a C15, medido em 18/12) consegue chegar a ela.
+- **As três dimensões conformadas:**
+  - `dim_date`: a descrição não nomeava a chave (`date_month`) e dizia que as tabelas pré-agregadas
+    a juntam; só o `serving_comex_seasonality` a junta;
+  - `dim_geo_br`: dizia que toda tabela pré-agregada com `state_acronym` a junta. O
+    `serving_comex_seasonality` tem a coluna e não a junta; quem junta são as quatro anuais (PEVS,
+    PAM, PPM e COMEX);
+  - `dim_geo_municipio`: dizia que meso e micro ficam vazios nos municípios criados depois de 1990.
+    Na malha, só um dos 5.571 municípios está sem eles: Boa Esperança do Norte (MT, 5101837),
+    criado depois que a divisão de 2017 substituiu a clássica.
+
+### Corrigido (comentários de SQL, sem efeito no build)
+- `gold_produto_agrupamento.sql`: o cabeçalho cita os cinco bancos e o trio. Os trechos em
+  português passam para o inglês.
+- `serving_pam_annual.sql` e `serving_ppm_annual.sql`: diziam que a ponte nunca emite linhas da PAM e
+  do PPM, o que deixou de valer na v1.24.18. Agora dizem que a tabela pré-agregada resolve o
+  agrupamento direto no catálogo, o mesmo que a ponte lê.
+- `gold_comtrade_flows.sql`: o grão cita `tabela`, e `customs_code` vale sempre C00 desde a v1.13.0
+  (o comentário falava em ~86% do comércio).
+- `silver_ibge_silvicultura.sql`: a tabela 291 usa a classificação 194, não a 193.
+- Os quatro SQL do core que leem a curadoria:
+  - falam no trio, e não mais no par;
+  - registram que o `dbt_project.yml` liga `enable_curation`;
+  - dão a escala de industrialização em 8 níveis;
+  - anotam que o leitor do painel para a industrialização ainda casa pelo par (relatado abaixo).
+- **Prova de que não mudam o build:** a impressão digital do build (`scripts/dbt_build_fingerprint.py`,
+  sobre a mesma compilação de produção que o CI faz) foi calculada em três pontos:
+  - na cabeça anterior do PR: `a6c4aeeeb3eda1a4`;
+  - só com o `_core.yml` deste PR: `d6750db81bf76d13`. Mudam 9 partes: os 7 modelos do core, cujas
+    descrições mudaram, e os 2 testes novos;
+  - com o `_core.yml` e os comentários de SQL: o mesmo `d6750db81bf76d13` (`compare`: idêntica, 493
+    partes). Medida de novo na árvore final, que dá o mesmo valor.
+
+  Nenhum modelo do Gold, do Serving ou do Silver aparece entre as partes que mudam, embora cinco
+  arquivos SQL deles tenham comentários editados.
+
+### Corrigido (documentação técnica)
+- `ARCHITECTURE.md`:
+  - a ponte aparece pelo trio e com os cinco bancos, na árvore de pastas e na seção do Gold;
+  - o grão das tabelas de fatos ganha `tabela`, e o do COMTRADE também `customs_code`;
+  - o PEVS separava as metades por `origem`, coluna retirada na v1.46.1; agora separa por `tabela`;
+  - o "~6×" entre as metades, que não medi, virou "várias vezes";
+  - o parágrafo da curadoria dizia "por (source, code)" e que o `enable_curation` vinha desligado;
+  - o mesmo parágrafo dizia que o tipo de mercado não tinha view de vigência, mas o leitor
+    (`fetch_current_flow_market`) lê a `dim_flow_market_scd2`.
+- `docs/frontend_data_contract.md`:
+  - a tabela da §1 ganha `tabela` nos grãos, a aduana no COMTRADE e a linha do PPM, que faltava;
+  - a lista de colunas da §8 ganha `tabela` (e `customs_code` no COMTRADE), as linhas da PAM e do
+    PPM e a ponte com `tabela`.
+
 ### Testes
-- pytest, 5 testes novos em `tests/test_gold_yml_grain.py`. Eles leem o `_gold.yml` sem acessar o
-  BigQuery e valem para toda coluna do grão (a chave do teste de unicidade) de todo modelo do Gold:
-  - todo modelo do Gold declara o grão, para as regras abaixo não passarem no vazio;
+- pytest, 10 testes em `tests/test_dbt_yml_grain.py`. O arquivo foi criado nesta versão como
+  `tests/test_gold_yml_grain.py`, com 5 testes, e mudou de nome quando passou a cobrir também o
+  core. As mesmas 5 regras valem agora para as duas camadas. Elas leem o YAML de cada camada sem
+  acessar o BigQuery e valem para toda coluna do grão (a chave do teste de unicidade) de todo
+  modelo:
+  - todo modelo da camada declara o grão, para as regras abaixo não passarem no vazio;
   - toda coluna do grão está declarada e tem `not_null`;
   - toda coluna do grão tem descrição;
   - a descrição do modelo nomeia toda coluna do grão;
   - se a descrição do modelo enumera os valores aceitos de uma coluna do grão (nomeia dois ou mais),
     nomeia todos.
-- Contraprova com o `_gold.yml` do `main`, numa cópia do teste em árvore à parte: 4 dos 5 falham,
-  cada um pelo motivo certo, lido na saída:
-  - `not_null`: 6 (o `tabela` das cinco tabelas de fatos e o da ponte, que nem estava declarado);
-  - descrição: 14 (as 12 colunas da chave das tabelas de fatos, mais `source` e `tabela` da ponte);
-  - grão na descrição: 1 (a ponte não nomeava `tabela`);
-  - enumeração: 2 (a ponte nomeava 3 das 5 fontes, e a do COMTRADE 4 dos 10 valores de `flow`).
 
-  O que passa fixa o que já valia: os 7 modelos do Gold têm grão declarado. Na mesma árvore, com o
-  `_gold.yml` deste PR, os 5 passam.
-- dbt: 6 `not_null` novos, um no `tabela` de cada tabela, e o `accepted_values` do `flow` do
-  COMTRADE trocado de dez valores para dois.
+  O Silver e o Serving ficam de fora por enquanto, porque têm achados do mesmo tipo (relatados
+  abaixo).
+- Contraprova: cópia do teste numa árvore à parte, com os YAML e os SQL de cada lado:
+  - com os do `main`, 7 dos 10 falham, cada um pelo motivo certo, lido na saída:
+    - Gold: `not_null` 6 (o `tabela` das cinco tabelas de fatos e o da ponte, que nem estava
+      declarado), descrição 14 (as 12 colunas da chave das tabelas de fatos, mais `source` e
+      `tabela` da ponte), grão na descrição 1 (a ponte não nomeava `tabela`) e enumeração 2 (a ponte
+      nomeava 3 das 5 fontes, e a do COMTRADE 4 dos 10 valores de `flow`);
+    - core: `not_null` 2 e descrição 2 (o `tabela` do catálogo e o da classificação, nem
+      declarados), grão na descrição 2 (o `dim_date` não nomeava `date_month`, e o catálogo não
+      nomeava `tabela`).
+
+    Os 3 que passam fixam o que já valia: os 2 de grão declarado (todo modelo das duas camadas tem
+    um) e o de enumeração do core;
+  - com os da cabeça anterior do PR (`30aff760`): os 3 do core falham, pelos mesmos motivos, e os 7
+    restantes passam;
+  - com os deste PR: os 10 passam.
+- dbt: 8 `not_null` novos, um no `tabela` de cada tabela do Gold e dois no core, e o
+  `accepted_values` do `flow` do COMTRADE trocado de dez valores para dois.
 
 ### Validação
-- `dbt parse` sem erro, com o mapa de variáveis da produção.
+- `dbt parse` sem erro, com o mapa de variáveis da produção. A compilação de produção da árvore
+  final encontra 33 modelos, 390 testes de dados (2 a mais que na cabeça anterior do PR) e 17 testes
+  unitários.
 - Build de dev da ponte, com `--defer --favor-state` sobre o estado da produção e o mapa único
   `--vars '{enable_curation: true, enable_foreign_inflation: true}'`: a tabela e os 7 testes dela
   passaram, o `not_null` novo incluído. A tabela de dev leu as tabelas de produção (`gold.*`) e bate
@@ -107,49 +206,66 @@ coluna nem estava declarada no `_gold.yml`: não tinha descrição (o BigQuery a
   `_gold.yml`. Na produção ainda estão as antigas, e três colunas não têm nenhuma.
 - Os 6 testes novos das tabelas de fatos (5 `not_null` e o `accepted_values` do `flow`) rodaram em
   dev, com `--defer`, sobre as tabelas de produção, e passaram.
+- Build de dev do core, com o mesmo `--defer --favor-state` e o mesmo mapa de variáveis: passaram
+  os 7 modelos, os 53 testes (os 2 `not_null` novos incluídos), os 2 testes unitários e o gancho do
+  fim do build, 63 nós. As views de dev leem os mesmos logs da curadoria que as de produção. Os
+  testes que dependem também do Gold e das tabelas pré-agregadas leram essas tabelas na produção,
+  pelo `--defer`.
+- `persist_docs` no core: as 51 descrições do `_core.yml` (7 de modelos e 44 de colunas) são
+  exatamente as que o BigQuery de dev guardou. Na produção, 18 delas ainda são as antigas, até o
+  build do merge.
 - `test_no_persisted_description_names_a_month` passa: nenhuma das sete colunas da base de preços
   foi tocada. A data que entrou (o escopo do comércio "em 2026-12-18") é fixa no texto, não
   calculada no build, então não muda a impressão digital a cada dado novo.
-- SQLFluff como no CI (`sqlfluff lint models`, de `dbt/`): limpo.
-- `ruff check` e `ruff format --check` limpos. pytest: 2.941 passando (15 pulados no Windows, que
-  só rodam no Linux), cobertura de 99,36%. A lista de testes vai de 2.951 no `main` para 2.956: os
-  5 a mais são todos do arquivo novo, e nenhum some.
+- SQLFluff como no CI (`sqlfluff lint models`, de `dbt/`): limpo, nas duas rodadas.
+- `ruff check` e `ruff format --check` limpos. pytest: 2.946 passando (15 pulados no Windows, que
+  só rodam no Linux), cobertura de 99,36%. A lista de testes vai de 2.951 no `main` para 2.961: os
+  10 a mais são todos do arquivo novo, e nenhum some.
 
 ### Custo (BigQuery)
-- Só leitura na produção: 14 consultas de medição, 612 MiB; a comparação entre dev e produção,
-  20 MiB; os 6 testes das tabelas de fatos, 17 MiB (os 5 `not_null` processaram 0 byte, sem cache);
-  o custo dos builds recentes, 20 MiB.
-- Build de dev da ponte: 202 MiB (132 MiB da tabela e 10 MiB, o mínimo por consulta, em cada um
-  dos 7 testes).
-- Total: 871 MiB.
+- **Primeira rodada, 871 MiB:**
+  - só leitura na produção: 14 consultas de medição, 612 MiB; a comparação entre dev e produção,
+    20 MiB; os 6 testes das tabelas de fatos, 17 MiB (os 5 `not_null` processaram 0 byte, sem
+    cache); o custo dos builds recentes, 20 MiB;
+  - build de dev da ponte: 202 MiB (132 MiB da tabela e 10 MiB, o mínimo por consulta, em cada um
+    dos 7 testes).
+- **Segunda rodada, 702 MiB:**
+  - só leitura na produção: 4 consultas de medição no core, 62 MiB. A classificação por
+    industrialização e os níveis dela custaram 10 MiB cada; a do tipo de mercado, 10 MiB; a tabela
+    pré-agregada do COMTRADE, 32 MiB. A comparação das descrições de dev e de produção leu só
+    metadados: 0 byte;
+  - build de dev do core: 640 MiB. Os 7 modelos custaram 10 MiB (só a malha municipal leu dado) e
+    os 53 testes, 620 MiB. Desses, 180 MiB foram do `assert_serving_conserved_gold`, que entrou no
+    build por depender do `dim_produto_visibility` e, pelo `--defer`, leu as tabelas de produção. O
+    gancho do fim do build custou 10 MiB. Esses números vêm da lista de jobs, que não fatura, e
+    batem com o `run_results.json`;
+  - as 4 compilações da impressão digital e o SQLFluff: 0 byte. Cada compilação roda uma consulta,
+    a do calendário do `dim_date`, que não fatura.
+- Total do PR: 1.573 MiB.
 - **O merge dispara o build de produção** (gatilho de push em `dbt/**`): as descrições fazem parte
   da impressão digital do build (v1.97.0), e é esse build que as grava no BigQuery. Medido nos dois
   builds mais recentes (15/12 e 17/12): cerca de 23,6 GiB cada. Leva tag: como na v1.95.4, as
   descrições chegam ao usuário pelo BigQuery e pelo Looker Studio.
 
 ### Fora deste PR (relatados)
-Achados do mesmo tipo fora do `_gold.yml`, deixados para outro PR porque outras sessões mexem
-nesses arquivos agora:
-- `_core.yml`:
-  - em `dim_produto_catalog`, a coluna `tabela` não está declarada nem tem `not_null`, e a
-    descrição e o comentário do teste de unicidade ainda falam no par (`codigo_produto`, `source`);
-  - em `dim_produto_visibility`, a descrição diz que há 3 códigos do COMEX ocultos (medido em
-    2026-08-30), e o CLAUDE.md repete. A lista está vazia (medido em 18/12). A descrição da coluna
-    `tabela` dessa view diz que ela não tem `not_null`, e ela tem desde a v1.47.0.
-- Dois leitores do painel juntam produtos à ponte pelo par (`source`, `code`), sem `tabela`:
-  `seam_base._crosswalk_df` (também no filtro de ocultos) e a junção com as tabelas de fatos em
-  `seam_cross.py`. Hoje sem efeito, porque nenhum código se repete entre as duas tabelas do PEVS nem
-  entre as do PPM (medido em 18/12).
-- Comentários de SQL desatualizados:
-  - o cabeçalho do `gold_produto_agrupamento.sql` ainda cita só PEVS, COMEX e COMTRADE e linhas por
-    (`source`, `code`), e tem trechos em português;
-  - `serving_pam_annual.sql` e `serving_ppm_annual.sql` dizem que a ponte nunca emite linhas da PAM
-    e do PPM, o que deixou de valer na v1.24.18;
-  - o `gold_comtrade_flows.sql` ainda fala em C00 em ~86% do comércio;
-  - o `silver_ibge_silvicultura.sql` diz "classification-193", mas a tabela 291 usa a 194.
-- O `ARCHITECTURE.md` (linhas 167 e 359) e a tabela-resumo e a lista de colunas do
-  `docs/frontend_data_contract.md` (linhas 30 e 1637) ainda descrevem a ponte pelo par. A seção 6
-  desse documento já está certa.
+- **Leitores do painel que casam um produto pelo par (`source`, `code`), sem `tabela`.** Hoje não
+  têm efeito, porque nenhum código se repete entre as duas tabelas do PEVS nem entre as do PPM
+  (medido em 18/12). Ficam para um PR à parte, a partir do `main`, com um teste que reprove quando
+  um código se repetir entre as tabelas:
+  - `seam_base._crosswalk_df` (também no filtro de ocultos) e a junção com as tabelas de fatos em
+    `seam_cross.py`;
+  - `serving/sql.current_code_industrialization`, que lê a classificação vigente por (`source`,
+    `code`);
+  - `seam_attribute_engineering._code_to_agrupamento`, que casa pelo par e só mapeia PEVS, COMEX e
+    COMTRADE;
+  - a docstring de `seam_base._codes`, que ainda diz que o coeficiente de exportação pede só
+    'pevs', quando ele pede 'pevs' e 'pam'.
+- O CLAUDE.md ainda diz que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas do Gold (medido
+  em 30/08). A view está vazia (medido em 18/12). Editar o CLAUDE.md pede o aval do Igor.
+- O YAML do Silver e o do Serving têm achados do mesmo tipo:
+  - 38 colunas do grão não declaradas ou sem `not_null` (20 no Silver e 18 no Serving; 36 não
+    declaradas e 2 declaradas sem `not_null`);
+  - 16 descrições de modelo que não nomeiam o grão inteiro (9 e 7).
 
 ---
 

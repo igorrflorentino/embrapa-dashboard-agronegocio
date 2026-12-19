@@ -1,14 +1,19 @@
-"""The grain of every Gold model is guarded and documented in `_gold.yml`.
+"""The grain of every Gold and core model is guarded and documented in its layer's YAML.
 
-A Gold model's grain is the key of its uniqueness test: the columns that, together, name
-one row. When a key grows, the YAML around it has to grow with it, and twice it did not.
+A model's grain is the key of its uniqueness test: the columns that, together, name one
+row. When a key grows, the YAML around it has to grow with it, and twice it did not.
 In v1.47.0 the produto identity became the trio (banco, tabela, código): `tabela` entered
-the grain of the five fact tables and of gold_produto_agrupamento. Earlier, v1.24.18 had
-put PAM and PPM in the bridge. The bridge's description still said "(source, code)" and
-"PEVS / COMEX / COMTRADE". It did not declare `tabela` at all, and no fact table guarded
-`tabela` with `not_null`.
+the grain of the five fact tables, of gold_produto_agrupamento and of the core dims that
+read the curation logs. Earlier, v1.24.18 had put PAM and PPM in the bridge. The bridge's
+description still said "(source, code)" and "PEVS / COMEX / COMTRADE". It did not declare
+`tabela` at all, and no fact table guarded `tabela` with `not_null`. In core,
+dim_produto_catalog and dim_code_industrialization_scd2 had `tabela` in their uniqueness
+test without declaring it.
 
-The rules below are read offline from the YAML, like tests/test_glossary_schema_claims.py:
+The rules below are read offline from the YAML, like tests/test_glossary_schema_claims.py,
+over Gold and core (the conformed dims the bridge and the visibility gate read). Silver and
+serving are not covered yet: their YAML has findings of the same kinds, outside the change
+that introduced this test.
 
 1. Every grain column is declared and carries `not_null`. The uniqueness test alone admits
    a NULL. GROUP BY treats NULLs as one value, so a row whose key holds a NULL passes as
@@ -29,17 +34,20 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[1]
-GOLD_DIR = REPO / "dbt" / "models" / "gold"
-GOLD_YML = GOLD_DIR / "_gold.yml"
+MODELS = REPO / "dbt" / "models"
+# Each layer keeps its models' YAML in ONE file named after the folder.
+LAYERS = ("gold", "core")
 
 _UNIQUE_COMBINATION = "dbt_utils.unique_combination_of_columns"
 
 
-def _models() -> list[dict]:
-    return yaml.safe_load(GOLD_YML.read_text(encoding="utf-8"))["models"]
+def _models(layer: str) -> list[dict]:
+    path = MODELS / layer / f"_{layer}.yml"
+    return yaml.safe_load(path.read_text(encoding="utf-8"))["models"]
 
 
 def _tests(node: dict) -> list:
@@ -81,17 +89,20 @@ def _names(text: str, word: str, *, ignore_case: bool = False) -> bool:
     return re.search(pattern, text, re.IGNORECASE if ignore_case else 0) is not None
 
 
-def test_every_gold_model_declares_its_grain() -> None:
-    """Without a grain the other rules would pass on nothing: every Gold model has a YAML
-    entry with a uniqueness test."""
-    grains = {m["name"]: _grain(m) for m in _models()}
-    sql = sorted(p.stem for p in GOLD_DIR.glob("*.sql"))
+@pytest.mark.parametrize("layer", LAYERS)
+def test_every_model_declares_its_grain(layer: str) -> None:
+    """Without a grain the other rules would pass on nothing: every model of the layer
+    has a YAML entry with a uniqueness test."""
+    grains = {m["name"]: _grain(m) for m in _models(layer)}
+    sql = sorted(p.stem for p in (MODELS / layer).glob("*.sql"))
+    assert sql
     assert [name for name in sql if not grains.get(name)] == []
 
 
-def test_every_grain_column_is_declared_with_not_null() -> None:
+@pytest.mark.parametrize("layer", LAYERS)
+def test_every_grain_column_is_declared_with_not_null(layer: str) -> None:
     problems = []
-    for model in _models():
+    for model in _models(layer):
         cols = {c["name"]: c for c in model.get("columns") or []}
         for key in _grain(model):
             if key not in cols:
@@ -101,9 +112,10 @@ def test_every_grain_column_is_declared_with_not_null() -> None:
     assert problems == []
 
 
-def test_every_grain_column_has_a_description() -> None:
+@pytest.mark.parametrize("layer", LAYERS)
+def test_every_grain_column_has_a_description(layer: str) -> None:
     problems = []
-    for model in _models():
+    for model in _models(layer):
         cols = {c["name"]: c for c in model.get("columns") or []}
         for key in _grain(model):
             if not str((cols.get(key) or {}).get("description") or "").strip():
@@ -111,9 +123,10 @@ def test_every_grain_column_has_a_description() -> None:
     assert problems == []
 
 
-def test_model_description_names_every_grain_column() -> None:
+@pytest.mark.parametrize("layer", LAYERS)
+def test_model_description_names_every_grain_column(layer: str) -> None:
     problems = []
-    for model in _models():
+    for model in _models(layer):
         description = model.get("description") or ""
         for key in _grain(model):
             if not _names(description, key):
@@ -121,9 +134,10 @@ def test_model_description_names_every_grain_column() -> None:
     assert problems == []
 
 
-def test_model_description_enumerates_all_accepted_values_or_none() -> None:
+@pytest.mark.parametrize("layer", LAYERS)
+def test_model_description_enumerates_all_accepted_values_or_none(layer: str) -> None:
     problems = []
-    for model in _models():
+    for model in _models(layer):
         description = model.get("description") or ""
         cols = {c["name"]: c for c in model.get("columns") or []}
         for key in _grain(model):

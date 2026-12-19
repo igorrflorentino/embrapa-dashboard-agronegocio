@@ -7,9 +7,9 @@
 }}
 
 -- Researcher-editable (customs procedure × flow) market-nature (consumo/processamento).
--- Like dim_code_industrialization_scd2, this model self-disables via the `enable_curation`
--- flag above, so a prod build must pass `--vars 'enable_curation: true'` to materialize it
--- (and thus the market-nature editor's live reads AND serving_comtrade_annual.market_nature,
+-- Like dim_code_industrialization_scd2, this model is gated by the `enable_curation` var
+-- above, which dbt_project.yml sets to true, so it builds unless a run turns it off (and
+-- with it the market-nature editor's live reads AND serving_comtrade_annual.market_nature,
 -- which LEFT JOINs this view). The market-nature is edit-driven again — reverted from the
 -- static comtrade_market_nature seed (v1.9.0) back to the append-log matrix editor.
 
@@ -17,9 +17,11 @@
 -- dim_flow_market_scd2 — Type-2 SCD over the researchers' append-only
 -- (customs procedure × flow) market-nature log. Classifies each
 -- (customs_code, flow_code) pair as consumo / processamento (an empty market
--- clears the pair) — the economic-purpose axis the "Finalidade econômica"
--- analysis + the "Tipo de mercado" filter read (as the materialized
--- serving_comtrade_annual.market_nature column).
+-- clears the pair) — the economic-purpose axis of the "Finalidade econômica"
+-- analysis and the "Tipo de mercado" filter, both FROZEN: since the COMTRADE base
+-- became totals-only (v1.13.0), serving_comtrade_annual carries only customs_code C00
+-- and the two direction totals, so no classification of a specific procedure or of a
+-- sub-flow can reach its market_nature column.
 --
 -- Each "Aplicar à base" in the "Tipo de Mercado" matrix appends ONE immutable
 -- row to research_inputs.flow_market_log (written by the Python data-access
@@ -36,7 +38,8 @@
 -- the next dbt build (documented latency; the editor itself is instant).
 --
 -- `flow_code` carries the NORMALIZED flow token (export/import/re-export/… — the
--- same value serving_comtrade_annual.flow exposes), NOT the raw UN code (X/M/RX),
+-- vocabulary of serving_comtrade_annual.flow, which keeps only export and import since
+-- v1.13.0), NOT the raw UN code (X/M/RX),
 -- so the mart join `ct.flow = fm.flow_code` binds directly.
 --
 -- Grain: one row per (customs_code, flow_code, version).

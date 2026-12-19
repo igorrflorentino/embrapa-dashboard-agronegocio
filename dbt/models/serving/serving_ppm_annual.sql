@@ -114,13 +114,11 @@ ppm_codes as (
 
 ),
 
--- Cross-source commodity linkage. gold_produto_agrupamento can NEVER emit
--- source='ppm' rows — its source_codes CTE only scans the PEVS/COMEX/COMTRADE facts,
--- and its accepted_values tests reject 'ppm' — so the exact-code linkage is replicated
--- here against the PPM codes in this mart. Cataloguing a 'ppm' commodity (source='ppm')
--- in dim_produto_catalog is then enough to light up agrupamento_id/agrupamento_nome. With
--- no ppm commodity catalogued yet, both columns come out NULL (the dashboard handles
--- NULL commodity).
+-- Cross-source linkage, resolved here directly against dim_produto_catalog, the same
+-- catalog gold_produto_agrupamento reads, on the whole identity (source, code, tabela).
+-- This CTE predates PPM joining that bridge (v1.24.18) and was kept. A PPM produto with
+-- no catalog row, or catalogued without an agrupamento, comes out with
+-- agrupamento_id/agrupamento_nome NULL (the dashboard handles a NULL agrupamento).
 ppm_xwalk as (
 
     select distinct

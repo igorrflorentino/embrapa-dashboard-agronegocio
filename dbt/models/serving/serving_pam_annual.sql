@@ -113,14 +113,13 @@ pam_codes as (
 
 ),
 
--- Cross-source commodity linkage. gold_produto_agrupamento can NEVER emit
--- source='pam' rows — its source_codes CTE only scans the PEVS/COMEX/COMTRADE
--- facts, and its accepted_values tests reject 'pam' — so the code linkage is
--- replicated here, directly against the PAM codes in this mart. Cataloguing a 'pam'
--- commodity in the editable Curadoria catalog (research_inputs.produto_catalog_log →
--- dim_produto_catalog; the retired commodity_crosswalk seed's successor) is then enough
--- to light up agrupamento_id/agrupamento_nome. With no pam commodity catalogued yet, both
--- columns come out NULL (the dashboard handles NULL commodity).
+-- Cross-source linkage, resolved here directly against dim_produto_catalog (the
+-- editable Curadoria catalog: research_inputs.produto_catalog_log → dim_produto_catalog,
+-- successor of the retired commodity_crosswalk seed), the same catalog
+-- gold_produto_agrupamento reads. This CTE predates PAM joining that bridge (v1.24.18)
+-- and was kept. A PAM code with no catalog row, or catalogued without an agrupamento,
+-- comes out with agrupamento_id/agrupamento_nome NULL (the dashboard handles a NULL
+-- agrupamento).
 pam_xwalk as (
 
     select distinct

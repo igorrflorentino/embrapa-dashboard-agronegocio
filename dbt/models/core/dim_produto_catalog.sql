@@ -13,9 +13,10 @@
 -- active=false is a tombstone — the entry has LEFT the catalog, so its Gold data
 -- becomes an orphan, handled non-destructively downstream).
 --
--- Exposes (agrupamento_id, agrupamento_nome, source, codigo_produto) — the consumers
--- (gold_produto_agrupamento + serving_{pam,ppm}_annual) join on `code = codigo_produto`
--- (equality; no LIKE-prefix expansion).
+-- Exposes (agrupamento_id, agrupamento_nome, source, codigo_produto, tabela) — the
+-- consumers (gold_produto_agrupamento + serving_{pam,ppm}_annual) join on `code =
+-- codigo_produto` (equality; no LIKE-prefix expansion), together with source and tabela
+-- (serving_pam_annual leaves tabela out: PAM has a single table).
 --
 -- Materialized as a VIEW on purpose: the log is small and a fresh admin edit is then
 -- visible to the next build / request immediately, with no rebuild.
@@ -25,11 +26,11 @@
 -- the first write / the cutover backfill; a fresh project must backfill it (fail loud
 -- if absent — never silently fall back to the retired seed).
 --
--- ⚠ Grain: one row per (codigo_produto, banco, tabela) — a TABELA entra na chave
--- porque PEVS e PPM unem duas tabelas SIDRA sob um token de banco só. Because every code is exact (no
--- prefixes), a Gold code resolves to AT MOST one commodity, so the cross-source join
--- cannot fan out — guarded at build time by the unique_combination_of_columns(source,
--- code) test on gold_produto_agrupamento.
+-- ⚠ Grain: one row per (codigo_produto, banco, tabela) — the table is in the key because
+-- PEVS and PPM union two SIDRA tables under one banco token. Because every code is exact
+-- (no prefixes), a Gold produto resolves to AT MOST one agrupamento, so the cross-source
+-- join cannot fan out — guarded at build time by the unique_combination_of_columns(source,
+-- code, tabela) test on gold_produto_agrupamento.
 -- ────────────────────────────────────────────────────────────────────────────
 
 with log as (

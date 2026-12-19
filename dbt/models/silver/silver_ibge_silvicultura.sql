@@ -142,8 +142,8 @@ parsed as (
         municipio_codigo                                                            as city_code,
         regexp_replace(municipio, r'\s-\s[A-Z]{2}$', '')                            as city_name,
         regexp_extract(municipio, r'\s-\s([A-Z]{2})$')                              as state_acronym,
-        -- Product code comes directly from SIDRA (the classification-193
-        -- category id, e.g. "3405"). The product_description is also taken
+        -- Product code comes directly from SIDRA (the classification-194
+        -- category id, e.g. "3455"). The product_description is also taken
         -- from SIDRA — the leading display ordinal (e.g. "1.3 - ") is stripped.
         --
         -- The ordinal is anchored to DIGITS AND DOTS ONLY. The earlier pattern was

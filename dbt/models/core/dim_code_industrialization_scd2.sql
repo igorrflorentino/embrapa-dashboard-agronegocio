@@ -6,18 +6,19 @@
     )
 }}
 
--- Researcher-editable per-code industrialization (bruta/processada). This model
--- self-disables via the `enable_curation` flag in the config above, so a prod build must
--- pass `--vars 'enable_curation: true'` to materialize it (and thus the value-added analysis
--- + the industrialization editor's reads). The SAME var gates dim_flow_market_scd2 (the
+-- Researcher-editable per-produto industrialization (an 8-level scale, Commodity Pura →
+-- Manufaturado Especializado). This model is gated by the `enable_curation` var in the
+-- config above, which dbt_project.yml sets to true, so it builds unless a run turns it off
+-- (and with it the value-added analysis + the industrialization editor's reads). The SAME
+-- var gates dim_flow_market_scd2 (the
 -- (customs procedure × flow) market-nature) — both derived attributes are edit-driven again.
 
 -- ────────────────────────────────────────────────────────────────────────────
 -- dim_code_industrialization_scd2 — Type-2 SCD over the researchers' append-only
--- per-CODE industrialization log. Classifies each raw Gold CODE (NCM / PEVS
--- product / HS6) on an open-vocabulary 8-level ordinal scale from a raw commodity
--- (Commodity Pura) to a specialized manufactured good (Manufaturado Especializado)
--- — the level the value-added analysis needs to split COMEX exports.
+-- per-produto industrialization log. Classifies a raw Gold CODE (the SIDRA product of
+-- PEVS, PAM or PPM / NCM / HS6) on an open-vocabulary 8-level ordinal scale from a raw
+-- commodity (Commodity Pura) to a specialized manufactured good (Manufaturado
+-- Especializado) — the level the value-added analysis needs to split COMEX exports.
 --
 -- Each "Aplicar" in the Curadoria panel appends ONE immutable row to
 -- research_inputs.code_industrialization_log (written by the Python data-access
@@ -29,9 +30,10 @@
 --
 -- Materialized as a VIEW on purpose: the log is small, and a view means a fresh
 -- INSERT from the curation panel is visible to the UI immediately, with no dbt
--- rebuild. The dashboard LEFT JOINs the Gold code universe (DISTINCT codes) to
--- this live dim on (source, code, tabela) filtered to is_current — an unclassified code
--- surfaces as "a classificar" (the dynamic worklist).
+-- rebuild. The dashboard reads the is_current rows by (source, code)
+-- (serving/sql.current_code_industrialization) and matches them to the Gold code
+-- universe — an unclassified code surfaces as "a classificar" (the dynamic worklist).
+-- That reader matches on the pair, not on the whole (source, code, tabela).
 --
 -- Grain: one row per (source, code, tabela, version). A tabela entra na chave
 -- porque PEVS e PPM unem duas tabelas SIDRA sob um token de fonte só.
