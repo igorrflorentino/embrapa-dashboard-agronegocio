@@ -21,8 +21,8 @@ a uma também são o Nordeste.
 
 A citação também passa a nomear as UFs que o chip conta. De uma seleção sem região inteira, ela
 dizia "Território: 1 nação · 3 UFs", e agora diz "Território: BA, CE e PE". De uma região com uma
-UF avulsa, dizia "Nordeste e mais 1 UF", e agora diz "Nordeste e MG", como os arquivos de séries.
-O chip segue contando.
+UF avulsa, o chip diz "Nordeste e mais 1 UF", e a citação, "Nordeste e MG", como os arquivos de
+séries.
 
 O mesmo texto tinha mais um defeito. Depois de um "Aplicar filtros", entrar numa região pelo mapa
 da Geografia não mudava o chip: o caminho ia a "Brasil › Nordeste" e o arquivo tinha as nove UFs,
@@ -125,7 +125,7 @@ citação, onde um link para a mesma UF dizia "1 nação · 1 UF".
   - o caminho da Geografia (`geoDrill.test.js`, 8, e `deepLinkRegion.test.js`, 1);
   - o chip da Origem lido do código cru (`FilterTriggerBar.test.jsx`, 1);
   - o `chipFmt` sem `geoStates` (`data_contracts.cov.test.js`, 1). Ele toma o lugar do teste do
-    formatador removido, o único teste que saiu.
+    formatador removido, o único que saiu nas duas primeiras rodadas.
 
   A varredura de transições do caminho (`geoDrill.test.js`, I1 a I5) anda também por dois gestos
   novos do menu: duas regiões inteiras, e o Nordeste com MG.
@@ -147,11 +147,12 @@ citação, onde um link para a mesma UF dizia "1 nação · 1 UF".
   Mudam 7: cinco do arquivo, de "AM, PA" para "AM e PA" e de "BA, PE" para "BA e PE"; o do
   Nordeste no menu, que passa a publicar a forma longa "Nordeste"; e o da regra sem os registros,
   que chama a função nova.
-- **Contraprova**: com os testes deste ramo e o código do `main`, 35 dos 387 testes desses 10
-  arquivos falham, todos novos; nenhum teste antigo falha. Oito novos passam nos dois lados e são
-  de controle: a seleção parcial (na regra, no menu e no caminho), os municípios, o registro das
-  regiões que a regra lê, o degrau contado dentro de uma região, o caminho sem o módulo do filtro e
-  as três condições do texto da Geografia. No ramo, os 387 passam.
+- **Contraprova do PR inteiro**: com os testes deste ramo e o código do `main` (a71f7f3b), 60 dos
+  619 testes dos onze arquivos falham: 56 dos 66 novos e 4 antigos que mudam (a coluna do arquivo,
+  de "AM, PA" para "AM e PA"); nenhum outro teste antigo falha. Dez novos passam nos dois lados e
+  são de controle: a seleção parcial (na regra, no menu e no caminho), os municípios, o registro das
+  regiões que a regra lê, o degrau contado dentro de uma região, o caminho sem o módulo do filtro,
+  as três condições do texto da Geografia e todas as UFs, no menu (2). No ramo, os 619 passam.
 - **A contraprova do teste das três condições é por mutação**, porque elas já valiam no `main`.
   Cada um de cinco mutantes o reprova: um `delete window.filterSummary` noutro módulo, uma
   atribuição, um `Object.assign(window, …)`, a atribuição do `filterSummary.js` posta sob um `if`
@@ -219,7 +220,9 @@ citação, onde um link para a mesma UF dizia "1 nação · 1 UF".
   lado da árvore de trabalho: 22 cenas, 44 leituras, 24 células mudam, nenhuma falha e nenhuma
   mensagem no console. São as 15 cenas acima e 7 novas no PAM, um banco com municípios, pelo
   endereço e pelo "Aplicar filtros" com a malha carregada. O `main`, lido nas 7 do PAM, lê como a
-  50adeb7b. O "Território:" da citação:
+  50adeb7b em 69 dos 70 campos: difere só a coluna do arquivo do Nordeste com MG, que a primeira
+  rodada passou de "AL, BA, CE, MA, MG, PB, PE, PI, RN, SE" a "Nordeste e MG". O "Território:" da
+  citação:
 
   | cena | 50adeb7b | este ramo |
   |---|---|---|
@@ -250,10 +253,10 @@ citação, onde um link para a mesma UF dizia "1 nação · 1 UF".
   mesmos sha256, nos 68 arquivos, que o build que o kit leu.
 - **Conferências**: vitest com 127 arquivos e 3.283 testes, todos passam. O `main` de que o ramo
   parte (a71f7f3b) tem 126 e 3.219, e a diferença, 64, está toda nos onze arquivos de teste deste
-  ramo: 67 testes novos, menos os 3 que saem (o do formatador removido e os 2 que trocam de nome
-  na citação das UFs). O lint e o build do painel passam, e os testes dos ganchos também. Pytest:
-  2.936 passam e 15 são pulados, com cobertura de 99,36%; ruff, formato e `uv lock --check`
-  limpos.
+  ramo: 66 testes novos, menos 2 do `main` que saem (o do formatador removido e o do menu que dizia
+  não haver forma longa sem recorte, cujo lugar é do que diz a UF). O lint e o build do painel
+  passam, e os testes dos ganchos também. Pytest: 2.936 passam e 15 são pulados, com cobertura de
+  99,36%; ruff, formato e `uv lock --check` limpos.
 
 ### Custo (BigQuery)
 - **No painel**, nada muda: nenhuma leitura nova, só os textos e o momento de calculá-los. Os
