@@ -321,8 +321,9 @@ bate linha a linha com a tabela de produção.
 
   No mesmo arquivo, uma afirmação vizinha: a docstring do teste inverso dizia que a tabela
   pré-agregada do COMEX não tem coluna `tabela`, de modo que passá-la ali daria erro no BigQuery.
-  Desde a v1.47.0 ela tem, com o valor constante `ncm`, e um id da SIDRA ali não casaria linha
-  nenhuma, em silêncio. A mesma afirmação está em outros lugares, relatados abaixo.
+  Ela tem desde a v1.47.0, com um valor constante (`ncm` desde a v1.48.0; antes, `comex_ncm`),
+  e um id da SIDRA ali não casaria linha nenhuma, em silêncio. A mesma afirmação está em outros
+  lugares, relatados abaixo.
 
   Ficam como estão, por serem certos ou história: "Origem da produção", o nome do filtro na tela,
   e os nomes de variável e de chave do painel que o seguem; o português comum ("de origem
@@ -668,8 +669,8 @@ bate linha a linha com a tabela de produção.
   - a docstring de `seam_base._codes`, que ainda diz que o coeficiente de exportação pede só
     'pevs', quando ele pede 'pevs' e 'pam'.
 - **Afirmações de que um banco de tabela única não tem a coluna `tabela`.** Desde a v1.47.0 todo
-  Gold de fatos e as seis tabelas pré-agregadas de produção e de comércio a têm (no COMEX, a
-  constante `ncm`). Dizem o contrário: o comentário de `seam.py` sobre o leitor por município
+  Gold de fatos e as seis tabelas pré-agregadas de produção e de comércio a têm (no COMEX, hoje
+  a constante `ncm`). Dizem o contrário: o comentário de `seam.py` sobre o leitor por município
   ("Só o PEVS tem a coluna"; o PPM também tem duas tabelas); em `tests/test_serving.py`, a
   docstring e a mensagem do teste dos leitores de produtos (o COMEX "não tem a coluna") e o
   comentário do teste do `sql.products` (um mart de tabela única "não tem a coluna", e um select

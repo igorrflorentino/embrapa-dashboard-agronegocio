@@ -83,9 +83,10 @@ def test_every_pevs_reader_call_in_the_seam_threads_tabela() -> None:
 
 def test_a_trade_call_never_carries_tabela() -> None:
     """The converse. `fetch_products_by_uf` is SHARED: PEVS production and COMEX export
-    differ only by `table_key`. serving_comex_annual carries `tabela` too, as the constant
-    `ncm` (v1.47.0), so a SIDRA id passed there would match zero rows in silence — the sweep
-    above must not push anyone into 'fixing' it that way."""
+    differ only by `table_key`. serving_comex_annual carries `tabela` too (since v1.47.0;
+    the constant `ncm` since v1.48.0, `comex_ncm` before), so a SIDRA id passed there would
+    match zero rows in silence — the sweep above must not push anyone into 'fixing' it that
+    way."""
     indevidas = [
         f"{nome} (seam.py:{linha})"
         for nome, linha, kwargs, tabela in _gateway_calls(_SEAM)
