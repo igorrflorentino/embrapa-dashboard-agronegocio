@@ -1011,9 +1011,9 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
             ? ((nivelOptions.find(o => niveis.has(o.value)) || {}).label || '1')
             : `${niveis.size} de ${nivelOptions.length}`)
       : null;
-    const origemChip = (hasOrigem && origemOptions)
-      ? (origem === 'all' ? 'Ambas' : ((origemOptions.find(o => o.value === origem) || {}).label || origem))
-      : null;
+    // No text for the Origem (the PEVS half): the chip row, the citation and the CSV read it
+    // from the raw `tabela`, on the menu's path and on a link's alike (scopeChips.js). The text
+    // this built until v1.108.58, `summary.origem`, was never read.
     const marketChip = (hasMarket && marketOptions)
       ? (market === 'all' ? 'Todos os mercados' : ((marketOptions.find(o => o.value === market) || {}).label || market))
       : null;
@@ -1023,7 +1023,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
     const partnerChip = (hasCountries && countriesReady)
       ? window.chipFmt.partner([...partners], partnerUniverse.length, isoNameOf(partnerUniverse))
       : null;
-    return { products: prodChip, period: periodChip, geo: geoChip, geoApplies, geoLonga, quality: qualityChip, nivel: nivelChip, origem: origemChip, fluxo: fluxoChip, regime: regimeChip, mercado: marketChip, reporter: reporterChip, parceiro: partnerChip };
+    return { products: prodChip, period: periodChip, geo: geoChip, geoApplies, geoLonga, quality: qualityChip, nivel: nivelChip, fluxo: fluxoChip, regime: regimeChip, mercado: marketChip, reporter: reporterChip, parceiro: partnerChip };
   };
 
   const applyAndClose = () => {

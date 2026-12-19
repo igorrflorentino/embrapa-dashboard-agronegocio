@@ -168,7 +168,7 @@ describe('patchSummary + chipsToCompute — the chip texts follow a filter patch
     mesos: null, micros: null, inters: null, imediatas: null, munis: null,
     startDate: '1997-01', endDate: '2026-12', tabela: 'extracao', niveis: ['1'],
     products: '2 de 5', period: '1997–2026', geo: 'Brasil · 27 UFs', geoApplies: true,
-    geoLonga: null, quality: 'Todas (14)', nivel: 'Bruto', origem: 'Extração vegetal',
+    geoLonga: null, quality: 'Todas (14)', nivel: 'Bruto',
     fluxo: null, regime: null, mercado: null, reporter: null, parceiro: null,
   });
   // geoDrill.enterRegion's shape: the region, its UFs, and everything below cleared.
@@ -181,7 +181,7 @@ describe('patchSummary + chipsToCompute — the chip texts follow a filter patch
     expect(s.regions).toEqual(['NE']);
     expect(s.states).toEqual(NE);
     for (const k of ['geo', 'geoApplies', 'geoLonga']) expect(s).not.toHaveProperty(k);
-    expect(s).toMatchObject({ products: '2 de 5', period: '1997–2026', quality: 'Todas (14)', nivel: 'Bruto', origem: 'Extração vegetal' });
+    expect(s).toMatchObject({ products: '2 de 5', period: '1997–2026', quality: 'Todas (14)', nivel: 'Bruto' });
     expect(chipsToCompute(s)).toEqual(['geo', 'geoApplies', 'geoLonga']);
   });
 
@@ -196,10 +196,10 @@ describe('patchSummary + chipsToCompute — the chip texts follow a filter patch
       .toEqual(['geo', 'geoApplies', 'geoLonga']);
   });
 
-  it('"Ver raio-x" drops the produtos and nível texts, and the origin, and keeps the geography', () => {
+  it('"Ver raio-x" drops the produtos and nível texts and keeps the geography', () => {
     const s = patchSummary(MENU, { basket: null, tabela: null, niveis: null });
     expect(s.basket).toBeNull();
-    for (const k of ['products', 'nivel', 'origem']) expect(s).not.toHaveProperty(k);
+    for (const k of ['products', 'nivel']) expect(s).not.toHaveProperty(k);
     expect(s).toMatchObject({ geo: 'Brasil · 27 UFs', geoApplies: true, period: '1997–2026', quality: 'Todas (14)' });
     expect(chipsToCompute(s)).toEqual(['products', 'nivel']);
   });
@@ -212,6 +212,14 @@ describe('patchSummary + chipsToCompute — the chip texts follow a filter patch
       const resto = Object.keys(CHIP_SOURCES).filter((k) => k !== texto);
       for (const k of resto) expect(s, `${chave} → ${k}`).toHaveProperty(k);
     }
+  });
+
+  it('the PEVS half has no text of its own: a patch of `tabela` drops none', () => {
+    // The Origem chip reads the raw key (scopeChips.axisScopeChips), so no text can go stale.
+    expect(Object.values(CHIP_SOURCES).flat()).not.toContain('tabela');
+    const s = patchSummary(MENU, { tabela: 'silvicultura' });
+    expect(s.tabela).toBe('silvicultura');
+    for (const k of Object.keys(CHIP_SOURCES)) expect(s, k).toHaveProperty(k);
   });
 
   it('an empty or missing patch drops nothing, and neither argument is changed', () => {

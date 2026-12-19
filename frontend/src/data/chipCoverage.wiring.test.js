@@ -7,9 +7,10 @@
 // v1.108.58 patchFilter merged the patch alone and withChips took any summary with `products`
 // and `period` as finished: after an "Aplicar", a click into the Nordeste left the chip, the
 // ABNT reference and the CSV window at "Brasil · 27 UFs". So this reads the sources, by syntax
-// tree: a comment that mentions the right names cannot satisfy it.
+// tree: a comment that mentions the right names cannot satisfy it. The last block holds the
+// geography chip to its one formatter, and the three facts that make it always present.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -96,5 +97,66 @@ describe('FilterMenu.jsx — every chip text it publishes has its filter keys in
     // A misspelt key (`regime` for `customs`) would never match a patch, and the text would stay.
     const named = [...new Set(Object.values(CHIP_SOURCES).flat())];
     expect(named.filter((k) => !published.has(k))).toEqual([]);
+  });
+});
+
+// v1.108.58 — withChips wrote the geography chip with filterSummary.geoChipText, or, with no
+// window.filterSummary, with chipFmt.geoStates, which only counted UFs: a whole region would
+// have read "9 UFs" there. That branch could not run, for the three reasons the second test
+// holds; it went, with the formatter, and the second test fails any change that would leave the
+// chip without the one formatter it has now.
+describe('main.jsx — the geography chip has one formatter, and it is always there (v1.108.58)', () => {
+  const main = tree('main.jsx');
+  const isWindowMember = (n, prop) => !!n && n.type === 'MemberExpression' && !n.computed
+    && n.object.type === 'Identifier' && n.object.name === 'window' && n.property.name === prop;
+  // Every source module of the SPA (tests excluded: they may delete the global, and never load
+  // main.jsx, which mounts the app on import).
+  const sourceFiles = (dir = '') => readdirSync(join(SRC, dir), { withFileTypes: true }).flatMap((e) => {
+    const rel = dir ? `${dir}/${e.name}` : e.name;
+    if (e.isDirectory()) return sourceFiles(rel);
+    return /\.jsx?$/.test(e.name) && !/\.test\.jsx?$/.test(e.name) ? [rel] : [];
+  });
+
+  it('withChips writes it with window.filterSummary.geoChipText, with no conditional and no fallback', () => {
+    const fn = find(main, (n) => n.type === 'FunctionDeclaration' && n.id && n.id.name === 'withChips');
+    const chips = find(fn, (n) => n.type === 'VariableDeclarator' && n.id.name === 'chips');
+    const geo = chips.init.properties.find((p) => keyName(p) === 'geo');
+    expect(geo.value.type, 'geo: <a local>').toBe('Identifier');
+    const { init } = find(fn, (n) => n.type === 'VariableDeclarator' && n.id.name === geo.value.name);
+    expect(init.type, `${geo.value.name} is a call, not a conditional`).toBe('CallExpression');
+    expect(isWindowMember(init.callee.object, 'filterSummary'), 'window.filterSummary.…').toBe(true);
+    expect(init.callee.property.name).toBe('geoChipText');
+    expect(findAll(main, (n) => n.type === 'MemberExpression' && !n.computed
+      && n.property.name === 'geoStates').length, 'chipFmt.geoStates').toBe(0);
+  });
+
+  it('it cannot be missing: a static import sets it at the top level, and no module unsets it', () => {
+    // 1. main.jsx imports filterSummary.js statically. Every static import is evaluated before the
+    //    importing module's body, and main.jsx's body is what starts the render that calls withChips.
+    const imports = findAll(main, (n) => n.type === 'ImportDeclaration').map((n) => n.source.value);
+    expect(imports).toContain('./ui/filterSummary.js');
+    // 2. filterSummary.js sets window.filterSummary in a statement of its own top level: no condition.
+    const setsIt = (s) => s.type === 'ExpressionStatement' && s.expression.type === 'AssignmentExpression'
+      && isWindowMember(s.expression.left, 'filterSummary');
+    expect(tree('ui/filterSummary.js').program.body.filter(setsIt)).toHaveLength(1);
+    // 3. No other module writes it, deletes it or assigns it through Object.assign(window, …).
+    const files = sourceFiles();
+    expect(files.length, 'the sweep sees the SPA').toBeGreaterThan(100);
+    const others = [];
+    for (const rel of files.filter((f) => f !== 'ui/filterSummary.js')) {
+      walk(tree(rel), (n) => {
+        if (n.type === 'AssignmentExpression' && isWindowMember(n.left, 'filterSummary')) others.push(`${rel}: =`);
+        if (n.type === 'UnaryExpression' && n.operator === 'delete' && isWindowMember(n.argument, 'filterSummary')) {
+          others.push(`${rel}: delete`);
+        }
+        if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && !n.callee.computed
+          && n.callee.object.name === 'Object' && n.callee.property.name === 'assign'
+          && n.arguments[0] && n.arguments[0].type === 'Identifier' && n.arguments[0].name === 'window'
+          && n.arguments.slice(1).some((a) => a.type === 'ObjectExpression' && objectKeys(a).includes('filterSummary'))) {
+          others.push(`${rel}: Object.assign`);
+        }
+      });
+    }
+    expect(others).toEqual([]);
   });
 });

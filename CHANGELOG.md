@@ -13,9 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 como as nove UFs do Nordeste, o chip de Geografia dizia "1 nação · 9 UFs" sob o caminho "Brasil ›
 Nordeste", e a linha do menu de filtros, a citação e a janela de confirmação do CSV repetiam a
 contagem. Era a nota "O filtro diz '1 nação · 9 UFs', e não 'Nordeste'" da v1.108.47. Agora os
-quatro dizem "Nordeste", e os arquivos de séries também. A regra lê as UFs escolhidas, e não as
-caixas de região do menu: uma região chega aos dados só pelos seus estados, e as nove UFs do
-Nordeste marcadas uma a uma também são o Nordeste.
+quatro dizem "Nordeste", e os arquivos de séries também. O caminho da Geografia, que já dizia
+"Nordeste" para uma região, contava as UFs de duas ("Brasil › 12 UFs") e agora as nomeia pela
+mesma regra ("Brasil › Nordeste e Sul"). A regra lê as UFs escolhidas, e não as caixas de região
+do menu: uma região chega aos dados só pelos seus estados, e as nove UFs do Nordeste marcadas uma
+a uma também são o Nordeste.
 
 O mesmo texto tinha mais um defeito. Depois de um "Aplicar filtros", entrar numa região pelo mapa
 da Geografia não mudava o chip: o caminho ia a "Brasil › Nordeste" e o arquivo tinha as nove UFs,
@@ -34,6 +36,16 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
 
   A citação não muda de código: ela cita o chip (`AppShell.jsx`). A janela do CSV também lê o chip
   (`scopeChips.js`).
+- **O caminho da Geografia** (`geoDrill.js`) nomeia as regiões inteiras com a mesma regra e as
+  mesmas palavras do chip:
+  - duas regiões, escolhidas no menu ou pelo endereço (`rg=NE,S`): "Brasil › Nordeste e Sul", e
+    não "Brasil › 12 UFs";
+  - o Nordeste com Minas Gerais: "Brasil › Nordeste e mais 1 UF";
+  - as nove UFs do Nordeste sem a região marcada: "Brasil › Nordeste".
+
+  Dentro de uma região só, o degrau de baixo segue contado ("Brasil › Norte › 2 UFs"): um recorte
+  dentro de uma região não contém região inteira. O degrau segue um só para todas as UFs, e voltar
+  a ele mantém as UFs, como antes; só o nome muda.
 - **Os arquivos de séries**, o agregado (Visão geral e Valor e volume) e o por produto (Perfil do
   produto e Comparativo entre produtos): a coluna `abrangencia_geografica` diz "Nordeste" onde
   listava as nove siglas, e "Nordeste e MG" onde listava dez. O arquivo da Geografia não muda:
@@ -53,72 +65,127 @@ mas o chip, a citação e a janela do CSV continuavam em "Brasil · 27 UFs".
   o chip continuava contando a cesta do menu ("120 de 121"). A tela foi lida na entrada pelo mapa
   e no "Ver raio-x"; o clique numa UF, o clique num município e o caminho estão nos testes.
 
+### Removido
+- **O texto da Origem que o menu gravava e ninguém lia** (`summary.origem`, `FilterMenu.jsx`), e a
+  leitura de um `summary.tabelaLabel` que ninguém escrevia (`scopeChips.js`). O chip, a citação e
+  o CSV da Origem (a metade do PEVS) já saíam do código cru `tabela`, e seguem saindo: nenhuma
+  tela muda. Um texto guardado só poderia ficar velho, como os da Geografia: o "Ver raio-x" muda a
+  `tabela` por fora do menu.
+- **O texto reserva do chip de Geografia** no `main.jsx` (`chipFmt.geoStates`, que só contava
+  UFs). Ele só entraria sem `window.filterSummary`, e isso não acontece:
+  - o `main.jsx` importa o `filterSummary.js`, e todo import estático é avaliado antes do corpo do
+    módulo que o importa, que é onde o render começa;
+  - o `filterSummary.js` grava o global no nível de cima, sem condição;
+  - nenhum outro módulo o grava, apaga ou troca.
+
+  Saíram o ramo e o formatador. Um teste de ligação segura as três condições: a mudança que
+  deixasse o chip sem o seu formatador reprova.
+
 ### Testes
-- **Novos no painel**, 29:
+- **Novos no painel**, 43:
   - a regra (`filterSummary.test.js`, 11);
   - o chip e a linha do menu (`FilterMenu.cov.test.jsx`, 4);
   - o arquivo (`csvExport.cov.test.js`, 1);
   - toda chamada do texto passa as UFs (`filterSummary.wiring.test.js`, 2);
-  - o gesto por fora do menu (`chipCoverage.test.js`, 7);
-  - a ligação no `main.jsx` e no menu, lida pela árvore sintática (`chipCoverage.wiring.test.js`,
-    4, arquivo novo).
-- **Contraprova**: com os testes deste ramo e o código do `main`, 25 dos 279 testes desses 6
-  arquivos falham, todos novos. Os quatro novos que passam nos dois lados são de controle: a
-  seleção parcial (na regra e no menu), os municípios e o registro das regiões que a regra lê. No
-  ramo, os 279 passam.
+  - o gesto por fora do menu, e a Origem sem texto próprio (`chipCoverage.test.js`, 8);
+  - a ligação no `main.jsx` e no menu, lida pela árvore sintática, com o formatador único do chip
+    de Geografia e as três condições que o garantem (`chipCoverage.wiring.test.js`, 6, arquivo
+    novo);
+  - o caminho da Geografia (`geoDrill.test.js`, 8, e `deepLinkRegion.test.js`, 1);
+  - o chip da Origem lido do código cru (`FilterTriggerBar.test.jsx`, 1);
+  - o `chipFmt` sem `geoStates` (`data_contracts.cov.test.js`, 1). Ele toma o lugar do teste do
+    formatador removido, o único teste que saiu.
+
+  A varredura de transições do caminho (`geoDrill.test.js`, I1 a I5) anda também por dois gestos
+  novos do menu: duas regiões inteiras, e o Nordeste com MG.
+- **Contraprova**: com os testes deste ramo e o código do `main`, 35 dos 387 testes desses 10
+  arquivos falham, todos novos; nenhum teste antigo falha. Oito novos passam nos dois lados e são
+  de controle: a seleção parcial (na regra, no menu e no caminho), os municípios, o registro das
+  regiões que a regra lê, o degrau contado dentro de uma região, o caminho sem o módulo do filtro e
+  as três condições do texto da Geografia. No ramo, os 387 passam.
+- **A contraprova do teste das três condições é por mutação**, porque elas já valiam no `main`.
+  Cada um de cinco mutantes o reprova: um `delete window.filterSummary` noutro módulo, uma
+  atribuição, um `Object.assign(window, …)`, a atribuição do `filterSummary.js` posta sob um `if`
+  e o import tirado do `main.jsx`.
 
 ### Validação
 - **Kit de leituras de tela**, com o `main` (a71f7f3b) ao lado deste ramo, cada um com o seu
-  servidor, contra a produção, num Chrome sem janela: 11 cenas, 22 leituras, 35 células mudam,
-  nenhuma falha e nenhuma mensagem no console. Todas no COMEX:
+  servidor, contra a produção, num Chrome sem janela: 15 cenas, 30 leituras, 48 células mudam,
+  nenhuma falha e nenhuma mensagem no console. Treze cenas no COMEX e duas no PEVS. O chip:
 
   | cena | `main` | este ramo |
   |---|---|---|
   | o Nordeste pelo endereço (`rg=NE`) | 1 nação · 9 UFs | Nordeste |
   | o Nordeste pelo mapa, a partir do Brasil | 1 nação · 9 UFs | Nordeste |
+  | as nove UFs do Nordeste pelo endereço, sem a região (`st=…`) | 1 nação · 9 UFs | Nordeste |
   | "Aplicar filtros" e depois o Nordeste pelo mapa | Brasil · 27 UFs, sobre um arquivo de 9 UFs | Nordeste |
   | duas regiões, pelo endereço (`rg=NE,S`) e pelo menu | 1 nação · 12 UFs | Nordeste e Sul |
+  | três regiões, pelo endereço (`rg=N,NE,S`) | 1 nação · 19 UFs | Norte, Nordeste e Sul |
   | o Nordeste e Minas Gerais | 1 nação · 10 UFs | Nordeste e mais 1 UF |
   | parcial: BA, CE e PE (controle) | 1 nação · 3 UFs | 1 nação · 3 UFs |
 
-  Neste ramo, em toda cena, o chip, o "Território:" da citação e a janela do CSV dizem o mesmo
-  texto, e a linha do menu também, quando há região inteira; na contagem, a linha segue no seu
-  formato ("1 nação(ões), 3 UFs"), nos dois lados. No `main`, depois do "Aplicar", a linha do menu
-  (que lê a seleção) dizia "9 UFs" e o chip, "27". O arquivo das séries da Visão geral passa de
-  "AL, BA, CE, MA, PB, PE, PI, RN, SE" a "Nordeste", e com MG a "Nordeste e MG"; o controle segue
-  "BA, CE, PE". O "Ver raio-x" depois de tirar um produto no menu: o chip de Produtos passa de
-  "120 de 121" a "Todos (121)". Os dois servidores receberam as mesmas chamadas, 297 de cada lado,
-  na mesma conta por rota.
-- **A leitura repetida no build da cabeça** (o mesmo da primeira, salvo a versão impressa nele)
-  reproduz as 22 leituras campo a campo: 220 campos, nenhuma diferença.
-- **Conferências**: vitest com 127 arquivos e 3.248 testes, todos passam. O `main` tem 126 e 3.219,
-  e a diferença, 29, está toda nos seis arquivos deste ramo. O lint e o build do painel passam.
-  Pytest: 2.936 passam e 15 são pulados, com cobertura de 99,36%; ruff, formato e
-  `uv lock --check` limpos.
+  O caminho da Geografia:
+
+  | cena | `main` | este ramo |
+  |---|---|---|
+  | duas regiões, pelo endereço e pelo menu | Brasil › 12 UFs | Brasil › Nordeste e Sul |
+  | três regiões | Brasil › 19 UFs | Brasil › Norte, Nordeste e Sul |
+  | o Nordeste e Minas Gerais | Brasil › 10 UFs | Brasil › Nordeste e mais 1 UF |
+  | as nove UFs do Nordeste, sem a região | Brasil › 9 UFs | Brasil › Nordeste |
+  | o Nordeste pelo endereço ou pelo mapa | Brasil › Nordeste | Brasil › Nordeste |
+  | parcial: BA, CE e PE (controle) | Brasil › 3 UFs | Brasil › 3 UFs |
+
+  Neste ramo, o chip e o "Território:" da citação dizem o mesmo texto em toda cena, e a janela do
+  CSV também, nas 14 que oferecem o arquivo (o Perfil do território, aberto pelo "Ver raio-x", não o
+  oferece). Quando há região inteira, a linha do menu e o último degrau do caminho também o dizem.
+  Na contagem, a linha do menu segue no seu formato ("1 nação(ões), 3 UFs"), nos dois lados. No
+  `main`, depois do "Aplicar", a linha do menu (que lê a seleção) dizia "9 UFs" e o chip, "27". O
+  arquivo das séries da Visão geral passa de "AL, BA, CE, MA, PB, PE, PI, RN, SE" a "Nordeste", e
+  com MG a "Nordeste e MG"; o controle segue "BA, CE, PE". O "Ver raio-x" depois de tirar um
+  produto no menu: o chip de Produtos passa de "120 de 121" a "Todos (121)".
+- **A Origem, sem o texto removido, não muda em tela nenhuma.** No PEVS, com a extração vegetal
+  escolhida pelo endereço (`tb=289`) e pelo menu, o chip da Origem, a "Origem:" da citação, a
+  janela do CSV e a coluna `tabela_sidra` do arquivo dizem "Extração vegetal (nativa)" nos dois
+  lados. Comparadas por inteiro, as duas leituras de cada cena diferem só na porta do servidor de
+  cada lado, dentro do link da citação.
+- **O `chipFmt.geoStates` nunca rodou.** O kit o envolve num contador que devolve o que ele
+  devolveria. No build do `main`, ele existe nas 15 cenas e foi chamado 0 vezes.
+- **As 11 cenas da primeira rodada saem iguais, campo a campo, às leituras dela.** São 220 campos:
+  os 110 do `main` não mudam, e dos 110 deste ramo mudam só os 3 do caminho (duas regiões pelo
+  endereço e pelo menu, e o Nordeste com MG).
+- **Os dois servidores receberam as mesmas chamadas**, 403 de cada lado, na mesma conta por rota,
+  e mandaram os mesmos 52 textos de SQL.
+- **O build lido é o do commit**: um build da árvore limpa do commit tem os mesmos sha256 nos 68
+  arquivos.
+- **Conferências**: vitest com 127 arquivos e 3.261 testes, todos passam. O `main` tem 126 e
+  3.219, e a diferença, 42, está toda nos dez arquivos deste ramo: 43 testes novos, menos o do
+  formatador removido. O lint e o build do painel passam. Pytest: 2.936 passam e 15 são pulados,
+  com cobertura de 99,36%; ruff, formato e `uv lock --check` limpos.
 
 ### Custo (BigQuery)
 - **No painel**, nada muda: nenhuma leitura nova, só os textos e o momento de calculá-los. Os
-  servidores das leituras, um com o build do `main` e outro com o deste ramo, mandaram os mesmos 41
-  textos de SQL.
-- **As leituras deste PR**, só de leitura, faturaram 146 MiB, todos em consultas do COMEX que a
-  seleção de uma cena tornou novas. O BigQuery cobra no mínimo 10 MiB por consulta.
+  servidores das leituras, um com o build do `main` e outro com o deste ramo, mandaram os mesmos
+  textos de SQL: 41 nas 11 cenas da primeira rodada, 52 nas 15 da segunda.
+- **As leituras deste PR**, só de leitura, faturaram 206 MiB, todos em consultas que a seleção
+  de uma cena tornou novas. O BigQuery cobra no mínimo 10 MiB por consulta.
   - Leitura de fumaça do `main`: 20 MiB, o Nordeste.
   - Primeira rodada antes/depois: 126 MiB em 12 consultas. São NE e Sul pelo endereço e pelo menu,
     BA, CE e PE, o Nordeste com MG e PE no "Ver raio-x".
-  - Rodada final: 0. Foram 302 jobs, todos do cache.
+  - Repetição no build da cabeça da primeira rodada: 0. Foram 302 jobs, todos do cache.
+  - Segunda rodada, com o caminho, a Origem e o `geoStates`: 60 MiB em 6 consultas, todas do
+    lado do `main`, o primeiro a pedir. Duas são do COMEX com as três regiões (19 UFs) e quatro do
+    PEVS com a extração vegetal (`tabela=289`). Os outros 371 jobs saíram do cache.
 
-  Na rodada final, cada job foi atribuído pelo seu id, que o servidor das leituras registra. Nas
-  duas primeiras, a atribuição foi pelo texto e pelos parâmetros de cada consulta faturada, que
-  levam as UFs da cena. Na janela da fumaça, outros 185 MiB são de outra sessão e ficam fora da
-  conta: o cubo municipal de Pernambuco no IBGE, com 185 municípios.
+  Na repetição e na segunda rodada, cada job foi atribuído pelo seu id, que o servidor das
+  leituras registra. Nas duas primeiras, a atribuição foi pelo texto e pelos parâmetros de cada
+  consulta faturada, que levam as UFs da cena. Na janela da fumaça, outros 185 MiB são de outra
+  sessão e ficam fora da conta: o cubo municipal de Pernambuco no IBGE, com 185 municípios.
 - Nenhum build de dev do dbt.
 
 ### Notas
 - **Uma seleção parcial segue contada.** A citação de BA, CE e PE diz "Território: 1 nação · 3
   UFs", e a de uma UF só, "1 nação · 1 UF", sem nomear as UFs; os arquivos de séries as nomeiam
   pelas siglas. Nomeá-las na citação fica fora desta versão.
-- **O caminho da Geografia conta UFs com duas regiões**: "Brasil › 12 UFs", ao lado do chip
-  "Nordeste e Sul". O caminho é do `geoDrill.js`, fora desta versão.
 - O dbt e o servidor não mudam.
 
 ---

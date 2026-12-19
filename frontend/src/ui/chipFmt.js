@@ -33,13 +33,8 @@ window.chipFmt = {
     return head + (ids.length > 2 ? ` +${ids.length - 2}` : '');
   },
 
-  // States-only geography → chip (Dashboard's banco-aware default & restore).
-  // hasGeo false = the banco has no geographic dimension.
-  geoStates(stateCount, ufTotal, hasGeo) {
-    if (!hasGeo) return 'Não se aplica';
-    if (!stateCount || stateCount === ufTotal) return `Brasil \u00b7 ${ufTotal} UFs`;
-    return `${stateCount} ${stateCount === 1 ? 'UF' : 'UFs'}`;
-  },
+  // The geography chip is filterSummary.geoChipText's, on the menu's path and a link's alike.
+  // The count-only formatter that stood here (geoStates) lost its last caller in v1.108.58.
 
   // COMTRADE país reporter → chip. sel = null (Brasil default) | '__all__' (world) | ISO
   // array. total = reporter universe size; nameOf(iso) → display name (single-country case).

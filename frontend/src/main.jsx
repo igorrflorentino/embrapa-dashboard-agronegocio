@@ -163,19 +163,16 @@ function withChips(summary, database, conventions) {
     basket && basket.length === 1
       ? ((f.products || []).find((p) => p.code === basket[0]) || {}).name
       : null;
-  // Count REAL Brazilian UFs only (FINDING #4): a trade banco's ufDataFull
-  // includes non-state pseudo-origins (ND/EX/ZN…) that must not inflate the geo
-  // chip to "32 UFs". Prefer the backend's per-row `real` flag, falling back to
-  // the canonical 27-UF registry membership; cap at 27.
   const ufDataFull = f.ufDataFull || [];
-  const isRealUf = (u) => (u.real != null ? u.real : (window.isCanonicalUf ? window.isCanonicalUf(u.uf) : true));
-  const realUfCount = ufDataFull.filter(isRealUf).length;
-  const ufTotal = Math.min(27, realUfCount || 27);
   const hasGeo = ufDataFull.length > 0;
   // Geo chip via the SAME formatter the FilterMenu uses on apply
   // (filterSummary.geoChipText), so a URL-restored summary shows the identical chip
-  // — including a município/sub-UF narrowing — instead of chipFmt.geoStates, which
-  // only counted UFs and silently dropped the município scope (M3). The nation does not
+  // — including a município/sub-UF narrowing. Until M3 this used chipFmt.geoStates, which
+  // only counted UFs and silently dropped the município scope, and it stayed behind as the
+  // fallback for a missing window.filterSummary until v1.108.58. That branch could not run:
+  // filterSummary.js is a static import of this file, so it sets window.filterSummary before
+  // this file's body starts the render that calls withChips, and no module unsets it
+  // (chipCoverage.wiring.test.js holds all three). The nation does not
   // travel in the URL, so it takes the menu's restore default (BR only). The region does
   // (`rg`, since v1.93.7), but it reaches the data only through its states, which the
   // decoder fills from it (urlState.resolveUrlRegions): so the chip reads the STATES
@@ -196,30 +193,28 @@ function withChips(summary, database, conventions) {
       (window.geoMesh && window.geoMesh()) || [],
     )
     : null;
-  const geoChip = window.filterSummary
-    ? window.filterSummary.geoChipText({
-        hasGeo,
-        nationsSize: 1, nationsTotal: 1, hasOnlyBR: true,
-        regionsSize: 5, regionsTotal: 5,
-        statesSize: s.states ? s.states.length : 27, statesTotal: 27,
-        munisSize: s.munis ? s.munis.length : meshLen, munisTotal: meshLen,
-        muniSliceable,
-        // The mesh only SIZES the universe; the selection is the URL's own `mn` list. While the
-        // mesh loads — and for good when it failed — that list is still a narrowing, and the
-        // chip must not read "1 nação · 1 UF" over it (filterSummary.muniNarrowing, v1.108.1).
-        muniUniverseUnknown: muniLevel && meshLen === 0,
-        // The four aggregate sub-UF facets narrow the data without touching any count
-        // above, so the chip has to be told about them explicitly or it reports the
-        // unfiltered country — and the ABNT citation repeats that. The municípios beside
-        // them, counted as the data covers them, travel in the same text.
-        subUf: recorte ? recorte.curta : null,
-        // The UFs the data is read through. A whole region among them is named ("Nordeste")
-        // instead of counted: this call passed the five regions and no UF, so a link to the
-        // Nordeste chipped "1 nação · 9 UFs" under a trail that said "Brasil › Nordeste"
-        // (filterSummary.wholeRegions, v1.108.58).
-        ufs: s.states,
-      })
-    : window.chipFmt.geoStates(s.states ? s.states.length : null, ufTotal, hasGeo);
+  const geoChip = window.filterSummary.geoChipText({
+    hasGeo,
+    nationsSize: 1, nationsTotal: 1, hasOnlyBR: true,
+    regionsSize: 5, regionsTotal: 5,
+    statesSize: s.states ? s.states.length : 27, statesTotal: 27,
+    munisSize: s.munis ? s.munis.length : meshLen, munisTotal: meshLen,
+    muniSliceable,
+    // The mesh only SIZES the universe; the selection is the URL's own `mn` list. While the
+    // mesh loads — and for good when it failed — that list is still a narrowing, and the
+    // chip must not read "1 nação · 1 UF" over it (filterSummary.muniNarrowing, v1.108.1).
+    muniUniverseUnknown: muniLevel && meshLen === 0,
+    // The four aggregate sub-UF facets narrow the data without touching any count
+    // above, so the chip has to be told about them explicitly or it reports the
+    // unfiltered country — and the ABNT citation repeats that. The municípios beside
+    // them, counted as the data covers them, travel in the same text.
+    subUf: recorte ? recorte.curta : null,
+    // The UFs the data is read through. A whole region among them is named ("Nordeste")
+    // instead of counted: this call passed the five regions and no UF, so a link to the
+    // Nordeste chipped "1 nação · 9 UFs" under a trail that said "Brasil › Nordeste"
+    // (filterSummary.wholeRegions, v1.108.58).
+    ufs: s.states,
+  });
   const chips = {
     products: window.chipFmt.products(basket ? basket.length : null, total, firstName),
     period: window.chipFmt.period(yearStart, yearEnd),

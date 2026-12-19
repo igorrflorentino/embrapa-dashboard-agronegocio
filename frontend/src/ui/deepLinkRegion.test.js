@@ -17,6 +17,7 @@ import './data.js';
 import './bancos.js';
 import './views.js';
 import './urlState.js';
+import './filterSummary.js'; // the trail names whole regions with the filter's rule (v1.108.58)
 import { drillLevel, drillTrail, isRegionExpansion } from './geoDrill.js';
 
 const decode = (search) => window.readStateFromURL(search).summary;
@@ -42,6 +43,11 @@ describe('?rg= without ?st= — the states come from the region', () => {
     const s = decode('?v=geo&b=ibge_pam&rg=N,NE');
     expect(s.regions).toEqual(['N', 'NE']);
     expect(s.states).toEqual([...N, ...NE].sort());
+  });
+
+  it('several regions: the trail names them, as the filter does, instead of counting 16 UFs', () => {
+    const s = decode('?v=geo&b=mdic_comex&rg=N,NE');
+    expect(drillTrail(s, {}, false).map((c) => c.label)).toEqual(['Brasil', 'Norte e Nordeste']);
   });
 
   it('a st beside rg is a narrowing inside the region, and stays as written', () => {

@@ -115,7 +115,8 @@ export function resolveChipBasket({ snapLoaded, basket, applied }) {
 // counted the menu's basket (v1.108.58).
 const GEO_KEYS = Object.freeze(['nations', 'regions', 'states', 'mesos', 'micros', 'inters', 'imediatas', 'munis']);
 
-/** Each chip text the menu publishes → the summary keys it is computed from. */
+/** Each chip text the menu publishes → the summary keys it is computed from. The PEVS half
+ *  (`tabela`) has none: its chip is resolved from the raw key wherever it is shown (scopeChips). */
 export const CHIP_SOURCES = Object.freeze({
   products: Object.freeze(['basket']),
   period: Object.freeze(['startDate', 'endDate']),
@@ -124,7 +125,6 @@ export const CHIP_SOURCES = Object.freeze({
   geoLonga: GEO_KEYS,
   quality: Object.freeze(['flags']),
   nivel: Object.freeze(['niveis']),
-  origem: Object.freeze(['tabela']),
   fluxo: Object.freeze(['flow']),
   regime: Object.freeze(['customs']),
   mercado: Object.freeze(['market']),
