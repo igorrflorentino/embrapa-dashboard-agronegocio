@@ -364,6 +364,15 @@ bate linha a linha com a tabela de produção.
 - `docs/adding_a_data_source.md`: a tabela do passo 4 dizia que o `doctor` guarda a paridade entre
   o id de tabela do `dbt_project.yml` e o do `config.py`. O `doctor` não confere id de tabela
   nenhum; agora a tabela diz que os dois valores padrão são mantidos à mão.
+- A razão entre as metades do PEVS e o conteúdo do gate de visibilidade, escritos sem data, viram
+  medidas datadas. Em dez textos do código, o "~5×", o "~6x" e o "5:1" entre as metades viram a
+  medida de 2025: a plantada valeu 7,2 vezes a nativa (valor nominal, medido em 18/12). Num 11º, o
+  "~6x" contradizia os números ao lado (372,9 bi × 690,6 bi, 1,85 vez) e sai. O
+  `ViewCrossSource.jsx` atribuía à plantada o 7,3× de 2024, que era o da soma das metades (a
+  plantada valeu 6,3 vezes a nativa). O `PLANS/quality_outliers_and_visibility_gate.md` dava, em
+  dois pontos, os 3 códigos ocultos do COMEX como o estado atual; agora traz as duas medidas: 3
+  códigos e 6.688 linhas em 30/08, nenhum em 19/12. Os blocos em português que isso tocou vão para
+  o inglês, corrigidos onde descreviam código que mudou.
 
 ### Testes
 - pytest, 24 testes em `tests/test_dbt_yml_grain.py`: 6 regras nas 4 camadas (Silver, core, Gold e
@@ -458,6 +467,13 @@ bate linha a linha com a tabela de produção.
 
   Passam os testes do pytest que leem algum dos arquivos da rodada ou o CHANGELOG, mais os do
   `config.py`: 756, e 8 pulados, que só rodam no Linux.
+- Quinta rodada, terceira parte: o mesmo tipo de prova nos 12 arquivos de código. Os 7 de
+  JavaScript têm as mesmas linhas fora dos comentários (`//` e `/* */`), e toda linha que mudou é
+  de comentário, fora de qualquer string de várias linhas. Os 5 de Python têm o mesmo `ast.dump`:
+  inteiro no `sql.py`; sem as docstrings nos três em que só uma docstring mudou; sem as mensagens
+  dos `assert` no `test_pevs_scope_claims.py`, onde só as seis mensagens mudaram. Cada checagem
+  acusa uma mutação de controle. O pytest inteiro passa: 2.960, e 15 pulados, que só rodam no
+  Linux.
 
 ### Custo (BigQuery)
 - **Primeira rodada, 871 MiB:**
@@ -496,8 +512,10 @@ bate linha a linha com a tabela de produção.
   - os 2 `not_null` novos sobre as tabelas de produção: 0 byte cada, sem cache. O gancho do fim da
     execução (`apply_dev_ttl`) custou 10 MiB;
   - as 3 compilações da impressão digital e o SQLFluff: 0 byte.
-- **Quinta rodada, 0 MiB:** nenhuma consulta nem compilação; as provas leem só arquivos.
-- Total do PR: 1.775 MiB.
+- **Quinta rodada, 20 MiB:** duas consultas de só leitura na produção, 10 MiB cada (o mínimo
+  faturado): a view do gate de visibilidade e, como controle de uma resposta vazia, o catálogo de
+  onde ela sai. Nenhuma compilação; as outras provas leem só arquivos.
+- Total do PR: 1.795 MiB.
 - **O que os testes novos acrescentam a cada build de produção: 60 MiB.**
   - Os dois testes de unicidade nas views de série custam 30 MiB. O BigQuery cobra no mínimo 10 MiB
     por tabela lida, e a `silver_inflation` lê duas.
@@ -535,12 +553,9 @@ bate linha a linha com a tabela de produção.
     'pevs', quando ele pede 'pevs' e 'pam'.
 - O CLAUDE.md, em três pontos. Editá-lo pede o aval do Igor:
   - ainda diz que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas do Gold (medido em
-    30/08). A view está vazia (medido em 18/12);
+    30/08). A view está vazia (medido em 18/12 e em 19/12);
   - diz que a metade plantada do PEVS vale "~5×" a nativa. Isso vale para 2018 e para 2020 a 2022
-    (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3, e em 2025, 7,2 (medido em 18/12). A mesma
-    razão está em quatro textos do código, que acompanham essa decisão: o JSDoc de
-    `labelProductRows` no `filtersSchema.js`, o `labelProductRows.test.js`, o
-    `AppShell.cov.test.jsx` e a docstring de um teste em `tests/test_series_por_produto_tabela.py`;
+    (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3, e em 2025, 7,2 (medido em 18/12);
   - diz que o `doctor` (`foreign-inflation-codes`) guarda a paridade dos ids dos deflatores
     estrangeiros entre o `config.py` e o `dbt_project.yml`. A checagem lê só o `config.py`: acusa
     id vazio, chave do BCE sem o prefixo do fluxo e o fluxo `ICP` aposentado.

@@ -360,21 +360,23 @@ window.flowOptionsFor = (bancoId) => window.FLOW_OPTIONS[bancoId] || null;
 window.tabelaOptionsFor = (bancoId) => window.TABELA_OPTIONS[bancoId] || null;
 
 /**
- * Nomeia as linhas de um ranking de produtos, desambiguando SÓ quando é preciso.
+ * Names the rows of a product ranking, disambiguating ONLY when it has to.
  *
- * Madeira em tora, lenha e carvão vegetal existem nas DUAS metades do PEVS com o MESMO
- * nome e códigos diferentes (3457/3435, 3456/3434, 3455/3433). Um gráfico que use o nome
- * como categoria funde as duas: o Plotly junta categorias homônimas numa posição só, então
- * aparecia UMA barra (a maior) com os DOIS rótulos impressos por cima um do outro — o que
- * o pesquisador via como "números borrados" em "O que <lugar> produz".
+ * Madeira em tora, lenha and carvão vegetal exist in BOTH halves of PEVS with the SAME
+ * name and different codes (3457/3435, 3456/3434, 3455/3433). A chart that uses the name
+ * as its category merges the two: Plotly puts same-named categories in one position, so
+ * ONE bar appeared (the larger) with BOTH labels printed on top of each other, which the
+ * researcher saw as "números borrados" in "O que <lugar> produz".
  *
- * Somar as duas seria pior que borrar: a metade plantada é ~5x a nativa, e o CLAUDE.md diz
- * que um total que as mistura em silêncio é "um número errado vestindo um rótulo certo".
+ * Summing the two would be worse than blurring: the halves are far apart in value (the
+ * planted one was 7.2× the native one in 2025, nominal, measured 2026-12-18), and CLAUDE.md
+ * says a total that mixes them silently is "a wrong number wearing a right label".
  *
- * O sufixo entra apenas quando o nome APARECE MAIS DE UMA VEZ no conjunto exibido. Com o
- * filtro em uma metade só, cada nome é único e o rótulo fica limpo — e o chip de Origem já
- * diz qual metade é. Uma linha sem `origem` (bancos sem metades, como o COMEX) nunca ganha
- * sufixo, mesmo que houvesse homônimos, porque não há o que dizer sobre ela.
+ * The suffix goes in only when the name APPEARS MORE THAN ONCE in the displayed set. With
+ * the filter on one half, each name is unique and the label stays clean, and the "Origem
+ * da produção" chip already says which half it is. A row whose `tabela` has no short label
+ * in the banco's `TABELA_OPTIONS` (a banco without halves, like COMEX) never gets a
+ * suffix, even with homonyms, because there is nothing to say about it.
  */
 window.labelProductRows = (rows, bancoId) => {
   const lista = rows || [];

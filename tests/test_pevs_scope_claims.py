@@ -66,11 +66,11 @@ def test_both_sidra_halves_are_configured() -> None:
 @pytest.mark.parametrize("copia", ["spa", "backend"])
 def test_pevs_description_names_both_halves(copia: str) -> None:
     texto = (_js_about() if copia == "spa" else _py_banco().about).lower()
-    assert any(m in texto for m in NAMES_BOTH), f"{copia}: não nomeia a silvicultura"
+    assert any(m in texto for m in NAMES_BOTH), f"{copia}: does not name silvicultura"
     assert any(m in texto for m in NAMES_THE_PLANTED_HALF), (
-        f"{copia}: não diz que a floresta PLANTADA está incluída — e o nome da pesquisa "
-        "sozinho não prova cobertura: ele dizia 'e da Silvicultura' durante todo o período "
-        "em que essa metade faltava"
+        f"{copia}: does not say the PLANTED forest is included, and the survey's name "
+        "alone proves no coverage: it said 'e da Silvicultura' throughout the period in "
+        "which that half was missing"
     )
 
 
@@ -78,8 +78,9 @@ def test_pevs_description_names_both_halves(copia: str) -> None:
 def test_pevs_description_points_at_the_axis_that_separates_them(copia: str) -> None:
     texto = (_js_about() if copia == "spa" else _py_banco().about).lower()
     assert any(m in texto for m in NAMES_THE_AXIS), (
-        f"{copia}: a descrição não menciona o eixo Origem. Sem ele o leitor não tem como "
-        "saber que um total soma nativa + plantada — e a soma é 5:1 a favor da plantada"
+        f"{copia}: the description does not mention the Origem axis. Without it a reader "
+        "cannot know that a total sums native + planted forest, which are far apart in value "
+        "(the planted one was 7.2× the native one in 2025, nominal, measured 2026-12-18)"
     )
 
 
@@ -88,8 +89,8 @@ def test_the_tabela_axis_is_declared_in_both_filter_schemas() -> None:
     from embrapa_dashboard.webapi.registries import FILTER_SCHEMAS
 
     dims = FILTER_SCHEMAS["ibge_pevs"]["dims"]
-    assert any(d.get("id") == "origem" for d in dims), "backend: sem a dimensão tabela"
-    assert "id: 'tabela'" in SCHEMA_JS.read_text("utf-8"), "SPA: sem a dimensão tabela"
+    assert any(d.get("id") == "origem" for d in dims), "backend: no tabela dimension"
+    assert "id: 'tabela'" in SCHEMA_JS.read_text("utf-8"), "SPA: no tabela dimension"
 
 
 def test_the_product_filter_hint_does_not_promise_what_the_codes_do_not_cover() -> None:
@@ -104,6 +105,6 @@ def test_the_product_filter_hint_does_not_promise_what_the_codes_do_not_cover() 
         if d.get("type") == "products" and d.get("hint")
     ]
     # Guard the guard: an empty list would make the loop below vacuously true.
-    assert len(hints) > 1, "nenhum hint de produtos encontrado no registro do backend"
+    assert len(hints) > 1, "no products hint found in the backend registry"
     for hint in hints:
         assert "vegetal e silvicultura" not in hint.lower()

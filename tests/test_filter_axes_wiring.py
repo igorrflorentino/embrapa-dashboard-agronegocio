@@ -4,7 +4,8 @@ TWO axes shipped on 2026-08-29, one day apart, and BOTH were threaded through th
 path and nowhere else:
 
 * `origem` — the map returned identical totals for `extrativa`, `silvicultura` and no
-  filter, where the correct split is 372,9 bi vs 690,6 bi (the halves differ ~6x).
+  filter, where the correct split over 2020–2023 was 372,9 bi vs 690,6 bi (the v1.35.5
+  reading).
 * `niveis` — the same readers ignored the industrialization level completely: the snapshot
   showed 1,3 bi for commodity_pura beside a map showing the whole 1.063,5 bi.
 

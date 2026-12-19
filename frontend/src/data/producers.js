@@ -125,18 +125,21 @@ window.snapshotFor = function snapshotFor() {
 // snapshot's byte-for-byte. Until the rows land applyFilters shows the all-products
 // ufYearly under an honest note, or holds the number when the basket meets a UF subset.
 
-// The optional filter axes a data producer must forward, read from the store exactly as
-// `flow` is: `origem` (which half of PEVS) and `niveis` (nível de industrialização).
+// The optional filter axes a data producer must forward, read from the store: `flow`,
+// `customs`, `market`, `tabela` (which half of PEVS) and `niveis` (nível de
+// industrialização).
 //
 // Each must reach BOTH the query string and the CACHE KEY. Sending an axis while keying
 // without it serves the PREVIOUS selection's answer from memory, which looks identical to
 // never sending it — two distinct bugs with one symptom.
 //
 // ONE function for every axis, not one per axis, because the failure already repeated:
-// both shipped wired into the snapshot alone, a day apart, and every other producer
-// answered over a dataset the user had not selected (the halves differ ~6x in value; the
-// snapshot showed 1,3 bi for commodity_pura beside a map showing the whole 1.063,5 bi).
-// The next axis is added here and the producers inherit it.
+// `tabela` (then called `origem`) and `niveis` both shipped wired into the snapshot alone,
+// a day apart, and every other producer answered over a dataset the user had not selected
+// (the halves are far apart in value: the planted one was 7.2× the native one in 2025,
+// nominal, measured 2026-12-18; the snapshot showed 1,3 bi for commodity_pura beside a
+// map showing the whole 1.063,5 bi). The next axis is added here and the producers
+// inherit it.
 function activeAxisParams() {
   const store = window.dataStore || {};
   const um = (nome) => {

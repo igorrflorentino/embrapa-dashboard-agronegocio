@@ -1,14 +1,15 @@
 /**
- * Duas metades do PEVS, o mesmo nome, uma barra só.
+ * Two halves of PEVS, the same name, a single bar.
  *
- * Madeira em tora, lenha e carvão vegetal existem tanto na extração vegetal (t289) quanto
- * na silvicultura (t291), com o MESMO nome e códigos diferentes. O BarChart usa o nome como
- * categoria do eixo, e o Plotly funde categorias homônimas numa posição só: aparecia UMA
- * barra (a maior) com os DOIS rótulos impressos por cima um do outro — o que o pesquisador
- * viu como "números borrados" em "O que <lugar> produz".
+ * Madeira em tora, lenha and carvão vegetal exist both in extração vegetal (t289) and in
+ * silvicultura (t291), with the SAME name and different codes. The BarChart uses the name
+ * as the axis category, and Plotly merges same-named categories into one position: ONE bar
+ * appeared (the larger) with BOTH labels printed on top of each other, which the
+ * researcher saw as "números borrados" in "O que <lugar> produz".
  *
- * Somar as duas seria pior que borrar: a metade plantada é ~5x a nativa, e um total que as
- * mistura em silêncio é "um número errado vestindo um rótulo certo" (CLAUDE.md).
+ * Summing the two would be worse than blurring: the halves are far apart in value (the
+ * planted one was 7.2× the native one in 2025, nominal, measured 2026-12-18), and a total
+ * that mixes them silently is "a wrong number wearing a right label" (CLAUDE.md).
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 

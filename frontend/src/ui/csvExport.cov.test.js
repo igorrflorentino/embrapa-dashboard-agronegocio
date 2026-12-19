@@ -886,9 +886,10 @@ describe('exportActiveTableCSV — a correção monetária viaja com o arquivo',
 // for good — no chip, no permalink, no trail beside it — so the recorte has to ride
 // along in the table, the way escopo_produto already does for the basket.
 // ---------------------------------------------------------------------------
-// A metade da pesquisa que o arquivo cobre. Um CSV sai do produto para sempre: sem
-// chip nem permalink ao lado, um número que soma floresta nativa com plantada (5:1 a
-// favor da plantada) tem de dizer isso na própria tabela.
+// The half of the survey the file covers. A CSV leaves the product for good: with no
+// chip or permalink beside it, a number that sums native and planted forest (far apart in
+// value: the planted one was 7.2× the native one in 2025, nominal, measured 2026-12-18)
+// has to say so in the table itself.
 describe('exportActiveTableCSV — a tabela SIDRA viaja junto com o arquivo', () => {
   const UF_ROW = [{ uf: 'SP', name: 'São Paulo', region: 'Sudeste', value: 5, q_mass: 1, q_vol: 2 }];
   // O registro REAL (filtersSchema.js, importado no topo). Dublá-lo com valores próprios
