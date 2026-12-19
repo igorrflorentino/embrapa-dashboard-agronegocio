@@ -371,8 +371,13 @@ bate linha a linha com a tabela de produção.
   `ViewCrossSource.jsx` atribuía à plantada o 7,3× de 2024, que era o da soma das metades (a
   plantada valeu 6,3 vezes a nativa). O `PLANS/quality_outliers_and_visibility_gate.md` dava, em
   dois pontos, os 3 códigos ocultos do COMEX como o estado atual; agora traz as duas medidas: 3
-  códigos e 6.688 linhas em 30/08, nenhum em 19/12. Os blocos em português que isso tocou vão para
-  o inglês, corrigidos onde descreviam código que mudou.
+  códigos e 6.688 linhas em 30/08, nenhum em 19/12. Três textos davam à extração "~4×" a outra
+  metade sem dizer em quê (o resolver do catálogo, o teste dele e um teste da tela de cadastro): é
+  em linhas do Gold, 1.098.538 contra 284.673 em 18/12 (3,9 vezes), e no valor a extração é a
+  metade menor todo ano desde 1998. Dois deles diziam ainda que toda entrada do PEVS é anterior à
+  coluna da tabela, o que só valeu até a silvicultura entrar: uma entrada sem tabela é anterior à
+  v1.39.0, que a tornou obrigatória. Os blocos em português que isso tocou vão para o inglês,
+  corrigidos onde descreviam código que mudou.
 
 ### Testes
 - pytest, 24 testes em `tests/test_dbt_yml_grain.py`: 6 regras nas 4 camadas (Silver, core, Gold e
@@ -467,13 +472,16 @@ bate linha a linha com a tabela de produção.
 
   Passam os testes do pytest que leem algum dos arquivos da rodada ou o CHANGELOG, mais os do
   `config.py`: 756, e 8 pulados, que só rodam no Linux.
-- Quinta rodada, terceira parte: o mesmo tipo de prova nos 12 arquivos de código. Os 7 de
+- Quinta rodada, terceira parte: o mesmo tipo de prova nos 15 arquivos de código. Os 8 de
   JavaScript têm as mesmas linhas fora dos comentários (`//` e `/* */`), e toda linha que mudou é
-  de comentário, fora de qualquer string de várias linhas. Os 5 de Python têm o mesmo `ast.dump`:
-  inteiro no `sql.py`; sem as docstrings nos três em que só uma docstring mudou; sem as mensagens
-  dos `assert` no `test_pevs_scope_claims.py`, onde só as seis mensagens mudaram. Cada checagem
-  acusa uma mutação de controle. O pytest inteiro passa: 2.960, e 15 pulados, que só rodam no
-  Linux.
+  de comentário, fora de qualquer string de várias linhas. Os 7 de Python têm o mesmo `ast.dump`:
+  inteiro no `sql.py` e no `catalog_resolver.py`; sem as docstrings nos quatro em que só uma
+  docstring mudou; sem as mensagens dos `assert` no `test_pevs_scope_claims.py`, onde só as seis
+  mensagens mudaram. Cada checagem acusa uma mutação de controle. O pytest inteiro passa: 2.960, e
+  15 pulados, que só rodam no Linux. O CI não roda enquanto o PR conflita com o `main`, e por isso
+  o job do painel foi refeito aqui, numa cópia do commit ligada a um `node_modules` instalado do
+  mesmo `package-lock.json`: ESLint limpo, Vitest com cobertura (3.219 testes em 126 arquivos) e
+  os 22 testes dos ganchos.
 
 ### Custo (BigQuery)
 - **Primeira rodada, 871 MiB:**

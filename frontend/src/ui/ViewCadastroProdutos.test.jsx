@@ -300,8 +300,10 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
 
   it('shows the SIDRA-half tag on a pevs row, not only on ppm', async () => {
     // The chip was gated on `banco === 'ppm'`, so a silvicultura produto looked identical
-    // to an extraction one in the listing — the two halves differ ~4× in size and share
-    // agrupamentos (madeira/lenha/carvão), so the row alone could not tell them apart.
+    // to an extraction one in the listing — the two halves are far apart (the native one
+    // has 3.9× the planted one's rows in Gold, while the planted one was 7.2× the native
+    // one in value in 2025, nominal; both measured 2026-12-18) and share agrupamentos
+    // (madeira/lenha/carvão), so the row alone could not tell them apart.
     mockFetch({
       entries: {
         entries: [{

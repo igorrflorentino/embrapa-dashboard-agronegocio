@@ -159,14 +159,17 @@ def _query_catalog_codes(
     ]
     if tabela is not None:
         extra_cols = ", tabela"
-        # An UNTAGGED pevs entry resolves to the EXTRACTION half. Every pevs entry predates
-        # the column (the tag became meaningful only when silvicultura/t291 arrived on
-        # 2026-08-29), and unlike ppm — whose two tables share no default — pevs has one:
-        # extraction is what "a PEVS produto" meant for the whole history, and is ~4× the
-        # other half. Dropping those rows instead would silently stop ingesting them, which
-        # is the failure this tag exists to prevent. ppm keeps the strict `=`: there a NULL
-        # is a genuinely unanswered question, and guessing a herd/animal default would fetch
-        # the wrong table.
+        # An UNTAGGED pevs entry resolves to the EXTRACTION half. Such an entry was written
+        # before the writer required the tag (v1.39.0; the tag became meaningful only when
+        # silvicultura/t291 arrived on 2026-08-29, and until then every pevs entry was
+        # untagged), and unlike ppm — whose two tables share no default — pevs has one:
+        # extraction is what "a PEVS produto" meant for the whole history, and it is the
+        # bigger half in rows (gold_pevs_production: 1,098,538 against 284,673, 3.9×,
+        # measured 2026-12-18), though in value it has been the smaller one every year since
+        # 1998. Dropping those rows instead would silently stop ingesting them, which is the
+        # failure this tag exists to prevent. ppm keeps the strict `=`: there a NULL is a
+        # genuinely unanswered question, and guessing a herd/animal default would fetch the
+        # wrong table.
         if banco == "pevs" and tabela == settings.ibge_table_id:
             extra_filter = "and (tabela = @tabela or tabela is null)"
         else:
