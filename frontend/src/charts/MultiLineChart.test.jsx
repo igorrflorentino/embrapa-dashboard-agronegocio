@@ -149,4 +149,58 @@ describe('MultiLineChart — the isolated point', () => {
       'line', 'line', 'line', 'trend', 'trend', 'trend', 'marker', 'marker',
     ]);
   });
+
+});
+
+// v1.108.58: the Valor agregado's price chart marks COMEX's open year on the axis and in the
+// hover, `%{x}` included (Plotly fills it with the axis's hover label). The other screens with a
+// MultiLineChart (Cruzamento entre fontes, Comparativo entre produtos, Rebanho, Preço: porteira
+// vs. FOB, Espelho comercial, Comparativo entre territórios) pass no xLabelAlias and must get the
+// chart they always got: rendered with and without the prop, the WHOLE layout and the traces
+// differ only in xaxis.labelalias, plus the ticktext of a one-year axis, which Plotly takes as
+// given (see yearAxis). The isolated points' clip and the trend lines stay as they were.
+describe('MultiLineChart · xLabelAlias (v1.108.58)', () => {
+  const ALIAS = { 2026: '2026 (parcial)' };
+  const anos = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const serie = (name, ys, vazios = []) => ({
+    name, data: ys.map((y, i) => ({ y, v: vazios.includes(y) ? null : i + 1 })),
+  });
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const ler = (props) => {
+    cleanup();
+    render(<MultiLineChart {...props} />);
+    return { semChave: !('labelalias' in reactState.layout.xaxis), traces: clone(reactState.traces), layout: clone(reactState.layout) };
+  };
+
+  it.each([
+    // 2024 alone between two gaps: a marker, and the axis clipped to the lines' years.
+    ['a long span with a lone point', [serie('A', anos(1997, 2026)), serie('B', anos(2020, 2026), [2023, 2025])], false],
+    ['a short span with trend lines', [serie('A', anos(2022, 2026)), serie('B', anos(2022, 2026))], true],
+    ['one year, named by the alias (an array tick)', [serie('A', [2026])], false],
+    ['one year the alias does not name', [serie('A', [2025])], false],
+    ['no series', [], false],
+  ])('%s: only the year\'s name changes, and only with the prop', (_caso, series, trend) => {
+    if (trend) window.linearFit = (data) => ({ line: [data[0], data[data.length - 1]] });
+    const base = { series, label: 'US$/kg', trend, showLegend: false };
+    const sem = ler(base);
+    expect(sem.semChave).toBe(true);
+    expect(JSON.stringify(sem.layout)).not.toContain('labelalias');
+    expect(ler({ ...base, xLabelAlias: null })).toEqual(sem);
+    const com = ler({ ...base, xLabelAlias: ALIAS });
+    expect(com.traces).toEqual(sem.traces);
+    const esperado = clone(sem.layout);
+    esperado.xaxis.labelalias = ALIAS;
+    if (esperado.xaxis.tickmode === 'array') {
+      esperado.xaxis.ticktext = esperado.xaxis.tickvals.map((y) => ALIAS[y] ?? String(y));
+    }
+    expect(com.layout).toEqual(esperado);
+  });
+
+  it('keeps the isolated points\' clip beside the alias', () => {
+    const series = [serie('A', anos(1997, 2026)), serie('B', anos(2020, 2026), [2023, 2025])];
+    const com = ler({ series, showLegend: false, xLabelAlias: ALIAS });
+    expect(com.layout.xaxis.labelalias).toEqual(ALIAS);
+    expect(com.layout.xaxis.autorangeoptions).toBeDefined();
+    expect(com.traces.some((t) => t.mode === 'markers')).toBe(true);
+  });
 });

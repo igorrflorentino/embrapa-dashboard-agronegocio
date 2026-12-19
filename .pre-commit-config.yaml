@@ -12,9 +12,10 @@ repos:
   # Keep `rev` in step with the `ruff` pin resolved in uv.lock (CI runs the synced
   # ruff). Dependabot has no pre-commit updater, so bump this by hand (or via
   # `pre-commit autoupdate`) when the dev-group ruff moves — a drifted hook would
-  # format/lint differently than CI.
+  # format/lint differently than CI. tests/test_precommit_ruff_pin.py fails when
+  # they drift (it sat at v0.15.13 while uv.lock reached 0.17.6).
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.15.13
+    rev: v0.17.7
     hooks:
       - id: ruff
         args: [--fix]

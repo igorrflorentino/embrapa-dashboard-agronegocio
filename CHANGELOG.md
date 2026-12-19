@@ -147,6 +147,325 @@ Contadas, o total iria a 3.581,0 MiB. Na segunda rodada, nenhuma consulta de for
 
 ---
 
+## [1.108.59] - 2026-12-19
+
+Reúne num PR só os dois PRs de grupo que o Dependabot abriu em 14/12, o #661 (painel, 4 atualizações
+em `frontend/`) e o #662 (Python, 4 atualizações no `uv.lock`), e entram os dois inteiros, mais o
+`semver` 6.3.2, que não tem PR do Dependabot. No lock do Python, 4 pacotes sobem e nenhum desce, entra
+ou sai; no do painel, 32 sobem (31 do #661 e o `semver`) e nenhum desce, entra ou sai. Chegam à
+produção o acesso do painel e da ingestão ao GCP (`google-auth`, `google-cloud-bigquery` e
+`google-cloud-storage`), o maplibre 6.21 → 6.22 (os dois mapas da Geografia) e o código que o vite
+8.4.2 e o rolldown 1.4.0 geram; o resto é ferramenta de build e de teste. O lote não traz dbt. O que
+roda em produção foi conferido pelo que faz, não pelo CI: a sonda de execução nos dois locks, o build
+comparado módulo a módulo com o do `main`, e os mapas e os gráficos lidos na tela contra o build do
+`main`. De quebra, o gancho local do `ruff` volta a andar com o do `uv.lock`: estava na v0.15.13.
+
+### Alterado
+- **Python** (`uv.lock`, #662):
+  - `google-auth` 2.63.3 → 2.63.5, `google-cloud-bigquery` 3.47.1 → 3.47.2 e `google-cloud-storage`
+    3.17.3 → 3.18.1, o acesso do painel e da ingestão ao GCP;
+  - `ruff` 0.17.6 → 0.17.7, do grupo de desenvolvimento.
+- **Painel** (`frontend/`, #661):
+  - `maplibre-gl` 6.21.0 → 6.22.0, os dois mapas da Geografia, com as mesmas dependências do 6.21 (a
+    `@maplibre/maplibre-gl-style-spec` aninhada fica na 27.1.0). A cópia que o `plotly.js` 4.3.1
+    aninha continua na 6.20.0, que ele fixa.
+  - build: `vite` 8.4.1 → 8.4.2, com o `rolldown` 1.3.4 → 1.4.0, os 16 pacotes de binário dele (15
+    nativos e o de WebAssembly) e o `@oxc-project/types` 0.160.0 → 0.161.0.
+  - testes: `jsdom` 31.0.1 → 31.2.0, e com ele o `bcp-47` 2.1.2 → 3.0.1, o `bcp-47-match` 2.0.3 →
+    3.0.0, o `lru-cache` 11.5.3 → 11.6.0, o `tough-cookie` 6.0.2 → 6.1.0 (com o `tldts` e o
+    `tldts-core` 7.4.11 → 7.6.6), o `undici` 8.12.4 → 8.14.1 e o `whatwg-url` 17.3.0 → 17.3.1; e o
+    `@babel/parser` 8.1.5 → 8.1.6, com o `@babel/types` que ele aninha.
+  - `semver` 6.3.1 → 6.3.2, sem PR do Dependabot. É só de desenvolvimento (pedem-no o `@babel/core`,
+    o `@babel/helper-compilation-targets`, o `eslint-plugin-react` e o `node-exports-info`, todos na
+    faixa ^6.3.1) e corrige o aviso GHSA-rfgr-cjwv-66j6, de gravidade moderada: uma expressão regular
+    que um texto preparado faz demorar demais (ReDoS). O aviso saiu em 15/12, depois da execução do
+    Dependabot, e o repositório ainda não tem alerta aberto para ele.
+- **Gancho de pre-commit** (`.pre-commit-config.yaml`): o `ruff` do gancho local passa de v0.15.13
+  para v0.17.7, a versão do `uv.lock`. O próprio arquivo pede que os dois andem juntos, porque um
+  gancho defasado formata e verifica diferente do CI, mas nada o movia: o `dependabot.yml` daqui não
+  cobre ganchos de pre-commit, e ele estava parado desde 22/06, quando o lock também tinha a 0.15.13.
+  O teste novo `tests/test_precommit_ruff_pin.py` reprova quando os dois se separam; no `main`,
+  reprova com v0.15.13 contra 0.17.6. Os ganchos `ruff` e `ruff-format` existem com o mesmo comando
+  nas duas versões do `ruff-pre-commit`.
+
+### Validação (antes do merge)
+- **Os locks** são exatamente a união dos dois PRs mais o `semver`, pacote a pacote e nos dois
+  sentidos: cada PR conta pelo que ele mesmo muda contra a própria base, e nada fora da união muda.
+  As cabeças conferidas, #661 `d081069b` e #662 `5912b714`, são um commit cada sobre o `main`
+  a71f7f3b.
+  - Python: 4 sobem; nenhum desce, entra ou sai. O lock foi refeito com `uv lock --upgrade-package`
+    dos quatro pacotes e saiu igual, byte a byte, ao do #662 (fora a versão do projeto). O uv desta
+    máquina (0.11.14) grava o lock na revisão 3, e o do `main` está na 5; por isso o lock foi gerado
+    com o uv 0.13.15, e `uv lock --check` passa no 0.11.14, no 0.13.15 e no 0.14.0.
+  - Painel: 32 sobem; nenhum desce, entra ou sai. O `package.json` e o lock do #661 foram
+    reproduzidos byte a byte com `npm install` dos quatro pacotes e `--before` em 11/12 às 10:35 UTC,
+    72 h antes da execução do Dependabot. Ele só escolhe versões publicadas há mais tempo que isso:
+    as escolhidas tinham de 81 h a 905 h, e as mais novas que as faixas aceitavam, no máximo 70,7 h.
+    O `rolldown` 1.5.0 e o `@oxc-project/types` 0.162.0, mais velhos, ficam fora das faixas que o
+    vite 8.4.2 e o rolldown 1.4.0 pedem (`~1.4.0` e `=0.161.0`). O `semver` entrou depois, com
+    `npm update semver`, e só ele mudou.
+  - `npm ci` limpo e `npm install --package-lock-only` sem mudar entrada nenhuma.
+- **Auditorias, do `main` para este PR:** `npm audit`, 1 vulnerabilidade moderada (`semver`) → 0 (só
+  produção: 0 → 0); `pip-audit` nos 145 pacotes do lock, 0 → 0.
+- **Python.** A sonda de execução nos dois locks (receita em `docs/testing.md`), com saídas idênticas:
+  - as 70 rotas da API, pelo próprio app, contra os dados de produção: o mesmo corpo, byte a byte, e
+    status 200 em todas;
+  - três seções novas, para o que as notas destas versões mexem: a verificação do token do IAP (o
+    token válido aceito; os sete inválidos — público errado, vencido, emissor errado, sem e-mail,
+    assinatura adulterada, texto que não é token e cabeçalho ausente — recusados com as mesmas
+    mensagens; as 5 chaves públicas reais do IAP lidas como ES256, recusando um token assinado por
+    outra chave), a renovação das credenciais (a padrão e a personificação de uma conta de serviço) e
+    a leitura de identificadores do BigQuery, inclusive os de projeto com domínio
+    (`example.com:some-project`), cuja expressão regular o 3.47.2 trocou;
+  - a trilha do Bronze bruto do BCB no GCS (câmbio e inflação), o Parquet do `land_raw` ida e volta (o
+    mesmo arquivo, byte a byte), a carga de um Bronze de teste pelo `load_dataframe` num dataset de
+    dev, as configurações (`.env` e variáveis de ambiente), a autenticação e a CLI;
+  - nenhuma tabela de produção mudou durante as duas execuções nem entre elas;
+  - o pytest dá o mesmo resultado nos dois locks, com os mesmos 3 avisos distintos.
+- **O que as notas das versões mudam, e onde o painel passa:**
+  - `google-auth` 2.63.5 só muda o arranque quando `GOOGLE_API_CERTIFICATE_CONFIG` aponta para os
+    certificados SPIFFE do Cloud Run, variável que nem o serviço do painel nem o Job de ingestão
+    definem (conferido pelos nomes das variáveis, sem ler valores). A 2.63.4 corrige credenciais de
+    conta de serviço com chave e tokens de identidade emitidos pelo IAM, que o código não usa, e
+    recusa barra invertida no endereço alternativo do IAM, que a personificação daqui não define. O
+    código pede as credenciais padrão (`google.auth.default`), personifica uma conta de serviço no
+    uso local e verifica o token do IAP (`id_token.verify_token`), e a sonda exercitou os três;
+  - `google-cloud-bigquery` 3.47.2 troca três expressões regulares sujeitas a ReDoS: a dos
+    identificadores com projeto de domínio, agora ancorada no início, a dos parâmetros `%s` do cursor
+    da DB-API e a do analisador da extensão de notebook. Só a primeira está no caminho do painel, e a
+    sonda deu as mesmas respostas nas duas versões. Ele também protege o cliente do BigQuery Storage,
+    que o painel não usa (o leitor passa `create_bqstorage_client=False`, e o pacote nem está no
+    lock);
+  - `google-cloud-storage` 3.18.0 acrescenta constantes de classe de armazenamento, e a 3.18.1 corrige
+    o fechamento do fluxo de escrita assíncrono (gRPC), que o painel não usa.
+- **vitest.** A suíte do painel inteira nas duas árvores: 3.219 testes em 126 arquivos, todos
+  passando, com os mesmos identificadores e os mesmos 81 blocos de saída. A cobertura é a mesma
+  (7.247 de 7.718 linhas) com um ramo a mais (10.567 → 10.568 de 12.502): o jsdom 31.1 passou a ter
+  `window.matchMedia`, então os testes agora avaliam a pergunta `(pointer: coarse)` do `baseConfig`,
+  em `frontend/src/charts/_base.jsx`, que dá falso e deixa a barra de ferramentas do Plotly no modo
+  `'hover'`, o mesmo valor de antes.
+- **O build** (vite 8.4.2 e rolldown 1.4.0), arquivo a arquivo contra o do `main`: 59 dos 68
+  arquivos iguais byte a byte; o deste PR tem 69. E, num build sem minificação dos dois lados, módulo
+  a módulo: os mesmos 626 módulos, sem nenhum entrar ou sair, e mudam estes:
+  - no arquivo principal (751.805 → 751.798 B), dois dos 110 módulos: `maplibreLoader.js`, nos
+    nomes dos arquivos do mapa e do *worker* que ele carrega, e `enrichment.js`, na versão e nas
+    faixas do `package.json` que ele embute. O cabeçalho muda nos nomes dos arquivos que importa;
+  - o código do mapa vai de 1.120.752 para 1.126.445 B (o 6.22), e o *worker* dele, de 524.240 para
+    524.550 B;
+  - no plotly (1.252.500 → 1.252.420 B), sete módulos mudam, todos do mesmo jeito: cada `require()`
+    de um módulo ES empacotado (`d3-format`, `d3-time`, `d3-time-format`, `d3-force`,
+    `d3-interpolate`, `d3-sankey`, `d3-sankey-circular` e `base64-arraybuffer`) passa pelo
+    `__requireESM`, função nova do código de apoio do rolldown 1.4 (964 → 1.053 B), que guarda o
+    invólucro de cada módulo em vez de recriá-lo a cada chamada, e o cabeçalho passa a importá-la.
+    As funções que o plotly lê por ela são as mesmas. O arquivo do React (218.447 → 218.433 B) muda
+    só no nome do arquivo desse código de apoio, que ele importa;
+  - **a folha de estilos do maplibre volta a ser duas.** O CSS do 6.22 não é mais igual ao do 6.20
+    que o plotly fixa: as mesmas regras, reescritas (cores em hexadecimal, `transparent` como
+    `initial`, duas regras de foco juntadas), com os mesmos 39 ícones. Por isso o `index.html` liga a
+    cópia do plotly (71.339 B, os mesmos bytes da folha única do `main`, agora com o nome
+    `plotly-#.css`), e abrir o mapa baixa a do 6.22 (71.243 B). A abertura do painel carrega o mesmo
+    CSS de antes; abrir a Geografia baixa uma folha a mais, como até a v1.108.56.
+- **Na tela, maplibre 6.22 e o código do vite 8.4.2.** O kit de leituras do #655 (versão 8), com
+  duas cenas novas, pôs o build do `main` e o deste PR lado a lado, servidos pelo mesmo Flask contra
+  os dados de produção (só leitura), numa moldura de 1366 × 900, e um Chrome sem janela fez as
+  leituras com eventos de mouse de verdade: onze cenas, cada uma antes e depois.
+  - **Os dois mapas da Geografia (IBGE PAM)**, nas quatro cenas do #655: o enquadramento (zoom
+    2,264671), os pixels do mapa (o mesmo resumo do #655 e 35.220 pixels pintados), os 12 pontos de
+    teste e o estado que cada um acerta, a legenda, os controles, a caixa do mouse e o estilo dela;
+    o clique em Pernambuco (zoom 3,561683), o clique no espaço vazio e o mapa por município de
+    Pernambuco (185 municípios, zoom 5,586204).
+  - **Os gráficos (Plotly)**: os cinco do #655 (os dois mapas de calor, as barras por região e os
+    painéis do Cruzamento entre fontes, com o rótulo do mouse e um zoom arrastando) e dois novos: a
+    série histórica da Visão geral (PAM, 52 anos, com o rótulo do mouse em 2024) e o diagrama de
+    fluxos do COMEX («Para onde a produção vai»), desenhado pelo `d3-sankey`, com o mouse no nó da
+    China.
+  - Tudo idêntico, com o console sem erro nem aviso e as mesmas requisições à API nos dois builds. A
+    única diferença é a esperada: as folhas de estilos com regras do maplibre, uma no `main` e duas
+    aqui.
+  - Na primeira rodada, o diagrama de fluxos divergiu num nó: o de Minas Gerais estava escrito
+    `translate(0,0)` num lado e sem atributo no outro. As duas formas põem o nó no mesmo lugar, a
+    origem, e o próprio build do `main` leu uma em cada rodada: o d3 do plotly escreve a origem de um
+    jeito ou de outro conforme o diagrama tenha sido desenhado antes. A leitura passou a comparar o
+    lugar que o nó ocupa, e a segunda rodada saiu igual nas onze cenas.
+- **Verificações completas neste PR:** `ruff` 0.17.7 limpo (verificação e formato); 2.937 testes Python
+  passando (o novo incluído), com os mesmos 15 pulados de antes; ESLint limpo; 3.219 testes do
+  painel passando; `npm run build` sem erro; `uv lock --check` sem divergência.
+
+### Notas
+- O merge publica o painel e o Job de ingestão (os gatilhos de publicação olham `frontend/**`,
+  `pyproject.toml` e `uv.lock`) e **não** dispara build de produção do dbt: nada no `dbt/`, no
+  `config.py` ou no próprio workflow muda.
+- A nota da v1.108.57 previu o caso: o primeiro maplibre que mudou o CSS sem o plotly acompanhar fez
+  o painel voltar a carregar duas folhas de estilos. Nada quebra: a do mapa chega depois e vence a
+  cascata com regras que dão os mesmos valores calculados. As reescritas trocam a notação das cores
+  e põem `initial` onde estava o valor inicial da propriedade, e a junção com `:is()` mantém o peso
+  dos seletores. Na caixa do mouse, que o kit lê, a sombra vem da regra do 6.22 (`#0000001a`) e o
+  navegador a calcula igual à do `main`, `rgba(0, 0, 0, 0.1)`.
+- Dos itens que a v1.108.57 deixou para o próximo lote, dois não vêm neste: o
+  `@rolldown/pluginutils` 1.1.2 e a `@maplibre/maplibre-gl-style-spec` 27.2.0 que o maplibre aninha,
+  que estavam na última versão do #642 (fechado em 12/12, como o #645). O Dependabot só mexe numa
+  dependência indireta quando a faixa obriga, e as versões travadas, 1.1.1 e 27.1.0, cabem nas
+  faixas. Nenhum dos dois chega ao código publicado: o maplibre entra no build já pronto
+  (`dist/maplibre-gl.mjs`), sem importar a style-spec, e o pluginutils só roda durante o build. Todo
+  o resto que o #642 e o #645 traziam acima do `main` está aqui, igual ou mais novo.
+- Versões publicadas nas 72 h antes da execução do Dependabot ficaram de fora, como ele faz: o vite
+  8.4.3, o jsdom 31.3.0, o `@babel/parser` 8.1.7, o `whatwg-url` 17.3.2, o `tough-cookie` 6.1.1 e o
+  `tldts` e o `tldts-core` 7.6.7 e 7.6.8. Ficam para o próximo lote.
+- A validação faturou 5.321 MiB no BigQuery (cerca de 5,2 GiB): 4.724 MiB na sonda de execução (a
+  primeira execução, fria, 4.714 MiB; a segunda, quase toda do cache, 10 MiB) e 597 MiB na primeira
+  rodada do kit, todos no lado do `main`, que leu primeiro: 392 MiB nos painéis do Cruzamento entre
+  fontes, 185 MiB no mapa por município de Pernambuco (165 MiB no cubo municipal) e 20 MiB no clique
+  em Pernambuco. A rodada de teste e a segunda rodada do kit saíram inteiras do cache. Ficam no dev as
+  tabelas de teste da sonda (`dbt_dev_silver.zz_probe_*`), que expiram em 7 dias. Nenhum build do
+  dbt rodou: o lote não traz dbt.
+
+---
+
+## [1.108.58] - 2026-12-19
+
+**O Valor agregado marca o ano parcial do COMEX.** O COMEX publica mês a mês, e o último ano da
+série pode não ter terminado: em 18/12/2026, 2026 tinha 11 meses publicados. A perspectiva Valor
+agregado escrevia esse ano como qualquer outro, no eixo, na dica e nos indicadores, e um recorte sem
+exportação nesses meses aparecia num ponto em zero, sem aviso de que o ano não terminou. Era a nota
+"O Valor agregado não marca o ano parcial" da v1.108.54. Agora a perspectiva segue a regra das
+outras telas: os números mantêm o ano aberto, e a tela o marca "2026 (parcial)" onde escreve o ano
+e diz que a comparação com os anos completos não é direta.
+
+### Alterado
+- **A marca do ano parcial no Valor agregado** (`ViewCuratedAnalyses.jsx`). Ela usa
+  `window.anoParcial` e `window.rotuloDoAno` do COMEX, o banco que a perspectiva lê, e aparece:
+  - no eixo e na dica dos três gráficos, o do valor, o do volume e o do preço por nível;
+  - no indicador "Nível predominante" ("71,6% do valor em 2026 (parcial)");
+  - no indicador "Prêmio de processamento", que passa a nomear o ano que mede ("preço do mais ÷
+    menos processado em 2026 (parcial)"). Sem exportação no ano aberto, os dois indicadores leem o
+    último ano com exportação (v1.108.54), que é completo e fica sem marca;
+  - na lista "Preço apoiado em parte do valor", quando ela nomeia o ano aberto: "2026 (parcial ·
+    Commodity Pura 85,0%)";
+  - numa nota sob o gráfico do valor: "2026 (parcial): o ano mais recente cobre apenas 11 meses no
+    MDIC COMEX. O valor, o volume e o preço de 2026 refletem esses meses, e a comparação com os anos
+    completos não é direta." Sem exportação no ano aberto, a nota continua: "Nenhuma exportação do
+    recorte foi registrada nesse período: 2026 aparece em zero, e o mês que falta ainda pode mudar
+    esse número." Com dois meses ou mais por publicar, ela diz quantos ("os 2 meses que faltam");
+    sem o número de meses, "parte do ano" e "o restante do ano".
+- **Os gráficos de área empilhada e de linhas aceitam outro nome para um ano** (`StackedArea.jsx`,
+  `MultiLineChart.jsx`: a propriedade opcional `xLabelAlias`, que vira o `labelalias` do eixo dos
+  anos). O Plotly escreve o título da dica unificada, e o `%{x}` da dica do preço, com o rótulo do
+  eixo, então a marca tem de passar pelo eixo. Só o Valor agregado passa a propriedade; sem ela, o
+  gráfico é o mesmo de antes (ver Validação). No eixo de um ano só (`yearAxis`, em `_base.jsx`), o
+  nome vai para o `ticktext`: o Plotly usa o `ticktext` como está, antes do `labelalias`, no eixo e
+  na dica.
+
+### Decidido: o zero do ano aberto continua desenhado como zero
+- **Num ano aberto, o ponto de um recorte é a soma dos meses publicados**, com ou sem exportação.
+  Com exportação, a soma de 11 meses entra no gráfico. Sem exportação, a soma é zero, e é um zero
+  medido: o COMEX registra toda operação, e dentro do período dos códigos a falta de linha é zero
+  (v1.108.54). Uma lacuna nesse ano trataria de dois jeitos a mesma conta e esconderia o que os 11
+  meses dizem. Os meses que faltam não são zero, e a nota diz isso: quantos faltam e que podem mudar
+  o número.
+- **Medido** (só leitura, nos anos completos de 1997 a 2025, dentro do período dos códigos, onde a
+  regra escreve o ano): quantos recortes sem exportação de janeiro a novembro exportaram em
+  dezembro.
+  - Por agrupamento e UF: 103 de 8.196 (1,26%).
+  - No país: 2 de 5, ambos do cupuaçu, de exportação esporádica (2018: US$ 1; 2023: US$ 234).
+  - Juntos: **105 de 8.201 (1,28%)**; de 2015 em diante, 45 de 2.580 (1,74%).
+  - A semente de milho em MS, a cena desta versão com 2026 em zero, é um dos 103: em 2023 exportou
+    só em dezembro (US$ 26.621).
+  - Nos anos com exportação, dezembro tem 5,44% do valor anual na mediana e 25,2% no percentil 90
+    (6.962 casos).
+
+  Um zero de janeiro a novembro virou exportação em dezembro em 1 caso a cada 78: é raro e não é
+  impossível. Por isso a nota diz que o mês que falta ainda pode mudar o número, em vez de esconder
+  o zero.
+- **Em 2026** (18/12): os 19 agrupamentos e "Todas curadas" exportam no país. Por UF, dos 513 pares
+  agrupamento × UF (19 × 27), **307 exportam e 206 têm 2026 em zero**. Nenhum fica fora do período
+  dos códigos nem sob a guarda do código indisponível.
+- **As consultas e os bytes faturados** das duas medidas estão em
+  `docs/audits/valor_agregado_ano_parcial_2026-12-18.md`, com a contagem por agrupamento e o texto
+  de cada consulta, buscado pelo id do job e conferido pelo hash registrado na hora da medida. O
+  censo de 2026 faturou 30,0 MiB (5 consultas, 3 do cache) e a medida de dezembro, 10,0 MiB (5
+  consultas, 4 do cache).
+
+### Testes
+- **Novos**, em `ViewValueAdded.test.jsx`:
+  - o ano aberto com exportação: os indicadores, os três gráficos e a nota;
+  - o ano aberto sem exportação: o zero continua no gráfico, marcado, e a nota fala do mês que
+    falta;
+  - os meses por publicar no plural, no singular e sem número;
+  - a marca na lista da cobertura do preço;
+  - o controle: um último ano completo, ou uma série que termina antes do ano aberto, fica sem
+    marca.
+- **Sem a propriedade, o gráfico é o mesmo** (`StackedArea.test.jsx`, 5 casos;
+  `MultiLineChart.test.jsx`, 5 casos e mais 1). Cada gráfico é desenhado sem o `xLabelAlias`, com
+  `null` e com o apelido, num período longo, num curto, num ano só com e sem o apelido, e sem
+  série; no de linhas, também com a linha de tendência e o ponto isolado. O layout inteiro e as
+  séries são comparados: sem a propriedade e com `null`, são idênticos; com ela, só mudam o
+  `labelalias` e, no eixo de um ano só, o `ticktext`. O caso a mais confere que o apelido e o
+  limite do eixo dos pontos isolados convivem.
+- **O eixo dos anos** (`_base.test.jsx`, 11 casos): o `yearAxis` sem anos, com as sobrescritas de
+  uma faixa empilhada, com um ano (número, texto, sem apelido e numa faixa), num período curto, num
+  longo, com o limite dos pontos isolados, sem ano válido e com os meses. Sem `labelalias`, a saída
+  não tem a chave e o eixo de um ano escreve o ano; com ela, só mudam a chave e o `ticktext` desse
+  eixo.
+- **Contraprova**, nos 83 testes dos 4 arquivos, 27 deles novos:
+  - com o código do `main` (a71f7f3), 19 dos 27 falham: os 5 do Valor agregado, os 11 do
+    `xLabelAlias` nos dois gráficos e os 3 eixos de um ano com o apelido. Os outros 8 casos do
+    `yearAxis` conferem o que não pode mudar, e o `main` já os cumpre;
+  - para esses, quatro mutações do código deste ramo quebram "sem rótulo, nada muda", e cada uma
+    reprova testes novos (nos 74 testes dos 3 arquivos dos gráficos): o gráfico de área passando
+    `labelalias: null` sem a propriedade (5 novos, nenhum antigo); o de linhas, igual (5 novos, 1
+    antigo); o `yearAxis` sempre com a chave (21 novos, 6 antigos, e entre eles os 8 casos que o
+    `main` cumpre); o ano sem apelido escrito como número no eixo de um ano (6 novos, 1 antigo). A
+    primeira só os testes novos pegam.
+
+### Validação
+- **Kit de leituras de tela**, com o `main` (a71f7f3) ao lado deste ramo, cada um com o seu
+  servidor, contra a produção, num Chrome sem janela. Três cenas:
+  - "Todas curadas", no país: 2026 com exportação;
+  - Cupuaçu, no país: 2026 com exportação (US$ 214, só em fevereiro). O eixo tem uma marca por ano,
+    de 2018 a 2026, e a de 2026 passa a dizer "2026 (parcial)";
+  - Semente de milho em MS: 2026 sem exportação, num recorte que exportou em todo ano de 1997 a
+    2025.
+
+  **35 mudanças lidas / 35 anunciadas**, e nenhuma outra: 278 caminhos leem igual nos dois lados,
+  console sem erro. O ponto de 2026 da semente de milho segue em 0,00 no valor e no volume, agora
+  com "2026 (parcial)" na dica, e sem ponto no preço.
+- **Sem a propriedade, nada muda no resto do painel.** Uma sonda fora do repositório desenha os 7
+  gráficos que chamam o `yearAxis`, sem o `xLabelAlias`, com o código do `main` (a71f7f3) e com o
+  deste ramo, e roda o próprio `yearAxis` em 2.528 combinações (8 sobrescritas × 16 conjuntos de
+  anos fixos e 300 sorteados). Os dois lados entregam ao Plotly o mesmo conteúdo, byte a byte
+  (29.977 valores). Dois controles provam que a sonda vê uma mudança pequena: o limite do período
+  curto de 5 para 6 anos muda 23 valores, e um ponto a mais no rótulo de um ano só muda 229.
+  - O `StackedArea` está no Valor agregado (2 gráficos), no Valor e volume (3) e na Qualidade dos
+    dados (1), além da Finalidade econômica, congelada e fora do menu.
+  - O `MultiLineChart` está no Valor agregado, no Cruzamento entre fontes (2), no Comparativo entre
+    produtos, no Rebanho, no Preço: porteira vs. FOB, no Espelho comercial e no Comparativo entre
+    territórios.
+  - O `yearAxis` é chamado por esses dois e por `LineChart`, `StackedPanels`, `DualAxisLineChart`,
+    `YoYBars` e `Heatmap`: 7 gráficos, em 17 perspectivas do menu.
+
+  Só o Valor agregado passa o `xLabelAlias`.
+
+### Custo (BigQuery)
+- **No painel**, nada muda: nenhuma leitura nova. A marca vem dos metadados do COMEX, que o painel
+  já carrega ao abrir.
+- **Na medição**, 730,0 MiB:
+  - 660,0 MiB na primeira leitura pela API: os metadados do COMEX, a lista do editor de nível de
+    industrialização e o Valor agregado de "Todas curadas" (17 consultas, 2 do cache);
+  - 40,0 MiB nas duas medidas: 30,0 MiB no censo de 2026 (20,0 MiB na ponte agrupamento × código
+    e 10,0 MiB nas exportações de cada ano) e 10,0 MiB na medida de dezembro (as exportações de
+    cada mês). Cada faturamento é o mínimo do BigQuery, 10 MiB por tabela lida. O texto e os bytes
+    de cada consulta estão em `docs/audits/valor_agregado_ano_parcial_2026-12-18.md`; buscar os
+    textos pelo id do job não faturou nada;
+  - 30,0 MiB nas leituras do `main`; as deste ramo, todas do cache.
+- **Nos testes, nas contraprovas e na sonda dos gráficos**, nada: rodam sem BigQuery.
+
+### Notas
+- **A perspectiva não tem tabela nem arquivo CSV**: a exportação não é oferecida nela.
+- **A citação ("Citar painel") não descreve o Valor agregado.** Ela é montada fora da perspectiva,
+  com o período e as convenções do banco ativo: nas três cenas, "Recorte: 1986–2025" e "BRL ·
+  Nominal" (o PEVS), sobre uma tela do COMEX de 1997 a 2026 em US$ nominais, sem o agrupamento nem a
+  UF, e sem a marca do ano parcial. Fica para outra versão.
+
 ## [1.108.57] - 2026-12-12
 
 Reúne num PR só os cinco PRs que o Dependabot abriu entre 30/11 e 07/12 (#621, #638, #642, #645 e

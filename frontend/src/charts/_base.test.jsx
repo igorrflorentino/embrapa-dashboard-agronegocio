@@ -325,6 +325,37 @@ describe('yearAxis (width-adaptive year x-axis — audit AXIS-1)', () => {
       expect(yearAxis({ showticklabels: false }, [2020, 2021])).toMatchObject({ showticklabels: false, dtick: 1 });
     });
 
+    // v1.108.58: every chart with a year axis calls yearAxis (LineChart, MultiLineChart,
+    // StackedArea, StackedPanels, DualAxisLineChart, YoYBars, Heatmap), and only the Valor
+    // agregado's two charts ever pass a labelalias. A labelalias changes the output in exactly two
+    // places: the key itself, which Plotly applies to the ticks it formats and to the hover, and
+    // the ticktext of a one-year axis, which Plotly takes as given, before the alias, on the axis
+    // and in the hover alike (plots/cartesian/axes.js, tickText). Without one, the axis is the one
+    // it was: no key, and a one-year tick still reads String(year).
+    describe('a labelalias (v1.108.58)', () => {
+      const ALIAS = { 2026: '2026 (parcial)' };
+      it.each([
+        ['no years given', {}, null],
+        ['caller overrides, no years', { showticklabels: false, matches: 'x' }, null],
+        ['one year, named by the alias', {}, [2026, 2026]],
+        ['one year as a string, named by the alias', {}, ['2026']],
+        ['one year the alias does not name', {}, [2025]],
+        ['a stacked-panel row of one year', { showticklabels: false, matches: 'x' }, [2026]],
+        ['a short span', {}, [2022, 2026]],
+        ['a long span', {}, [1997, 2026]],
+        ["the isolated points' clip", { autorangeoptions: { clipmin: 1997, clipmax: 2026 } }, [1997, 2026]],
+        ['no year at all', {}, [null, '']],
+        ['month labels (a category axis)', {}, ['Jan', 'Fev']],
+      ])('%s: nothing changes without it; with it, only the key and a one-year tick', (_caso, over, years) => {
+        const sem = yearAxis(over, years);
+        expect('labelalias' in sem).toBe(false);
+        if (sem.tickmode === 'array') expect(sem.ticktext).toEqual(sem.tickvals.map(String));
+        const esperado = { ...sem, labelalias: ALIAS };
+        if (sem.tickmode === 'array') esperado.ticktext = sem.tickvals.map((y) => ALIAS[y] ?? String(y));
+        expect(yearAxis({ ...over, labelalias: ALIAS }, years)).toEqual(esperado);
+      });
+    });
+
     // The Perfil sazonal médio draws 'Jan' … 'Dez' on a category axis. Read as years, the
     // labels were no year, and the rule for an empty axis hid all twelve (measured on
     // 2026-12-04, Sazonalidade of MDIC COMEX: range [0, 11], no tick label).
