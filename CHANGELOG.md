@@ -186,7 +186,7 @@ bate linha a linha com a tabela de produção.
   - `serving_quality_by_source`, `source`: não tinha descrição. É o id do banco, como no
     `gold_source_metadata`, e não a sigla curta da fonte que o catálogo usa.
 
-### Corrigido (comentários de SQL, de YAML e do `config.py`, sem efeito no build)
+### Corrigido (comentários e docstrings, sem efeito no build)
 - `gold_produto_agrupamento.sql`: o cabeçalho cita os cinco bancos e o trio. Os trechos em
   português passam para o inglês.
 - `serving_pam_annual.sql` e `serving_ppm_annual.sql`: diziam que a ponte nunca emite linhas da PAM e
@@ -270,7 +270,21 @@ bate linha a linha com a tabela de produção.
     padrão do `dbt_project.yml` e os do `config.py` (ids de tabela, códigos de variável do IBGE e
     deflatores estrangeiros). Nenhuma checagem do `doctor` lê o `dbt_project.yml`: as citadas
     conferem só os valores do `config.py`, e os comentários agora dizem isso;
-  - o "nenhum dispara hoje" do `_seeds.yml` ganha data, conferido no CSV do seed em 19/12.
+  - o "nenhum dispara hoje" do `_seeds.yml` ganha data, conferido no CSV do seed em 19/12;
+  - a mesma paridade estava creditada ao `doctor` em mais seis lugares, fora desses dois arquivos,
+    e eles agora dizem o mesmo: dois comentários do `.env.example` (códigos de variável do IBGE e
+    da silvicultura), a nota do `silver_foreign_inflation.sql`, um comentário do
+    `filtersSchema.js` (os ids das metades do PEVS, que o `doctor` nem lê) e o comentário de
+    `test_trio_identidade_produto.py`, que passa para o inglês com a docstring da função. A
+    docstring dizia que o teste compara pares, e ele compara os bancos que recebem padrão. O
+    sexto lugar, a tabela do `docs/adding_a_data_source.md`, está em "Corrigido (documentação
+    técnica)";
+  - o `config.py` ainda indicava o `doctor` como o lugar para acrescentar a checagem dos códigos
+    da PAM, que já existe (`pam-variable-codes`);
+  - no `filtersSchema.js`, o comentário dos fluxos volta para cima do `FLOW_OPTIONS`: o bloco das
+    tabelas do PEVS o separava do objeto desde a v1.34.0, e esse bloco passa para o inglês;
+  - o `.env.example` dizia que o Gold separa as metades do PEVS pela coluna `origem`, que saiu na
+    v1.46.1; agora diz `tabela`.
 - **Prova de que os comentários não mudam o build:** a impressão digital do build
   (`scripts/dbt_build_fingerprint.py`, sobre a mesma compilação de produção que o CI faz) foi
   calculada nas quatro rodadas:
@@ -347,6 +361,9 @@ bate linha a linha com a tabela de produção.
   - a tabela da §1 ganha `tabela` nos grãos, a aduana no COMTRADE e a linha do PPM, que faltava;
   - a lista de colunas da §8 ganha `tabela` (e `customs_code` no COMTRADE), as linhas da PAM e do
     PPM e a ponte com `tabela`.
+- `docs/adding_a_data_source.md`: a tabela do passo 4 dizia que o `doctor` guarda a paridade entre
+  o id de tabela do `dbt_project.yml` e o do `config.py`. O `doctor` não confere id de tabela
+  nenhum; agora a tabela diz que os dois valores padrão são mantidos à mão.
 
 ### Testes
 - pytest, 24 testes em `tests/test_dbt_yml_grain.py`: 6 regras nas 4 camadas (Silver, core, Gold e
@@ -431,7 +448,16 @@ bate linha a linha com a tabela de produção.
   `yaml.safe_load` e as linhas que não são comentário também. Cada checagem acusa uma mutação de
   controle. A impressão digital não muda por esses arquivos: o script não lê o `config.py`, lê o
   `dbt_project.yml` já interpretado (a parte dele dá o mesmo hash antes e depois) e comentário de
-  YAML não chega ao manifesto.
+  YAML não chega ao manifesto. Nos arquivos de fora da rodada, o mesmo tipo de prova:
+  - o `.env.example` tem as mesmas linhas fora dos comentários;
+  - o `silver_foreign_inflation.sql` tem o mesmo texto sem os comentários Jinja, que não chegam ao
+    SQL compilado;
+  - o `filtersSchema.js` tem as mesmas linhas fora dos comentários `//`, e nenhuma delas está
+    dentro de uma string de várias linhas ou de um comentário de bloco;
+  - o teste tem o mesmo `ast.dump` sem as docstrings, e só a docstring da função mudou.
+
+  Passam os testes do pytest que leem algum dos arquivos da rodada ou o CHANGELOG, mais os do
+  `config.py`: 756, e 8 pulados, que só rodam no Linux.
 
 ### Custo (BigQuery)
 - **Primeira rodada, 871 MiB:**
@@ -511,7 +537,10 @@ bate linha a linha com a tabela de produção.
   - ainda diz que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas do Gold (medido em
     30/08). A view está vazia (medido em 18/12);
   - diz que a metade plantada do PEVS vale "~5×" a nativa. Isso vale para 2018 e para 2020 a 2022
-    (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3, e em 2025, 7,2 (medido em 18/12);
+    (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3, e em 2025, 7,2 (medido em 18/12). A mesma
+    razão está em quatro textos do código, que acompanham essa decisão: o JSDoc de
+    `labelProductRows` no `filtersSchema.js`, o `labelProductRows.test.js`, o
+    `AppShell.cov.test.jsx` e a docstring de um teste em `tests/test_series_por_produto_tabela.py`;
   - diz que o `doctor` (`foreign-inflation-codes`) guarda a paridade dos ids dos deflatores
     estrangeiros entre o `config.py` e o `dbt_project.yml`. A checagem lê só o `config.py`: acusa
     id vazio, chave do BCE sem o prefixo do fluxo e o fluxo `ICP` aposentado.

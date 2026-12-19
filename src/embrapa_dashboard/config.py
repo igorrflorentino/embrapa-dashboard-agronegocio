@@ -244,7 +244,9 @@ class Settings(BaseSettings):
     # 1-year backfill window impossible. These 5 are exactly the substantive ones
     # silver_ibge_pam keeps. MUST stay in sync with the dbt vars pam_variable_*
     # (dbt_project.yml): 8331 área plantada · 216 área colhida · 214 quantidade ·
-    # 112 rendimento · 215 valor. `embrapa doctor` is the place to add a parity check.
+    # 112 rendimento · 215 valor. `embrapa doctor` is the place for that parity check,
+    # and has it (pam-variable-codes): each of the five must be listed here, checked
+    # against its own copy of the dbt roles; nothing checks the dbt_project.yml side.
     pam_variable_codes: str = Field(default="8331,216,214,112,215")
 
     # ─── IBGE PPM (Pesquisa da Pecuária Municipal — SIDRA tables 3939 + 74) ────
