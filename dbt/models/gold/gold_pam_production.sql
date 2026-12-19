@@ -28,7 +28,7 @@
 -- val_real_* (BRL, inflation-deflated) is valid wherever the index covers the year,
 -- expressed at the index's latest month — dated per build by the *_base_month /
 -- fx_*_base_date columns (v1.105.0; see macros/annual_deflation_ctes.sql).
--- The dashboard surfaces qty + value + área/rendimento (productivity is live).
+-- The dashboard surfaces qty + value + area/yield (productivity is live).
 -- ────────────────────────────────────────────────────────────────────────────
 
 with base_pam as (
@@ -71,7 +71,7 @@ with base_pam as (
         -- yield_kg_ha is SIDRA's REPORTED rendimento (var 112), carried RAW and
         -- NON-AUTHORITATIVE: it can diverge 15-30% from qty/area on some source rows, and it
         -- is a RATIO (never summable). The serving layer does NOT surface it — serving_pam_annual
-        -- drops it and the dashboard RECOMPUTES productivity as Σqty ÷ Σárea. Keep this column
+        -- drops it and the dashboard RECOMPUTES productivity as Σqty ÷ Σarea. Keep this column
         -- only for auditing the source; do not sum or treat it as the canonical yield.
         max(case when variable_code = '{{ var("pam_variable_yield")          }}' then numeric_value end) as yield_kg_ha,
         max(case when is_monetary_value then numeric_value end) as val_raw,
@@ -170,7 +170,7 @@ select
     base_unit,
     qty_is_estimated,
 
-    -- ── PAM-specific agronomic measures (carried for the área/rendimento expansion) ─
+    -- ── PAM-specific agronomic measures (carried for the area/yield expansion) ──────
     area_planted_ha,
     area_harvested_ha,
     yield_kg_ha,
@@ -211,7 +211,7 @@ select
     -- The base flag measures qty+value completeness only. A PAM row admitted by the base
     -- having-clause on AREA alone (area_planted/harvested present, qty_native AND
     -- val_raw both NULL) is therefore correctly 'INCOMPLETE' w.r.t. those two measures
-    -- — the área data it does carry is preserved in area_planted_ha/area_harvested_ha,
+    -- — the area data it does carry is preserved in area_planted_ha/area_harvested_ha,
     -- not lost (DBT-4: intentional; the OK/MISSING_*/INCOMPLETE taxonomy has no
     -- area-only slot, and an area-only row genuinely lacks both qty and value).
     --

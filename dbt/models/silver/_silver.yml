@@ -425,6 +425,9 @@ models:
       - name: ncm_code_reported
         description: "8-digit NCM exactly as the MDIC bulk filed it for that year; audit trail."
         tests: [not_null]
+      - name: tabela
+        description: "Table id of the row, stamped here from var('comex_table_id'): always 'ncm', a project-chosen id (COMEX is not SIDRA). With ncm_code, the produto identity (banco, tabela, código)."
+        tests: [not_null]
       - name: flow
         description: "Direction of the trade, from Brazil's side: export or import, after the MDIC file the row came from (EXP_<year>.csv / IMP_<year>.csv)."
         tests:
@@ -507,6 +510,9 @@ models:
         tests: [not_null]
       - name: cmd_code_reported
         description: "HS6 exactly as reported by the source (the revision in force that year); audit trail."
+        tests: [not_null]
+      - name: tabela
+        description: "Table id of the row, stamped here from var('comtrade_table_id'): always 'hs', a project-chosen id (COMTRADE is not SIDRA). With cmd_code, the produto identity (banco, tabela, código)."
         tests: [not_null]
       - name: flow
         description: "Direction of the trade as the REPORTER declared it: export (UN flowCode X) or import (M), the two direction totals (see the model description)."

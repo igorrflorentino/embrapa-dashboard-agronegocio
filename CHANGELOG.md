@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 Serving): cada coluna da chave tem descrição e `not_null`, e a descrição do modelo nomeia a chave
 inteira. A ponte entre bancos (`gold_produto_agrupamento`) e as dimensões do core que leem a
 curadoria passam a se descrever pelo trio (banco, tabela, código), e a coluna `tabela` ganha
-`not_null` nas 18 tabelas que a têm na chave e ainda não o tinham: seis do Gold, duas do core,
-quatro do Silver e seis tabelas pré-agregadas.** A descrição da ponte ainda dizia "exact (source,
+`not_null` nas 18 tabelas que a têm na chave e ainda não o tinham (seis do Gold, duas do core,
+quatro do Silver e seis tabelas pré-agregadas) e no Silver do COMEX e do COMTRADE, onde ela é
+constante e fica fora da chave.** A descrição da ponte ainda dizia "exact (source,
 code) → commodity" e "PEVS / COMEX / COMTRADE". Ficou para trás duas vezes: na v1.24.18
 (2026-08-20), quando a PAM e o PPM entraram na ponte, e na v1.47.0 (2026-08-30), quando a
 identidade do produto virou o trio (banco, tabela, código) e `tabela` entrou na chave da ponte. A
@@ -157,6 +158,13 @@ bate linha a linha com a tabela de produção.
     O dbt guarda só a última declaração de uma coluna, e a descrição estava na primeira: no BigQuery
     de produção, as duas estão sem descrição (lido em 18/12). Agora cada uma é declarada uma vez,
     com a descrição e o teste juntos.
+- **`tabela` no Silver do COMEX e do COMTRADE, declarada pela primeira vez (quarta rodada).** Os
+  dois modelos carimbam a coluna (`ncm` e `hs`, das variáveis `comex_table_id` e
+  `comtrade_table_id`), mas ela não estava no `_silver.yml`: o BigQuery a mostrava sem descrição, e
+  nenhum teste a olhava. Ela fica fora da chave de deduplicação, porque é constante em cada banco,
+  mas é a terceira coluna da identidade do produto, junto do código. Agora tem descrição e
+  `not_null`, posto depois de medir zero nulos na produção em 18/12: 613.030 linhas no COMEX,
+  todas `ncm`, e 2.550.655 no COMTRADE, todas `hs`.
 - **Descrições desatualizadas no `_serving.yml`, medidas na produção:**
   - PAM, `family`: dizia "sempre 'massa'/t". O abacaxi e o coco-da-baía são contados em mil frutos
     (v1.100.0) e ficam na família `contagem` (un); os outros 12 produtos, em `massa` (t);
@@ -209,9 +217,52 @@ bate linha a linha com a tabela de produção.
   - `_gold.yml`, o teste de unidade do curinga da visibilidade: dizia que `tabela` é opcional numa
     entrada do PEVS. Desde a v1.47.0, o `not_null` da dim reprova o build numa linha do PEVS ou do
     PPM sem tabela, e o curinga fica como defesa.
+- **Quarta rodada: os comentários em português de mais 16 arquivos passam para o inglês**, os que
+  a terceira rodada relatou e deixou de fora:
+  - os SQL do Gold do PEVS, da PAM, do PPM e do COMEX;
+  - seis macros: `tabela_com_padrao`, `quality_outlier_ctes`, `hidden_code_predicate`,
+    `chave_produto`, `bancos_multi_tabela` e `data_quality_flag`;
+  - seis testes de dados: `assert_municipio_filterable_at_some_sub_uf_level`,
+    `assert_sidra_prefix_strip_is_lossless`, `assert_catalog_join_cannot_fan_out`,
+    `assert_unconvertible_quantities_for_curation`, `assert_ppm_measure_kind_matches_tabela` e
+    `assert_pevs_conserved_silver_to_gold`.
+
+  Ficam em português os dados citados (rótulos e unidades da SIDRA, o nome da pesquisa, nomes de
+  lugar e das divisões do IBGE), o vocabulário do projeto que o CLAUDE.md também usa em inglês
+  (produto, código, município, extração) e PROBLEMÁTICO, o nome da família de marcas como o projeto
+  o escreve: 16 vezes no CLAUDE.md, nos docs, no dbt e no `src/`, contra 3 de PROBLEMATIC como
+  palavra solta, fora do prefixo das marcas (`PROBLEMATIC_*`). As palavras acentuadas que sobraram
+  nos 16 arquivos foram lidas uma a uma.
+- **Fatos que tinham envelhecido nesses comentários, corrigidos junto e conferidos no código ou na
+  produção:**
+  - o grão do Gold da PAM, do PPM e do COMEX, e o do teste de conservação do PEVS, ganham `tabela`,
+    que está na chave de unicidade desde a v1.47.0;
+  - os códigos das duas metades do PEVS são 3403 a 3450 e 3455 a 3457 (o comentário dizia
+    3433-3435);
+  - os códigos sem UF no Gold do COMEX são ND, ZN, MN e RE (medido em 18/12). O comentário dava EX,
+    que não aparece;
+  - `bancos_multi_tabela` dizia que a coluna `tabela` não existe no Gold dos outros bancos. Existe
+    desde a v1.47.0, como constante. E o teste de paridade que citava não existe com aquele nome: o
+    verdadeiro é `test_the_multi_table_banco_list_agrees_between_dbt_and_python`;
+  - `hidden_code_predicate` dizia que `tabela` é opcional numa entrada do PEVS. O gravador a exige
+    desde a v1.39.0, e o `not_null` da dim de visibilidade reprova o build desde a v1.47.0; o
+    curinga fica como defesa;
+  - `chave_produto` dizia que o `ifnull` leva os bancos de uma tabela à sentinela. Nas dims que
+    passam antes pela `tabela_com_padrao`, a chave lê a tabela do banco; é constante nos dois
+    casos. E a `tabela_com_padrao` passa a registrar que o gravador ainda grava nulo nesses bancos
+    (`serving.curation._sem_tabela_padrao`);
+  - `assert_catalog_join_cannot_fan_out`: no PPM, o teste já não guarda a junção da tabela
+    pré-agregada, que usa a chave inteira desde a v1.46.0, e sim a disjunção dos códigos, de que
+    dependem os leitores que ainda casam pelo par;
+  - `quality_outlier_ctes` descrevia o OUTLIER como "bem acima do esperado mas válido". O painel
+    trocou "Valor atípico (válido)" por "Valor muito alto" de propósito: o "(válido)" prometia uma
+    garantia que o detector não dá, e o comentário agora diz isso. Também passa a dizer que o
+    padrão de `quality_unscored_scope` no código é 'absent' e que a produção usa 'all'
+    (`dbt_project.yml`);
+  - `data_quality_flag`: a precedência passa a usar os nomes das marcas, como o código.
 - **Prova de que os comentários não mudam o build:** a impressão digital do build
   (`scripts/dbt_build_fingerprint.py`, sobre a mesma compilação de produção que o CI faz) foi
-  calculada nas três rodadas:
+  calculada nas quatro rodadas:
   - na primeira cabeça do PR (`30aff760`): `a6c4aeeeb3eda1a4`;
   - só com o `_core.yml` da segunda rodada: `d6750db81bf76d13`. Mudam 9 partes: os 7 modelos do
     core, cujas descrições mudaram, e os 2 testes novos;
@@ -219,25 +270,68 @@ bate linha a linha com a tabela de produção.
     `d6750db81bf76d13` (`compare`: idêntica, 493 partes);
   - com os comentários traduzidos na terceira rodada, sobre `dca16b90`: o mesmo
     `d6750db81bf76d13`;
-  - na árvore final, com o YAML novo do Silver e do Serving: `3b2c712f24a53fb8`, 536 partes. Mudam
-    62: os 43 testes novos e 19 modelos (11 do Silver e 8 do Serving). Nos 19, mudam só descrições
-    e declarações de coluna: o SQL compilado e a configuração são idênticos, conferidos modelo a
-    modelo.
+  - na árvore final da terceira rodada, com o YAML novo do Silver e do Serving:
+    `3b2c712f24a53fb8`, 536 partes. Mudam 62: os 43 testes novos e 19 modelos (11 do Silver e 8 do
+    Serving). Nos 19, mudam só descrições e declarações de coluna: o SQL compilado e a configuração
+    são idênticos, conferidos modelo a modelo;
+  - com os comentários traduzidos na quarta rodada, sobre `faf343bc` (o commit `74ec0d56`):
+    `a6c479b48de78540`. Muda uma parte só, a da macro `data_quality_flag`;
+  - na árvore final da quarta rodada, com `tabela` no Silver do COMEX e do COMTRADE:
+    `73939fc0a19b916b`, 538 partes. Em relação a `faf343bc`, mudam 5: a macro, os 2 modelos do
+    Silver (só a declaração da coluna) e os 2 testes novos.
 
-  Os SQL também foram comparados sem os comentários, arquivo a arquivo: os 17 que esta rodada edita
-  são idênticos aos de `dca16b90` fora deles.
+  Por que a macro muda e os modelos não: a impressão digital guarda o SQL compilado de cada nó sem
+  os comentários, que o léxico do SQL tira, e o corpo de cada macro do projeto (do `{% macro %}` ao
+  `{% endmacro %}`) sem os comentários Jinja, mas com os comentários SQL. Uma macro é Jinja que gera
+  SQL, e o script a guarda porque uma materialização age na execução, depois da compilação. Das seis
+  macros traduzidas, só a `data_quality_flag` teve linhas traduzidas dentro do corpo: três
+  comentários `--`. Nas outras cinco, nenhum corpo mudou, porque a tradução ficou toda nos
+  comentários de fora do `{% macro %}` … `{% endmacro %}`. Nos cinco modelos do Gold que chamam a
+  `data_quality_flag`, as três linhas chegam ao SQL compilado e saem pelo léxico, então nenhum
+  modelo muda. A mudança da macro não custa um build a mais: a impressão digital já mudava pelas
+  descrições, e o merge dispara um build de qualquer jeito.
+
+  Os SQL também foram comparados sem os comentários, arquivo a arquivo: os 17 que a terceira rodada
+  edita são idênticos aos de `dca16b90` fora deles, e os 16 da quarta, aos de `faf343bc`. Na
+  quarta, o SQL compilado da árvore final também foi comparado com o de `faf343bc`, nó a nó: 456
+  nós idênticos, 11 que diferem só em comentários (os 5 modelos do Gold e os 6 testes) e 2
+  acrescentados, os testes novos. Das 30 macros do projeto, 29 são idênticas, e a
+  `data_quality_flag` difere só nos comentários.
 
 ### Corrigido (documentação técnica)
 - `ARCHITECTURE.md`:
   - a ponte aparece pelo trio e com os cinco bancos, na árvore de pastas e na seção do Gold;
   - o grão das tabelas de fatos ganha `tabela`, e o do COMTRADE também `customs_code`;
   - o PEVS separava as metades por `origem`, coluna retirada na v1.46.1; agora separa por `tabela`;
-  - o "~6×" entre as metades, que não medi, virou "várias vezes";
+  - o "~6×" entre as metades, escrito sem data, virou a medida: a silvicultura valia 0,29 vez a
+    extração em 1990, passou dela em 1998 e não voltou abaixo, e valeu 7,2 vezes em 2025, o último
+    ano (valor nominal do mesmo ano, na tabela pré-agregada do PEVS, medido em 18/12). Os "~6×"
+    valiam para 2023 e 2024 (6,2 e 6,3);
   - o parágrafo da curadoria dizia "por (source, code)" e que o `enable_curation` vinha desligado;
   - o mesmo parágrafo dizia que o tipo de mercado não tinha view de vigência, mas o leitor
     (`fetch_current_flow_market`) lê a `dim_flow_market_scd2`;
   - a tabela dos grãos das tabelas pré-agregadas ganha `tabela` nas seis, a família no COMEX anual
-    e a aduana (`customs_code`) no COMTRADE, como no `_serving.yml`.
+    e a aduana (`customs_code`) no COMTRADE, como no `_serving.yml`;
+  - a curadoria por código classificava "um código do Gold (NCM / produto do PEVS / HS6)" em
+    `bruta | processada | misturado`. Classifica um produto de qualquer dos cinco bancos,
+    identificado pelo trio, na escala de 8 níveis que o editor oferece (de Commodity Pura a
+    Manufaturado Especializado);
+  - a curadoria por aduana e direção "alimenta a análise do tipo de mercado". Essa análise está
+    congelada (#168/#169), e o texto agora diz por quê, como a descrição da `dim_flow_market_scd2`.
+- `docs/gold_data_model.md`, relatado na terceira rodada e corrigido na quarta:
+  - a tabela dos grãos das tabelas pré-agregadas ganha `tabela` nas seis, a família no COMEX anual
+    e a aduana (`customs_code`) no COMTRADE, como no `ARCHITECTURE.md`;
+  - cinco colunas de código apontavam para `crosswalk.code`, o seed retirado. Apontam para a ponte
+    (`gold_produto_agrupamento.code`), e o `code` da ponte cita os três bancos do IBGE, não só o
+    PEVS;
+  - a UF do COMEX "pode ser EX/ND/ZN": EX não aparece, e os códigos sem UF são ND, ZN, MN e RE
+    (medido em 18/12);
+  - a classificação por industrialização ganha `tabela` na chave, o `source` com o id do banco (de
+    `ibge_pevs` a `un_comtrade`) e a escala de 8 níveis (dizia "bruta / processada / misturado"); o
+    guia de junções troca o par pelo trio;
+  - a linhagem ganha o PPM, a silvicultura (t291) e os deflatores estrangeiros (BLS e BCE), a ponte
+    no lugar do crosswalk e as dims do core que faltavam (`dim_geo_municipio`,
+    `dim_produto_catalog` e `dim_produto_visibility`).
 - `docs/frontend_data_contract.md`:
   - a tabela da §1 ganha `tabela` nos grãos, a aduana no COMTRADE e a linha do PPM, que faltava;
   - a lista de colunas da §8 ganha `tabela` (e `customs_code` no COMTRADE), as linhas da PAM e do
@@ -277,21 +371,24 @@ bate linha a linha com a tabela de produção.
   - com os da cabeça anterior do PR (`dca16b90`): os 9 do Silver e do Serving falham, pelos mesmos
     motivos, e os 15 restantes passam;
   - com os deste PR: os 24 passam.
-- dbt: 49 `not_null` novos e 2 testes de unicidade, e o `accepted_values` do `flow` do COMTRADE
+- dbt: 51 `not_null` novos e 2 testes de unicidade, e o `accepted_values` do `flow` do COMTRADE
   trocado de dez valores para dois. Dos `not_null`, 6 são do Gold e 2 do core (o `tabela` de cada
-  tabela), 23 do Silver e 18 do Serving. Os 41 do Silver e do Serving são as 38 colunas do grão
-  acima e 3 das duas views de série, que só passaram a ter grão declarado nesta rodada. Os testes de
-  unicidade são os dessas duas views.
+  tabela), 25 do Silver e 18 do Serving. Dos 43 do Silver e do Serving, 38 são as colunas do grão
+  acima, 3 são das duas views de série, que só passaram a ter grão declarado na terceira rodada, e
+  2 são o `tabela` do Silver do COMEX e do COMTRADE, da quarta. Os testes de unicidade são os das
+  duas views de série.
 
 ### Validação
 - `dbt parse` sem erro, com o mapa de variáveis da produção. A compilação de produção da árvore
-  final encontra 33 modelos, 433 testes de dados (43 a mais que na cabeça anterior do PR e 51 a mais
-  que no `main`) e 17 testes unitários.
+  final encontra 33 modelos, 435 testes de dados (2 a mais que na cabeça anterior do PR, `faf343bc`,
+  e 53 a mais que no `main`) e 17 testes unitários.
 - Os 43 testes novos da terceira rodada rodaram em dev, com `--defer --favor-state`, sobre as
   tabelas de produção (`silver.*` e `serving.*`), e passaram em 18/12: nenhuma coluna com
-  `not_null` novo tem nulo, e as duas views de série são únicas no grão. Não rodei build de dev do
+  `not_null` novo tem nulo, e as duas views de série são únicas no grão. Não houve build de dev do
   Silver nem do Serving: as descrições só chegam ao BigQuery pelo build do merge, e o `dbt parse` e
   o teste estrutural bastam para conferi-las.
+- Os 2 `not_null` da quarta rodada rodaram do mesmo jeito, sobre as tabelas de produção, e passaram
+  em 18/12.
 - Build de dev da ponte, com `--defer --favor-state` sobre o estado da produção e o mapa único
   `--vars '{enable_curation: true, enable_foreign_inflation: true}'`: a tabela e os 7 testes dela
   passaram, o `not_null` novo incluído. A tabela de dev leu as tabelas de produção (`gold.*`) e bate
@@ -312,10 +409,12 @@ bate linha a linha com a tabela de produção.
 - `test_no_persisted_description_names_a_month` passa: nenhuma das sete colunas da base de preços
   foi tocada. A data que entrou (o escopo do comércio "em 2026-12-18") é fixa no texto, não
   calculada no build, então não muda a impressão digital a cada dado novo.
-- SQLFluff como no CI (`sqlfluff lint models`, de `dbt/`): limpo, nas três rodadas.
+- SQLFluff como no CI (`sqlfluff lint models`, de `dbt/`): limpo, nas quatro rodadas.
+- `tests/test_docs_value_matrix.py`, que lê o `docs/gold_data_model.md`, passa.
 - `ruff check` e `ruff format --check` limpos. pytest: 2.960 passando (15 pulados no Windows, que
-  só rodam no Linux), cobertura de 99,36%. A lista de testes vai de 2.951 no `main` para 2.975: os
-  24 a mais são todos do arquivo novo, e nenhum some.
+  só rodam no Linux), cobertura de 99,36%, na árvore final da terceira rodada e na da quarta. A
+  lista de testes vai de 2.951 no `main` para 2.975: os 24 a mais são todos do arquivo novo, e
+  nenhum some. A quarta rodada não acrescenta teste ao pytest.
 
 ### Custo (BigQuery)
 - **Primeira rodada, 871 MiB:**
@@ -346,7 +445,15 @@ bate linha a linha com a tabela de produção.
   - as compilações, as leituras de descrições gravadas (só metadados), o SQLFluff e as listagens de
     jobs: 0 byte. Toda a janela da rodada (18/12, das 21:30 às 23:45, horário de Brasília) tem 89
     jobs no projeto, e eles somam os mesmos 130,0 MiB.
-- Total do PR: 1.703 MiB.
+- **Quarta rodada, 72 MiB:**
+  - só leitura na produção: 5 consultas de medição, 62 MiB. O `tabela` no Silver do COMEX e do
+    COMTRADE, 20 MiB; a razão entre as metades do PEVS na tabela pré-agregada, 10 MiB, e a mesma
+    soma no Gold de 2022 a 2025, 10 MiB; os códigos de UF no Gold do COMEX, 12 MiB; a ponte por
+    banco e tabela, 10 MiB;
+  - os 2 `not_null` novos sobre as tabelas de produção: 0 byte cada, sem cache. O gancho do fim da
+    execução (`apply_dev_ttl`) custou 10 MiB;
+  - as 3 compilações da impressão digital e o SQLFluff: 0 byte.
+- Total do PR: 1.775 MiB.
 - **O que os testes novos acrescentam a cada build de produção: 60 MiB.**
   - Os dois testes de unicidade nas views de série custam 30 MiB. O BigQuery cobra no mínimo 10 MiB
     por tabela lida, e a `silver_inflation` lê duas.
@@ -355,14 +462,15 @@ bate linha a linha com a tabela de produção.
     `not_null` da ponte custaram o mesmo no build de 17/12. Na classificação por
     industrialização, o custo varia com a coluna: em 17/12, cinco dos sete `not_null` dela
     processaram 0 byte e dois cobraram o mínimo.
-  - Os outros 46 `not_null` (5 nas tabelas de fatos e 41 no Silver e no Serving) processam 0 byte,
-    como os 51 `not_null` das tabelas de fatos e os 42 do Silver no build de 17/12.
+  - Os outros 48 `not_null` (5 nas tabelas de fatos e 43 no Silver e no Serving) processam 0 byte,
+    como os 51 `not_null` das tabelas de fatos e os 42 do Silver no build de 17/12. Os 2 da quarta
+    rodada foram medidos em 18/12.
   - O `accepted_values` do `flow` do COMTRADE só troca a lista de valores do teste que já existia,
     que custou 17 MiB nesse build.
 
-  Em tempo, os 43 testes desta rodada somaram 99 s de execução, rodando 4 consultas em paralelo; o
-  build de produção roda 8, e deve levar cerca de 12 s a mais. Essa é uma estimativa, que não medi
-  num build.
+  Em tempo, os 43 testes da terceira rodada somaram 99 s de execução, rodando 4 consultas em
+  paralelo; o build de produção roda 8, e deve levar cerca de 12 s a mais. É uma estimativa, sem
+  medição num build. Os 2 da quarta rodada levaram 2,4 s e 2,5 s.
 - **O merge dispara o build de produção** (gatilho de push em `dbt/**`): as descrições fazem parte
   da impressão digital do build (v1.97.0), e é esse build que as grava no BigQuery. Medido nos dois
   builds mais recentes (15/12 e 17/12): cerca de 23,6 GiB cada. Leva tag: como na v1.95.4, as
@@ -381,13 +489,15 @@ bate linha a linha com a tabela de produção.
     COMTRADE;
   - a docstring de `seam_base._codes`, que ainda diz que o coeficiente de exportação pede só
     'pevs', quando ele pede 'pevs' e 'pam'.
-- O CLAUDE.md ainda diz que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas do Gold (medido
-  em 30/08). A view está vazia (medido em 18/12). Editar o CLAUDE.md pede o aval do Igor.
-- `docs/gold_data_model.md` (linhas 212 a 217) tem a mesma tabela de grãos das tabelas
-  pré-agregadas que este PR corrige no `ARCHITECTURE.md`, com a mesma falta: sem `tabela` nas seis,
-  sem a família no COMEX anual e sem a aduana no COMTRADE.
-- Comentários em português nos arquivos que este PR não toca: os SQL do Gold do PEVS, do PPM, do
-  COMEX e da PAM, seis macros e seis testes de dados.
+- O CLAUDE.md, em dois pontos. Editá-lo pede o aval do Igor:
+  - ainda diz que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas do Gold (medido em
+    30/08). A view está vazia (medido em 18/12);
+  - diz que a metade plantada do PEVS vale "~5×" a nativa. Isso vale para 2018 e para 2020 a 2022
+    (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3, e em 2025, 7,2 (medido em 18/12).
+- Comentários em português em arquivos que este PR não toca: `src/embrapa_dashboard/config.py` (os
+  ids de tabela do COMEX e do COMTRADE, linhas 388 a 405 e 520 a 521; e o comentário "Which flows
+  to ingest", das linhas 386 e 387, ficou acima do id do COMEX, longe do campo que descreve),
+  `dbt/dbt_project.yml` (linhas 81 a 84) e `dbt/seeds/_seeds.yml` (linhas 389 a 403).
 
 ---
 

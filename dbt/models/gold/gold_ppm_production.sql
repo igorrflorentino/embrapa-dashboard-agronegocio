@@ -21,8 +21,8 @@
 -- gold_pevs_production / gold_pam_production, so PPM rides the identical currency/
 -- correction toggles in the dashboard.
 --
--- DIVERGES from gold_pam_production: PPM is LIVESTOCK, so it has NO área plantada/
--- colhida/rendimento (no 'yield' capability). It DOES carry a `measure_kind`
+-- DIVERGES from gold_pam_production: PPM is LIVESTOCK, so it has NO planted/harvested
+-- area and no yield (no 'yield' capability). It DOES carry a `measure_kind`
 -- discriminator: 'stock' (efetivo dos rebanhos — a headcount with NO price) vs
 -- 'flow' (animal production — quantity + value). A stock row's val_* are NULL by
 -- design, so the completeness rule for it is the HEADCOUNT alone (value is N/A, not

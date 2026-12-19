@@ -350,7 +350,7 @@ as a per-run stamped object (append-only trail).
 
 ### 3. Gold (dbt, `materialized=table`)
 
-- IBGE PEVS table: `gold_pevs_production` — one row per `(reference_year, state_acronym, city_code, product_code, tabela)`. **Multi-table** source, like PPM: PEVS is ONE survey with two halves — extração vegetal (SIDRA t289, native forest) and silvicultura (t291, planted forest) — so `silver_ibge_pevs` and `silver_ibge_silvicultura` are unioned here and told apart by **`tabela`**, the SIDRA table id itself (`289` | `291`; the prose `origem` column it replaced was retired in v1.46.1). The halves differ several-fold in value, so `tabela` is a first-class server-side filter axis all the way to the chip, the ABNT citation and the CSV; a total that mixed them silently would be a wrong number wearing a right label.
+- IBGE PEVS table: `gold_pevs_production` — one row per `(reference_year, state_acronym, city_code, product_code, tabela)`. **Multi-table** source, like PPM: PEVS is ONE survey with two halves — extração vegetal (SIDRA t289, native forest) and silvicultura (t291, planted forest) — so `silver_ibge_pevs` and `silver_ibge_silvicultura` are unioned here and told apart by **`tabela`**, the SIDRA table id itself (`289` | `291`; the prose `origem` column it replaced was retired in v1.46.1). The halves are far apart in value, and the gap moves: silvicultura was 0.29× extração in 1990, has been above it every year since 1998, and was 7.2× in 2025, the latest year (nominal value of the same year, `serving_pevs_annual`, measured 2026-12-18). So `tabela` is a first-class server-side filter axis all the way to the chip, the ABNT citation and the CSV; a total that mixed them silently would be a wrong number wearing a right label.
   Since v1.47.0 `tabela` is part of the produto's identity `(banco, tabela, código)` — in the uniqueness test above and in the cross-source bridge's join — so the halves stay apart even if IBGE ever reused a product code across them (today the codes are disjoint: 3403–3450 vs 3455–3457). Spec: `PLANS/silvicultura_source.md`.
 - IBGE PAM table: `gold_pam_production` — annual crop production (SIDRA table 5457), same `production` form and monetary conventions as PEVS, plus the área plantada/colhida and rendimento médio measures that back the *Produtividade* (área × rendimento) view.
 - IBGE PPM table: `gold_ppm_production` — annual livestock (SIDRA tables 3939 herd + 74 animal production), same `production` form and monetary conventions as PEVS. **Multi-table** source: `silver_ibge_ppm` unions the two SIDRA tables, tagging each row with its `tabela` (`3939` | `74`, part of the produto's identity like in PEVS) and `measure_kind` (`stock` = herd headcount in Cabeças, no value; `flow` = animal production with value). No área/rendimento (livestock) → no *Produtividade* view. Multiple unit families coexist (Cabeças/contagem, Mil litros/volume, Mil dúzias/contagem, Quilogramas/massa) — `family` stays in the serving grain so quantities are never summed across families.
@@ -539,12 +539,17 @@ log in `research_inputs` (written by `serving.attribute_engineering`, never by d
 
 - **Per-CODE industrialization** (`record_code_industrialization` →
   `research_inputs.code_industrialization_log`) — the primary grain. Each
-  "Aplicar" classifies one Gold code (NCM / PEVS product / HS6) as
-  `bruta | processada | misturado`; the value-added analysis splits COMEX exports
-  by the current level.
+  "Aplicar" classifies one produto of any of the five bancos, identified by
+  `(banco, tabela, código)` (a SIDRA product, an NCM or an HS6), on the 8-level ordinal
+  scale the editor offers (`window.ENRICH_LEVELS`: Commodity Pura → Manufaturado
+  Especializado; the column itself is open-vocabulary); the value-added analysis splits
+  COMEX exports by the current level.
 - **(Customs procedure × flow) → market nature** (`record_flow_market` →
   `research_inputs.flow_market_log`) — classifies a (customs_code, flow_code) pair
-  as `consumo | processamento`; backs the market-nature analysis.
+  as `consumo | processamento`. The market-nature analysis it was built for is FROZEN
+  (#168/#169) and data-blocked: since v1.13.0 the COMTRADE serving table keeps only C00 and
+  the two direction totals, so none of the 25 current classifications (regimes C01–C09 and
+  C12–C15, measured 2026-12-18) can reach it.
 
 Each write follows the same pattern:
 

@@ -1,9 +1,9 @@
 {#-
-    Q1 outlier / problemático detection — IMPLIED-PRICE CONSISTENCY (validated on live
+    Q1 outlier / problematic detection — IMPLIED-PRICE CONSISTENCY (validated on live
     BigQuery 2026-06-26; see PLANS/quality_outliers_and_visibility_gate.md).
 
     A data-entry typo breaks the implied price (value ÷ quantity) — which is scale-invariant,
-    so it NEVER confuses a legitimate giant (São Paulo cana, a billion-dollar soy shipment)
+    so it NEVER confuses a legitimate giant (São Paulo sugarcane, a billion-dollar soy shipment)
     with an error. A pure magnitude fence can't make that distinction; this does:
       • PROBLEMÁTICO  — the implied price is >price_k× or <1/price_k× the product's median
                         price  ⇒  a value or quantity typo. Attributed to whichever measure
@@ -12,10 +12,11 @@
                         weight=1 placeholder), the rest above (a weight with extra digits),
                         measured 2026-09-24 with the v1.90.0 floor.
       • OUTLIER       — the measure is in the product's high tail AND the price is within
-                        price_k× of the median ⇒ "bem acima do esperado mas válido" (a real
-                        big number). "High tail" is relative to the product's WHOLE history,
-                        so the tier tracks the product's secular trend (PAM: 0,92% of scored
-                        rows since 2010 vs 0,37% before).
+                        price_k× of the median ⇒ well above the usual, at a plausible price:
+                        most likely a real big number, though the price test is no guarantee.
+                        "High tail" is relative to the product's WHOLE history, so the tier
+                        tracks the product's secular trend (PAM: 0,92% of scored rows since
+                        2010 vs 0,37% before).
 
     Measured rates, 2026-09-24, with the v1.90.0 detector (PROBLEMÁTICO rows / all Gold rows):
     PAM 6 (0,0002%), PEVS 30 (0,0022%), PPM 1, COMEX 25 (0,006%), COMTRADE 4.016 (0,195%).
