@@ -25,7 +25,7 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import './chipFmt.js';
 import './scopeChips.js';
 import './filtersSchema.js';
-// The geography texts the reference quotes, as the chip paths write them (v1.108.58).
+// The geography texts the reference quotes, as the chip paths write them (v1.108.61).
 import './filterSummary.js';
 
 const BANCOS = [
@@ -1356,13 +1356,13 @@ describe('citação — o recorte abaixo da UF por inteiro', () => {
 });
 
 // ---------------------------------------------------------------------------------
-// Uma seleção de UFs vai pelas siglas na referência (v1.108.58). A referência citava o chip,
+// Uma seleção de UFs vai pelas siglas na referência (v1.108.61). A referência citava o chip,
 // que conta: "Território: 1 nação · 3 UFs", sem dizer quais. Ela diz as siglas agora, como o
 // arquivo já diz, com a região inteira pelo nome. Com todas as UFs, nada muda. O resumo é
 // montado como os dois caminhos do chip o montam (filterSummary.geoChipText ao lado de
 // geoLongText, com um só conjunto de argumentos), e a referência é lida na tela.
 // ---------------------------------------------------------------------------------
-describe('citação — uma seleção de UFs pelas siglas (v1.108.58)', () => {
+describe('citação — uma seleção de UFs pelas siglas (v1.108.61)', () => {
   const openAndPick = (container, label) => {
     fireEvent.click([...container.querySelectorAll('.util-action')]
       .find((b) => b.textContent.includes('Citar painel')));

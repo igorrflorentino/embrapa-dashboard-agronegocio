@@ -4,7 +4,7 @@
 //
 // The unit tests next door lock what patchSummary and chipsToCompute DO. They cannot see whether
 // main.jsx calls them, and main.jsx mounts the app on import, so no test can run withChips. Until
-// v1.108.58 patchFilter merged the patch alone and withChips took any summary with `products`
+// v1.108.61 patchFilter merged the patch alone and withChips took any summary with `products`
 // and `period` as finished: after an "Aplicar", a click into the Nordeste left the chip, the
 // ABNT reference and the CSV window at "Brasil · 27 UFs". So this reads the sources, by syntax
 // tree: a comment that mentions the right names cannot satisfy it. The last block holds the
@@ -44,7 +44,7 @@ const objectKeys = (obj) => obj.properties.filter((p) => p.type === 'ObjectPrope
 const isCall = (n, name) => n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === name;
 const sorted = (xs) => [...xs].sort();
 
-describe('main.jsx — a patched filter gets its chip texts computed again (v1.108.58)', () => {
+describe('main.jsx — a patched filter gets its chip texts computed again (v1.108.61)', () => {
   const main = tree('main.jsx');
 
   it('window.patchFilter goes through patchSummary, not a bare merge', () => {
@@ -101,12 +101,12 @@ describe('FilterMenu.jsx — every chip text it publishes has its filter keys in
   });
 });
 
-// v1.108.58 — withChips wrote the geography chip with filterSummary.geoChipText, or, with no
+// v1.108.61 — withChips wrote the geography chip with filterSummary.geoChipText, or, with no
 // window.filterSummary, with chipFmt.geoStates, which only counted UFs: a whole region would
 // have read "9 UFs" there. That branch could not run, for the three reasons the second test
 // holds; it went, with the formatter, and the second test fails any change that would leave the
 // chip without the one formatter it has now.
-describe('main.jsx — the geography chip has one formatter, and it is always there (v1.108.58)', () => {
+describe('main.jsx — the geography chip has one formatter, and it is always there (v1.108.61)', () => {
   const main = tree('main.jsx');
   const isWindowMember = (n, prop) => !!n && n.type === 'MemberExpression' && !n.computed
     && n.object.type === 'Identifier' && n.object.name === 'window' && n.property.name === prop;
@@ -161,7 +161,7 @@ describe('main.jsx — the geography chip has one formatter, and it is always th
     expect(others).toEqual([]);
   });
 
-  // v1.108.58: the ABNT citation quotes `geoLonga` before the chip, and a selection of UFs, which
+  // v1.108.61: the ABNT citation quotes `geoLonga` before the chip, and a selection of UFs, which
   // had no long text, is named there now (filterSummary.geoLongText). Both paths build it from
   // ONE object of arguments, spread into the chip's call and into this one, so the chip and the
   // citation cannot describe two selections. withChips cannot run in a test (main.jsx mounts the

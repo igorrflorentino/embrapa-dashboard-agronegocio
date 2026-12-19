@@ -98,7 +98,7 @@ export function isRegionExpansion(summary, regionUfs) {
 /** The name of the crumb for several UFs under no single region crumb.
  *
  *  The whole regions among them are named with the filter's own rule and words
- *  (filterSummary.regionsChipText): "Nordeste e Sul", "Nordeste e mais 1 UF". Until v1.108.58
+ *  (filterSummary.regionsChipText): "Nordeste e Sul", "Nordeste e mais 1 UF". Until v1.108.61
  *  the crumb counted them, so two regions chosen in the menu read "Brasil › 12 UFs" beside a
  *  filter that said "Nordeste e Sul". With no whole region, or without the filter's module
  *  (read at call time, like every module here), the count stays: part of a region is never

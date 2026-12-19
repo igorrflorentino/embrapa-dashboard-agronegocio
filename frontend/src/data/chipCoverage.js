@@ -112,7 +112,7 @@ export function resolveChipBasket({ snapLoaded, basket, applied }) {
 // finished: after an "Aplicar", a click into the Nordeste kept "Geografia: Brasil · 27 UFs" on
 // the chip, in the ABNT reference and in the CSV window, over a file of the nine UFs; and "Ver
 // raio-x" opened Perfil do território over every produto under a "Produtos" chip that still
-// counted the menu's basket (v1.108.58).
+// counted the menu's basket (v1.108.61).
 const GEO_KEYS = Object.freeze(['nations', 'regions', 'states', 'mesos', 'micros', 'inters', 'imediatas', 'munis']);
 
 /** Each chip text the menu publishes → the summary keys it is computed from. The PEVS half

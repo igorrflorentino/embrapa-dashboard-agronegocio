@@ -17,7 +17,7 @@ import './data.js';
 import './bancos.js';
 import './views.js';
 import './urlState.js';
-import './filterSummary.js'; // the trail names whole regions with the filter's rule (v1.108.58)
+import './filterSummary.js'; // the trail names whole regions with the filter's rule (v1.108.61)
 import { drillLevel, drillTrail, isRegionExpansion } from './geoDrill.js';
 
 const decode = (search) => window.readStateFromURL(search).summary;

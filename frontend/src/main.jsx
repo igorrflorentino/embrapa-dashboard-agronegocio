@@ -127,7 +127,7 @@ function withChips(summary, database, conventions) {
   const s = summary || {};
   // The chip texts this summary lacks (chipCoverage.chipsToCompute): every one on a summary
   // restored from the URL, none right after "Aplicar" (the menu publishes them all), and the
-  // ones a patchFilter dropped because it changed their filter (patchSummary). Until v1.108.58
+  // ones a patchFilter dropped because it changed their filter (patchSummary). Until v1.108.61
   // a summary with `products` and `period` counted as finished, so a click into the Nordeste
   // after an "Aplicar" kept the chip, the reference and the CSV window at "Brasil · 27 UFs".
   const missing = chipsToCompute(s);
@@ -169,7 +169,7 @@ function withChips(summary, database, conventions) {
   // (filterSummary.geoChipText), so a URL-restored summary shows the identical chip
   // — including a município/sub-UF narrowing. Until M3 this used chipFmt.geoStates, which
   // only counted UFs and silently dropped the município scope, and it stayed behind as the
-  // fallback for a missing window.filterSummary until v1.108.58. That branch could not run:
+  // fallback for a missing window.filterSummary until v1.108.61. That branch could not run:
   // filterSummary.js is a static import of this file, so it sets window.filterSummary before
   // this file's body starts the render that calls withChips, and no module unsets it
   // (chipCoverage.wiring.test.js holds all three). The nation does not
@@ -194,7 +194,7 @@ function withChips(summary, database, conventions) {
     )
     : null;
   // The selection, ONE object for the chip and for the citation's long text below, so the two
-  // describe one selection (v1.108.58).
+  // describe one selection (v1.108.61).
   const geoArgs = {
     hasGeo,
     nationsSize: 1, nationsTotal: 1, hasOnlyBR: true,
@@ -209,7 +209,7 @@ function withChips(summary, database, conventions) {
     // The UFs the data is read through. A whole region among them is named ("Nordeste")
     // instead of counted: this call passed the five regions and no UF, so a link to the
     // Nordeste chipped "1 nação · 9 UFs" under a trail that said "Brasil › Nordeste"
-    // (filterSummary.wholeRegions, v1.108.58).
+    // (filterSummary.wholeRegions, v1.108.61).
     ufs: s.states,
   };
   const geoChip = window.filterSummary.geoChipText({
@@ -222,7 +222,7 @@ function withChips(summary, database, conventions) {
   });
   // What the citation writes instead of the chip's count: the recorte below the UF in full,
   // or the UFs by region and abbreviation ("Nordeste e MG"); null where the chip says it all,
-  // and the citation quotes the chip (filterSummary.geoLongText, v1.108.58).
+  // and the citation quotes the chip (filterSummary.geoLongText, v1.108.61).
   const geoLonga = window.filterSummary.geoLongText({
     ...geoArgs,
     longa: recorte ? recorte.longa : null,
@@ -374,7 +374,7 @@ function Dashboard() {
   // The patch goes through chipCoverage.patchSummary, which drops every chip text computed from
   // a key it changes, so withChips computes that text again. Merging the patch alone kept the
   // menu's chips after an "Aplicar": the map, the trail or "Ver raio-x" changed the filter under
-  // a chip that still described the old one (v1.108.58).
+  // a chip that still described the old one (v1.108.61).
   useEffect(() => {
     window.patchFilter = (patch) => setSummary((s) => patchSummary(s, patch));
     window.openFilterMenu = () => setFilterOpen(true);

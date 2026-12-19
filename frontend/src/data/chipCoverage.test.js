@@ -155,7 +155,7 @@ describe('resolveChipBasket — the basket the products chip counts', () => {
   });
 });
 
-// v1.108.58 — a filter changed outside the menu (Geografia's map and trail, a UF click, "Ver
+// v1.108.61 — a filter changed outside the menu (Geografia's map and trail, a UF click, "Ver
 // raio-x") goes through window.patchFilter. Until then the patch was merged alone, and every
 // chip text the menu had published survived the change: after an "Aplicar", a click into the
 // Nordeste kept "Geografia: Brasil · 27 UFs" on the chip, the ABNT reference and the CSV window,

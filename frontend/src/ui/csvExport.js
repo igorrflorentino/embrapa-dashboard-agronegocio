@@ -216,7 +216,7 @@ import './countUnits.js';
     //     banco gives Brazil's, and the column says so instead of naming the UFs over them. A
     //     whole region goes by its name, as the filter says it ("Nordeste"), and every other UF
     //     by abbreviation, in one prose list ("Nordeste e MG", "AM e PA"): the file never counts,
-    //     and the ABNT citation writes this very text (filterSummary.ufsLongText, v1.108.58).
+    //     and the ABNT citation writes this very text (filterSummary.ufsLongText, v1.108.61).
     //   - Otherwise Brazil's.
     const abrangenciaDe = (porUf, recorteDaSerie) => {
       if (eixos.reporter) return nomeado(eixos.reporter);

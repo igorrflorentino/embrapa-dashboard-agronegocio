@@ -38,7 +38,7 @@
 
     // Which half of the PEVS survey. Gated on the banco carrying the column (only PEVS),
     // like regime/mercado — not on a capability flag. No path publishes a ready label for it,
-    // so both resolve the raw code. Until v1.108.58 this read a `summary.tabelaLabel` that
+    // so both resolve the raw code. Until v1.108.61 this read a `summary.tabelaLabel` that
     // nothing wrote, while the menu wrote a `summary.origem` that nothing read.
     const tabelaOpts =
       (window.tabelaOptionsFor && id && window.tabelaOptionsFor(id)) || null;

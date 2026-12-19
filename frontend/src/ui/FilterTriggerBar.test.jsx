@@ -62,7 +62,7 @@ describe('FilterTriggerBar — capability-driven chips', () => {
     expect(container.textContent).toContain('Importação'); // resolved via window.flowOptionsFor
   });
 
-  // v1.108.58: the menu stopped writing `summary.origem`, which nothing read, and the resolver
+  // v1.108.61: the menu stopped writing `summary.origem`, which nothing read, and the resolver
   // stopped reading `summary.tabelaLabel`, which nothing wrote. The PEVS half's chip comes from
   // the raw `tabela` alone, so it has no stored text that a patch of `tabela` ("Ver raio-x")
   // could leave stale.

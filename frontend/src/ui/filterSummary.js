@@ -32,11 +32,11 @@ function muniNarrowing({ munisSize, munisTotal, muniSliceable, muniUniverseUnkno
   return !!muniUniverseUnknown;
 }
 
-// ── A whole region is named (v1.108.58) ─────────────────────────────────────────────────
+// ── A whole region is named (v1.108.61) ─────────────────────────────────────────────────
 // A region reaches the data only through its states (dataFilters.js), so the text reads the
 // selected UFs, never the region checkboxes: the nine UFs of the Nordeste ARE the Nordeste,
 // however they were chosen — a click on the map, a link with `rg=NE`, the menu. Until
-// v1.108.58 every surface counted them: the filter, the menu's line and the ABNT citation
+// v1.108.61 every surface counted them: the filter, the menu's line and the ABNT citation
 // said "1 nação · 9 UFs" under a map trail that said "Brasil › Nordeste", because main.jsx
 // handed geoChipText the five regions every time and neither function looked at the UFs.
 //
@@ -223,8 +223,8 @@ const filterSummary = {
   // The ABNT citation's text (summary.geoLonga), published beside the chip. The chip counts;
   // the citation leaves the screen with nothing beside it, so it names: the recorte below the
   // UF in full, as the caller formed it (`longa`, geoDrill.recorteTerritorial, v1.108.39), and
-  // a selection of UFs by region and abbreviation (ufsLongText, v1.108.58): "PE", "BA, CE e
-  // PE", "Nordeste e MG". Until v1.108.58 a selection of UFs had no long form, and the
+  // a selection of UFs by region and abbreviation (ufsLongText, v1.108.61): "PE", "BA, CE e
+  // PE", "Nordeste e MG". Until v1.108.61 a selection of UFs had no long form, and the
   // citation quoted the chip's "1 nação · 3 UFs". Null where the chip's text is the
   // citation's: no geography, every UF, and municípios whose names are not known yet (the
   // mesh on its way, or failed: muniNarrowing), where the UFs would state the recorte WIDER

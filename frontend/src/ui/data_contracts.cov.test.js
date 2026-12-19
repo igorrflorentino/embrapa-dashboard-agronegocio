@@ -211,7 +211,7 @@ describe('chipFmt.js — chipFmt object', () => {
 
   it('no longer counts UFs for the geography chip: that chip has one formatter', () => {
     // geoStates was main.jsx's fallback for a missing filterSummary, a module main.jsx imports
-    // itself, so it never ran; it went with that branch in v1.108.58. The geography chip is
+    // itself, so it never ran; it went with that branch in v1.108.61. The geography chip is
     // filterSummary.geoChipText's, which names a whole region where this only counted.
     expect(window.chipFmt.geoStates).toBeUndefined();
   });

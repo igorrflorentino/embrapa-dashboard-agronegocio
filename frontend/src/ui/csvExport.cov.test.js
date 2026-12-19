@@ -29,7 +29,7 @@ import './MetricConventions.jsx';
 // reporter with it, so the test reads the same chip the screen shows.
 import './chipFmt.js';
 import './scopeChips.js';
-// The REAL geography text (v1.108.58): a whole region goes by its name in the file as on the
+// The REAL geography text (v1.108.61): a whole region goes by its name in the file as on the
 // filter, and the UFs go as the ABNT citation writes them (filterSummary.ufsLongText).
 import './filterSummary.js';
 // The REAL industrialization scale (v1.108.38), the editor's own registry, which filtersSchema.
@@ -1216,7 +1216,7 @@ describe('exportActiveTableCSV — per-product series of a UF subset', () => {
     window.exportActiveTableCSV({ view, summary: { states: ['PA', 'AM'] }, database: 'ibge_ppm' });
     const [cabecalho, primeira] = linhas();
     expect(cabecalho.split(';')).toContain('abrangencia_geografica');
-    // One prose list, as the ABNT citation writes it (v1.108.58; it read "AM, PA", which the
+    // One prose list, as the ABNT citation writes it (v1.108.61; it read "AM, PA", which the
     // comma made the CSV quote). A longer list still has a comma, and is still quoted.
     expect(primeira).toContain(';AM e PA;');
     window.exportActiveTableCSV({ view, summary: { states: ['PA', 'AM', 'AC'] }, database: 'ibge_ppm' });
@@ -1676,7 +1676,7 @@ describe('exportActiveTableCSV — the aggregate series says whose it is, by the
       .toBe('Ananindeua (PA) e Breves (PA)');
   });
 
-  // v1.108.58: a whole region goes by the name the filter gives it, with the other UFs beside it
+  // v1.108.61: a whole region goes by the name the filter gives it, with the other UFs beside it
   // by abbreviation (a file never counts). The column listed the nine abbreviations of the
   // Nordeste while the filter, after this version, says "Nordeste". The registry is data.js's
   // own, taken at collection time: tests above stub window.UF_DATA and then delete it.
@@ -1698,7 +1698,7 @@ describe('exportActiveTableCSV — the aggregate series says whose it is, by the
     }
   });
 
-  // v1.108.58: the ABNT citation names the UFs as this column does (it counted them, quoting the
+  // v1.108.61: the ABNT citation names the UFs as this column does (it counted them, quoting the
   // chip's "1 nação · 3 UFs"), from the same function: filterSummary.ufsLongText, through the
   // geoLongText the two chip paths call. Its text is computed here as those paths compute it, so
   // the column and the citation cannot describe one selection in two texts.

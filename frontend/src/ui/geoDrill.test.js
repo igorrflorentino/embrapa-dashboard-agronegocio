@@ -154,11 +154,11 @@ describe('drillTrail — the depth made visible', () => {
   });
 });
 
-// A whole region is named on the trail as on the filter (v1.108.58). The filter, the menu's line
+// A whole region is named on the trail as on the filter (v1.108.61). The filter, the menu's line
 // and the ABNT citation name it since this version (filterSummary.wholeRegions); the trail kept
 // counting, so two regions chosen in the menu read "Brasil › 12 UFs" beside a filter that said
 // "Nordeste e Sul". One crumb still stands for all the UFs: only its name changes.
-describe('drillTrail — a whole region is named, as the filter names it (v1.108.58)', () => {
+describe('drillTrail — a whole region is named, as the filter names it (v1.108.61)', () => {
   const ufsOf = (region) => window.UF_DATA.filter((u) => u.region === region).map((u) => u.uf);
   const NE = ufsOf('NE');
   const SUL = ufsOf('S');
@@ -486,7 +486,7 @@ const reachable = () => {
     // Do menu de filtros, não do mapa: o seletor de UF exige uma região antes, então
     // "região + subconjunto de UFs" é o uso NORMAL do menu, não uma borda.
     ['menu 2 UFs', () => ({ states: ['PA', 'AM'] })],
-    // Whole regions from the menu, which the trail names since v1.108.58 ("Nordeste e Sul",
+    // Whole regions from the menu, which the trail names since v1.108.61 ("Nordeste e Sul",
     // "Nordeste e mais 1 UF"): the transitions must hold over a named crumb too.
     ['menu Nordeste e Sul', () => ({ regions: ['NE', 'S'], states: [...UFS.NE, ...UFS.S] })],
     ['menu Nordeste e MG', () => ({ regions: ['NE', 'SE'], states: [...UFS.NE, 'MG'] })],

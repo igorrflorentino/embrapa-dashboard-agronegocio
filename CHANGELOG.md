@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.58] - 2026-12-18
+## [1.108.61] - 2026-12-19
 
 **Uma região inteira se chama pelo nome no filtro.** Com uma região inteira na seleção geográfica,
 como as nove UFs do Nordeste, o chip de Geografia dizia "1 nação · 9 UFs" sob o caminho "Brasil ›

@@ -359,7 +359,7 @@ function AppShell({
   } else if (summary?.geoApplies && summary?.geo) {
     // The chip counts: the facets past two, the municípios, the UFs. The reference leaves the
     // screen alone, so it names them: a recorte below the UF in full (v1.108.39), a selection
-    // of UFs by region and abbreviation, "Nordeste e MG" (v1.108.58). That is `geoLonga`,
+    // of UFs by region and abbreviation, "Nordeste e MG" (v1.108.61). That is `geoLonga`,
     // published beside the chip (filterSummary.geoLongText); without it, the chip's own text.
     scopeBits.push(`Território: ${summary.geoLonga || summary.geo}`);
   }

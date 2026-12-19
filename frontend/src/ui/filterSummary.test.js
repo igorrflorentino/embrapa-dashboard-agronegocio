@@ -186,7 +186,7 @@ describe('malha do IBGE ausente — a lista de municípios continua sendo um rec
 });
 
 // ---------------------------------------------------------------------------
-// A whole region is named (v1.108.58). A region reaches the data only through its states, and
+// A whole region is named (v1.108.61). A region reaches the data only through its states, and
 // the two functions never looked at the states: the filter, the menu's line and the ABNT
 // citation said "1 nação · 9 UFs" for the Nordeste, under a map trail that said
 // "Brasil › Nordeste". The rule, case by case, over the REAL registries (data.js, loaded by
@@ -199,7 +199,7 @@ describe('malha do IBGE ausente — a lista de municípios continua sendo um rec
 //   - municípios, or a recorte below the UF → the recorte, never the region;
 //   - all five regions → Brasil.
 // ---------------------------------------------------------------------------
-describe('a whole region is named, the other UFs counted (v1.108.58)', () => {
+describe('a whole region is named, the other UFs counted (v1.108.61)', () => {
   const ufsOf = (region) => window.UF_DATA.filter((u) => u.region === region).map((u) => u.uf);
   const NE = ufsOf('NE');
   const SUL = ufsOf('S');
@@ -301,14 +301,14 @@ describe('a whole region is named, the other UFs counted (v1.108.58)', () => {
     expect(ufsLongText(NE)).toBe('Nordeste');
     expect(ufsLongText([...SUL, ...NE])).toBe('Nordeste e Sul');
     expect(ufsLongText([...NE, 'SP', 'MG'])).toBe('Nordeste, MG e SP');
-    // No whole region: every abbreviation, sorted, in the same prose list (v1.108.58; it was
+    // No whole region: every abbreviation, sorted, in the same prose list (v1.108.61; it was
     // null, and the file kept a comma list of its own).
     expect(ufsLongText(['CE', 'BA'])).toBe('BA e CE');
   });
 });
 
 // ---------------------------------------------------------------------------
-// The ABNT citation names a selection of UFs (v1.108.58). It quoted the chip, which counts:
+// The ABNT citation names a selection of UFs (v1.108.61). It quoted the chip, which counts:
 // "Território: 1 nação · 3 UFs", in a reference that leaves the screen with nothing beside it.
 // geoLongText is the text it quotes instead (summary.geoLonga), built from the chip's own
 // arguments: the regions named and every other UF by abbreviation, as the file writes them
@@ -316,7 +316,7 @@ describe('a whole region is named, the other UFs counted (v1.108.58)', () => {
 // text wherever it already says everything — no geography, every UF, and municípios whose
 // names are not known yet. Over the REAL registries and prose list (vitest.setup.js).
 // ---------------------------------------------------------------------------
-describe('geoLongText — the ABNT citation names the UFs the chip counts (v1.108.58)', () => {
+describe('geoLongText — the ABNT citation names the UFs the chip counts (v1.108.61)', () => {
   const { geoLongText } = filterSummary;
   const ufsOf = (region) => window.UF_DATA.filter((u) => u.region === region).map((u) => u.uf);
   const TODAS = () => window.UF_DATA.map((u) => u.uf);

@@ -969,7 +969,7 @@ describe('FilterMenu — o chip diz o recorte inteiro, e publica a forma longa',
     expect(aplicado.geoLonga).toBe('Marajó, Metropolitana de Belém e Nordeste Paraense (PA)');
   });
 
-  // Until v1.108.58 a selection of UFs had no long form either, and the citation quoted the
+  // Until v1.108.61 a selection of UFs had no long form either, and the citation quoted the
   // chip's count. It names the UFs now (filterSummary.geoLongText).
   it('sem recorte abaixo da UF, a forma longa diz a UF que o chip conta', () => {
     const { aplicado } = aplicar({ states: ['PA'] });
@@ -977,7 +977,7 @@ describe('FilterMenu — o chip diz o recorte inteiro, e publica a forma longa',
     expect(aplicado.geoLonga).toBe('PA');
   });
 
-  // v1.108.58: the município list follows the chosen UFs (useGeoCascade), so a UF alone holds its
+  // v1.108.61: the município list follows the chosen UFs (useGeoCascade), so a UF alone holds its
   // own municípios, fewer than the mesh's. The menu measured that list against the whole mesh, and
   // a UF with no município chosen read as a município recorte: "1 UF · 6 municípios" on the chip
   // after "Aplicar" (in production, the Pará's 144), and on the menu's line, while a link to the
@@ -1000,12 +1000,12 @@ describe('FilterMenu — o chip diz o recorte inteiro, e publica a forma longa',
   });
 });
 
-// ── A whole region is named on the chip and on the menu's line (v1.108.58) ────────────────
+// ── A whole region is named on the chip and on the menu's line (v1.108.61) ────────────────
 // The menu counted the UFs ("1 nação · 9 UFs") however they were chosen, and the citation quotes
 // the chip it publishes. The text reads the selected UFs, never the region boxes, so the
 // Nordeste is named whether it came as a region (the map, a link with `rg=NE`) or as its nine
 // UFs chosen one by one. The registries and the prose list are the real ones (vitest.setup.js).
-describe('FilterMenu — a whole region is named on the chip and on the menu line (v1.108.58)', () => {
+describe('FilterMenu — a whole region is named on the chip and on the menu line (v1.108.61)', () => {
   const ufsOf = (region) => window.UF_DATA.filter((u) => u.region === region).map((u) => u.uf);
   const aplicar = (value) => {
     const onApply = vi.fn();
@@ -1043,7 +1043,7 @@ describe('FilterMenu — a whole region is named on the chip and on the menu lin
     expect(linhaDoMenu).toMatch(/ · 1 nação\(ões\), 3 UFs$/);
   });
 
-  // v1.108.58: the ABNT citation quotes `geoLonga` before the chip, and it names what the chip
+  // v1.108.61: the ABNT citation quotes `geoLonga` before the chip, and it names what the chip
   // counts: every UF by abbreviation, a whole region by its name (filterSummary.geoLongText).
   it('the citation names what the chip counts: one UF, several, a region with a loose UF', () => {
     const casos = [

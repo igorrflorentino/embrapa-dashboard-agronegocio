@@ -937,7 +937,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
   // the município list follows the chosen UFs, so a UF alone read as a município recorte: after
   // "Aplicar", the Pará chipped "1 UF · 144 municípios" and the Nordeste with MG "10 UFs · 2647
   // municípios", over a selection of no município, while a link to the same UFs said "1 nação ·
-  // 1 UF" and "Nordeste e mais 1 UF" (v1.108.58).
+  // 1 UF" and "Nordeste e mais 1 UF" (v1.108.61).
   const munisUniverse = eligibleMuniCodes.length;
 
   // summary
@@ -960,7 +960,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       muniSliceable,
       muniUniverseUnknown,
       subUf: subUfText,
-      // The selected UFs: a whole region among them is named, as on the chip (v1.108.58).
+      // The selected UFs: a whole region among them is named, as on the chip (v1.108.61).
       ufs: [...states],
     });
     return { prodTxt, period, geoTxt };
@@ -974,7 +974,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
     // uses chipFmt.period), because the underlying filter is year-granular — showing
     // MM/AAAA here made the chip change shape between apply and reload (L1).
     const periodChip = window.chipFmt.period(startDate.slice(0, 4), endDate.slice(0, 4));
-    // The selection, ONE object for the chip and the citation's long text (v1.108.58).
+    // The selection, ONE object for the chip and the citation's long text (v1.108.61).
     const geoArgs = {
       hasGeo,
       nationsSize: nations.size,
@@ -989,7 +989,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       muniSliceable,
       muniUniverseUnknown,
       // The selected UFs, not the region boxes: a region reaches the data only through its
-      // states, so its nine UFs chosen one by one are the Nordeste too (v1.108.58).
+      // states, so its nine UFs chosen one by one are the Nordeste too (v1.108.61).
       ufs: [...states],
     };
     const geoChip = window.filterSummary.geoChipText({
@@ -1028,7 +1028,7 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
       : null;
     // No text for the Origem (the PEVS half): the chip row, the citation and the CSV read it
     // from the raw `tabela`, on the menu's path and on a link's alike (scopeChips.js). The text
-    // this built until v1.108.58, `summary.origem`, was never read.
+    // this built until v1.108.61, `summary.origem`, was never read.
     const marketChip = (hasMarket && marketOptions)
       ? (market === 'all' ? 'Todos os mercados' : ((marketOptions.find(o => o.value === market) || {}).label || market))
       : null;
