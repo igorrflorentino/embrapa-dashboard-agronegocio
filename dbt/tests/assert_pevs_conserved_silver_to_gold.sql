@@ -1,12 +1,12 @@
 -- Singular test: PEVS quantity + value must be CONSERVED across Silver→Gold.
 --
 -- gold_pevs_production PIVOTS the variable_code dimension away: it GROUP BYs
--- (reference_year, state_acronym, city_code, product_code) and lifts the single
+-- (tabela, reference_year, state_acronym, city_code, product_code) and lifts the single
 -- quantity row and the single monetary row with max() (the quantity row carries
 -- qty_base + qty_native; the monetary row carries the value). That max() assumes
 -- EXACTLY ONE physical unit (and one monetary row) per grain — the model's own
 -- comment flags that if a product ever reported under TWO units in the same
--- (year, state, city), max() KEEPS one and DROPS the other instead of summing.
+-- (table, year, state, city), max() KEEPS one and DROPS the other instead of summing.
 --
 -- This pins that assumption with a grand-total reconciliation. A drift means a
 -- grain silently lost a row to max() (a second unit / a duplicate monetary row),
@@ -24,7 +24,7 @@
 -- grain orders; a real dropped row moves the total by whole percent. Verified on
 -- prod: both drifts are exactly 0.0.
 --
--- SCOPED BY `tabela` (v1.46.0; era `origem` desde 2026-08-29). Gold carries BOTH
+-- SCOPED BY `tabela` (v1.46.0; it was `origem` from 2026-08-29). Gold carries BOTH
 -- halves of the survey — extraction
 -- (t289) and silviculture (t291) — so a grand total across the whole table no longer
 -- reconciles against ONE Silver. Comparing each half to its own Silver is not a

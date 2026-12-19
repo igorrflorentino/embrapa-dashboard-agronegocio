@@ -14,7 +14,7 @@
 -- gold_pam_production — comprehensive IBGE PAM (crop production) fact.
 --
 -- Pivots silver_ibge_pam's LONG measure rows into one row per
--- (year × UF × CITY × product) carrying ALL five PAM measures:
+-- (year × UF × CITY × product × tabela) carrying ALL five PAM measures:
 --   area_planted_ha / area_harvested_ha (ha) · qty_native (t, the 'massa'
 --   quantity) · yield_kg_ha (kg/ha) · val_raw (nominal R$).
 -- The monetary measure gets the SAME FX + inflation deflation matrix as
@@ -39,8 +39,8 @@ with base_pam as (
         city_code,
         any_value(city_name)            as city_name,
         product_code,
-        -- A TABELA no grão da CTE base, vinda do Silver — o trio atravessa o Gold
-        -- inteiro em vez de ser reconstituído no select final.
+        -- The TABLE in the base CTE's grain, from Silver — the trio crosses the whole
+        -- Gold instead of being rebuilt in the final select.
         tabela,
         any_value(product_description)  as product_description,
         -- One physical unit per product at this grain (Toneladas for the lean
@@ -109,7 +109,7 @@ enriched as (
         b.val_raw * safe_divide(il.ipca_current,  iy.ipca_year_avg)  as val_real_ipca_brl,
         b.val_raw * safe_divide(il.igpm_current,  iy.igpm_year_avg)  as val_real_igpm_brl,
         b.val_raw * safe_divide(il.igpdi_current, iy.igpdi_year_avg) as val_real_igpdi_brl,
-        -- ── Correção no PRÓPRIO nível de preços da moeda ────────────────────────
+        -- ── Correction at the currency's OWN price level ────────────────────────
         -- The columns above answer "what is this worth in R$ at the index's latest month"
         -- and then, in the final select, divide by the LATEST exchange rate — so the dollar figure they
         -- produce is a Brazilian purchasing-power measurement wearing a US$ symbol.
@@ -143,9 +143,9 @@ enriched as (
 {{ isolated_spike_ctes('val_real_igpdi_brl') }}
 
 select
-    -- A TABELA da fonte, carregada do Silver (que a carimba). Fecha o trio
-    -- `(banco, tabela, código)` neste banco de uma tabela só — a simetria é o ponto:
-    -- com o trio valendo nos cinco, nenhum consumidor ramifica por banco.
+    -- The source TABLE, carried from Silver (which stamps it). It closes the trio
+    -- `(banco, tabela, código)` in this single-table banco — the symmetry is the point:
+    -- with the trio holding in all five, no consumer branches on the banco.
     tabela,
     -- ── Time ─────────────────────────────────────────────────────────────────
     reference_year,

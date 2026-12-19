@@ -1,25 +1,26 @@
 {#-
-  A TABELA de uma linha do log de curadoria, com o padrão do banco quando ela é nula.
+  The TABLE of a curation-log row, with the banco's default when it is null.
 
-  Os logs em `research_inputs` são APPEND-ONLY e guardam linhas escritas antes de a tabela
-  existir como conceito para aquele banco. Medido em 2026-08-30: comex (303), comtrade (519)
-  e pam (29) têm a coluna nula em TODAS as linhas — nunca houve outro valor possível para
-  elas, porque cada um desses bancos tem uma tabela só.
+  The logs in `research_inputs` are APPEND-ONLY and keep rows written before the table
+  existed as a concept for that banco. Measured 2026-08-30: comex (303), comtrade (519)
+  and pam (29) have the column null in EVERY row — there was never another possible value
+  for them, because each of these bancos has a single table. (The writer still stores
+  NULL for them: serving.curation._sem_tabela_padrao turns the default back into None.)
 
-  Esta macro NÃO reescreve o log; ela completa a leitura na fronteira. É o único ponto do
-  projeto onde a ausência é tratada, e depois dela o trio `(banco, tabela, código)` é
-  não-nulo em todas as camadas — que é o ponto: sem isto, o Gold do comex (que carrega
-  `tabela = 'ncm'`) não casaria com um catálogo nulo e TODO produto comex perderia
-  o seu agrupamento.
+  This macro does NOT rewrite the log; it completes the read at the boundary. It is the
+  only place in the project where the absence is handled, and after it the trio
+  `(banco, tabela, código)` is non-null in every layer — which is the point: without
+  this, the comex Gold (which carries `tabela = 'ncm'`) would not match a null catalog
+  and EVERY comex produto would lose its agrupamento.
 
-  Bancos multi-tabela (pevs, ppm) NÃO têm padrão, de propósito: adivinhar a metade seria
-  inventar dado. Medido em 2026-08-30: nenhuma linha viva deles tem a tabela nula (as duas
-  únicas são do código de teste 9999999, e a vigente é um tombstone). O `not_null` sobre a
-  coluna nas dims transforma isso num erro de build, caso deixe de ser verdade.
+  Multi-table bancos (pevs, ppm) have NO default, on purpose: guessing the half would be
+  inventing data. Measured 2026-08-30: none of their live rows has a null table (the only
+  two belong to the test code 9999999, and the current one is a tombstone). The `not_null`
+  on the column in the dims turns that into a build error, should it stop being true.
 
   Args:
-    tabela_col — a coluna de tabela no log.
-    banco_col  — a coluna de banco/source do log.
+    tabela_col — the table column in the log.
+    banco_col  — the banco/source column in the log.
 -#}
 {% macro tabela_com_padrao(tabela_col='tabela', banco_col='banco') -%}
     coalesce(

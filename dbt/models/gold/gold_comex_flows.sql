@@ -10,7 +10,7 @@
 -- gold_comex_flows — the single comprehensive `flows` table for MDIC Comex Stat
 -- (naming: gold_<source>_<form>; `flows` = origin→destination trade).
 --
--- Grain: one row per (flow, reference_year, reference_month, ncm_code,
+-- Grain: one row per (flow, reference_year, reference_month, ncm_code, tabela,
 -- country_code, state_acronym, transport_route_code) — transport route is PART
 -- of the grain (it backs the frontend `via` filter). The Silver source grain
 -- (which also splits by customs office / statistical unit) is summed up to this
@@ -37,7 +37,7 @@
 --
 --  NULL semantics: missing month FX (e.g. EUR pre-1999) → NULL that currency's
 --  columns; missing month inflation index → NULL the real_* columns;
---  non-Brazilian / special UF codes (EX, ND, ZN, …) → NULL state_name/region.
+--  non-Brazilian / special UF codes (ND, ZN, MN, RE on 2026-12-18) → NULL state_name/region.
 -- ────────────────────────────────────────────────────────────────────────────
 
 with unit_ranked as (
@@ -66,8 +66,8 @@ base_flows as (
         reference_month,
         date(reference_year, reference_month, 1)  as reference_date,
         ncm_code,
-        -- A TABELA no grão da CTE base, vinda do Silver — o trio atravessa o Gold
-        -- inteiro em vez de ser reconstituído no select final.
+        -- The TABLE in the base CTE's grain, from Silver — the trio crosses the whole
+        -- Gold instead of being rebuilt in the final select.
         tabela,
         any_value(hs_chapter)                     as hs_chapter,
         country_code,
@@ -171,7 +171,7 @@ enriched as (
         (b.val_fob_usd * fm.brl_per_usd_avg) * safe_divide(il.igpm_current,  im.igpm_index)  as val_real_igpm_brl,
         (b.val_fob_usd * fm.brl_per_usd_avg) * safe_divide(il.igpdi_current, im.igpdi_index) as val_real_igpdi_brl,
 
-        -- ── Correção no PRÓPRIO nível de preços da moeda ────────────────────────
+        -- ── Correction at the currency's OWN price level ────────────────────────
         -- VL_FOB is declared in US$, so this is the deflation that touches no exchange
         -- rate: the customs value brought forward by US prices. The val_real_*_usd
         -- columns above are the same value converted to R$ at the month's rate,
@@ -194,9 +194,9 @@ enriched as (
 )
 
 select
-    -- A TABELA da fonte, carregada do Silver (que a carimba). Fecha o trio
-    -- `(banco, tabela, código)` neste banco de uma tabela só — a simetria é o ponto:
-    -- com o trio valendo nos cinco, nenhum consumidor ramifica por banco.
+    -- The source TABLE, carried from Silver (which stamps it). It closes the trio
+    -- `(banco, tabela, código)` in this single-table banco — the symmetry is the point:
+    -- with the trio holding in all five, no consumer branches on the banco.
     tabela,
     -- ── Time ─────────────────────────────────────────────────────────────────
     reference_year,
@@ -213,7 +213,7 @@ select
 
     -- ── Geography ────────────────────────────────────────────────────────────
     -- country_code is the MDIC numeric code; state_acronym is the UF of the NCM
-    -- (special non-UF codes like EX/ND/ZN keep their raw value, NULL name/region).
+    -- (special non-UF codes like ND/ZN/MN/RE keep their raw value, NULL name/region).
     country_code,
     c.country_name                                          as country_name,
     c.iso_a3                                                 as country_iso_a3,
@@ -270,7 +270,7 @@ select
     -- ── Real via CPI (US) — the declared US$ FOB, at cpi_base_month's prices ─
     val_real_cpi_usd                                        as val_real_cpi_usd,
 
-    -- ── Real via HICP (zona do euro) ─────────────────────────────────────────
+    -- ── Real via HICP (euro area) ────────────────────────────────────────────
     val_real_hicp_eur                                       as val_real_hicp_eur,
 
     -- ── Freight / insurance (nominal US$, import-only; NULL/0 on export) ─────
@@ -279,7 +279,7 @@ select
 
     -- ── Quality + provenance ─────────────────────────────────────────────────
     -- Inline (not data_quality_flag) because COMEX keeps MISSING_WEIGHT. The outlier/
-    -- problemático tiers (off by default) reuse the QUANTITY ids for the weight measure.
+    -- problematic tiers (off by default) reuse the QUANTITY ids for the weight measure.
     case
         when val_fob_usd is null and net_weight_kg is null then 'INCOMPLETE'
         when val_fob_usd is null                           then 'MISSING_VALUE'
@@ -289,8 +289,8 @@ select
         when ({{ quality_qty_level('val_fob_usd', 'net_weight_kg') }}) = 'problematic' then 'PROBLEMATIC_QUANTITY'
         when ({{ quality_val_level('val_fob_usd', 'net_weight_kg') }}) = 'outlier'     then 'OUTLIER_VALUE'
         when ({{ quality_qty_level('val_fob_usd', 'net_weight_kg') }}) = 'outlier'     then 'OUTLIER_QUANTITY'
-        -- Mesma distinção do data_quality_flag: 'OK' passa a significar EXAMINADA e
-        -- aprovada; a linha que o detector não pôde escorar recebe marca própria.
+        -- Same distinction as data_quality_flag: 'OK' now means EXAMINED and cleared;
+        -- a row the detector could not score gets a tag of its own.
         when not ({{ quality_scored('val_fob_usd', 'net_weight_kg') }})                then 'UNSCORED'
         {%- endif %}
         else 'OK'

@@ -1,25 +1,25 @@
 -- Curation surface (WARN, not error): quantity readings that carry a value but
 -- could NOT be normalised to a family base unit (qty_base IS NULL while a
 -- qty_native exists). We never invent a conversion, so these rows ship with
--- qty_base NULL; este teste as mantém visíveis em vez de deixá-las sumir.
+-- qty_base NULL; this test keeps them visible instead of letting them disappear.
 --
--- TRÊS causas, e só as duas primeiras são acionáveis:
---   1. family = 'desconhecida' COM `unit_native` preenchida — a unidade da fonte não
---      está nas 5 famílias; acrescente uma linha em unit_family_conversions (ou decida
---      que está genuinamente fora de escopo).
---   2. uma unidade de commodity (saca/@/bushel/barril) sem linha em
---      product_unit_factors — forneça o to_base por produto.
---   3. ⚠ `unit_native` NULA — a fonte informou um número de quantidade e NENHUMA
---      unidade. Não é unidade não mapeada, é unidade AUSENTE: nenhuma tabela de
---      conversão resolve, e inventar uma seria inventar o dado. O tratamento correto é
---      o que já acontece (qty_base nulo, então a linha nunca entra num agregado).
---      É o ÚNICO caso que dispara hoje: 871 linhas de gold_comtrade_flows com
---      family='desconhecida' e unit_native nula (medido 2026-08-30, 0,04% do banco).
---      Uma versão anterior deste comentário listava só as duas primeiras causas e
---      mandava o operador atrás de uma linha de conversão que não existiria.
+-- THREE causes, and only the first two are actionable:
+--   1. family = 'desconhecida' WITH `unit_native` filled — the source unit is not in the
+--      5 families; add a row to unit_family_conversions (or decide it is genuinely out
+--      of scope).
+--   2. a commodity unit (saca/@/bushel/barril) with no row in
+--      product_unit_factors — supply the per-product to_base.
+--   3. ⚠ `unit_native` NULL — the source reported a quantity number and NO unit. It is
+--      not an unmapped unit, it is an ABSENT unit: no conversion table resolves it, and
+--      inventing one would be inventing the data. The right handling is what already
+--      happens (qty_base null, so the row never enters an aggregate).
+--      It is the ONLY case firing today: 871 rows of gold_comtrade_flows with
+--      family='desconhecida' and a null unit_native (measured 2026-08-30, 0,04% of the
+--      banco). An earlier version of this comment listed only the first two causes and
+--      sent the operator after a conversion row that would not exist.
 --
--- Ao ler o resultado: separe pelas colunas. `unit_native` preenchida = trabalho de
--- curadoria; `unit_native` nula = limitação da fonte, nada a fazer.
+-- Reading the result: split by the columns. `unit_native` filled = curation work;
+-- `unit_native` null = a limitation of the source, nothing to do.
 {{ config(severity='warn') }}
 
 select 'gold_pevs_production' as model, family, unit_native, count(*) as n

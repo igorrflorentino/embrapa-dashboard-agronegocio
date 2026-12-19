@@ -133,23 +133,24 @@ end
 {%- endmacro -%}
 
 {#-
-    "O detector CONSEGUIU escorar esta linha?" — o que separa `OK` (examinada e
-    aprovada) de uma linha que ele nunca olhou.
+    "Could the detector SCORE this row?" — what separates `OK` (examined and cleared)
+    from a row it never looked at.
 
-    Antes disto, `_q_guard` devolvia null tanto para a linha limpa quanto para a que não
-    pôde ser escorada, e o `else 'OK'` do data_quality_flag juntava as duas. Medido em
-    produção 2026-09-06 na PAM: das 2.511.800 linhas "OK", apenas 844.250 (33,6%) tinham
-    passado pelo detector. As outras eram célula vazia do cubo (valor e quantidade zero),
-    valor abaixo do piso de materialidade, ou o próprio valor deflacionado AUSENTE
-    (1974–1979, que o IPCA não alcançava) — todas apresentadas como verificadas.
+    Before this, `_q_guard` returned null both for the clean row and for the one that
+    could not be scored, and data_quality_flag's `else 'OK'` merged the two. Measured on
+    prod 2026-09-06 in PAM: of the 2.511.800 "OK" rows, only 844.250 (33,6%) had gone
+    through the detector. The rest were empty cube cells (value and quantity zero), a
+    value below the materiality floor, or the deflated value itself ABSENT (1974–1979,
+    which IPCA did not reach) — all of them presented as checked.
 
-    `quality_unscored_scope` escolhe o QUANTO disso vira uma marca própria:
-      • 'absent' (padrão) — só a linha cujo valor escorado NÃO EXISTE. É a lacuna de
-        infraestrutura: nem o detector nem o pesquisador têm o número. Eram 355.644 linhas
-        em PAM+PPM enquanto o IBGE era escorado pelo IPCA; pelo IGP-DI (v1.90.0), 0.
-      • 'all' — toda linha que a guarda bloqueou, incluindo o piso de materialidade e
-        as células zeradas. Mais honesto e MUITO mais visível: move ~66% da PAM.
-      • false — desliga (taxonomia anterior, `OK` como estava).
+    `quality_unscored_scope` chooses HOW MUCH of that becomes a tag of its own:
+      • 'absent' (the default here) — only the row whose scored value DOES NOT EXIST. It
+        is the infrastructure gap: neither the detector nor the researcher has the number.
+        It was 355.644 rows in PAM+PPM while IBGE was scored by IPCA; by IGP-DI (v1.90.0), 0.
+      • 'all' (dbt_project.yml, so prod) — every row the guard blocked, including the
+        materiality floor and the zeroed cells. More honest and MUCH more visible: it
+        moves ~66% of PAM.
+      • false — off (the previous taxonomy, `OK` as it was).
 -#}
 {%- macro quality_scored(value_expr, qty_expr) -%}
 {%- set scope = var('quality_unscored_scope', 'absent') -%}
