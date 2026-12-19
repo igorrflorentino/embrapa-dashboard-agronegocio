@@ -5,6 +5,63 @@
 
 // window.seriesPorUf + SeriesPorUfNote — imported for real, so the view's tests load them.
 import './RecorteNote.jsx';
+// The list that names the layers a stack leaves out, collapsed past 10 names.
+import './CollapsingNameList.jsx';
+
+// The layers a stack leaves out, named under it by reason, with the Concentração's titles and
+// order: no measure, then no record in the window, then the herd (v1.108.60).
+function ForaDoEmpilhamento({ fora, medida }) {
+  const um = (l) => l.length === 1;
+  const entra = (l) => (um(l) ? 'entra' : 'entram');
+  const dele = (l) => (um(l) ? 'dele' : 'deles');
+  const { semMedida, semRegistro, rebanho } = fora;
+  return (
+    <>
+      <window.CollapsingNameList
+        titulo={medida === 'valor' ? 'Sem valor nesta convenção' : 'Sem quantidade na janela'}
+        itens={semMedida} substantivo="produtos"
+        regra={medida === 'valor'
+          ? `${um(semMedida) ? 'Não tem' : 'Não têm'} valor nesta convenção em nenhum ano da `
+            + `janela, por isso não ${entra(semMedida)} no empilhamento.`
+          : `A fonte não traz a quantidade ${dele(semMedida)} em nenhum ano da janela, por isso `
+            + `não ${entra(semMedida)} no empilhamento.`} />
+      <window.CollapsingNameList
+        titulo="Sem registro na janela" itens={semRegistro} substantivo="produtos"
+        regra={`Nenhum ano da janela selecionada traz registro ${dele(semRegistro)}, por isso não `
+          + `${entra(semRegistro)} no empilhamento.`} />
+      <window.CollapsingNameList
+        titulo="Efetivo de rebanho" itens={rebanho} substantivo="espécies"
+        regra="O efetivo é um estoque, sem valor monetário, e não entra no empilhamento." />
+    </>
+  );
+}
+
+// One stack card's body: the chart of the layers the stack draws, and under it the ones it leaves
+// out. A stack with no layer left draws no chart, which would be an empty frame: the names under
+// it say why. When the recorte has no product of the stack at all, there is no name to give, and
+// one sentence says so (v1.108.60). The value stack takes every family, so its sentence names no
+// family. It shows only when two reads disagree: the total sums a UF grid (a UF subset, or a
+// basket's cube) and the products come from another read, which nothing but the data keeps from
+// answering empty beside a total above zero. Read from the snapshot alone, a total above zero
+// brings its product.
+function Empilhamento({ pilha, fora, valueKey, medida, height }) {
+  const ninguemFora = !fora.semMedida.length && !fora.semRegistro.length && !fora.rebanho.length;
+  return (
+    <>
+      {pilha.layers.length > 0 && (
+        <window.StackedArea series={pilha.layers} valueKey={valueKey} label={pilha.label} height={height} />
+      )}
+      {pilha.layers.length === 0 && ninguemFora && (
+        <p className="caption" style={{ marginTop: 10 }}>
+          {medida === 'valor'
+            ? 'Nenhum produto tem registro no recorte.'
+            : 'Nenhum produto desta família de unidades tem registro no recorte.'}
+        </p>
+      )}
+      <ForaDoEmpilhamento fora={fora} medida={medida} />
+    </>
+  );
+}
 
 function ViewValueVolume({ families, conventions, summary, database }) {
   const conv      = conventions || window.DEFAULT_CONVENTIONS;
@@ -39,35 +96,61 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   const massSeries  = ts.map(d => ({ y: d.y, q_mass: window.scalePresent(d.q_mass, massMul) }));
   const volSeries   = ts.map(d => ({ y: d.y, q_vol:  window.scalePresent(d.q_vol, volMul) }));
 
-  // Per-product stacked series — split by family, scaled by current units
-  const PRODS = filtered.products;
+  // Per-product stacked series — split by family, scaled by current units. A product's colour
+  // comes from its place among ALL the codes of productTS, so it keeps one colour across the
+  // three stacks whichever layers each one draws.
+  const PRODS = filtered.products || [];
   const COLORS = [...window.VIZ_SCALE, 'var(--pres-gray-200)', 'var(--pres-gray-300)'];
-  const productSeries = (family) => Object.entries(filtered.productTS)
-    .map(([code, data], i) => ({
-      code,
-      name: PRODS.find(p => p.code === code)?.name || code,
-      family: data[0]?.family,
-      // PRODUCT_TS.q is in mil units (mil t / mi m³); scale to display unit. scalePresent, not
-      // `d.q * mul`: a year with no quantity in the product's unit (UN Comtrade, since v1.108.8)
-      // has q null, and `null * mul === 0` drew it as a layer at zero inside the stack.
-      data: data.map(d => ({
-        ...d,
-        q: window.scalePresent(d.q, family === 'mass' ? massMul : volMul),
-      })),
-      color: COLORS[i % COLORS.length],
-    }))
-    .filter(s => s.family === family);
+  const linhas = Object.entries(filtered.productTS || {}).map(([code, data]) => {
+    const prod = PRODS.find(p => p.code === code) || {};
+    return { code, data, prod, name: prod.name || code, tabela: prod.tabela };
+  });
+  // Labelled together, so a name both halves of a PEVS table share reads its half in the legend,
+  // the hover and the notes (labelProductRows). Madeira em tora, Lenha and Carvão vegetal each
+  // read twice in the legend, with nothing to tell the extração from the silvicultura (v1.108.60).
+  const nomes = window.labelProductRows(linhas, database).map(r => r.name);
+  const entradas = linhas.map((l, i) => ({
+    ...l,
+    name: nomes[i],
+    // The product's family, not its first point's: a window with no point has no first point,
+    // and the quantity stacks dropped that product without a word (v1.108.60).
+    family: l.prod.family || l.data[0]?.family,
+    color: COLORS[i % COLORS.length],
+  }));
+
+  // The layers a stack draws, and the ones it leaves out, by reason. A layer stays when some year
+  // of the window carries its measure, a measured zero included: absence is not zero, and a zero
+  // is not absence. One that carries none drew nothing and took a place in the legend. With no
+  // basket every code the recorte operated in ANY year was a layer, those that operated only
+  // outside the window included: applyFilters gives them an empty window under COMEX's single
+  // rule. MDIC COMEX, import, 2015–2018: in ES 31 of the 40 layers of the value stack, in Brazil
+  // 33 of 109 (prod, 2026-12-18; v1.108.54's readings had 31 of 39 in ES). The quantity stacks
+  // took them out with no word instead (`family` above). A herd leaves the value stack by its
+  // kind, first, as in the Concentração: a stock has no money value in any convention
+  // (v1.108.60).
+  //   scalePresent, not `d[key] * mul`: a year with no quantity in the product's unit (UN
+  //   Comtrade, since v1.108.8) has q null, and `null * mul === 0` drew it as a layer at zero.
+  const separar = (lista, key, mul) => {
+    const camadas = [];
+    const fora = { semMedida: [], semRegistro: [], rebanho: [] };
+    lista.forEach((e) => {
+      if (key === 'v' && e.prod.measure_kind === 'stock') { fora.rebanho.push(e.name); return; }
+      const data = e.data.map(d => ({ ...d, [key]: window.scalePresent(d[key], mul) }));
+      if (!data.length) fora.semRegistro.push(e.name);
+      else if (!data.some(d => Number.isFinite(d[key]))) fora.semMedida.push(e.name);
+      else camadas.push({ code: e.code, name: e.name, family: e.family, data, color: e.color });
+    });
+    Object.values(fora).forEach(l => l.sort((a, b) => a.localeCompare(b, 'pt-BR')));
+    return { camadas, fora };
+  };
 
   // Value-stacked applies currency + correction (base-aware).
   const cvf = window.convFactor(conv);
   // PRODUCT_TS.v is in base-currency mi internally; multiply 1e6 to absolute.
-  const valueStacked = Object.entries(filtered.productTS)
-    .map(([code, data], i) => ({
-      code,
-      name: PRODS.find(p => p.code === code)?.name || code,
-      data: data.map(d => ({ ...d, v: window.scalePresent(d.v, 1e6 * cvf) })),
-      color: COLORS[i % COLORS.length],
-    }));
+  const valorPorProduto = separar(entradas, 'v', 1e6 * cvf);
+  // PRODUCT_TS.q is in mil units (mil t / mi m³); scale to display unit.
+  const massaPorProduto = separar(entradas.filter(e => e.family === 'mass'), 'q', massMul);
+  const volumePorProduto = separar(entradas.filter(e => e.family === 'volume'), 'q', volMul);
 
   // ---- Scale series for charts when auto-scale is enabled ----------
   const valueMax = Math.max(...valueSeries.map(d => d.v), 0);
@@ -81,7 +164,9 @@ function ViewValueVolume({ families, conventions, summary, database }) {
 
   // Stacked: scale each layer using the same factor (sum-based ref)
   const _scaleStack = (layers, key, unit) => {
-    if (!layers.length || !layers[0].data.length) return { layers, label: unit };
+    // Every layer has a point now (separar). Until v1.108.60 the FIRST layer decided: an empty
+    // one returned the whole stack unscaled, whatever the others held.
+    if (!layers.length) return { layers, label: unit };
     if (!conv.autoScale) return { layers, label: unit };
     // Aggregate the per-year stacked total BY YEAR, not by array index: product layers
     // are ragged (a product introduced later has a shorter series), so the old
@@ -93,16 +178,16 @@ function ViewValueVolume({ families, conventions, summary, database }) {
     const out = layers.map(l => ({
       ...l,
       // ratioPresent, não `d[key] / factor`: em JS `null / factor === 0`, e a divisão
-      // desfazia o scalePresent de vinte linhas acima — o ano que a moeda ou o deflator
+      // desfazia o scalePresent de `separar`, acima — o ano que a moeda ou o deflator
       // não alcança voltava como uma faixa colada no zero, dentro da área empilhada.
       data: l.data.map(d => ({ ...d, [key]: window.ratioPresent(d[key], factor) })),
     }));
     return { layers: out, label: window.scaleLabel(unit, suffix) };  // shared grammar (DEDUP-9)
   };
 
-  const valueStackScaled = _scaleStack(valueStacked, 'v', fx.symbol);
-  const massStackScaled  = _scaleStack(productSeries('mass'),   'q', massAx);
-  const volStackScaled   = _scaleStack(productSeries('volume'), 'q', volAx);
+  const valueStackScaled = _scaleStack(valorPorProduto.camadas, 'v', fx.symbol);
+  const massStackScaled  = _scaleStack(massaPorProduto.camadas, 'q', massAx);
+  const volStackScaled   = _scaleStack(volumePorProduto.camadas, 'q', volAx);
 
   // Série vazia → extremos AUSENTES (v: null), não um zero inventado: deltaTitle
   // recusa com motivo em vez de afirmar "+0%".
@@ -334,7 +419,7 @@ function ViewValueVolume({ families, conventions, summary, database }) {
           overline={`Composição histórica · valor (${valueStackScaled.label})`}
           title={`Empilhamento por produto · ${yearStart}–${yearEnd}`}
         />
-        <window.StackedArea series={valueStackScaled.layers} valueKey="v" label={valueStackScaled.label} height={280} />
+        <Empilhamento pilha={valueStackScaled} fora={valorPorProduto.fora} valueKey="v" medida="valor" height={280} />
       </div>
       )}
 
@@ -346,7 +431,7 @@ function ViewValueVolume({ families, conventions, summary, database }) {
               overline={<>Composição histórica · quantidade <window.UnitFamilyTag family="mass" conv={conv}/></>}
               title={`Produtos em massa · ${massStackScaled.label}`}
             />
-            <window.StackedArea series={massStackScaled.layers} valueKey="q" label={massStackScaled.label} height={240} />
+            <Empilhamento pilha={massStackScaled} fora={massaPorProduto.fora} valueKey="q" medida="quantidade" height={240} />
           </div>
         )}
         {volFamily && !recorteSubUf && !composicaoSegura && (
@@ -355,7 +440,7 @@ function ViewValueVolume({ families, conventions, summary, database }) {
               overline={<>Composição histórica · quantidade <window.UnitFamilyTag family="volume" conv={conv}/></>}
               title={`Produtos em volume · ${volStackScaled.label}`}
             />
-            <window.StackedArea series={volStackScaled.layers} valueKey="q" label={volStackScaled.label} height={240} />
+            <Empilhamento pilha={volStackScaled} fora={volumePorProduto.fora} valueKey="q" medida="quantidade" height={240} />
           </div>
         )}
       </div>

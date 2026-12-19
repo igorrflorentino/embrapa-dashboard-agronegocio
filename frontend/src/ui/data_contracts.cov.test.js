@@ -209,13 +209,11 @@ describe('chipFmt.js — chipFmt object', () => {
     expect(c.quality(['a', 'b', 'c', 'd'], 9, labelOf)).toBe('L:a · L:b +2');
   });
 
-  it('geoStates: no-geo, full = Brasil, partial = N UFs (pluralised)', () => {
-    const c = window.chipFmt;
-    expect(c.geoStates(5, 27, false)).toBe('Não se aplica');
-    expect(c.geoStates(0, 27, true)).toBe('Brasil · 27 UFs'); // 0/null → all
-    expect(c.geoStates(27, 27, true)).toBe('Brasil · 27 UFs');
-    expect(c.geoStates(1, 27, true)).toBe('1 UF');
-    expect(c.geoStates(5, 27, true)).toBe('5 UFs');
+  it('no longer counts UFs for the geography chip: that chip has one formatter', () => {
+    // geoStates was main.jsx's fallback for a missing filterSummary, a module main.jsx imports
+    // itself, so it never ran; it went with that branch in v1.108.61. The geography chip is
+    // filterSummary.geoChipText's, which names a whole region where this only counted.
+    expect(window.chipFmt.geoStates).toBeUndefined();
   });
 });
 

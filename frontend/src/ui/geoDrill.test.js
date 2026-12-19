@@ -9,6 +9,9 @@
 
 import { describe, expect, it } from 'vitest';
 
+// The trail names a whole region with the filter's rule (filterSummary.regionsChipText), read
+// at call time; the registries and the prose list it needs come from vitest.setup.js.
+import './filterSummary.js';
 import {
   drillLevel, drillTrail, enterCity, enterRegion, enterUf, isRegionExpansion, stepOut,
 } from './geoDrill.js';
@@ -148,6 +151,73 @@ describe('drillTrail — the depth made visible', () => {
 
   it('is just Brasil when nothing narrows', () => {
     expect(drillTrail({}).map((c) => c.label)).toEqual(['Brasil']);
+  });
+});
+
+// A whole region is named on the trail as on the filter (v1.108.61). The filter, the menu's line
+// and the ABNT citation name it since this version (filterSummary.wholeRegions); the trail kept
+// counting, so two regions chosen in the menu read "Brasil › 12 UFs" beside a filter that said
+// "Nordeste e Sul". One crumb still stands for all the UFs: only its name changes.
+describe('drillTrail — a whole region is named, as the filter names it (v1.108.61)', () => {
+  const ufsOf = (region) => window.UF_DATA.filter((u) => u.region === region).map((u) => u.uf);
+  const NE = ufsOf('NE');
+  const SUL = ufsOf('S');
+  const NORTE = ufsOf('N');
+  const labels = (s, extra, muniCapable) => drillTrail(s, extra, muniCapable).map((c) => c.label);
+
+  it('two whole regions from the menu: their names, in IBGE order', () => {
+    expect(labels({ regions: ['NE', 'S'], states: [...SUL, ...NE] }, {}, false))
+      .toEqual(['Brasil', 'Nordeste e Sul']);
+    expect(labels({ regions: ['N', 'NE', 'S'], states: [...NE, ...SUL, ...NORTE] }, {}, false))
+      .toEqual(['Brasil', 'Norte, Nordeste e Sul']);
+  });
+
+  it('a whole region and a UF that completes none: the region named, the UF counted', () => {
+    expect(labels({ regions: ['NE', 'SE'], states: [...NE, 'MG'] }, {}, false))
+      .toEqual(['Brasil', 'Nordeste e mais 1 UF']);
+    // A COMEX pseudo-origin carries no region, and is counted with the loose UFs.
+    expect(labels({ states: [...NE, 'ND'] }, {}, false)).toEqual(['Brasil', 'Nordeste e mais 1 UF']);
+  });
+
+  it('the nine UFs of the Nordeste with no region checked are the Nordeste', () => {
+    expect(labels({ states: NE }, {}, false)).toEqual(['Brasil', 'Nordeste']);
+  });
+
+  it('a município below a whole region: the region, then the city', () => {
+    expect(labels({ states: NE, munis: ['2611606'] }, { cityName: 'Recife' }, true))
+      .toEqual(['Brasil', 'Nordeste', 'Recife']);
+  });
+
+  it('part of a region keeps its count: part is never named as the whole', () => {
+    expect(labels({ regions: ['NE', 'SE'], states: ['BA', 'PE', 'MG'] }, {}, false))
+      .toEqual(['Brasil', '3 UFs']);
+  });
+
+  it('inside ONE region the rung below it stays counted, so the fallback never reads "Norte › Norte"', () => {
+    // No region UF list: isRegionExpansion assumes a narrowing (the documented noisy fallback).
+    expect(labels({ regions: ['N'], states: NORTE }, { regionLabel: 'Norte' }, true))
+      .toEqual(['Brasil', 'Norte', '7 UFs']);
+    // With it, the region's own expansion is no rung at all.
+    expect(labels({ regions: ['N'], states: NORTE }, { regionLabel: 'Norte', regionUfs: NORTE }, true))
+      .toEqual(['Brasil', 'Norte']);
+    // And a narrowing inside the region holds no whole region: counted, never named.
+    expect(labels({ regions: ['N'], states: ['PA', 'AM'] }, { regionLabel: 'Norte', regionUfs: NORTE }, true))
+      .toEqual(['Brasil', 'Norte', '2 UFs']);
+  });
+
+  it('the crumb is still the multi-UF crumb: going back to it keeps the UFs', () => {
+    const t = drillTrail({ regions: ['NE', 'S'], states: [...NE, ...SUL], munis: ['2611606'] }, {}, true);
+    expect(t[1]).toEqual({ level: 'uf', label: 'Nordeste e Sul', ufs: true });
+  });
+
+  it('without the filter\'s module the count stays', () => {
+    const real = window.filterSummary;
+    try {
+      delete window.filterSummary;
+      expect(labels({ regions: ['NE', 'S'], states: [...NE, ...SUL] }, {}, false)).toEqual(['Brasil', '12 UFs']);
+    } finally {
+      window.filterSummary = real;
+    }
   });
 });
 
@@ -416,6 +486,10 @@ const reachable = () => {
     // Do menu de filtros, não do mapa: o seletor de UF exige uma região antes, então
     // "região + subconjunto de UFs" é o uso NORMAL do menu, não uma borda.
     ['menu 2 UFs', () => ({ states: ['PA', 'AM'] })],
+    // Whole regions from the menu, which the trail names since v1.108.61 ("Nordeste e Sul",
+    // "Nordeste e mais 1 UF"): the transitions must hold over a named crumb too.
+    ['menu Nordeste e Sul', () => ({ regions: ['NE', 'S'], states: [...UFS.NE, ...UFS.S] })],
+    ['menu Nordeste e MG', () => ({ regions: ['NE', 'SE'], states: [...UFS.NE, 'MG'] })],
     ['menu meso', () => ({ mesos: ['1504'] })],
     ['menu intermediária', () => ({ inters: ['1501'] })],
   ];

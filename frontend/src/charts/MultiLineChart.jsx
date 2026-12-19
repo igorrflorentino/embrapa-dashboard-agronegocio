@@ -6,11 +6,14 @@
 // `showLegend` defaults true (the Plotly-native legend). Set it false when the
 // caller already renders its own legend for the same series (e.g. the pc-legend /
 // xs-legend rows in the comparison views) so the two don't duplicate.
+// `xLabelAlias` ({ '2026': '2026 (parcial)' }, optional) renames a year on the axis and in
+// the hover, `%{x}` included (yearAxis's `labelalias`): the Valor agregado marks a partial
+// year with it.
 
 import { Plot, baseLayout, ptBrHoverNumber, ptBrLinearAxis, resolveColor, seriesMax, vizPalette, yearAxis } from './_base';
 import { withIsolatedPoints } from './isolatedPoints';
 
-function MultiLineChart({ series = [], valueKey = 'v', label = '', height = 200, trend = false, showLegend = true }) {
+function MultiLineChart({ series = [], valueKey = 'v', label = '', height = 200, trend = false, showLegend = true, xLabelAlias = null }) {
   const palette = vizPalette();
   // One scatter line per series; fall back to the categorical palette when a
   // series omits its color so concurrent lines stay visually distinct.
@@ -68,7 +71,8 @@ function MultiLineChart({ series = [], valueKey = 'v', label = '', height = 200,
       ...ptBrLinearAxis(ymax),
     },
     // Every series' years: a short window gets one tick per year, an empty one none.
-    xaxis: yearAxis(xClip, series.flatMap((s) => (s.data || []).map((d) => d.y))),
+    xaxis: yearAxis(xLabelAlias ? { ...xClip, labelalias: xLabelAlias } : xClip,
+      series.flatMap((s) => (s.data || []).map((d) => d.y))),
   });
 
   return <Plot traces={traces} layout={layout} height={height} />;

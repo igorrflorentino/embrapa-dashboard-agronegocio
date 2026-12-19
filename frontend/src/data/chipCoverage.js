@@ -11,7 +11,9 @@
 // live /api/source-meta coverage if it resolved, else the banco-specific registry
 // prov), never the PEVS default. Once the snapshot is loaded, applyFilters already
 // carries the banco's real values, so we use those. It also resolves the BASKET the
-// products chip counts (resolveChipBasket), clamped to the banco and to the origin.
+// products chip counts (resolveChipBasket), clamped to the banco and to the origin,
+// and keeps the chip texts in step with a filter changed outside the menu
+// (patchSummary, chipsToCompute).
 //
 // Pure (no window / no React) so it is unit-testable in isolation.
 
@@ -97,4 +99,75 @@ export function resolveChipBasket({ snapLoaded, basket, applied }) {
   if (!Array.isArray(f.productUniverse)) return clamped;
   const inOrigin = new Set(f.productUniverse.map((p) => p.code));
   return clamped.filter((c) => inOrigin.has(c));
+}
+
+// ── The chip texts a summary carries, and the filter keys each one is computed from ──────────
+//
+// "Aplicar filtros" publishes the chips as display strings beside the raw keys
+// (FilterMenu.buildChipSummary); a URL-restored summary carries only the raw keys, and
+// main.jsx withChips computes the strings from them. Geografia changes the raw keys
+// afterwards, through window.patchFilter: the map and the trail (regions, states, munis…), a
+// UF click, and "Ver raio-x" (basket, tabela, niveis). Merging the patch alone left every
+// string computed from the OLD keys in place, and withChips took a summary that had them as
+// finished: after an "Aplicar", a click into the Nordeste kept "Geografia: Brasil · 27 UFs" on
+// the chip, in the ABNT reference and in the CSV window, over a file of the nine UFs; and "Ver
+// raio-x" opened Perfil do território over every produto under a "Produtos" chip that still
+// counted the menu's basket (v1.108.61).
+const GEO_KEYS = Object.freeze(['nations', 'regions', 'states', 'mesos', 'micros', 'inters', 'imediatas', 'munis']);
+
+/** Each chip text the menu publishes → the summary keys it is computed from. The PEVS half
+ *  (`tabela`) has none: its chip is resolved from the raw key wherever it is shown (scopeChips). */
+export const CHIP_SOURCES = Object.freeze({
+  products: Object.freeze(['basket']),
+  period: Object.freeze(['startDate', 'endDate']),
+  geo: GEO_KEYS,
+  geoApplies: GEO_KEYS,
+  geoLonga: GEO_KEYS,
+  quality: Object.freeze(['flags']),
+  nivel: Object.freeze(['niveis']),
+  fluxo: Object.freeze(['flow']),
+  regime: Object.freeze(['customs']),
+  mercado: Object.freeze(['market']),
+  reporter: Object.freeze(['reporters']),
+  parceiro: Object.freeze(['partners']),
+});
+
+/**
+ * The chip texts main.jsx withChips computes from the raw keys. The others in CHIP_SOURCES
+ * need no computing there: absent, window.axisScopeChips resolves them from the raw key
+ * (scopeChips.js), which is what a restored link already does.
+ */
+export const COMPUTED_CHIPS = Object.freeze(['products', 'period', 'geo', 'geoApplies', 'geoLonga', 'nivel', 'quality']);
+
+/**
+ * The summary after a filter patch: the patch merged in, and every chip text computed from a
+ * key the patch sets dropped, so it is computed again from the new state (withChips, and
+ * axisScopeChips for the trade axes). A chip whose keys the patch leaves alone keeps the
+ * menu's text. Pure: neither argument is changed.
+ *
+ * @param {object|null} summary
+ * @param {object|null} patch - raw filter keys, as window.patchFilter receives them
+ * @returns {object}
+ */
+export function patchSummary(summary, patch) {
+  const p = patch || {};
+  const next = { ...(summary || {}), ...p };
+  const set = Object.keys(p);
+  for (const [chip, sources] of Object.entries(CHIP_SOURCES)) {
+    if (sources.some((k) => set.includes(k))) delete next[chip];
+  }
+  return next;
+}
+
+/**
+ * The chip texts withChips has to compute for this summary: every one on a URL-restored
+ * summary, none right after "Aplicar", and those a patch dropped since (patchSummary). A text
+ * the menu set to null (no nível axis, no recorte below the UF) is a value, not a gap.
+ *
+ * @param {object|null} summary
+ * @returns {string[]}
+ */
+export function chipsToCompute(summary) {
+  const s = summary || {};
+  return COMPUTED_CHIPS.filter((k) => s[k] === undefined);
 }
