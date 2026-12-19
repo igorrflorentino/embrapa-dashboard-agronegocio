@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.58] - 2026-12-18
+## [1.108.58] - 2026-12-19
 
 **O Valor agregado marca o ano parcial do COMEX.** O COMEX publica mês a mês, e o último ano da
 série pode não ter terminado: em 18/12/2026, 2026 tinha 11 meses publicados. A perspectiva Valor
