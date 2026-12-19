@@ -49,9 +49,11 @@ citação, onde um link para a mesma UF dizia "1 nação · 1 UF".
   A citação escreve o texto que o painel publica para ela ao lado do chip (`summary.geoLonga`,
   `filterSummary.geoLongText`), calculado com os argumentos do próprio chip, tanto no "Aplicar
   filtros" quanto num link; sem esse texto, ela cita o chip (`AppShell.jsx`). Uma lista longa vai
-  inteira, como a citação já escreve o recorte abaixo da UF desde a v1.108.39: o texto mais longo
-  possível tem 89 caracteres (o Centro-Oeste e 19 siglas), e a lista mais longa, 22 siglas. A
-  janela do CSV lê o chip (`scopeChips.js`).
+  inteira, como a citação já escreve o recorte abaixo da UF desde a v1.108.39. Numa seleção feita
+  no menu ou no mapa, o texto mais longo tem 89 caracteres (o Centro-Oeste e 19 siglas), e a lista
+  mais longa, 22 siglas, conferidos sobre todas as seleções possíveis. Um link editado à mão pode
+  passar disso, porque o `st=` é lido como veio: uma pseudo-origem do COMEX (ND, ZN…) vai com as
+  UFs avulsas. A janela do CSV lê o chip (`scopeChips.js`).
 - **O caminho da Geografia** (`geoDrill.js`) nomeia as regiões inteiras com a mesma regra e as
   mesmas palavras do chip:
   - duas regiões, escolhidas no menu ou pelo endereço (`rg=NE,S`): "Brasil › Nordeste e Sul", e

@@ -87,8 +87,10 @@ function regionsChipText(ufs) {
 // the region names and the loose UFs are ordered above ("Nordeste e MG", "BA, CE e PE"). It is
 // how the recorte below the UF leaves the screen too, every name in one list, however long
 // (geoDrill.recorteTerritorial's long form, v1.108.39). With the registries a region stays
-// unnamed only while it misses a UF, so the text holds at most 22 abbreviations (27 UFs less
-// one per region), and at most 89 characters: the Centro-Oeste and 19 abbreviations. Null for
+// unnamed only while it misses a UF, so a selection made in the menu or on the map gives at
+// most 22 abbreviations (27 UFs less one per region), and at most 89 characters: the
+// Centro-Oeste and 19 abbreviations. A hand-edited link can give more, since `st=` is read as
+// written (urlDecodeArr): a COMEX pseudo-origin (ND, ZN…) goes with the loose UFs. Null for
 // no UF, and for every UF of the registry, which is Brasil: each caller keeps its own text
 // there. Without the registries no region is named, and the abbreviations stay.
 function ufsLongText(ufs) {
