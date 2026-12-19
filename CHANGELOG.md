@@ -186,7 +186,7 @@ bate linha a linha com a tabela de produção.
   - `serving_quality_by_source`, `source`: não tinha descrição. É o id do banco, como no
     `gold_source_metadata`, e não a sigla curta da fonte que o catálogo usa.
 
-### Corrigido (comentários de SQL e de YAML, sem efeito no build)
+### Corrigido (comentários de SQL, de YAML e do `config.py`, sem efeito no build)
 - `gold_produto_agrupamento.sql`: o cabeçalho cita os cinco bancos e o trio. Os trechos em
   português passam para o inglês.
 - `serving_pam_annual.sql` e `serving_ppm_annual.sql`: diziam que a ponte nunca emite linhas da PAM e
@@ -260,6 +260,17 @@ bate linha a linha com a tabela de produção.
     padrão de `quality_unscored_scope` no código é 'absent' e que a produção usa 'all'
     (`dbt_project.yml`);
   - `data_quality_flag`: a precedência passa a usar os nomes das marcas, como o código.
+- **Quinta rodada: os comentários em português do `config.py`, do `dbt_project.yml` e do
+  `_seeds.yml` passam para o inglês**, inclusive as duas notas do bambu no `config.py`, escritas
+  sem acento, que a varredura da quarta rodada não pegou. Junto:
+  - três comentários do `config.py` voltam para cima do campo que descrevem: os do `comex_flows` e
+    do `comtrade_cmd_codes`, separados deles na v1.47.0 pelos ids de tabela, e a nota do bambu no
+    COMTRADE, que as entradas acrescentadas depois dela deixaram abaixo do campo;
+  - sete comentários, nos dois arquivos, creditavam ao `doctor` uma paridade entre os valores
+    padrão do `dbt_project.yml` e os do `config.py` (ids de tabela, códigos de variável do IBGE e
+    deflatores estrangeiros). Nenhuma checagem do `doctor` lê o `dbt_project.yml`: as citadas
+    conferem só os valores do `config.py`, e os comentários agora dizem isso;
+  - o "nenhum dispara hoje" do `_seeds.yml` ganha data, conferido no CSV do seed em 19/12.
 - **Prova de que os comentários não mudam o build:** a impressão digital do build
   (`scripts/dbt_build_fingerprint.py`, sobre a mesma compilação de produção que o CI faz) foi
   calculada nas quatro rodadas:
@@ -415,6 +426,12 @@ bate linha a linha com a tabela de produção.
   só rodam no Linux), cobertura de 99,36%, na árvore final da terceira rodada e na da quarta. A
   lista de testes vai de 2.951 no `main` para 2.975: os 24 a mais são todos do arquivo novo, e
   nenhum some. A quarta rodada não acrescenta teste ao pytest.
+- Quinta rodada, sem compilar nem consultar: o `ast.dump` do `config.py`, os tokens dele sem os
+  comentários e a ordem dos 121 campos de `Settings` são iguais antes e depois; nos dois YAML, o
+  `yaml.safe_load` e as linhas que não são comentário também. Cada checagem acusa uma mutação de
+  controle. A impressão digital não muda por esses arquivos: o script não lê o `config.py`, lê o
+  `dbt_project.yml` já interpretado (a parte dele dá o mesmo hash antes e depois) e comentário de
+  YAML não chega ao manifesto.
 
 ### Custo (BigQuery)
 - **Primeira rodada, 871 MiB:**
@@ -443,8 +460,8 @@ bate linha a linha com a tabela de produção.
     sem cache. A unicidade da `silver_inflation` custou 20 MiB, a da `silver_currency` 10 MiB, e o
     gancho do fim do build 10 MiB;
   - as compilações, as leituras de descrições gravadas (só metadados), o SQLFluff e as listagens de
-    jobs: 0 byte. Toda a janela da rodada (18/12, das 21:30 às 23:45, horário de Brasília) tem 89
-    jobs no projeto, e eles somam os mesmos 130,0 MiB.
+    jobs: 0 byte. Toda a janela da rodada (18/12, das 19:30 às 21:45 no fuso dos commits, UTC−5)
+    tem 89 jobs no projeto, e eles somam os mesmos 130,0 MiB.
 - **Quarta rodada, 72 MiB:**
   - só leitura na produção: 5 consultas de medição, 62 MiB. O `tabela` no Silver do COMEX e do
     COMTRADE, 20 MiB; a razão entre as metades do PEVS na tabela pré-agregada, 10 MiB, e a mesma
@@ -453,6 +470,7 @@ bate linha a linha com a tabela de produção.
   - os 2 `not_null` novos sobre as tabelas de produção: 0 byte cada, sem cache. O gancho do fim da
     execução (`apply_dev_ttl`) custou 10 MiB;
   - as 3 compilações da impressão digital e o SQLFluff: 0 byte.
+- **Quinta rodada, 0 MiB:** nenhuma consulta nem compilação; as provas leem só arquivos.
 - Total do PR: 1.775 MiB.
 - **O que os testes novos acrescentam a cada build de produção: 60 MiB.**
   - Os dois testes de unicidade nas views de série custam 30 MiB. O BigQuery cobra no mínimo 10 MiB
@@ -489,15 +507,14 @@ bate linha a linha com a tabela de produção.
     COMTRADE;
   - a docstring de `seam_base._codes`, que ainda diz que o coeficiente de exportação pede só
     'pevs', quando ele pede 'pevs' e 'pam'.
-- O CLAUDE.md, em dois pontos. Editá-lo pede o aval do Igor:
+- O CLAUDE.md, em três pontos. Editá-lo pede o aval do Igor:
   - ainda diz que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas do Gold (medido em
     30/08). A view está vazia (medido em 18/12);
   - diz que a metade plantada do PEVS vale "~5×" a nativa. Isso vale para 2018 e para 2020 a 2022
-    (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3, e em 2025, 7,2 (medido em 18/12).
-- Comentários em português em arquivos que este PR não toca: `src/embrapa_dashboard/config.py` (os
-  ids de tabela do COMEX e do COMTRADE, linhas 388 a 405 e 520 a 521; e o comentário "Which flows
-  to ingest", das linhas 386 e 387, ficou acima do id do COMEX, longe do campo que descreve),
-  `dbt/dbt_project.yml` (linhas 81 a 84) e `dbt/seeds/_seeds.yml` (linhas 389 a 403).
+    (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3, e em 2025, 7,2 (medido em 18/12);
+  - diz que o `doctor` (`foreign-inflation-codes`) guarda a paridade dos ids dos deflatores
+    estrangeiros entre o `config.py` e o `dbt_project.yml`. A checagem lê só o `config.py`: acusa
+    id vazio, chave do BCE sem o prefixo do fluxo e o fluxo `ICP` aposentado.
 
 ---
 

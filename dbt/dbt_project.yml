@@ -57,13 +57,14 @@ seeds:
 vars:
   # PEVS (SIDRA t289) variable codes silver_ibge_pevs filters to: 144 quantity,
   # 145 value. Read via env_var so they stay in sync with config.py
-  # (ibge_variable_*_code) — keep the key names + defaults identical in both, and
-  # `embrapa doctor` (ibge-variable-codes) validates the parity. A wrong code here
-  # silently empties the matching Gold column.
+  # (ibge_variable_*_code) — keep the key names + defaults identical in both by hand.
+  # `embrapa doctor` (ibge-variable-codes) checks only config.py's codes, against its own
+  # copy of 144/145: a wrong code here silently empties the matching Gold column.
   ibge_variable_quantity: "{{ env_var('IBGE_VARIABLE_QUANTITY_CODE', '144') }}"
   ibge_variable_value:    "{{ env_var('IBGE_VARIABLE_VALUE_CODE',    '145') }}"
   # The silviculture half's analogues (SIDRA t291). Same NAME coupling as above:
-  # config.py declares the identical env keys and defaults, and doctor validates parity.
+  # config.py declares the identical env keys and defaults, and doctor
+  # (silvicultura-variable-codes) checks only config.py's codes, against 142/143.
   silvicultura_variable_quantity: "{{ env_var('SILVICULTURA_VARIABLE_QUANTITY_CODE', '142') }}"
   silvicultura_variable_value:    "{{ env_var('SILVICULTURA_VARIABLE_VALUE_CODE',    '143') }}"
 
@@ -73,15 +74,16 @@ vars:
   # silvicultura), which meant the identity component existed only as a Bronze *table
   # name* (`sidra_t289_raw`) and as a word: a chart that had to tell two halves apart
   # could not reach it, and merged two legitimate produtos into one bar.
-  # Same env_var/config.py parity as the variable codes above, validated by doctor.
+  # Same env_var/config.py coupling as the variable codes above, but nothing compares
+  # the two defaults: doctor reads only config.py's values.
   ibge_table_id:         "{{ env_var('IBGE_TABLE_ID',         '289') }}"
   silvicultura_table_id: "{{ env_var('SILVICULTURA_TABLE_ID', '291') }}"
   ppm_herd_table_id:     "{{ env_var('PPM_HERD_TABLE_ID',     '3939') }}"
   ppm_animal_table_id:   "{{ env_var('PPM_ANIMAL_TABLE_ID',   '74') }}"
-  # Os bancos de UMA tabela também têm id, para o trio `(banco, tabela, código)` valer nos
-  # cinco. PAM usa o id SIDRA real; COMEX e COMTRADE não vêm do SIDRA e usam um nome do
-  # PROJETO. Paridade com `config.py` (`pam_table_id` / `comex_table_id` /
-  # `comtrade_table_id`), guardada por `embrapa doctor`.
+  # The single-table bancos have an id too, so that the trio `(banco, tabela, código)`
+  # holds in all five. PAM uses the real SIDRA id; COMEX and COMTRADE do not come from
+  # SIDRA and use a PROJECT name. The defaults match config.py (`pam_table_id` /
+  # `comex_table_id` / `comtrade_table_id`) by hand: no check compares them.
   pam_table_id:          "{{ env_var('PAM_TABLE_ID',          '5457') }}"
   comex_table_id:        "{{ env_var('COMEX_TABLE_ID',        'ncm') }}"
   comtrade_table_id:     "{{ env_var('COMTRADE_TABLE_ID',     'hs') }}"
@@ -116,10 +118,11 @@ vars:
   # series) lives in macros/annual_deflation_ctes.sql — it is not a var.
 
   # The FOREIGN deflators, feeding val_real_cpi_usd / val_real_hicp_eur. Same env_var
-  # NAME + default coupling as the three above (config.py declares the identical keys;
-  # `embrapa doctor` validates the parity). These are the PUBLISHER's series ids, not
-  # SGS codes: BLS CPI-U and the ECB HICP series key, whose first dot-segment is the
-  # SDMX dataflow. A value here that is not ingested makes the column silently NULL.
+  # NAME + default coupling as the three above (config.py declares the identical keys,
+  # and nothing compares the two defaults: doctor's foreign-inflation-codes reads only
+  # config.py's ids). These are the PUBLISHER's series ids, not SGS codes: BLS CPI-U and
+  # the ECB HICP series key, whose first dot-segment is the SDMX dataflow. A value here
+  # that is not ingested makes the column silently NULL.
   inflation_series_cpi:   "{{ env_var('FOREIGN_INFLATION_CPI_CODE',  'CUUR0000SA0') }}"
   inflation_series_hicp:  "{{ env_var('FOREIGN_INFLATION_HICP_CODE', 'HICP.M.U2.N.000000.4D0.INX') }}"
 

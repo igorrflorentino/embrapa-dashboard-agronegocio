@@ -124,7 +124,8 @@ class Settings(BaseSettings):
     # `env_var('IBGE_VARIABLE_QUANTITY_CODE', '144')` / `..._VALUE_CODE`, '145')`.
     # Keep the key names AND defaults identical in both files: a typo drops that
     # variable from Silver, emptying the Gold column silently. `embrapa doctor`
-    # validates parity (doctor._check_ibge_variable_codes), mirroring PAM.
+    # checks this side against 144/145 (doctor._check_ibge_variable_codes), mirroring
+    # PAM; nothing checks the dbt_project.yml side.
     ibge_variable_quantity_code: str = Field(default="144")
     ibge_variable_value_code: str = Field(default="145")
     # PEVS = EXTRACTIVE vegetal/forestry production. SIDRA t289/c193 codes:
@@ -355,8 +356,8 @@ class Settings(BaseSettings):
     # ⚠ NAME coupling, same as BCB_INFLATION_SERIES_*_CODE above: these two env-var NAMES
     # and their defaults are read INDEPENDENTLY here and in dbt/dbt_project.yml
     # (`env_var('FOREIGN_INFLATION_CPI_CODE', …)`). Change both files together, or dbt
-    # silently pivots on the default while config.py reads the new value — the drift
-    # `embrapa doctor` (foreign-inflation-codes) exists to catch.
+    # silently pivots on the default while config.py reads the new value — a drift that
+    # `embrapa doctor` (foreign-inflation-codes) does not see: it reads only this side.
     foreign_inflation_cpi_code: str = Field(default="CUUR0000SA0")
     foreign_inflation_hicp_code: str = Field(default="HICP.M.U2.N.000000.4D0.INX")
     # BLS public API. The keyless v1 GET IGNORES startyear/endyear and always answers
@@ -383,27 +384,29 @@ class Settings(BaseSettings):
     comex_csv_base_url: str = Field(
         default="https://balanca.mdic.gov.br/balanca/bd/comexstat-bd/ncm"
     )
+    # The banco's TABLE id, which closes the trio `(banco, tabela, código)` in the
+    # single-table bancos too. COMEX and COMTRADE do not come from SIDRA, so they have no
+    # official id: these are PROJECT names, chosen to be stable and readable.
+    #
+    # Why give an id to a banco with a single table instead of leaving it NULL: the trio
+    # becomes the key in EVERY banco, so every identity function has ONE shape, with no
+    # "this banco has a table / that one does not" branch. The symmetry is the point: that
+    # branch is what kept the rule from propagating (v1.46.1, v1.46.5 and the seven
+    # findings in docs/audits/chave_produto_audit_2026-08-30.md).
+    #
+    # PEVS (289/291), PPM (3939/74) and PAM (5457) use the real SIDRA id; only these two
+    # are invented.
+    #
+    # SHORT on purpose (`ncm`, not `comex_ncm`): the banco already sits beside it in the
+    # key and on screen, so the prefix repeated its neighbour, and `comex_ncm` did not fit
+    # the Tabela column of the Cadastro de produtos screen, sized for an id like `3939`:
+    # 199 of the 234 rows overflowed and the row grew from 56 to 76px (measured
+    # 2026-08-31). In `(comex, ncm, 20079921)` the middle term is not redundant. Do NOT
+    # confuse it with the SEEDS `comex_ncm` / `comtrade_hs`, the code-description tables,
+    # which have nothing to do with this id.
+    comex_table_id: str = Field(default="ncm")
     # Which flows to ingest — closed domain {export, import}, mapped to the
     # EXP_/IMP_ file prefixes by the client.
-    # O id de TABELA do banco, para fechar o trio `(banco, tabela, código)` também nos
-    # bancos de uma tabela só. COMEX e COMTRADE não vêm do SIDRA e portanto não têm um id
-    # oficial: estes são nomes do PROJETO, escolhidos para serem estáveis e legíveis.
-    #
-    # Por que dar um id a quem só tem uma tabela, em vez de deixar NULL: o trio passa a ser
-    # a chave em TODO banco, então toda função de identidade tem UMA forma, sem o ramo
-    # "este banco tem tabela / aquele não". A simetria é o ponto — era o ramo que fazia a
-    # regra deixar de se propagar (v1.46.1, v1.46.5 e o presente relatório de auditoria).
-    #
-    # PEVS (289/291), PPM (3939/74) e PAM (5457) usam o id SIDRA de verdade; só estes dois
-    # são inventados.
-    #
-    # CURTOS de propósito (`ncm`, não `comex_ncm`): o banco já vem ao lado na chave e na
-    # tela, então o prefixo repetia o vizinho — e `comex_ncm` não cabia na coluna Tabela do
-    # Cadastro, dimensionada para um id como `3939`: 199 das 234 linhas transbordavam e a
-    # linha crescia de 56 para 76px (medido 2026-08-31). Em `(comex, ncm, 20079921)` o termo
-    # do meio não é redundante. NÃO confundir com os SEEDS `comex_ncm` / `comtrade_hs`, que
-    # são as tabelas de descrição de código e nada têm a ver com este id.
-    comex_table_id: str = Field(default="ncm")
     comex_flows: str = Field(default="export,import")
     # CODE:LABEL of full 8-digit NCMs to keep regardless of chapter. Codes verified
     # against the official Siscomex NCM table (Res. Gecex 812/2025). Used ONLY for
@@ -467,12 +470,13 @@ class Settings(BaseSettings):
     # madeira moved to explicit 4-digit headings (see comex_heading_codes) to drop
     # manufactured-wood articles (móveis/marcenaria) that polluted the whole-chapter
     # scope and are not comparable to PEVS extractive output.
-    # Bambu (2026-08): registrado no catalogo de Curadoria e ingerido por NCM EXPLICITA,
-    # nao por heading. Cada SH6 de bambu tem um unico NCM (sem desdobramento brasileiro),
-    # e as headings seriam largas demais: 1401 arrasta ratan/vime/junco e 2005 traria todo
-    # o capitulo de conservas vegetais. Escopo = materia-prima agricola apenas (bambu para
-    # cestaria + brotos comestiveis); manufaturados de bambu (moveis, pisos, utensilios,
-    # celulose) ficam FORA, pela mesma razao que a madeira largou o capitulo inteiro.
+    # Bambu (2026-08): registered in the Curadoria catalog and ingested by EXPLICIT NCM,
+    # not by heading. Each bamboo HS6 has a single NCM (no Brazilian subdivision), and
+    # the headings would be too broad: 1401 drags in rattan/wicker/rush, and 2005 would
+    # bring in the rest of its heading (other preserved vegetables). Scope = agricultural
+    # raw material only (bamboo for basketry + edible shoots); bamboo manufactures
+    # (furniture, flooring, utensils, pulp) stay OUT, for the same reason madeira dropped
+    # the whole chapter.
     comex_chapter_codes: str = Field(default="")
     # CODE:LABEL of 4-digit HS headings (prefix match on NCM[:4]) — captures EVERY
     # 8-digit NCM under the heading across all NCM revisions (so a code retired by a
@@ -499,6 +503,9 @@ class Settings(BaseSettings):
     comtrade_api_base_url: str = Field(default="https://comtradeapi.un.org/data/v1/get")
     bq_bronze_comtrade_dataset: str = Field(default="bronze_comtrade")
     bq_bronze_comtrade_flows_table: str = Field(default="comtrade_flows_raw")
+    # See `comex_table_id`: the banco's TABLE id, a PROJECT name (COMTRADE is not SIDRA),
+    # so that the trio `(banco, tabela, código)` holds in all five bancos.
+    comtrade_table_id: str = Field(default="hs")
     # HS code prefixes to keep (CODE:LABEL) — mirror the COMEX scope so Brazil can
     # be compared against the world for the same commodities. These are the SCOPE
     # codes; the ingest expands each to its 6-digit HS leaves via the public HS
@@ -517,9 +524,6 @@ class Settings(BaseSettings):
     # explicitly below. Retired codes are then TRANSLATED to their current
     # equivalent in silver_comtrade_flows (comtrade_hs_succession seed), so the Gold
     # / serving / dashboard only ever expose current codes.
-    # Ver `comex_table_id`: o id de TABELA do banco, nome do PROJETO (o COMTRADE não é
-    # SIDRA), para que o trio `(banco, tabela, código)` valha em todos os cinco bancos.
-    comtrade_table_id: str = Field(default="hs")
     comtrade_cmd_codes: str = Field(
         default=(
             "080121:castanha_com_casca,080122:castanha_sem_casca,"
@@ -533,6 +537,8 @@ class Settings(BaseSettings):
             "230400:soja_farelo,"
             "1005:milho,"
             "1006:arroz,"
+            # Bambu — the HS6 twins of the NCMs in comex_ncm_codes (140110 basketry /
+            # 200591 shoots), so the same "Bambu" agrupamento crosses both trade sources.
             "140110:bambu_cestaria,200591:bambu_brotos,"
             # Coco + castanha de caju — the HS6 twins of the NCMs in comex_ncm_codes.
             "080111:coco_seco,080112:coco_endocarpo,080119:coco_fresco,"
@@ -554,8 +560,6 @@ class Settings(BaseSettings):
             "080430:abacaxi_fresco"
         )
     )
-    # Bambu: os SH6 equivalentes aos NCM em comex_ncm_codes (140110 cestaria / 200591
-    # brotos), para que o mesmo agrupamento "Bambu" cruze as duas fontes de comercio.
     # Flow codes (UN Comtrade flowCode). TOTALS-ONLY design (2026-07): only the two
     # direction TOTALS are ingested — X=export (grand total, INCLUDES its DX/RX
     # sub-flows) and M=import (grand total, INCLUDES FM/RM/MIP…). The sub-flows
