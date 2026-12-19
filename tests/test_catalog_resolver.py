@@ -157,11 +157,14 @@ def test_ppm_routes_by_tabela(settings_factory):
 def test_pevs_extraction_half_also_matches_untagged_entries(settings_factory):
     """An UNTAGGED pevs entry belongs to the EXTRACTION half.
 
-    Every pevs entry predates the tabela column — the tag only became meaningful when
-    silvicultura (t291) was ingested on 2026-08-29. A strict `=` would drop all of them and
-    the extraction ingest would quietly resolve to nothing, which is the exact failure the
-    tag exists to prevent. Extraction is both the historical meaning of an untagged entry
-    and ~4× the other half, so it is the one defensible default."""
+    An untagged entry was written before the writer required the tag (v1.39.0). The tag only
+    became meaningful when silvicultura (t291) was ingested on 2026-08-29, and that day every
+    pevs entry was untagged: a strict `=` would have dropped them all and the extraction
+    ingest would have quietly resolved to nothing, which is the exact failure the tag exists
+    to prevent. Extraction is both the historical meaning of an untagged entry and the
+    bigger half in rows (gold_pevs_production: 1,098,538 against 284,673, 3.9×, measured
+    2026-12-18; in value it has been the smaller one every year since 1998), so it is the
+    one defensible default."""
     settings = settings_factory(catalog_authoritative_ingestion=True)
     fake = _FakeBQ(rows=_rows("3405"))
     catalog_resolver.resolve_product_codes(

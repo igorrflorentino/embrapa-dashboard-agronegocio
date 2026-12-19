@@ -149,7 +149,7 @@ overflowed the Cadastro's Tabela column).
 | Where | What to add |
 |---|---|
 | `config.py` | `<source>_table_id: str = Field(default="…")` |
-| `dbt/dbt_project.yml` (`vars:`) | `<source>_table_id: "{{ env_var('<SOURCE>_TABLE_ID', '…') }}"` — parity with `config.py`, guarded by `embrapa doctor` |
+| `dbt/dbt_project.yml` (`vars:`) | `<source>_table_id: "{{ env_var('<SOURCE>_TABLE_ID', '…') }}"` — the same default as `config.py`, kept by hand: no check compares the two |
 | `silver_<source>*.sql` | stamp `'{{ var("<source>_table_id") }}' as tabela` in the final select. **Silver**, not Gold: each Silver model knows which table it reads, so the value is born where it is known and Gold just carries it |
 | `gold_<source>_*.sql` | carry `tabela` through every CTE that aggregates, and project it in the final select — a `group by` alone is not enough |
 | `serving_<source>_*.sql` | `tabela` in the grain (`group by`) **and** projected |

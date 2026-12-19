@@ -14,7 +14,7 @@
 -- gold_pam_production — comprehensive IBGE PAM (crop production) fact.
 --
 -- Pivots silver_ibge_pam's LONG measure rows into one row per
--- (year × UF × CITY × product) carrying ALL five PAM measures:
+-- (year × UF × CITY × product × tabela) carrying ALL five PAM measures:
 --   area_planted_ha / area_harvested_ha (ha) · qty_native (t, the 'massa'
 --   quantity) · yield_kg_ha (kg/ha) · val_raw (nominal R$).
 -- The monetary measure gets the SAME FX + inflation deflation matrix as
@@ -28,7 +28,7 @@
 -- val_real_* (BRL, inflation-deflated) is valid wherever the index covers the year,
 -- expressed at the index's latest month — dated per build by the *_base_month /
 -- fx_*_base_date columns (v1.105.0; see macros/annual_deflation_ctes.sql).
--- The dashboard surfaces qty + value + área/rendimento (productivity is live).
+-- The dashboard surfaces qty + value + area/yield (productivity is live).
 -- ────────────────────────────────────────────────────────────────────────────
 
 with base_pam as (
@@ -39,8 +39,8 @@ with base_pam as (
         city_code,
         any_value(city_name)            as city_name,
         product_code,
-        -- A TABELA no grão da CTE base, vinda do Silver — o trio atravessa o Gold
-        -- inteiro em vez de ser reconstituído no select final.
+        -- The TABLE in the base CTE's grain, from Silver — the trio crosses the whole
+        -- Gold instead of being rebuilt in the final select.
         tabela,
         any_value(product_description)  as product_description,
         -- One physical unit per product at this grain (Toneladas for the lean
@@ -71,7 +71,7 @@ with base_pam as (
         -- yield_kg_ha is SIDRA's REPORTED rendimento (var 112), carried RAW and
         -- NON-AUTHORITATIVE: it can diverge 15-30% from qty/area on some source rows, and it
         -- is a RATIO (never summable). The serving layer does NOT surface it — serving_pam_annual
-        -- drops it and the dashboard RECOMPUTES productivity as Σqty ÷ Σárea. Keep this column
+        -- drops it and the dashboard RECOMPUTES productivity as Σqty ÷ Σarea. Keep this column
         -- only for auditing the source; do not sum or treat it as the canonical yield.
         max(case when variable_code = '{{ var("pam_variable_yield")          }}' then numeric_value end) as yield_kg_ha,
         max(case when is_monetary_value then numeric_value end) as val_raw,
@@ -109,7 +109,7 @@ enriched as (
         b.val_raw * safe_divide(il.ipca_current,  iy.ipca_year_avg)  as val_real_ipca_brl,
         b.val_raw * safe_divide(il.igpm_current,  iy.igpm_year_avg)  as val_real_igpm_brl,
         b.val_raw * safe_divide(il.igpdi_current, iy.igpdi_year_avg) as val_real_igpdi_brl,
-        -- ── Correção no PRÓPRIO nível de preços da moeda ────────────────────────
+        -- ── Correction at the currency's OWN price level ────────────────────────
         -- The columns above answer "what is this worth in R$ at the index's latest month"
         -- and then, in the final select, divide by the LATEST exchange rate — so the dollar figure they
         -- produce is a Brazilian purchasing-power measurement wearing a US$ symbol.
@@ -143,9 +143,9 @@ enriched as (
 {{ isolated_spike_ctes('val_real_igpdi_brl') }}
 
 select
-    -- A TABELA da fonte, carregada do Silver (que a carimba). Fecha o trio
-    -- `(banco, tabela, código)` neste banco de uma tabela só — a simetria é o ponto:
-    -- com o trio valendo nos cinco, nenhum consumidor ramifica por banco.
+    -- The source TABLE, carried from Silver (which stamps it). It closes the trio
+    -- `(banco, tabela, código)` in this single-table banco — the symmetry is the point:
+    -- with the trio holding in all five, no consumer branches on the banco.
     tabela,
     -- ── Time ─────────────────────────────────────────────────────────────────
     reference_year,
@@ -170,7 +170,7 @@ select
     base_unit,
     qty_is_estimated,
 
-    -- ── PAM-specific agronomic measures (carried for the área/rendimento expansion) ─
+    -- ── PAM-specific agronomic measures (carried for the area/yield expansion) ──────
     area_planted_ha,
     area_harvested_ha,
     yield_kg_ha,
@@ -211,7 +211,7 @@ select
     -- The base flag measures qty+value completeness only. A PAM row admitted by the base
     -- having-clause on AREA alone (area_planted/harvested present, qty_native AND
     -- val_raw both NULL) is therefore correctly 'INCOMPLETE' w.r.t. those two measures
-    -- — the área data it does carry is preserved in area_planted_ha/area_harvested_ha,
+    -- — the area data it does carry is preserved in area_planted_ha/area_harvested_ha,
     -- not lost (DBT-4: intentional; the OK/MISSING_*/INCOMPLETE taxonomy has no
     -- area-only slot, and an area-only row genuinely lacks both qty and value).
     --

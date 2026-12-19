@@ -1062,11 +1062,12 @@ def products_by_uf(
     _in_array(conditions, params, code_column, "codes", codes)
     _in_array(conditions, params, "state_acronym", "uf_codes", uf_codes)
     _flow(conditions, params, flow)
-    # The PEVS half (extrativa | silvicultura). Threaded here for the same reason the four
-    # aggregate builders already carry it: the two halves differ ~6x in value, so a ranking
-    # computed over both while the chip says one half is a wrong number under a right label.
-    # Left off on 2026-08-29 when the axis was introduced — the aggregate path honoured it
-    # and this one silently did not.
+    # The PEVS half (the SIDRA table: 289 extração | 291 silvicultura). Threaded here for the
+    # same reason the four aggregate builders already carry it: the two halves are far apart
+    # in value (the planted one was 7.2× the native one in 2025, nominal, measured
+    # 2026-12-18), so a ranking computed over both while the chip says one half is a wrong
+    # number under a right label. Left off on 2026-08-29 when the axis was introduced — the
+    # aggregate path honoured it and this one silently did not.
     _tabela(conditions, params, tabela)
     tabela_select = "any_value(tabela) as tabela," if include_tabela else ""
     kind_select = "any_value(measure_kind) as measure_kind," if has_measure_kind else ""

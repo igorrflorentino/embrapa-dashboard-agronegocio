@@ -107,8 +107,9 @@ ENTRADAS: dict[str, Callable] = {
 @pytest.mark.parametrize("entrada", sorted(ENTRADAS))
 def test_every_reader_that_can_filter_by_table_gets_the_screens_table(monkeypatch, entrada, tabela):
     """A reader that CAN narrow to one SIDRA table must be told which. One left out answers
-    over both halves of PEVS under a chip naming one, and the planted half is ~5× the
-    native: the number is wrong while the label is right."""
+    over both halves of PEVS under a chip naming one, and the halves are far apart in value
+    (the planted one was 7.2× the native one in 2025, nominal, measured 2026-12-18): the
+    number is wrong while the label is right."""
     seam = _seam()
     calls, takes_tabela = _record_every_reader(seam, monkeypatch)
     ENTRADAS[entrada](seam, {"tabela": tabela, "basket": ["3435", "3457"]})

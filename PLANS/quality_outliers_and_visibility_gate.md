@@ -44,10 +44,11 @@ it is **true for all 5 sources**, validated on a live build (rates above).
 ## FEATURE A — F7 visibility gate (DONE)
 
 `ciclo_de_vida = 'Fazer Ingestão mas deixar indisponível'` hides a commodity everywhere a researcher
-sees it, but NEVER from the Curadoria admin editor / orphan / crosswalk. Today: 46 active prefixes, all
-visible → the gate era um **data no-op**. NÃO é mais: 3 códigos comex estão escondidos em
-prod (6.688 linhas de Gold filtradas, medido 2026-08-30). Leia as afirmações de "no-op" abaixo
-como histórico da entrega original.
+sees it, but NEVER from the Curadoria admin editor / orphan / crosswalk. At delivery: 46 active
+prefixes, all visible → the gate was a **data no-op**. What it holds then moved with the catalog:
+on 2026-08-30, 3 comex codes were hidden in prod, filtering 6,688 Gold rows; on 2026-12-19, none
+was (`gold.dim_produto_visibility` had no row). Read the "no-op" claims below as the history of the
+original delivery, and measure the view before stating what it holds.
 
 **Single source of truth:** `dbt/models/core/dim_produto_visibility.sql` (view) emits only HIDDEN
 `(source, code, tabela)` rows — the EXACT commodity code (latest-wins, active, indisponível;
@@ -56,15 +57,16 @@ como histórico da entrega original.
 every entry's prefix already equalled its exact leaf code). A code with no row stays visible (handles
 PPM=0, partial coverage).
 
-**A TABELA entra no predicado (v1.46.5).** A identidade de um produto é `(banco, tabela, código)`, e
-nos bancos multi-tabela (pevs 289×291, ppm 3939×74) o predicado casa também a tabela: esconder a
-metade extração deixa a silvicultura visível. Antes casava só `(source, code)` e as duas metades
-sumiam juntas — latente, porque os códigos das duas tabelas são disjuntos e o caso nunca ocorreu.
-Uma linha do gate SEM tabela é **coringa** (esconde as duas), preservando as entradas sem tag. Os
-dois lados — a macro `hidden_code_predicate` e o espelho `serving/sql.visibility_clause` — renomeiam
-a coluna do gate para `_vis_tabela`: sem isso, `tabela` sem qualificação resolve para o
-escopo interno do `NOT EXISTS` e a comparação vira tautologia (medido contra o BigQuery). Guardado
-pelos testes unitários dbt em `_gold.yml` sobre `gold_source_metadata`.
+**The TABLE enters the predicate (v1.46.5).** A produto's identity is `(banco, tabela, código)`,
+and in the multi-table bancos (pevs 289×291, ppm 3939×74) the predicate matches the table too:
+hiding the extração half leaves silvicultura visible. Before, it matched only `(source, code)` and
+the two halves vanished together — latent, because the codes of the two tables are disjoint and the
+case never happened. A gate row with NO table is a **wildcard** (it hides both), preserving the
+untagged entries. Both sides — the `hidden_code_predicate` macro and its mirror
+`serving/sql.visibility_clause` — rename the gate's column to `_vis_tabela`: without it, an
+unqualified `tabela` resolves to the inner scope of the `NOT EXISTS` and the comparison becomes a
+tautology (measured against BigQuery). Guarded by the dbt unit tests in `_gold.yml` over
+`gold_source_metadata`.
 `dim_produto_catalog` is untouched (admin/crosswalk still see hidden-but-active rows).
 
 Files: `dim_produto_visibility.sql` (new), `macros/hidden_code_predicate.sql` (new); predicate added to
@@ -190,8 +192,9 @@ US$80M for 1 kg of plywood). `enable_quality_outliers` is therefore **true for a
 ## Operator runbook (prod)
 
 1. `make dbt-build-prod-with-backup` (rewrites `data_quality_flag` on every gold fact — backup-first).
-2. F7 check: `SELECT * FROM gold.dim_produto_visibility` → eram **0 linhas** na entrega; hoje são
-   3 (comex). Confira que o número bate com o que a curadoria escondeu, não que seja zero.
+2. F7 check: `SELECT * FROM gold.dim_produto_visibility` → **0 rows** at delivery, 3 (comex) on
+   2026-08-30, 0 on 2026-12-19. Check that the number matches what the curation hid, not that it
+   is zero or any count written here.
 3. Q1 check: `SELECT source, data_quality_flag, COUNT(*) FROM serving_quality_by_source GROUP BY 1,2` → the
    `OUTLIER_*` / `PROBLEMATIC_*` tiers appear; sanity-check the per-source rates against the table above.
 4. Revert (if ever needed): set `enable_quality_outliers: false` in `dbt_project.yml` + rebuild → the gold

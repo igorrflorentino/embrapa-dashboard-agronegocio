@@ -3,11 +3,12 @@ version: 2
 models:
   - name: dim_date
     description: |
-      Conformed calendar dimension at MONTH grain (one row per month,
-      1970→2050). Serving marts join it to attach localized pt-BR month labels
-      and quarter/semester attributes. Lands in the Gold dataset — it is a
-      build-time conformed dimension baked into the serving marts, not read live
-      by the dashboard.
+      Conformed calendar dimension at MONTH grain: one row per month from 1970-01
+      to 2050-12, keyed by date_month (the month's first day). The monthly serving
+      mart (serving_comex_seasonality) joins it to attach localized pt-BR month
+      labels and quarter/semester attributes. Lands in the Gold dataset — it is a
+      build-time conformed dimension baked into that mart, not read live by the
+      dashboard.
     columns:
       - name: date_month
         description: "First day of the month. Primary key."
@@ -32,9 +33,9 @@ models:
   - name: dim_geo_br
     description: |
       Conformed geography dimension for Brazil's 27 federative units. Single
-      source of truth for UF → state_name / region / region_abbrev, joined by
-      every serving mart with a state_acronym. region_abbrev (N/NE/CO/SE/S)
-      matches the frontend ufData contract.
+      source of truth for UF (state_acronym) → state_name / region / region_abbrev,
+      joined by the annual serving marts (PEVS, PAM, PPM, COMEX). region_abbrev
+      (N/NE/CO/SE/S) matches the frontend ufData contract.
     columns:
       - name: state_acronym
         description: "Two-letter UF code. Primary key (27 rows)."
@@ -65,8 +66,10 @@ models:
       região intermediária→imediata — plus the shared UF + grande região. Backs
       the dashboard's sub-UF geography filters and the live município level; the
       serving município cube joins gold_<source>_production on city_code.
-      meso_*/micro_* are intentionally blank for municípios created after the
-      classic division froze (warn-tested in the seed).
+      meso_*/micro_* are blank for a município created after IBGE replaced the
+      classic division with the 2017 one: it never receives them, and it stays
+      filterable through intermediária/imediata, which the singular test
+      assert_municipio_filterable_at_some_sub_uf_level guards.
     columns:
       - name: city_code
         description: "7-digit IBGE município code. Primary key (~5570 rows)."
@@ -90,7 +93,9 @@ models:
               arguments:
                 values: ["N", "NE", "CO", "SE", "S"]
       # Sub-UF cascade payload (v1.5.2) — described here so persist_docs surfaces them
-      # in BigQuery/Looker (the seed _seeds.yml warn-tests their not_null) (DBT-3).
+      # in BigQuery/Looker (DBT-3). Their tests live on the seed (_seeds.yml): a warn-level
+      # not_null on intermediaria_code / imediata_code, and none on meso/micro, on purpose
+      # (the seed's comment says why).
       - name: uf_code
         description: "2-digit IBGE UF code (n3). The município's federative unit."
       - name: state_name
@@ -100,7 +105,7 @@ models:
       - name: region_name
         description: "Grande-região name (pt-BR), e.g. 'Norte'."
       - name: meso_code
-        description: "Classic mesorregião code; blank for post-1990 municípios (the classic division froze)."
+        description: "Classic mesorregião code; blank for a município created after the 2017 division replaced the classic one."
       - name: meso_name
         description: "Classic mesorregião name (pt-BR); blank when meso_code is blank."
       - name: micro_code
@@ -118,17 +123,21 @@ models:
 
   - name: dim_produto_catalog
     description: |
-      The CURRENT commodity catalog (Curadoria) — latest-wins, active rows from the
-      append-only research_inputs.produto_catalog_log. The editable successor to the
-      commodity_crosswalk seed; gold_produto_agrupamento + serving_{pam,ppm}_annual read
-      it. Exposes (agrupamento_id, agrupamento_nome, source, codigo_produto) — each commodity
-      is one EXACT source code (no prefixes). VIEW, so a fresh admin edit is live
+      The CURRENT produto catalog (Curadoria): the latest row per (source,
+      codigo_produto, tabela) of the append-only research_inputs.produto_catalog_log,
+      kept only when it is active (a latest row with active=false is a tombstone: the
+      produto left the catalog). The editable successor to the commodity_crosswalk seed;
+      gold_produto_agrupamento and serving_{pam,ppm}_annual read it. Each produto is
+      registered by its identity, the trio (source, codigo_produto, tabela), with an
+      EXACT code (no prefixes), and carries the agrupamento (agrupamento_id,
+      agrupamento_nome) a researcher assigned it. VIEW, so a fresh admin edit is live
       immediately. NOT gated — the live SOT.
     tests:
-      # The composite key (codigo_produto, source) is unique in the CURRENT catalog
-      # (latest-wins per (codigo_produto, banco, tabela)). Because codes are exact, a Gold code
-      # resolves to at most one commodity — no cross-source fan-out — also guarded by the
-      # unique_combination on gold_produto_agrupamento's (source, code).
+      # The identity (codigo_produto, source, tabela) is unique in the CURRENT catalog
+      # (latest-wins per key). Because codes are exact and the bridge joins on the whole
+      # trio, a Gold produto resolves to at most one agrupamento — no fan-out in the
+      # serving marts' joins — also guarded by the unique_combination on
+      # gold_produto_agrupamento's (source, code, tabela).
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns:
@@ -137,13 +146,28 @@ models:
               - tabela
     columns:
       - name: codigo_produto
-        description: "The EXACT source code the researcher registered — half the catalog key."
+        description: "The EXACT source code the researcher registered — one of the three columns of the catalog key (source, codigo_produto, tabela)."
         tests: [not_null]
       - name: source
         description: "Source token / banco (pevs, comex, comtrade, pam, ppm)."
         tests: [not_null]
+      - name: tabela
+        description: >-
+          Source table of the produto, the third column of its identity (source,
+          codigo_produto, tabela): '289' (extração vegetal) or '291' (silvicultura) for
+          pevs, '5457' for pam, '3939' (efetivo dos rebanhos) or '74' (produção de origem
+          animal) for ppm, and the project-chosen ids 'ncm' and 'hs' for comex and
+          comtrade. A log row written before its single-table banco had a table gets the
+          banco's default here (macro tabela_com_padrao); a multi-table banco (pevs, ppm)
+          gets none, because guessing the half would invent data.
+        tests:
+          # tabela_com_padrao is the ONE place the project fills an absent table; below it
+          # the trio is non-null in every layer. A pevs/ppm produto whose latest row carries
+          # no table would reach gold_produto_agrupamento with part of its identity, and the
+          # bridge's equality join would drop it without a word: this fails the build first.
+          - not_null
       - name: agrupamento_nome
-        description: "The agrupamento (cross-source commodity concept), pt-BR."
+        description: "Display name, in pt-BR, of the agrupamento: the cross-source concept a researcher groups the produto under."
       - name: ciclo_de_vida
         description: >
           RETIRED prose lifecycle enum (pt-BR), kept for history/audit only: rows written
@@ -181,16 +205,18 @@ models:
 
   - name: dim_produto_visibility
     description: |
-      The HIDDEN-code registry for the Ciclo de Vida visibility gate (F7). Emits the
-      (source, code, tabela) of commodities a researcher set to "Fazer Ingestão mas
-      deixar indisponível" (latest-wins, active). The gate is a NOT EXISTS predicate over
-      this view (macros/hidden_code_predicate + serving/sql.visibility_clause), applied at
-      every researcher-facing Gold read (serving marts, quality donut, cross-source picker).
-      Kept SEPARATE from dim_produto_catalog so the admin editor + crosswalk still see
-      hidden-but-active rows. NOT empty: 3 comex codes are hidden in prod (medido
-      2026-08-30) — a leitura "no-op steady state" ficou para trás dos dados. VIEW.
+      The HIDDEN-produto registry for the Ciclo de Vida visibility gate (F7). Emits the
+      identity (source, code, tabela) of each produto whose latest active catalog row a
+      researcher set to visibilidade 'oculto' (or, in rows written before the two-axis
+      split, to "Fazer Ingestão mas deixar indisponível"). The gate is a NOT EXISTS
+      predicate over this view (macros/hidden_code_predicate +
+      serving/sql.visibility_clause), applied at every researcher-facing Gold read
+      (serving marts, quality donut, cross-source picker). Kept SEPARATE from
+      dim_produto_catalog so the admin editor + crosswalk still see hidden-but-active
+      rows. What it holds is a researcher's decision and changes with each catalog edit:
+      query the view instead of assuming it is empty, or that it is not. VIEW.
     tests:
-      # One row per hidden (source, code) — the documented grain. The gate is a NOT EXISTS
+      # One row per hidden (source, code, tabela) — the documented grain. The gate is a NOT EXISTS
       # over this view, so a duplicate is harmless for correctness but signals a
       # partition/order regression in the latest-wins SCD2 logic; pin it, mirroring
       # dim_produto_catalog's key test (the sibling SCD2 view over the same log).
@@ -205,39 +231,40 @@ models:
         description: "Short source token (pevs/pam/ppm/comex/comtrade) — the banco."
         tests: [not_null]
       - name: code
-        description: "The hidden commodity's exact code (matched by equality: code = v.code)."
+        description: "The hidden produto's exact code; the gate matches it by equality with the source, and with the table in the multi-table bancos (see tabela)."
         tests: [not_null]
       - name: tabela
-        # NOT NULL desde v1.47.0: `tabela_com_padrao` completa os bancos de uma tabela só
-        # (comex/comtrade/pam nasceram sem a coluna no log append-only). Para pevs/ppm NÃO
-        # há padrão — adivinhar a metade seria inventar dado —, então um nulo aqui significa
-        # uma linha VIVA de banco multi-tabela sem tabela, e tem de quebrar o build em vez
-        # de vazar como uma identidade incompleta. Medido em 2026-08-30: nenhuma existe.
+        # NOT NULL since v1.47.0: tabela_com_padrao fills the single-table bancos (their
+        # rows in the append-only log were written without the column). pevs/ppm get NO
+        # default — guessing the half would invent data — so a NULL here would be a LIVE
+        # multi-table row without its table, and it must fail the build instead of leaking
+        # as an incomplete identity.
         tests: [not_null]
         description: |
-          A tabela da metade escondida, nos bancos multi-tabela (pevs: 289 extração /
-          291 silvicultura; ppm: 3939 rebanho / 74 produção animal). Parte da identidade do
-          produto — (banco, tabela, código) —, e desde a v1.46.5 o predicado do gate a casa:
-          esconder a metade extração deixa a silvicultura visível. NULL é CORINGA (esconde
-          as duas metades), que é o comportamento das entradas sem tag e dos bancos de uma
-          tabela só, onde a coluna não carrega informação. Sem `not_null` por isso.
+          Source table of the hidden produto, part of its identity (source, code, tabela).
+          In the multi-table bancos it names the hidden half (pevs: '289' extração vegetal /
+          '291' silvicultura; ppm: '3939' efetivo dos rebanhos / '74' produção de origem
+          animal), and since v1.46.5 the gate predicate matches it there: hiding the
+          extração half leaves silvicultura visible. For a single-table banco the predicate
+          matches source and code only. The predicate still reads a NULL or empty table as
+          a WILDCARD that hides both halves, but this view never emits a NULL (not_null).
 
   - name: dim_code_industrialization_scd2
     description: |
       Type-2 SCD derived from research_inputs.code_industrialization_log — the
-      per-CODE curation grain. Classifies each Gold code (NCM/PEVS/HS6) on an
-      open-vocabulary 8-level ordinal scale from a raw commodity (Commodity Pura)
-      to a specialized manufactured good (Manufaturado Especializado); the
-      value-added analysis splits COMEX exports
-      by this level. valid_from / valid_to / is_current via LEAD() over edits per
-      (source, code). VIEW in the SERVING dataset so a fresh curation INSERT is
-      live immediately. Disabled by default —
-      `dbt build --vars 'enable_curation: true'`. The SCD2 window guarantees at
-      most one is_current row per (source, code, tabela).
+      per-produto curation grain. Holds the researchers' classification of a produto of
+      any of the five bancos, identified by (source, code, tabela), on an
+      open-vocabulary 8-level ordinal scale from a raw commodity (Commodity Pura) to a
+      specialized manufactured good (Manufaturado Especializado); the value-added
+      analysis splits COMEX exports by this level. valid_from / valid_to / is_current
+      via LEAD() over edits per (source, code, tabela). VIEW in the SERVING dataset so
+      a fresh curation INSERT is live immediately. Gated by var('enable_curation'),
+      which dbt_project.yml sets to true (the prod build also passes it). The SCD2
+      window guarantees at most one is_current row per (source, code, tabela).
     tests:
-      # At most ONE current classification per (source, code, tabela) — a tabela entra
-      # na chave porque um banco pode unir duas tabelas SIDRA. The SCD2
-      # invariant asserted above. Disabled with the model unless enable_curation.
+      # At most ONE current classification per (source, code, tabela) — the table is in
+      # the key because a banco can union two SIDRA tables. The SCD2 invariant asserted
+      # above. Disabled with the model if enable_curation is turned off.
       - dbt_utils.unique_combination_of_columns:
           arguments:
             combination_of_columns:
@@ -248,16 +275,28 @@ models:
             where: "is_current"
     columns:
       - name: source
-        description: "Banco id the code belongs to (mdic_comex, ibge_pevs, un_comtrade)."
+        description: "Banco id the code belongs to (ibge_pevs, ibge_pam, ibge_ppm, mdic_comex, un_comtrade) — the banco id, not the short source token dim_produto_catalog uses."
         tests: [not_null]
       - name: code
-        description: "The raw Gold code (NCM / PEVS product / HS6)."
+        description: "The raw Gold code: the SIDRA product code (PEVS, PAM, PPM), the 8-digit NCM (COMEX) or the 6-digit HS (COMTRADE)."
         tests: [not_null]
+      - name: tabela
+        description: >-
+          Source table of the produto, part of its identity (source, code, tabela) and of
+          the SCD2 window: '289' or '291' for ibge_pevs, '5457' for ibge_pam, '3939' or
+          '74' for ibge_ppm, 'ncm' for mdic_comex and 'hs' for un_comtrade. A log row
+          written before its single-table banco had a table gets the banco's default here
+          (macro tabela_com_padrao); a multi-table banco gets none.
+        tests:
+          # Every VERSION is tested, not only is_current: a pevs/ppm row written without a
+          # table would open a timeline of its own (the window partitions by the trio),
+          # with an is_current row of its own beside the produto's real one.
+          - not_null
       - name: industrialization_level
         description: "Researcher-assigned level on the open-vocabulary 8-level ordinal scale (Commodity Pura → Manufaturado Especializado)."
         tests: [not_null]
       - name: version
-        description: "1-based edit sequence within a (source, code)."
+        description: "1-based edit sequence within a (source, code, tabela)."
         tests: [not_null]
       - name: valid_from
         description: "Timestamp this classification took effect (= edited_at)."
@@ -279,16 +318,18 @@ models:
       Type-2 SCD derived from research_inputs.flow_market_log — the
       (customs procedure × flow) market-nature grain. Classifies each
       (customs_code, flow_code) pair as consumo / processamento (an empty market
-      clears the pair); serving_comtrade_annual LEFT JOINs the is_current row into
-      its market_nature column, which backs the "Tipo de mercado" filter + the
-      "Finalidade econômica" analysis. flow_code carries the NORMALIZED flow token
-      (export/import/re-export/…), matching serving_comtrade_annual.flow.
-      valid_from / valid_to / is_current via LEAD() over edits per
-      (customs_code, flow_code). VIEW in the SERVING dataset so a fresh edit is
-      live immediately to the matrix editor. Disabled by default —
-      `dbt build --vars 'enable_curation: true'`. Reverted from the
-      comtrade_market_nature seed (v1.9.0). The SCD2 window guarantees at most one
-      is_current row per (customs_code, flow_code).
+      clears the pair); flow_code carries the NORMALIZED flow token
+      (export/import/re-export/…). serving_comtrade_annual LEFT JOINs the is_current
+      row into its market_nature column, but since the COMTRADE base became
+      totals-only (v1.13.0) that mart holds only customs_code C00 (all procedures) and
+      the two direction totals, so a classification of a specific procedure or of a
+      sub-flow can never reach it: the "Tipo de mercado" feature is FROZEN, blocked by
+      the data, not by this view. valid_from / valid_to / is_current via LEAD() over
+      edits per (customs_code, flow_code). VIEW in the SERVING dataset so a fresh edit
+      is live immediately to the matrix editor. Gated by var('enable_curation'), which
+      dbt_project.yml sets to true. Reverted from the comtrade_market_nature seed
+      (v1.9.0). The SCD2 window guarantees at most one is_current row per
+      (customs_code, flow_code).
     tests:
       # At most ONE current classification per (customs_code, flow_code) — the SCD2
       # invariant. Disabled with the model unless enable_curation.
@@ -304,7 +345,7 @@ models:
         description: "UN customs procedure (regime aduaneiro, C0x)."
         tests: [not_null]
       - name: flow_code
-        description: "Normalized flow token (export/import/re-export/…), matching serving_comtrade_annual.flow."
+        description: "Normalized flow token (export/import/re-export/…), in the vocabulary of serving_comtrade_annual.flow, which keeps only export and import since v1.13.0."
         tests: [not_null]
       - name: market
         description: "Researcher-assigned market nature (consumo/processamento); '' clears the pair."
@@ -368,14 +409,13 @@ unit_tests:
         - {source: 'comex', code: '66', tabela: '289'}
         - {source: 'comex', code: '88', tabela: '289'}
 
-  # Curadoria SOT: dim_produto_catalog = the CURRENT catalog (latest-wins por
-  # (codigo_produto, banco, tabela); per
-  # (codigo_produto, banco), active rows only). Locks (a) the max edited_at row's
+  # Curadoria SOT: dim_produto_catalog = the CURRENT catalog (latest-wins per
+  # (codigo_produto, banco, tabela), active rows only). Locks (a) the max edited_at row's
   # payload survives, (b) an edited_at tie breaks on change_id desc, (c) a latest
   # tombstone (active=false) drops the key, (d) an active edit AFTER a tombstone
   # re-adds it. Mirrors the sibling dim_produto_visibility test over the same log;
-  # the unique_combination(codigo_produto, source) backstop only guards fan-out, not
-  # WHICH row wins — this pins the row_number() window.
+  # the unique_combination(codigo_produto, source, tabela) backstop only guards fan-out,
+  # not WHICH row wins — this pins the row_number() window.
   - name: test_dim_produto_catalog_latest_wins_active
     model: dim_produto_catalog
     given:

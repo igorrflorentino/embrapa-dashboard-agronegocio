@@ -1,24 +1,24 @@
--- Os marts que juntam o catálogo assumem UMA linha de dim por (source, código).
+-- One dim row per (source, code) for pam and ppm: what a catalog join on the PAIR assumes.
 --
--- `serving_pam_annual` junta `dim_produto_catalog` por `(source, codigo_produto)` — sem a
--- tabela SIDRA, e ali isso NÃO é suposição: o PAM é banco de tabela única (5457), então um
--- código não pode aparecer duas vezes na dim.
+-- `serving_pam_annual` joins `dim_produto_catalog` on `(source, codigo_produto)` — without
+-- the SIDRA table, and there that is NOT an assumption: PAM is a single-table banco
+-- (5457), so a code cannot appear twice in the dim.
 --
--- O `serving_ppm_annual` juntava do mesmo jeito, e ali ERA suposição — o Gold carregava um
--- discriminador semântico (`measure_kind`) e não o id da tabela, então escrever o
--- mapeamento `stock↔3939 / flow↔74` no join teria sido uma quarta cópia de uma decisão que
--- já vive no `.env`, no validador da curadoria e no registro do doctor. Desde v1.46.0 o id
--- viaja no fato e aquele join usa a chave inteira.
+-- `serving_ppm_annual` used to join the same way, and there it WAS an assumption — Gold
+-- carried a semantic discriminator (`measure_kind`) and not the table id, so writing the
+-- `stock↔3939 / flow↔74` mapping into the join would have been a fourth copy of a decision
+-- that already lives in `.env`, in the curation validator and in the doctor registry.
+-- Since v1.46.0 the id travels in the fact and that join uses the whole key.
 --
--- Desde v1.39.0 a dim tem grão (codigo_produto, source, tabela), então um código
--- presente nas DUAS tabelas de um banco multi-tabela devolveria DUAS linhas — e o join
--- faria fan-out, DUPLICANDO os valores do fato. Silenciosamente: nenhum erro, só números
--- dobrados num mart.
+-- Since v1.39.0 the dim's grain is (codigo_produto, source, tabela), so a code present in
+-- BOTH tables of a multi-table banco would return TWO rows — and a join on the pair would
+-- fan out, DOUBLING the fact's values. Silently: no error, just doubled numbers in a mart.
 --
--- Este teste transforma esse silêncio em falha alta. Se ele acender, o conserto NÃO é
--- afrouxá-lo: é dar ao join a tabela (via um macro que centralize o mapeamento) ou decidir
--- que aquele código não deve existir nas duas metades. `embrapa doctor` → `shared-code`
--- avisa antes, no Gold, sem depender de um build.
+-- This test turns that silence into a loud failure. For PPM it no longer guards a mart's
+-- join (that one carries the table since v1.46.0): it guards the disjointness itself,
+-- which every reader still matching on the pair relies on. If it fires, the fix is NOT to
+-- loosen it: give that join the table, or decide that the code must not exist in both
+-- halves. `embrapa doctor` → `shared-code` warns earlier, in Gold, without a build.
 
 select source, codigo_produto, count(*) as linhas
 from {{ ref('dim_produto_catalog') }}

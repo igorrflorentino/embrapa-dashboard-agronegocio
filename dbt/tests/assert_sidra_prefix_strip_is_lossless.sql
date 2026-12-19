@@ -1,17 +1,17 @@
--- Remover o ordinal de exibição da SIDRA não pode remover texto informativo.
+-- Stripping SIDRA's display ordinal must not strip informative text.
 --
--- A SIDRA devolve o nome do produto prefixado com sua posição no menu ("7.1 - Carvão
--- vegetal"). O Silver remove esse prefixo, e o padrão anterior — `^([^-]+)\s-\s` — removia
--- QUALQUER prefixo sem hífen: um produto chamado "Açaí - fruto" teria perdido "Açaí" e
--- apareceria como "fruto". Nenhum valor da SIDRA jamais acionou isso (10 distintos, todos
--- ordinais), mas "ainda não aconteceu" não é garantia.
+-- SIDRA returns the product name prefixed with its position in the menu ("7.1 - Carvão
+-- vegetal"). Silver strips that prefix, and the previous pattern — `^([^-]+)\s-\s` —
+-- stripped ANY prefix without a hyphen: a product named "Açaí - fruto" would have lost
+-- "Açaí" and shown up as "fruto". No SIDRA value ever triggered it (10 distinct, all
+-- ordinals), but "it has not happened yet" is no guarantee.
 --
--- O padrão passou a exigir DÍGITOS E PONTOS (`^[0-9]+(?:\.[0-9]+)*\s-\s`), o que torna a
--- perda impossível por construção — texto informativo não casa com [0-9.]+. Este teste
--- prende a propriedade no DADO, não no padrão: reconstrói o nome bruto a partir do Gold e
--- exige que o que foi removido seja exclusivamente um ordinal numérico.
+-- The pattern now requires DIGITS AND DOTS (`^[0-9]+(?:\.[0-9]+)*\s-\s`), which makes
+-- the loss impossible by construction — informative text does not match [0-9.]+. This
+-- test pins the property on the DATA, not on the pattern: it rebuilds the raw name from
+-- Gold and requires what was stripped to be a numeric ordinal and nothing else.
 --
--- Falha ⇒ alguém afrouxou o padrão, ou a SIDRA passou a mandar um prefixo de outra forma.
+-- Fails ⇒ someone loosened the pattern, or SIDRA started sending a prefix of another shape.
 
 with bruto as (
     select distinct tipo_de_produto_extrativo as nome
@@ -28,7 +28,7 @@ with bruto as (
 removido as (
     select
         nome,
-        -- o que sobra depois do corte, e o que foi cortado
+        -- what is left after the cut, and what was cut
         trim(regexp_replace(nome, r'^[0-9]+(?:\.[0-9]+)*\s-\s', '')) as depois,
         regexp_extract(nome, r'^([0-9]+(?:\.[0-9]+)*\s-\s)')         as prefixo
     from bruto
@@ -36,8 +36,8 @@ removido as (
 
 select nome, depois, prefixo
 from removido
--- O corte só é legítimo quando (a) nada foi removido, ou (b) o removido é um ordinal
--- puramente numérico E o que sobrou não ficou vazio.
+-- The cut is legitimate only when (a) nothing was stripped, or (b) what was stripped
+-- is a purely numeric ordinal AND what is left is not empty.
 where not (
     (prefixo is null and depois = trim(nome))
     or (prefixo is not null and length(trim(depois)) > 0)

@@ -75,9 +75,8 @@ select
     data_quality_flag,
     count(*)                                                          as n_rows,
     safe_divide(count(*), sum(count(*)) over (partition by source))   as share,
-    -- safe_divide, não `/`: um banco cujo valor total seja zero (um recorte só de
-    -- rebanho, por exemplo) devolve NULL — "sem base para a fração" — em vez de
-    -- estourar ou fingir 0%.
+    -- safe_divide, not `/`: a banco whose total value is zero (a herd-only slice, for
+    -- instance) returns NULL, "no base for the fraction", instead of failing or faking 0%.
     safe_divide(sum(value), sum(sum(value)) over (partition by source)) as value_share
 from flags
 group by source, data_quality_flag

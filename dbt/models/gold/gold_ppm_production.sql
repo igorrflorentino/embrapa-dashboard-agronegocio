@@ -14,15 +14,15 @@
 -- gold_ppm_production — comprehensive IBGE PPM (livestock) fact.
 --
 -- Pivots silver_ibge_ppm's LONG measure rows into one row per
--- (year × UF × CITY × product) carrying qty_native (in the product's own family —
+-- (year × UF × CITY × product × tabela) carrying qty_native (in the product's own family —
 -- Cabeças/contagem for herd, Mil litros/volume + Quilogramas/massa + Mil dúzias/
 -- contagem for animal production) and val_raw (nominal R$, animal production only).
 -- The monetary measure gets the SAME FX + inflation deflation matrix as
 -- gold_pevs_production / gold_pam_production, so PPM rides the identical currency/
 -- correction toggles in the dashboard.
 --
--- DIVERGES from gold_pam_production: PPM is LIVESTOCK, so it has NO área plantada/
--- colhida/rendimento (no 'yield' capability). It DOES carry a `measure_kind`
+-- DIVERGES from gold_pam_production: PPM is LIVESTOCK, so it has NO planted/harvested
+-- area and no yield (no 'yield' capability). It DOES carry a `measure_kind`
 -- discriminator: 'stock' (efetivo dos rebanhos — a headcount with NO price) vs
 -- 'flow' (animal production — quantity + value). A stock row's val_* are NULL by
 -- design, so the completeness rule for it is the HEADCOUNT alone (value is N/A, not
@@ -95,7 +95,7 @@ enriched as (
         b.val_raw * safe_divide(il.ipca_current,  iy.ipca_year_avg)  as val_real_ipca_brl,
         b.val_raw * safe_divide(il.igpm_current,  iy.igpm_year_avg)  as val_real_igpm_brl,
         b.val_raw * safe_divide(il.igpdi_current, iy.igpdi_year_avg) as val_real_igpdi_brl,
-        -- ── Correção no PRÓPRIO nível de preços da moeda ────────────────────────
+        -- ── Correction at the currency's OWN price level ────────────────────────
         -- The columns above answer "what is this worth in R$ at the index's latest month"
         -- and then, in the final select, divide by the LATEST exchange rate — so the dollar figure they
         -- produce is a Brazilian purchasing-power measurement wearing a US$ symbol.
@@ -238,14 +238,14 @@ from {% if var('enable_quality_outliers', false) -%}
         {{ isolated_spike_select() }}
     from enriched e
     {{ isolated_spike_join('e') }}
-    -- A janela é o grão da IDENTIDADE do produto — (banco, TABELA, código) — mais a
-    -- família. Sem a `tabela`, dois produtos de metades diferentes que dividissem um
-    -- código compartilhariam a mediana de preço, e o detector escoraria um contra a
-    -- distribuição do outro. Hoje os conjuntos de códigos das duas tabelas são
-    -- DISJUNTOS (verificado em produção 2026-09-09), então incluí-la não muda um número
-    -- sequer: muda de correto-por-acidente para correto-por-construção, que é a mesma
-    -- lição da v1.46.5, quando o gate de visibilidade casava só (source, code) e as duas
-    -- metades sumiam juntas — invisível pelo mesmo motivo, até deixar de ser.
+    -- The window is the grain of the produto's IDENTITY — (banco, TABELA, código) — plus
+    -- the family. Without `tabela`, two produtos of different halves that shared a code
+    -- would share the price median, and the detector would score one against the other's
+    -- distribution. Today the code sets of the two tables are DISJOINT (verified in prod
+    -- 2026-09-09), so including it changes not a single number: it moves from correct by
+    -- accident to correct by construction, the same lesson as v1.46.5, when the visibility
+    -- gate matched only (source, code) and both halves vanished together — invisible for
+    -- the same reason, until it was not.
     window _qw as (partition by product_code, tabela, family)
 ) enriched
 {%- else -%}

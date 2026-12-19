@@ -10,10 +10,10 @@
     implied-price detector (macros/quality_outlier_ctes.sql), default null. When
     enable_quality_outliers is OFF (default) this emits the LEGACY 4-value CASE byte-for-byte
     (the level args are ignored), so a build with the flag off is identical to before. When
-    ON, the new tiers slot in by precedence: missing > problemático(valor) >
-    problemático(quantidade) > pico isolado > outlier(valor) > outlier(quantidade) > UNSCORED >
-    OK. A row
-    can't be an outlier on an absent measure, so the MISSING/INCOMPLETE checks always win.
+    ON, the new tiers slot in by precedence: missing > PROBLEMATIC_VALUE >
+    PROBLEMATIC_QUANTITY > ISOLATED_SPIKE > OUTLIER_VALUE > OUTLIER_QUANTITY > UNSCORED > OK.
+    A row can't be an outlier on an absent measure, so the MISSING/INCOMPLETE checks always
+    win.
 
     `scored` (macros/quality_outlier_ctes.sql · quality_scored) says whether the detector
     could RUN on this row. Without it, a row it never examined was labelled 'OK' — the
@@ -45,9 +45,9 @@
         WHEN ({{ spike }})                               THEN 'ISOLATED_SPIKE'
         WHEN ({{ val_level }}) = 'outlier'               THEN 'OUTLIER_VALUE'
         WHEN ({{ qty_level }}) = 'outlier'               THEN 'OUTLIER_QUANTITY'
-        -- O detector não conseguiu examinar esta linha. Chega DEPOIS de todas as
-        -- marcas positivas (uma linha escorada e marcada continua marcada) e ANTES
-        -- do OK, que a partir daqui significa "examinada e aprovada" — e só isso.
+        -- The detector could not examine this row. It comes AFTER every positive
+        -- tag (a scored and tagged row stays tagged) and BEFORE OK, which from here
+        -- on means "examined and cleared" — and only that.
         WHEN NOT ({{ scored }})                          THEN 'UNSCORED'
         ELSE 'OK'
     END

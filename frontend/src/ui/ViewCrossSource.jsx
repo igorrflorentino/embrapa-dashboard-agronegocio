@@ -8,7 +8,8 @@
 // Default landing selection — the flagship cross-source question:
 // IBGE annual production value × MDIC annual export value. The PEVS side is the
 // native-extraction half only (SIDRA 289); until v1.106.0 it silently summed the
-// planted half too, 7.3× the extraction value in 2024. Silviculture is `silv_value`.
+// planted half too, and in 2024 that sum read 7.3× the extraction value. Silviculture is
+// `silv_value`.
 window.DEFAULT_CROSS_STATE = {
   series: [
     { b: 'ibge_pevs', m: 'prod_value' },

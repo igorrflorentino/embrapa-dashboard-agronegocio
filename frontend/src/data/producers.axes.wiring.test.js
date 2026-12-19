@@ -4,7 +4,8 @@
  * Two axes shipped on 2026-08-29, a day apart, both wired into the snapshot only:
  * `origem` (which half of PEVS) and `niveis` (nível de industrialização). The map, the
  * município cube and both product rankings answered over a dataset the user had not
- * selected — the halves differ ~6x in value, and the snapshot showed 1,3 bi for
+ * selected — the halves are far apart in value (the planted one was 7.2× the native one
+ * in 2025, nominal, measured 2026-12-18), and the snapshot showed 1,3 bi for
  * commodity_pura beside a map showing the whole 1.063,5 bi.
  *
  * Two failure modes, one test each, because either alone is enough to break it:

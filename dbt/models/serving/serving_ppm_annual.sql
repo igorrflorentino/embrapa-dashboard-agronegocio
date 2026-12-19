@@ -37,11 +37,11 @@ with ppm as (
         state_acronym,
         product_code,
         family,
-        -- A TABELA entra no GRÃO, não é levantada com `any_value`. Ela era — e `any_value`
-        -- sobre um discriminador é a assinatura do defeito: declara "sei que isto varia e
-        -- estou colapsando". Com um código nas duas tabelas do PPM as linhas seriam SOMADAS
-        -- e a metade exibida seria arbitrária. O irmão `serving_pevs_annual` já agrupava
-        -- certo; era a mesma regra aplicada a um e não ao outro.
+        -- `tabela` goes INTO the GRAIN; it is not lifted with `any_value`. It used to be,
+        -- and `any_value` over a discriminator is the signature of the defect: it says "I
+        -- know this varies and I am collapsing it". With a code in both PPM tables the rows
+        -- would be SUMMED and the half on display would be arbitrary. The sibling
+        -- `serving_pevs_annual` already grouped right: one rule, applied to one and not the other.
         tabela,
         -- Which of the summed measures these Gold rows lack, IN the grain: every Gold row
         -- under a mart row then agrees on which measures it has, so a reader's value ÷
@@ -57,9 +57,9 @@ with ppm as (
             'val_real_cpi_usd', 'val_real_hicp_eur'
         ]) }}                              as absent_measures,
         any_value(product_description)  as product_description,
-        -- `measure_kind` CONTINUA levantado, e isso é correto: ele é DERIVADO da tabela
-        -- (silver_ibge_ppm) e portanto constante dentro do grupo agora que a tabela está no
-        -- grão. Guardado por `assert_ppm_measure_kind_matches_tabela`.
+        -- `measure_kind` IS still lifted, and that is right: it is DERIVED from the table
+        -- (silver_ibge_ppm), so it is constant within the group now that the table is in
+        -- the grain. Guarded by `assert_ppm_measure_kind_matches_tabela`.
         any_value(measure_kind)         as measure_kind,
         any_value(base_unit)            as base_unit,
         any_value(unit_native)          as unit_native,
@@ -107,20 +107,18 @@ with ppm as (
 
 ppm_codes as (
 
-    -- A tabela entra no distinct porque o join abaixo passou a usá-la: sem ela a CTE
-    -- colapsaria as duas metades num código só e o join perderia a chave que veio buscar.
+    -- `tabela` is in the distinct because the join below uses it: without it the CTE would
+    -- collapse the two halves into one code and the join would lose the key it came for.
     select distinct product_code, tabela
     from ppm
 
 ),
 
--- Cross-source commodity linkage. gold_produto_agrupamento can NEVER emit
--- source='ppm' rows — its source_codes CTE only scans the PEVS/COMEX/COMTRADE facts,
--- and its accepted_values tests reject 'ppm' — so the exact-code linkage is replicated
--- here against the PPM codes in this mart. Cataloguing a 'ppm' commodity (source='ppm')
--- in dim_produto_catalog is then enough to light up agrupamento_id/agrupamento_nome. With
--- no ppm commodity catalogued yet, both columns come out NULL (the dashboard handles
--- NULL commodity).
+-- Cross-source linkage, resolved here directly against dim_produto_catalog, the same
+-- catalog gold_produto_agrupamento reads, on the whole identity (source, code, tabela).
+-- This CTE predates PPM joining that bridge (v1.24.18) and was kept. A PPM produto with
+-- no catalog row, or catalogued without an agrupamento, comes out with
+-- agrupamento_id/agrupamento_nome NULL (the dashboard handles a NULL agrupamento).
 ppm_xwalk as (
 
     select distinct
@@ -128,12 +126,12 @@ ppm_xwalk as (
         x.agrupamento_nome,
         c.product_code as code
     from ppm_codes c
-    -- Junta pela CHAVE INTEIRA (source, código, tabela), que é o grão da dim desde
-    -- v1.39.0. Até v1.46.0 este join omitia a tabela e isso era uma SUPOSIÇÃO documentada:
-    -- o Gold carregava um discriminador semântico (`measure_kind`), não o id da tabela, e
-    -- escrever o mapeamento `stock↔3939 / flow↔74` aqui teria sido uma quarta cópia dele.
-    -- Um código presente nas duas tabelas devolveria DUAS linhas e o join duplicaria os
-    -- valores do fato, em silêncio. Agora o id viaja no fato e a suposição some.
+    -- Joins on the WHOLE KEY (source, code, tabela), the dim's grain since v1.39.0.
+    -- Until v1.46.0 this join left the table out, and that was a documented ASSUMPTION:
+    -- Gold carried a semantic discriminator (`measure_kind`), not the table id, and
+    -- writing the `stock↔3939 / flow↔74` mapping here would have been a fourth copy of it.
+    -- A code present in both tables would return TWO rows and the join would silently
+    -- duplicate the fact's values. Now the id travels in the fact and the assumption is gone.
     join {{ ref('dim_produto_catalog') }} x
         on x.source = 'ppm'
         and c.product_code = x.codigo_produto
