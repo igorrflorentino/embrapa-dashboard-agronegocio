@@ -4020,7 +4020,7 @@ def test_products_by_uf_gates_on_uf_and_dispatches_by_banco(monkeypatch):
     assert recorded["uf_codes"] == ("AC",) and recorded["codes"] == ("4407",)
     assert recorded["value_column"] == "val_yearfx_usd"
     assert recorded.get("include_tabela") in (None, False), (
-        "o COMEX não tem coluna origem — pedi-la quebraria a consulta"
+        "the COMEX branch does not ask for `tabela`: its one table is the constant `ncm`"
     )
     # PEVS production form: product columns, NO flow predicate
     recorded.clear()

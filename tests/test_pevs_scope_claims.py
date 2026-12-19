@@ -8,9 +8,10 @@ say the silviculture half was out.
 
 Table 291 is now ingested too (PLANS/silvicultura_source.md), so the same requirement
 would now be the lie. The test flips: the description must name BOTH halves and the
-`origem` axis that separates them. It failing on that change was the point — a stale
-claim outliving the mechanism that decided it is precisely what this file exists to
-catch, and it caught it in the direction nobody plans for.
+filter that separates them, by its name on screen ("Origem da produção"; the column is
+`tabela`). It failing on that change was the point — a stale claim outliving the
+mechanism that decided it is precisely what this file exists to catch, and it caught it
+in the direction nobody plans for.
 
 The mechanism is still the configured SIDRA tables, and both registry copies are still
 pinned, since two copies agreeing proved nothing before.
@@ -89,13 +90,40 @@ def test_the_tabela_axis_is_declared_in_both_filter_schemas() -> None:
     from embrapa_dashboard.webapi.registries import FILTER_SCHEMAS
 
     dims = FILTER_SCHEMAS["ibge_pevs"]["dims"]
-    assert any(d.get("id") == "origem" for d in dims), "backend: no tabela dimension"
+    assert any(d.get("id") == "tabela" for d in dims), "backend: no tabela dimension"
     assert "id: 'tabela'" in SCHEMA_JS.read_text("utf-8"), "SPA: no tabela dimension"
+
+
+def _spa_table_dim() -> dict[str, str]:
+    """The string fields of the SPA's PEVS `tabela` dimension. A literal split across lines
+    ('a ' + 'b') is joined, as the browser joins it."""
+    src = SCHEMA_JS.read_text("utf-8")
+    inicio = src.index("ibge_pevs: {", src.index("window.FILTER_SCHEMAS = {"))
+    bloco = src[inicio : src.index("ibge_pam: {", inicio)]
+    m = re.search(r"\{\s*id:\s*'tabela'.*?\}", bloco, re.S)
+    assert m, "filtersSchema.js: no `tabela` dimension in the PEVS schema"
+    return {
+        nome: "".join(re.findall(r"'([^']*)'", literais))
+        for nome, literais in re.findall(r"(\w+):\s*((?:'[^']*'\s*\+?\s*)+)", m.group(0))
+    }
+
+
+def test_the_backend_table_dimension_mirrors_the_spa() -> None:
+    """The backend copy is reference data that only tests read, and its module asks for it
+    to stay aligned with the SPA, the live source. It declared the dimension as `origem`
+    (id and column), the column Gold dropped in v1.46.1, while the SPA said `tabela`."""
+    from embrapa_dashboard.webapi.registries import FILTER_SCHEMAS
+
+    segmentos = [d for d in FILTER_SCHEMAS["ibge_pevs"]["dims"] if d.get("type") == "segment"]
+    assert len(segmentos) == 1, f"backend: {len(segmentos)} segment dimensions in PEVS"
+    campos = ("id", "tier", "type", "label", "column", "hint")
+    spa = _spa_table_dim()
+    assert {c: segmentos[0].get(c) for c in campos} == {c: spa.get(c) for c in campos}
 
 
 def test_the_product_filter_hint_does_not_promise_what_the_codes_do_not_cover() -> None:
     """The products hint describes the PRODUCT list, which is still extraction-only in
-    its wording — the silviculture products are reached through the origem axis."""
+    its wording — the silviculture products are reached through the `tabela` axis."""
     from embrapa_dashboard.webapi.registries import FILTER_SCHEMAS
 
     hints = [SCHEMA_JS.read_text("utf-8")]

@@ -48,7 +48,7 @@ let activeCustoms = 'all';
 // Active tipo de mercado (consumo/processamento) — a THIRD server-side trade filter, same
 // contract: part of the snapshot's cache key + request. 'all' (default) sums every purpose.
 let activeMarket = 'all';
-// PEVS: which half of the survey (extrativa | silvicultura). Same contract as
+// PEVS: which half of the survey, by SIDRA table ('289' | '291'). Same contract as
 // activeFlow — part of the snapshot's CACHE KEY and its request. 'all' (default) sums
 // both, the survey's own total. Being in the cache key is what makes switching halves
 // refetch instead of re-rendering the same numbers under a new chip.

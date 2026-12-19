@@ -919,14 +919,15 @@ FILTER_SCHEMAS: dict[str, dict] = {
                 "hint": "Do bruto ao manufaturado, pela classificação curada de cada código.",
             },
             {
-                "id": "origem",
+                "id": "tabela",
                 "num": "02",
                 "tier": "specific",
                 "type": "segment",
                 "label": "Origem da produção",
-                "column": "origem",
+                "column": "tabela",
                 "hint": (
-                    "Metade da pesquisa: extração de floresta nativa ou silvicultura (plantada)."
+                    "Metade da pesquisa, pela tabela SIDRA: t289 extração de floresta nativa · "
+                    "t291 silvicultura (plantada)."
                 ),
             },
             {

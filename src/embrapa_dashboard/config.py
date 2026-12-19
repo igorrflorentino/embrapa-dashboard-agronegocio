@@ -156,7 +156,7 @@ class Settings(BaseSettings):
     # ─── IBGE PEVS · silvicultura (SIDRA table 291) ───────────────────────────
     # PEVS has TWO halves and t289 above is only the first. This is the second:
     # planted forest. It is the SAME survey and the SAME banco (`ibge_pevs`) —
-    # `gold_pevs_production` discriminates the two with its `origem` column — so this
+    # `gold_pevs_production` tells the two apart by its `tabela` column — so this
     # is deliberately NOT a new banco. See PLANS/silvicultura_source.md.
     #
     # Shares the `bronze_ibge` dataset with t289 (same source, same survey) but its own

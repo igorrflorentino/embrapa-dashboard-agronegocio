@@ -115,7 +115,7 @@ INGESTS: list[IngestSpec] = [
     IngestSpec("ibge", ibge_pipeline, accepts_full=True, label="IBGE PEVS", cadence_days=7),
     # The OTHER half of the same survey: planted forest (SIDRA t291). Rides the weekly
     # batch alongside `ibge` because the two are published together — a silvicultura
-    # lagging its own extraction half would put one banco's `origem` axis out of step
+    # lagging its own extraction half would put one banco's `tabela` axis out of step
     # with itself, which is worse than either being a day late.
     IngestSpec(
         "ibge-silvicultura",

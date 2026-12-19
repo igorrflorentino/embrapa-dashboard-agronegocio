@@ -173,7 +173,7 @@ import './countUnits.js';
     const origem = (() => {
       const opts =
         (window.tabelaOptionsFor && window.tabelaOptionsFor(database)) || null;
-      if (!opts) return null;                       // banco has no origem column
+      if (!opts) return null;                       // no table filter for this banco
       const raw = (summary || {}).tabela;
       if (!raw || raw === 'all') return 'ambas as metades';
       return (opts.find((o) => o.value === raw) || {}).label || raw;

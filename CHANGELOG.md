@@ -285,6 +285,51 @@ bate linha a linha com a tabela de produção.
     tabelas do PEVS o separava do objeto desde a v1.34.0, e esse bloco passa para o inglês;
   - o `.env.example` dizia que o Gold separa as metades do PEVS pela coluna `origem`, que saiu na
     v1.46.1; agora diz `tabela`.
+- **Sexta rodada: o `origem`, a coluna que saiu do Gold na v1.46.1, ainda aparecia como a coluna,
+  o eixo ou o valor de hoje em comentários, docstrings e numa mensagem de teste.** A coluna é
+  `tabela`, o id da tabela da SIDRA (`289` ou `291`), e a v1.47.0 deixou de traduzir até o `or=`
+  dos links antigos. Os onze textos relatados na quinta rodada agora dizem `tabela`:
+  - a coluna: `config.py`, `ibge/silvicultura_pipeline.py`, `silver_ibge_silvicultura.sql` (num
+    comentário do Jinja, que a compilação descarta) e `test_filter_axes_wiring.py`, que chamava
+    as tabelas do PEVS de "as únicas com `origem`";
+  - o eixo: `cli.py`, `main.jsx` e `dataStore.js`, este com os valores `extrativa | silvicultura`;
+  - o valor: `test_config.py` e `test_silvicultura_pipeline.py` (`origem='silvicultura'`), e
+    `test_webapi_routes.py`, que dava {extrativa, silvicultura, all} como os valores aceitos,
+    quando a rota responde 400 a tudo que não seja `all` ou um id de tabela configurado;
+  - o índice `PLANS/README.md`, que descrevia o plano da silvicultura como um eixo `origem`.
+
+  A varredura desta rodada leu, no contexto, cada ocorrência de `origem` (344 linhas) e de
+  `extrativa` (34) fora do CHANGELOG, e achou mais sete do mesmo tipo, corrigidas junto:
+  - a docstring do plano de expurgo de órfãos (`serving/catalog_lifecycle.py`) dizia que o Gold
+    carrega um discriminador semântico (`measure_kind` / `origem`), e não o id da tabela. Desde a
+    v1.47.0 as cinco tabelas do Gold que o plano expurga carregam `tabela`; o DELETE continua
+    casando só pelo código porque o plano recebe só (banco, código). O aviso fica, com a razão
+    certa, e o parágrafo passa para o inglês;
+  - `csvExport.js`: o comentário do caso sem metade a nomear dizia "banco has no origem column";
+    agora diz que o banco não tem filtro de tabela;
+  - o cabeçalho do teste da citação, em `AppShell.cov.test.jsx`, chamava o eixo de `origem`;
+  - `test_webapi_seam.py`: a mensagem de um `assert` dizia que o COMEX não tem coluna `origem` e
+    que pedi-la quebraria a consulta. Agora diz só o que o teste confere: o ramo do COMEX não
+    pede `tabela`, e a tabela dele é uma só, a constante `ncm`;
+  - a docstring do módulo de `test_pevs_scope_claims.py` chamava de eixo `origem` o filtro que
+    separa as metades. Agora o chama pelo nome na tela, "Origem da produção", a palavra que o
+    teste exige na descrição do banco, e diz que a coluna é `tabela`;
+  - `test_filter_axes_wiring.py`, duas: a docstring do módulo dizia que `origem` é o predicado
+    de coluna passado aos leitores, e o teste das rotas se chamava `..._parses_origem`. Ele passa
+    a `..._folds_the_filter_axes`, o que de fato confere, e a docstring dele, que dizia "these
+    five" de uma lista que hoje tem nove rotas, ganha a data dos cinco (2026-08-29).
+
+  No mesmo arquivo, uma afirmação vizinha: a docstring do teste inverso dizia que a tabela
+  pré-agregada do COMEX não tem coluna `tabela`, de modo que passá-la ali daria erro no BigQuery.
+  Desde a v1.47.0 ela tem, com o valor constante `ncm`, e um id da SIDRA ali não casaria linha
+  nenhuma, em silêncio. A mesma afirmação está em outros lugares, relatados abaixo.
+
+  Ficam como estão, por serem certos ou história: "Origem da produção", o nome do filtro na tela,
+  e os nomes de variável e de chave do painel que o seguem; o português comum ("de origem
+  animal", "origem não declarada"); o que fala do passado com data ou versão ("then called
+  `origem`", "retired in v1.46.1"); os scripts de uma vez só em `scripts/`, de 2026-08-29; as
+  auditorias datadas; e o plano da silvicultura, que abre avisando que a coluna `origem` não
+  existe mais.
 - **Prova de que os comentários não mudam o build:** a impressão digital do build
   (`scripts/dbt_build_fingerprint.py`, sobre a mesma compilação de produção que o CI faz) foi
   calculada nas quatro rodadas:
@@ -322,6 +367,16 @@ bate linha a linha com a tabela de produção.
   nós idênticos, 11 que diferem só em comentários (os 5 modelos do Gold e os 6 testes) e 2
   acrescentados, os testes novos. Das 30 macros do projeto, 29 são idênticas, e a
   `data_quality_flag` difere só nos comentários.
+
+### Corrigido (o registro de filtros do backend, que só os testes leem)
+- **`webapi/registries.py`: no `FILTER_SCHEMAS`, a dimensão das metades do PEVS passa de `origem`
+  a `tabela`, no id e na coluna, e a dica fica igual à do painel** (`filtersSchema.js`): "Metade
+  da pesquisa, pela tabela SIDRA: t289 extração de floresta nativa · t291 silvicultura
+  (plantada)." O rótulo, "Origem da produção", já era o mesmo. A docstring do módulo chama o
+  registro de dado de referência, e não de controle, e pede que ele acompanhe o painel: nenhum
+  módulo de `src/` o lê, o `filter_schema_for` só é chamado por testes, e a tela segue o
+  `filtersSchema.js`. Nada muda na tela nem no SQL. O `num` "02", repetido no nível de
+  industrialização e na origem, não tem par no painel e fica como está (relatado abaixo).
 
 ### Corrigido (documentação técnica)
 - `ARCHITECTURE.md`:
@@ -433,6 +488,13 @@ bate linha a linha com a tabela de produção.
   acima, 3 são das duas views de série, que só passaram a ter grão declarado na terceira rodada, e
   2 são o `tabela` do Silver do COMEX e do COMTRADE, da quarta. Os testes de unicidade são os das
   duas views de série.
+- pytest, `tests/test_pevs_scope_claims.py` (sexta rodada): o teste que exige o eixo nos dois
+  registros passa a fixar o id `tabela` no backend, como já fazia no painel, e um teste novo
+  compara a dimensão do backend com a do `filtersSchema.js` nos seis campos que as duas têm
+  (`id`, `tier`, `type`, `label`, `column` e `hint`, com a dica de duas linhas juntada como o
+  navegador junta). A docstring que dizia que os produtos da silvicultura se alcançam "pelo eixo
+  origem" diz `tabela`. Contraprova: com o `registries.py` da `498a338a`, os dois testes falham,
+  o novo pelas diferenças de id, coluna e dica.
 
 ### Validação
 - `dbt parse` sem erro, com o mapa de variáveis da produção. A compilação de produção da árvore
@@ -496,11 +558,31 @@ bate linha a linha com a tabela de produção.
   o job do painel foi refeito aqui, numa cópia do commit ligada a um `node_modules` instalado do
   mesmo `package-lock.json`: ESLint limpo, Vitest com cobertura (3.219 testes em 126 arquivos) e
   os 22 testes dos ganchos.
-- `CLAUDE.md`: o diff são só as três linhas das frases, sem CR. Os 11 arquivos de teste que leem
-  o `CLAUDE.md` ou outro markdown passam antes e depois delas: 293, e 1 pulado, que só roda no
-  Linux. As medidas que as frases citam foram refeitas na produção em 19/12 e dão os mesmos
-  números: a view de visibilidade sem linha, e a razão entre as metades do PEVS de 0,293 em 1990,
-  nunca abaixo de 1,117 de 1998 a 2025, e de 7,217 em 2025.
+- `CLAUDE.md`: o diff são só as três linhas das frases, sem CR. Os 11 arquivos de teste
+  escolhidos por citar o `CLAUDE.md` ou varrer markdown, entre eles os 5 que de fato o abrem
+  (medido na sexta rodada), passam antes e depois delas: 293, e 1 pulado, que só roda no Linux
+  (na árvore de antes do merge; com o relatório que o #663 trouxe, 294). As medidas que as
+  frases citam foram refeitas na produção em 19/12 e dão os mesmos números: a view de
+  visibilidade sem linha, e a razão entre as metades do PEVS de 0,293 em 1990, nunca abaixo de
+  1,117 de 1998 a 2025, e de 7,217 em 2025.
+- Sexta rodada: o mesmo tipo de prova nos arquivos que mudam só texto. Os 9 de Python têm o mesmo
+  `ast.dump`: inteiro onde mudou só comentário (`config.py`, `cli.py` e
+  `test_silvicultura_pipeline.py`); sem as docstrings onde mudou docstring
+  (`ibge/silvicultura_pipeline.py`, `catalog_lifecycle.py`, `test_config.py` e
+  `test_webapi_routes.py`); sem as mensagens dos `assert` em `test_webapi_seam.py`; e, em
+  `test_filter_axes_wiring.py`, sem as docstrings e com o teste renomeado de volta. Os 4 de
+  JavaScript têm as mesmas linhas fora dos comentários; no `csvExport.js`, a linha que mudou é a
+  mesma até o comentário do fim. No SQL, o texto fora do comentário do Jinja é o mesmo. Cada
+  checagem acusa uma mutação de controle. No `registries.py` só muda a atribuição do
+  `FILTER_SCHEMAS` e, dentro dela, o id, a coluna e a dica da dimensão das metades; no
+  `test_pevs_scope_claims.py`, só o teste da linha 92, as docstrings do módulo e do teste da
+  dica e as duas funções novas. O pytest inteiro passa: 2.963, e 15 pulados. Quem lê markdown
+  foi medido, não procurado no texto: um gancho de auditoria do Python anotou, durante a suíte
+  inteira, cada `.md` aberto por cada arquivo de teste. São 12 arquivos, e só 6 estavam entre os
+  11 da quinta rodada: dos 11, 5 só citam o nome do arquivo; dos 12, 6 abrem outro markdown pelo
+  nome. Os 5 que abrem o `CLAUDE.md` estavam todos entre os 11. O CHANGELOG real é aberto pelo
+  `test_release.py` e pelo `test_cov_serializers.py`. Os 12 passam (132), e os 11 também (294,
+  e 1 pulado).
 
 ### Custo (BigQuery)
 - **Primeira rodada, 871 MiB:**
@@ -540,8 +622,11 @@ bate linha a linha com a tabela de produção.
     execução (`apply_dev_ttl`) custou 10 MiB;
   - as 3 compilações da impressão digital e o SQLFluff: 0 byte.
 - **Quinta rodada, 20 MiB:** duas consultas de só leitura na produção, 10 MiB cada (o mínimo
-  faturado): a view do gate de visibilidade e, como controle de uma resposta vazia, o catálogo de
-  onde ela sai. Nenhuma compilação; as outras provas leem só arquivos.
+  faturado): a view do gate de visibilidade e, como controle de uma resposta vazia, o
+  `dim_produto_catalog`, que sai do mesmo registro da curadoria. Nenhuma compilação; as outras
+  provas leem só arquivos.
+- **Sexta rodada, 0 MiB:** nenhuma consulta ao BigQuery e nenhuma compilação do dbt; as provas
+  leem só arquivos e objetos do git.
 - Total do PR: 1.795 MiB.
 - **Conferência do coordenador, 280 MiB, fora do total acima:** 10 consultas de só leitura na
   produção, de 18/12 a 19/12 no fuso dos commits. A última, de 19/12, refez para o `CLAUDE.md` a
@@ -582,6 +667,30 @@ bate linha a linha com a tabela de produção.
     COMTRADE;
   - a docstring de `seam_base._codes`, que ainda diz que o coeficiente de exportação pede só
     'pevs', quando ele pede 'pevs' e 'pam'.
+- **Afirmações de que um banco de tabela única não tem a coluna `tabela`.** Desde a v1.47.0 todo
+  Gold de fatos e as seis tabelas pré-agregadas de produção e de comércio a têm (no COMEX, a
+  constante `ncm`). Dizem o contrário: o comentário de `seam.py` sobre o leitor por município
+  ("Só o PEVS tem a coluna"; o PPM também tem duas tabelas); em `tests/test_serving.py`, a
+  docstring e a mensagem do teste dos leitores de produtos (o COMEX "não tem a coluna") e o
+  comentário do teste do `sql.products` (um mart de tabela única "não tem a coluna", e um select
+  fixo "quebraria o banco inteiro"); e dois comentários de fixture em
+  `tests/test_webapi_serializers.py`.
+  Corrigi-las pede responder antes o que o `include_tabela` desligado por padrão protege hoje.
+- **A docstring da checagem `shared-code` do `doctor` lista três consequências de um código
+  repetido entre as tabelas de um banco, e duas deixaram de valer:** a chave de unicidade do Gold
+  inclui `tabela` (`_gold.yml`), e o predicado do gate de visibilidade compara a tabela nos
+  bancos de duas tabelas desde a v1.46.5, na macro e no espelho Python. As consequências de hoje
+  são as dos leitores do primeiro item e o plano de expurgo, que casa pelo código. Cabe no PR
+  desses leitores, que muda de novo o que a checagem protege.
+- **O `num` repetido no `FILTER_SCHEMAS` do backend:** a dimensão do nível de industrialização e
+  a das metades do PEVS têm as duas `num` "02". O painel não tem esse campo, e o registro do
+  backend só é lido por testes.
+- **O campo `column` do registro de filtros do painel quase nunca é uma coluna:** em
+  `filtersSchema.js`, 36 dos 46 nomes não são coluna de modelo nenhum do dbt (são os do
+  protótipo: `ano`, `uf`, `municipio`, `uf_origem`…); no registro do backend, os 16 são. A tela
+  só mostra o campo na prévia de um banco ainda não publicado ("Em breve"), então nada errado
+  chega aos bancos no ar, mas quem o ler como a coluna do Gold se engana. O `tabela` do PEVS,
+  que o teste novo compara, é um dos 10 que são.
 
 ---
 

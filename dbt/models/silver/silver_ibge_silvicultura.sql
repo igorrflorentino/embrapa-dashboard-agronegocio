@@ -3,7 +3,7 @@
     silver_ibge_pevs, which carries the EXTRACTION half (t289, native forest).
 
     Deliberately a mirror rather than a parameterized shared model: the two feed one
-    Gold table (`gold_pevs_production`, discriminated by `origem`) but they read
+    Gold table (`gold_pevs_production`, discriminated by `tabela`) but they read
     different Bronze tables with different product-code columns, and keeping each
     model's incremental contract local is what let PAM and PPM ship without touching
     the live PEVS path. Every note below applies to this model exactly as written for
