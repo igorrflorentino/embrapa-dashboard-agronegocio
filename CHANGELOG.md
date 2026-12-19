@@ -364,6 +364,20 @@ bate linha a linha com a tabela de produção.
 - `docs/adding_a_data_source.md`: a tabela do passo 4 dizia que o `doctor` guarda a paridade entre
   o id de tabela do `dbt_project.yml` e o do `config.py`. O `doctor` não confere id de tabela
   nenhum; agora a tabela diz que os dois valores padrão são mantidos à mão.
+- `CLAUDE.md`, em três frases, com o aval do Igor (19/12):
+  - a do gate de visibilidade dizia que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas
+    do Gold (medido em 30/08). A view está vazia (medido em 18/12 e em 19/12). A frase agora
+    traz as duas medidas, com data, e manda consultar a view em vez de lembrar o que ela guarda,
+    como a descrição da `dim_produto_visibility`;
+  - a das metades do PEVS dava à plantada "~5×" a nativa. Isso vale para 2018 e para 2020 a
+    2022 (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3. A frase agora traz a medida do
+    `ARCHITECTURE.md`: 0,29 vez em 1990, acima da nativa em todo ano desde 1998 e 7,2 vezes em
+    2025 (valor nominal do mesmo ano, medido em 18/12);
+  - a dos deflatores estrangeiros dizia que o `doctor` (`foreign-inflation-codes`) guarda a
+    paridade dos ids entre o `config.py` e o `dbt_project.yml`. A checagem lê só o `config.py`:
+    acusa id vazio, chave do BCE sem o prefixo do fluxo e o fluxo `ICP` aposentado, e não abre o
+    `dbt_project.yml`. A frase agora diz isso, e que um nome ou um valor padrão mudado num
+    arquivo só passa pela checagem, como o comentário do `config.py` já diz neste PR.
 - A razão entre as metades do PEVS e o conteúdo do gate de visibilidade, escritos sem data, viram
   medidas datadas. Em dez textos do código, o "~5×", o "~6x" e o "5:1" entre as metades viram a
   medida de 2025: a plantada valeu 7,2 vezes a nativa (valor nominal, medido em 18/12). Num 11º, o
@@ -482,6 +496,11 @@ bate linha a linha com a tabela de produção.
   o job do painel foi refeito aqui, numa cópia do commit ligada a um `node_modules` instalado do
   mesmo `package-lock.json`: ESLint limpo, Vitest com cobertura (3.219 testes em 126 arquivos) e
   os 22 testes dos ganchos.
+- `CLAUDE.md`: o diff são só as três linhas das frases, sem CR. Os 11 arquivos de teste que leem
+  o `CLAUDE.md` ou outro markdown passam antes e depois delas: 293, e 1 pulado, que só roda no
+  Linux. As medidas que as frases citam foram refeitas na produção em 19/12 e dão os mesmos
+  números: a view de visibilidade sem linha, e a razão entre as metades do PEVS de 0,293 em 1990,
+  nunca abaixo de 1,117 de 1998 a 2025, e de 7,217 em 2025.
 
 ### Custo (BigQuery)
 - **Primeira rodada, 871 MiB:**
@@ -524,6 +543,10 @@ bate linha a linha com a tabela de produção.
   faturado): a view do gate de visibilidade e, como controle de uma resposta vazia, o catálogo de
   onde ela sai. Nenhuma compilação; as outras provas leem só arquivos.
 - Total do PR: 1.795 MiB.
+- **Conferência do coordenador, 280 MiB, fora do total acima:** 10 consultas de só leitura na
+  produção, de 18/12 a 19/12 no fuso dos commits. A última, de 19/12, refez para o `CLAUDE.md` a
+  razão entre as metades do PEVS (10 MiB); a anterior contou as linhas do Gold do PEVS por tabela
+  e a view do gate (20 MiB).
 - **O que os testes novos acrescentam a cada build de produção: 60 MiB.**
   - Os dois testes de unicidade nas views de série custam 30 MiB. O BigQuery cobra no mínimo 10 MiB
     por tabela lida, e a `silver_inflation` lê duas.
@@ -559,14 +582,6 @@ bate linha a linha com a tabela de produção.
     COMTRADE;
   - a docstring de `seam_base._codes`, que ainda diz que o coeficiente de exportação pede só
     'pevs', quando ele pede 'pevs' e 'pam'.
-- O CLAUDE.md, em três pontos. Editá-lo pede o aval do Igor:
-  - ainda diz que 3 códigos do COMEX estão ocultos e filtram 6.688 linhas do Gold (medido em
-    30/08). A view está vazia (medido em 18/12 e em 19/12);
-  - diz que a metade plantada do PEVS vale "~5×" a nativa. Isso vale para 2018 e para 2020 a 2022
-    (de 4,7 a 5,4 vezes); em 2023 e 2024 foi 6,2 e 6,3, e em 2025, 7,2 (medido em 18/12);
-  - diz que o `doctor` (`foreign-inflation-codes`) guarda a paridade dos ids dos deflatores
-    estrangeiros entre o `config.py` e o `dbt_project.yml`. A checagem lê só o `config.py`: acusa
-    id vazio, chave do BCE sem o prefixo do fluxo e o fluxo `ICP` aposentado.
 
 ---
 
