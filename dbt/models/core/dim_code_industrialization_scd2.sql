@@ -6,18 +6,19 @@
     )
 }}
 
--- Researcher-editable per-code industrialization (bruta/processada). This model
--- self-disables via the `enable_curation` flag in the config above, so a prod build must
--- pass `--vars 'enable_curation: true'` to materialize it (and thus the value-added analysis
--- + the industrialization editor's reads). The SAME var gates dim_flow_market_scd2 (the
+-- Researcher-editable per-produto industrialization (an 8-level scale, Commodity Pura →
+-- Manufaturado Especializado). This model is gated by the `enable_curation` var in the
+-- config above, which dbt_project.yml sets to true, so it builds unless a run turns it off
+-- (and with it the value-added analysis + the industrialization editor's reads). The SAME
+-- var gates dim_flow_market_scd2 (the
 -- (customs procedure × flow) market-nature) — both derived attributes are edit-driven again.
 
 -- ────────────────────────────────────────────────────────────────────────────
 -- dim_code_industrialization_scd2 — Type-2 SCD over the researchers' append-only
--- per-CODE industrialization log. Classifies each raw Gold CODE (NCM / PEVS
--- product / HS6) on an open-vocabulary 8-level ordinal scale from a raw commodity
--- (Commodity Pura) to a specialized manufactured good (Manufaturado Especializado)
--- — the level the value-added analysis needs to split COMEX exports.
+-- per-produto industrialization log. Classifies a raw Gold CODE (the SIDRA product of
+-- PEVS, PAM or PPM / NCM / HS6) on an open-vocabulary 8-level ordinal scale from a raw
+-- commodity (Commodity Pura) to a specialized manufactured good (Manufaturado
+-- Especializado) — the level the value-added analysis needs to split COMEX exports.
 --
 -- Each "Aplicar" in the Curadoria panel appends ONE immutable row to
 -- research_inputs.code_industrialization_log (written by the Python data-access
@@ -29,12 +30,13 @@
 --
 -- Materialized as a VIEW on purpose: the log is small, and a view means a fresh
 -- INSERT from the curation panel is visible to the UI immediately, with no dbt
--- rebuild. The dashboard LEFT JOINs the Gold code universe (DISTINCT codes) to
--- this live dim on (source, code, tabela) filtered to is_current — an unclassified code
--- surfaces as "a classificar" (the dynamic worklist).
+-- rebuild. The dashboard reads the is_current rows by (source, code)
+-- (serving/sql.current_code_industrialization) and matches them to the Gold code
+-- universe — an unclassified code surfaces as "a classificar" (the dynamic worklist).
+-- That reader matches on the pair, not on the whole (source, code, tabela).
 --
--- Grain: one row per (source, code, tabela, version). A tabela entra na chave
--- porque PEVS e PPM unem duas tabelas SIDRA sob um token de fonte só.
+-- Grain: one row per (source, code, tabela, version). `tabela` is in the key
+-- because PEVS and PPM each join two SIDRA tables under one source token.
 -- ────────────────────────────────────────────────────────────────────────────
 
 with log as (
@@ -47,12 +49,12 @@ with log as (
         edited_by,
         edited_at,
         change_id,
-        -- Parte da identidade do produto (banco/source + TABELA + código): PPM e PEVS
-        -- unem duas tabelas SIDRA sob um token só. Precisa vir até aqui porque a window
-        -- de versionamento particiona por ela.
-        -- Padrão do banco quando o log histórico não traz tabela (comex/comtrade/pam
-        -- nasceram sem ela). ÚNICO ponto do projeto que trata a ausência; daqui para
-        -- baixo o trio é NÃO-NULO em todas as camadas.
+        -- Part of the produto identity (banco/source + TABELA + code): PPM and PEVS
+        -- each join two SIDRA tables under one token. It has to reach this point
+        -- because the versioning window partitions by it.
+        -- The banco's default when the historical log carries no table (comex/comtrade/pam
+        -- were born without one). The ONLY place in the project that handles the absence;
+        -- from here down the trio is NOT NULL in every layer.
         {{ tabela_com_padrao('tabela', 'source') }} as tabela
     from {{ source('research_inputs', 'code_industrialization_log') }}
 
@@ -80,7 +82,7 @@ versioned as (
 select
     source,
     code,
-    -- Ver dim_produto_catalog: parte da identidade do produto.
+    -- See dim_produto_catalog: part of the produto identity.
     tabela,
     version,
     industrialization_level,

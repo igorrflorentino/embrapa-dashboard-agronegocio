@@ -164,7 +164,7 @@ embrapa-dashboard-commodities/
 │   │   │   ├── gold_ppm_production.sql   # Gold IBGE PPM (form: production; herd stock + animal flow)
 │   │   │   ├── gold_comex_flows.sql      # Gold COMEX (form: flows, Brazil)
 │   │   │   ├── gold_comtrade_flows.sql   # Gold COMTRADE (form: flows, global bilateral)
-│   │   │   ├── gold_produto_agrupamento.sql  # Cross-source bridge (source,code)→agrupamento_id
+│   │   │   ├── gold_produto_agrupamento.sql  # Cross-source bridge (source,code,tabela)→agrupamento_id
 │   │   │   └── gold_source_metadata.sql  # Per-source provenance (view; dataStore.meta seam)
 │   │   │                                 # New sources: gold_<source>_<form>
 │   │   ├── core/                     # ⭐ Conformed dimensions (Pushdown Computing)
@@ -350,13 +350,13 @@ as a per-run stamped object (append-only trail).
 
 ### 3. Gold (dbt, `materialized=table`)
 
-- IBGE PEVS table: `gold_pevs_production` — one row per `(reference_year, state_acronym, city_name, product_code)`. **Multi-table** source, like PPM: PEVS is ONE survey with two halves — extração vegetal (SIDRA t289, native forest) and silvicultura (t291, planted forest) — so `silver_ibge_pevs` and `silver_ibge_silvicultura` are unioned here and told apart by **`origem`** (`extrativa` | `silvicultura`). The halves differ ~6× in value, so `origem` is a first-class server-side filter axis all the way to the chip, the ABNT citation and the CSV; a total that mixed them silently would be a wrong number wearing a right label.
-  The uniqueness test above deliberately does **not** include `origem`: the two SIDRA tables use disjoint product codes today (3403–3450 vs 3455–3457), and if IBGE ever reused one across the halves the test fails loudly on the next build — which is the signal that `origem` has to join the key. Spec: `PLANS/silvicultura_source.md`.
+- IBGE PEVS table: `gold_pevs_production` — one row per `(reference_year, state_acronym, city_code, product_code, tabela)`. **Multi-table** source, like PPM: PEVS is ONE survey with two halves — extração vegetal (SIDRA t289, native forest) and silvicultura (t291, planted forest) — so `silver_ibge_pevs` and `silver_ibge_silvicultura` are unioned here and told apart by **`tabela`**, the SIDRA table id itself (`289` | `291`; the prose `origem` column it replaced was retired in v1.46.1). The halves are far apart in value, and the gap moves: silvicultura was 0.29× extração in 1990, has been above it every year since 1998, and was 7.2× in 2025, the latest year (nominal value of the same year, `serving_pevs_annual`, measured 2026-12-18). So `tabela` is a first-class server-side filter axis all the way to the chip, the ABNT citation and the CSV; a total that mixed them silently would be a wrong number wearing a right label.
+  Since v1.47.0 `tabela` is part of the produto's identity `(banco, tabela, código)` — in the uniqueness test above and in the cross-source bridge's join — so the halves stay apart even if IBGE ever reused a product code across them (today the codes are disjoint: 3403–3450 vs 3455–3457). Spec: `PLANS/silvicultura_source.md`.
 - IBGE PAM table: `gold_pam_production` — annual crop production (SIDRA table 5457), same `production` form and monetary conventions as PEVS, plus the área plantada/colhida and rendimento médio measures that back the *Produtividade* (área × rendimento) view.
-- IBGE PPM table: `gold_ppm_production` — annual livestock (SIDRA tables 3939 herd + 74 animal production), same `production` form and monetary conventions as PEVS. **Multi-table** source: `silver_ibge_ppm` unions the two SIDRA tables, tagging each row `measure_kind` (`stock` = herd headcount in Cabeças, no value; `flow` = animal production with value). No área/rendimento (livestock) → no *Produtividade* view. Multiple unit families coexist (Cabeças/contagem, Mil litros/volume, Mil dúzias/contagem, Quilogramas/massa) — `family` stays in the serving grain so quantities are never summed across families.
-- MDIC COMEX table: `gold_comex_flows` — one row per `(flow, reference_year, reference_month, ncm_code, country_code, state_acronym, transport_route_code)` (the transport route `via` is part of the grain; `via_name` via the `comex_via` seed). The currency conventions are applied over `VL_FOB` (US$): `val_yearfx_*` at the registration month's FX, and the BRL-routed `val_real_{ipca,igpm,igpdi}_*` converting US$→BRL at the month's FX, deflating by the BCB chain and reconverting at the current FX (**monthly** deflation, not annual, because the grain is monthly). `val_real_cpi_usd` skips every FX step — the source value already IS dollars — which is why it is the one real column here with no pre-1994 gap.
-- UN Comtrade table: `gold_comtrade_flows` — **global** bilateral trade, one row per `(flow, reference_year, reporter_code, partner_code, cmd_code)`. Same conventions over `primaryValue` (US$), but **annual** deflation (year-average FX, yearly-MEAN inflation index — like PEVS) because the grain is annual. Bilateral geography: `reporter` + `partner` (both M49 → name/ISO3). No double-counting (World dropped in Silver), so `SUM` over partners is the true bilateral total.
-- **Cross-source dimension** (an exception to "one table per source"): `gold_produto_agrupamento` — `(source, code) → agrupamento_id`, resolved from the editable Curadoria catalog (`research_inputs.produto_catalog_log` → `core/dim_produto_catalog`; the prefix-based links that used to live in the now-retired `commodity_crosswalk` seed) against the Gold tables' real codes. Links the same commodity across PEVS/COMEX/COMTRADE for cross analyses.
+- IBGE PPM table: `gold_ppm_production` — annual livestock (SIDRA tables 3939 herd + 74 animal production), same `production` form and monetary conventions as PEVS. **Multi-table** source: `silver_ibge_ppm` unions the two SIDRA tables, tagging each row with its `tabela` (`3939` | `74`, part of the produto's identity like in PEVS) and `measure_kind` (`stock` = herd headcount in Cabeças, no value; `flow` = animal production with value). No área/rendimento (livestock) → no *Produtividade* view. Multiple unit families coexist (Cabeças/contagem, Mil litros/volume, Mil dúzias/contagem, Quilogramas/massa) — `family` stays in the serving grain so quantities are never summed across families.
+- MDIC COMEX table: `gold_comex_flows` — one row per `(flow, reference_year, reference_month, ncm_code, tabela, country_code, state_acronym, transport_route_code)` (`tabela` is the constant `ncm`, carried so the produto identity `(banco, tabela, código)` has one shape in every banco; the transport route `via` is part of the grain; `via_name` via the `comex_via` seed). The currency conventions are applied over `VL_FOB` (US$): `val_yearfx_*` at the registration month's FX, and the BRL-routed `val_real_{ipca,igpm,igpdi}_*` converting US$→BRL at the month's FX, deflating by the BCB chain and reconverting at the current FX (**monthly** deflation, not annual, because the grain is monthly). `val_real_cpi_usd` skips every FX step — the source value already IS dollars — which is why it is the one real column here with no pre-1994 gap.
+- UN Comtrade table: `gold_comtrade_flows` — **global** bilateral trade, one row per `(flow, customs_code, reference_year, reporter_code, partner_code, cmd_code, tabela)` (totals-only since v1.13.0: `customs_code` is always `C00` and `flow` is `export` or `import`; `tabela` is the constant `hs`). Same conventions over `primaryValue` (US$), but **annual** deflation (year-average FX, yearly-MEAN inflation index — like PEVS) because the grain is annual. Bilateral geography: `reporter` + `partner` (both M49 → name/ISO3). No double-counting (World dropped in Silver), so `SUM` over partners is the true bilateral total.
+- **Cross-source dimension** (an exception to "one table per source"): `gold_produto_agrupamento` — `(source, code, tabela) → agrupamento_id`, one row per produto of the five Gold fact tables (PEVS, PAM, PPM, COMEX, COMTRADE), resolved from the editable Curadoria catalog (`research_inputs.produto_catalog_log` → `core/dim_produto_catalog`; the prefix-based links that used to live in the now-retired `commodity_crosswalk` seed) by an exact join on the whole trio against the produtos that actually appear in Gold. Links the same produto across the bancos for cross analyses; a consumer joins on the trio, never on the pair `(source, code)`.
 - **Per-source metadata** (view): `gold_source_metadata` — one row per source with provenance derived from Gold (table, cadence, coverage, counters, `last_refresh`). Feeds the frontend's `dataStore.meta(id)` seam; `maturity`/`visible` are runtime config (see [docs/frontend_data_contract.md](docs/frontend_data_contract.md)).
 - **Gold is per-source, ONE comprehensive table per source.** Naming: `gold_<source>_<form>`, where `<form>` is the semantic grain — `production` (measurement of productive output, no origin→destination; PEVS, PAM, PPM) or `flows` (origin→destination flow; the trade databases: COMEX, COMTRADE, NFe). Each source has its own lineage consuming the same deflation/FX Silver tables. Gold is the **comprehensive analytical grain** per source; ad-hoc aggregations (Looker, exploration) come from it via `GROUP BY` at query time. **To enable the dashboard's Pushdown Computing without blowing up cost and latency on BigQuery**, a **`serving/`** layer materializes pre-aggregated marts at the exact chart grains (see [§ Serving Layer](#serving-layer--pushdown-computing-webapi-dashboard)) — it **derives** from Gold, it does not replace it. Incompatible grains (monthly × country × HS code for COMEX, event × UF for NFe) also justify separate lineages — see [docs/adding_a_data_source.md](docs/adding_a_data_source.md).
 - Monetary conventions (applicable to any monetary Gold table). They are **not** a `correction × currency` product: an index measures one economy's prices, so it can only correct that economy's money.
@@ -411,12 +411,12 @@ materialized pre-aggregation, partitioned by year and clustered by the filters.
 
 | Mart (`serving`) | Grain | Feeds |
 |---|---|---|
-| `serving_pevs_annual` | year × UF × produto × família × `absent_measures` | overviewTS · productTS · ufData (PEVS) |
-| `serving_pam_annual` | year × UF × produto × família × `absent_measures` | overview · produtividade (área × rendimento) (PAM) |
-| `serving_ppm_annual` | year × UF × produto × família × `absent_measures` (measure_kind stock\|flow) | overview · Rebanho (PPM herd + animal production) |
-| `serving_comex_annual` | year × flow × NCM × UF × country × `absent_measures` | overview · produto · UF · partner · flow (COMEX) |
-| `serving_comex_seasonality` | year × month × flow × NCM × UF × `absent_measures` | monthlyData / sazonalidade (dual-metric value\|weight) |
-| `serving_comtrade_annual` | year × flow × cmd × reporter × partner × `absent_measures` | partner · flow · market-share (COMTRADE) |
+| `serving_pevs_annual` | year × UF × produto × `tabela` × família × `absent_measures` | overviewTS · productTS · ufData (PEVS) |
+| `serving_pam_annual` | year × UF × produto × `tabela` × família × `absent_measures` | overview · produtividade (área × rendimento) (PAM) |
+| `serving_ppm_annual` | year × UF × produto × `tabela` × família × `absent_measures` (measure_kind stock\|flow) | overview · Rebanho (PPM herd + animal production) |
+| `serving_comex_annual` | year × flow × NCM × `tabela` × UF × country × família × `absent_measures` | overview · produto · UF · partner · flow (COMEX) |
+| `serving_comex_seasonality` | year × month × flow × NCM × `tabela` × UF × `absent_measures` | monthlyData / sazonalidade (dual-metric value\|weight) |
+| `serving_comtrade_annual` | year × flow × `customs_code` × cmd × `tabela` × reporter × partner × `absent_measures` | partner · flow · market-share (COMTRADE) |
 | `serving_quality_by_source` | source × data_quality_flag | quality donut |
 | `serving_quality_history` | build × source × data_quality_flag | not read by the BFF — append-only history the `doctor` `quality-drift` check compares builds against (`full_refresh=false`) |
 
@@ -539,12 +539,17 @@ log in `research_inputs` (written by `serving.attribute_engineering`, never by d
 
 - **Per-CODE industrialization** (`record_code_industrialization` →
   `research_inputs.code_industrialization_log`) — the primary grain. Each
-  "Aplicar" classifies one Gold code (NCM / PEVS product / HS6) as
-  `bruta | processada | misturado`; the value-added analysis splits COMEX exports
-  by the current level.
+  "Aplicar" classifies one produto of any of the five bancos, identified by
+  `(banco, tabela, código)` (a SIDRA product, an NCM or an HS6), on the 8-level ordinal
+  scale the editor offers (`window.ENRICH_LEVELS`: Commodity Pura → Manufaturado
+  Especializado; the column itself is open-vocabulary); the value-added analysis splits
+  COMEX exports by the current level.
 - **(Customs procedure × flow) → market nature** (`record_flow_market` →
   `research_inputs.flow_market_log`) — classifies a (customs_code, flow_code) pair
-  as `consumo | processamento`; backs the market-nature analysis.
+  as `consumo | processamento`. The market-nature analysis it was built for is FROZEN
+  (#168/#169) and data-blocked: since v1.13.0 the COMTRADE serving table keeps only C00 and
+  the two direction totals, so none of the 25 current classifications (regimes C01–C09 and
+  C12–C15, measured 2026-12-18) can reach it.
 
 Each write follows the same pattern:
 
@@ -555,12 +560,12 @@ Each write follows the same pattern:
    Then the relevant classification cache is invalidated. The log tables are
    **auto-created** on first write (the house pattern).
 2. **History (SCD Type 2).** The `dim_code_industrialization_scd2` view
-   (`dbt/models/core/`) derives, per `(source, code)`, `valid_from` / `valid_to` /
+   (`dbt/models/core/`) derives, per `(source, code, tabela)`, `valid_from` / `valid_to` /
    `is_current` via `lead(edited_at)` over the log. It is a **view**, not a table:
    a new `INSERT` appears to the UI **immediately**, with no dbt rebuild. It is
-   gated by `--vars 'enable_curation: true'` (enable it once the log exists, so the
-   default build stays green until then). (The flow-market log is read directly by
-   the BFF — `fetch_current_flow_market` — with no SCD2 view.)
+   gated by `var('enable_curation')`, which `dbt_project.yml` sets to `true` (the log
+   table must exist before a build). The flow-market log has its own SCD2 view,
+   `dim_flow_market_scd2`, which the BFF reads through `fetch_current_flow_market`.
 3. **Read (UI).** The dashboard reads the **live** current classification through
    the short-TTL cached gateway readers, filtering `is_current` for "now" (or a
    point-in-time `valid_from <= as_of < valid_to` reconstruction for traceability).

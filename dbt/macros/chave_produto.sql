@@ -1,15 +1,18 @@
 {#-
-  A identidade de um produto na curadoria: BANCO + TABELA + CÓDIGO.
+  A produto's identity in the curation: BANCO + TABELA + CÓDIGO.
 
-  PEVS e PPM unem DUAS tabelas SIDRA sob um token de banco só (extração t289 ×
-  silvicultura t291; rebanho 3939 × produção animal 74), então banco+código não distingue
-  as metades. Nos bancos de uma tabela (comex, comtrade, pam) a coluna não carrega
-  informação e o `ifnull` a colapsa na sentinela — para eles a chave nova é equivalente à
-  antiga, o que manteve a migração neutra.
+  PEVS and PPM union TWO SIDRA tables under a single banco token (extração t289 ×
+  silvicultura t291; rebanho 3939 × produção animal 74), so banco+código does not tell the
+  halves apart. In the single-table bancos (comex, comtrade, pam) the column carries no
+  information: their log rows store NULL, which this key reads either as the sentinel
+  (the `ifnull`) or, where tabela_com_padrao ran first, as the banco's own table — a
+  constant either way, so for them the new key is equivalent to the old one, which kept
+  the migration neutral.
 
-  Espelha `serving.sql.CHAVE_*` do lado Python. Os dois lados precisam concordar: o Python
-  escreve e lê os logs, o dbt materializa as dims que a UI e o Gold consomem. Uma chave que
-  muda de um lado e não do outro é a forma exata do defeito que este projeto já teve.
+  Mirrors `serving.sql.CHAVE_*` on the Python side. The two sides must agree: Python
+  writes and reads the logs, dbt materializes the dims the UI and Gold consume. A key that
+  changes on one side and not the other is the exact shape of the defect this project has
+  had.
 -#}
 {% macro chave_produto(codigo='codigo_produto', banco='banco', tabela='tabela') %}
 {{ codigo }}, {{ banco }}, ifnull({{ tabela }}, '-')

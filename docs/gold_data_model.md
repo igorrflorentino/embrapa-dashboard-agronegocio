@@ -5,8 +5,8 @@ both Looker Studio and the React dashboard) plus the conformed dimensions that
 join to it. Use this to answer "what tables are there and how do I join them?"
 without reading every `dbt/models/gold/*.sql`.
 
-Grains and columns below are the authoritative ones from `dbt/models/gold/_gold.yml`
-and `dbt/models/core/_core.yml`; the diagram shows **key columns + a representative
+Grains and columns below are the authoritative ones from `dbt/models/gold/_gold.yml`,
+`dbt/models/core/_core.yml` and (for the marts) `dbt/models/serving/_serving.yml`; the diagram shows **key columns + a representative
 few**, not every column (each fact carries the full
 `val_yearfx_{brl,usd,eur}` nominal + `val_real_{ipca,igpm,igpdi}_{brl,usd,eur}` +
 `val_real_cpi_usd` / `val_real_hicp_eur` deflated value matrix — see
@@ -28,13 +28,13 @@ erDiagram
     dim_geo_municipio        ||--o{ gold_pevs_production : "city_code (sub-UF geo cube)"
     dim_geo_municipio        ||--o{ gold_pam_production  : "city_code (sub-UF geo cube)"
     dim_geo_municipio        ||--o{ gold_ppm_production  : "city_code (sub-UF geo cube)"
-    dim_code_industrialization_scd2  |o--o| gold_produto_agrupamento : "(source, code, tabela) · is_current (gated)"
+    dim_code_industrialization_scd2  |o--o| gold_produto_agrupamento : "code · tabela · source (banco id here, token there) · is_current (gated)"
 
     gold_pevs_production {
         int      reference_year     PK
         string   state_acronym      PK "→ dim_geo_br"
         string   city_code          PK "IBGE 7-digit municipality"
-        string   product_code       PK "→ crosswalk.code"
+        string   product_code       PK "→ gold_produto_agrupamento.code"
         string   tabela             PK "SIDRA table: 289 extração / 291 silvicultura"
         date     reference_date         "Dec 31 of year"
         string   family                 "massa / volume / … — never SUM qty_base across families"
@@ -48,7 +48,7 @@ erDiagram
         int      reference_year     PK
         string   state_acronym      PK "→ dim_geo_br"
         string   city_code          PK "IBGE 7-digit municipality"
-        string   product_code       PK "→ crosswalk.code"
+        string   product_code       PK "→ gold_produto_agrupamento.code"
         string   tabela             PK "SIDRA table 5457 (single-table banco)"
         date     reference_date         "Dec 31 of year"
         string   family                 "massa / volume / … — never SUM qty_base across families"
@@ -66,7 +66,7 @@ erDiagram
         int      reference_year     PK
         string   state_acronym      PK "→ dim_geo_br"
         string   city_code          PK "IBGE 7-digit municipality"
-        string   product_code       PK "→ crosswalk.code"
+        string   product_code       PK "→ gold_produto_agrupamento.code"
         string   tabela             PK "SIDRA table: 3939 rebanho / 74 produção animal"
         string   measure_kind           "stock (herd heads, no value) / flow (animal production)"
         string   family                 "contagem for herds; volume/massa/… for products — never SUM across"
@@ -80,10 +80,10 @@ erDiagram
         string   flow               PK "export / import"
         int      reference_year     PK
         int      reference_month    PK
-        string   ncm_code           PK "8-digit NCM → crosswalk.code"
+        string   ncm_code           PK "8-digit NCM → gold_produto_agrupamento.code"
         string   tabela             PK "project-chosen table id ncm (single-table banco)"
         string   country_code       PK "MDIC CO_PAIS"
-        string   state_acronym      PK "UF of NCM → dim_geo_br (may be EX/ND/ZN)"
+        string   state_acronym      PK "UF of NCM → dim_geo_br; ND / ZN / MN / RE match no UF (NULL name and region; 2026-12-18)"
         string   transport_route_code PK "CO_VIA (the `via` filter)"
         string   country_iso_a3         "for choropleths"
         string   family                 "plus qty_base per the statistical unit"
@@ -97,7 +97,7 @@ erDiagram
         int      reference_year     PK
         string   reporter_code      PK "M49 (origin for exports)"
         string   partner_code       PK "M49 — never '0' (World dropped in Silver)"
-        string   cmd_code           PK "HS6 → crosswalk.code"
+        string   cmd_code           PK "HS6 → gold_produto_agrupamento.code"
         string   tabela             PK "project-chosen table id hs (single-table banco)"
         string   customs_code       PK "customs procedure; C00 = totals (the only base ingested)"
         string   reporter_iso_a3
@@ -111,7 +111,7 @@ erDiagram
     }
     gold_produto_agrupamento {
         string   source             PK "pevs / pam / ppm / comex / comtrade"
-        string   code               PK "PEVS code / NCM8 / HS6"
+        string   code               PK "SIDRA product code (pevs / pam / ppm) / NCM8 / HS6"
         string   tabela             PK "289/291 · 3939/74 · 5457 · ncm · hs"
         string   agrupamento_id           "stable slug (castanha_do_para, …)"
         string   agrupamento_nome
@@ -132,11 +132,12 @@ erDiagram
         string   imediata_code          "2017 division: região imediata"
     }
     dim_code_industrialization_scd2 {
-        string   source             PK
-        string   code               PK
-        string   industrialization_level "bruta / processada / misturado"
-        int      version
-        bool     is_current
+        string   source             PK "banco id: ibge_pevs / ibge_pam / ibge_ppm / mdic_comex / un_comtrade"
+        string   code               PK "SIDRA product code / NCM8 / HS6"
+        string   tabela             PK "289/291 · 5457 · 3939/74 · ncm · hs"
+        string   industrialization_level "8-level ordinal scale: Commodity Pura → Manufaturado Especializado"
+        int      version                "1-based edit sequence within the key"
+        bool     is_current             "the key is unique where is_current"
     }
     gold_source_metadata {
         string   source             PK "ibge_pevs / ibge_pam / ibge_ppm / mdic_comex / un_comtrade"
@@ -173,8 +174,10 @@ erDiagram
   "does this banco have a table". See `docs/audits/chave_produto_audit_2026-08-30.md`.
 - **Brazilian geography** → join `state_acronym` to `dim_geo_br` for
   `state_name` / `region` / `region_abbrev`. (COMTRADE is country↔country — no UF.)
-- **Curated industrialization level** (bruta/processada) → `dim_code_industrialization_scd2`
-  on `(source, code)` filtered to `is_current`. A VIEW **gated** by the var
+- **Curated industrialization level** (an 8-level ordinal scale, Commodity Pura →
+  Manufaturado Especializado) → `dim_code_industrialization_scd2` on `(source, code, tabela)`
+  filtered to `is_current`. Its `source` is the **banco id** (`ibge_pevs`, …, `un_comtrade`),
+  not the short token of `gold_produto_agrupamento`. A VIEW **gated** by the var
   `enable_curation` — `true` in `dbt_project.yml` since the curation went live, so every
   build has it; a fresh project without the curation log sets it `false` (LEFT JOIN so
   rows survive without a classification).
@@ -186,20 +189,22 @@ erDiagram
 ```mermaid
 flowchart LR
     subgraph sources["External sources"]
-        ibge["IBGE PEVS (SIDRA)"]
+        ibge["IBGE PEVS (SIDRA t289 + t291)"]
         pam["IBGE PAM (SIDRA)"]
+        ppm["IBGE PPM (SIDRA)"]
         bcb["BCB SGS (FX + inflation)"]
+        foreign["BLS CPI-U · ECB HICP"]
         comex["MDIC Comex Stat"]
         comtrade["UN Comtrade"]
     end
     sources -->|"embrapa ingest (Python)"| bronze["Bronze<br/>append-only, all-STRING"]
     bronze -->|"dbt (dedup on natural key)"| silver["Silver<br/>typed, conformed"]
-    silver -->|"dbt (1 table per source)"| gold["Gold<br/>gold_*_production / _flows<br/>+ crosswalk + source_metadata"]
-    core["core/ dims<br/>dim_date · dim_geo_br · SCD2"] --> gold
+    silver -->|"dbt (1 table per source)"| gold["Gold<br/>gold_*_production / _flows<br/>+ gold_produto_agrupamento + source_metadata"]
+    core["core/ dims<br/>dim_date · dim_geo_br · dim_geo_municipio<br/>dim_produto_catalog · dim_produto_visibility · SCD2 views"] --> gold
     gold -->|"pre-aggregated marts"| serving["Serving marts<br/>serving_*"]
     serving --> react["React SPA + Flask BFF<br/>(Pushdown Computing)"]
     gold --> looker["Looker Studio<br/>(direct on Gold)"]
-    research["research_inputs<br/>curation logs (append-only)"] -->|"SCD2 view"| core
+    research["research_inputs<br/>curation logs (append-only)"] -->|"dims + SCD2 views"| core
 ```
 
 ## Serving marts (Pushdown Computing)
@@ -209,12 +214,12 @@ dashboard scans MB not GB. They derive **from** Gold, they don't replace it.
 
 | Mart | Grain | From | Backs |
 |------|-------|------|-------|
-| `serving_pevs_annual` | year × UF × product × family × `absent_measures` | `gold_pevs_production` (municipality dropped) | overviewTS / productTS / ufData |
-| `serving_pam_annual` | year × UF × product × family × `absent_measures` | `gold_pam_production` (municipality dropped) | overviewTS / productTS / ufData |
-| `serving_ppm_annual` | year × UF × product × family × `absent_measures` | `gold_ppm_production` (municipality dropped; carries `measure_kind`) | overviewTS / productTS / ufData |
-| `serving_comex_annual` | year × flow × NCM × UF × country × `absent_measures` | `gold_comex_flows` (month + via dropped) | overview / product / uf / partner / flow |
-| `serving_comex_seasonality` | year × **month** × flow × NCM × UF × `absent_measures` | `gold_comex_flows` (joins `dim_date`; country + via dropped) | seasonality (the only mart keeping month) |
-| `serving_comtrade_annual` | year × flow × cmd × reporter × partner × `absent_measures` | `gold_comtrade_flows` (column-pruned) | partner / flow / market-share |
+| `serving_pevs_annual` | year × UF × product × `tabela` × family × `absent_measures` | `gold_pevs_production` (municipality dropped) | overviewTS / productTS / ufData |
+| `serving_pam_annual` | year × UF × product × `tabela` × family × `absent_measures` | `gold_pam_production` (municipality dropped) | overviewTS / productTS / ufData |
+| `serving_ppm_annual` | year × UF × product × `tabela` × family × `absent_measures` | `gold_ppm_production` (municipality dropped; carries `measure_kind`) | overviewTS / productTS / ufData |
+| `serving_comex_annual` | year × flow × NCM × `tabela` × UF × country × family × `absent_measures` | `gold_comex_flows` (month + via dropped) | overview / product / uf / partner / flow |
+| `serving_comex_seasonality` | year × **month** × flow × NCM × `tabela` × UF × `absent_measures` | `gold_comex_flows` (joins `dim_date`; country + via dropped) | seasonality (the only mart keeping month) |
+| `serving_comtrade_annual` | year × flow × `customs_code` × cmd × `tabela` × reporter × partner × `absent_measures` | `gold_comtrade_flows` (column-pruned) | partner / flow / market-share |
 | `serving_quality_by_source` | source × data_quality_flag (+ share) | all five Gold facts | quality donut |
 | `serving_quality_history` | build × source × data_quality_flag | `serving_quality_by_source`, appended each build | `embrapa doctor` quality-drift (not the BFF) |
 

@@ -1,15 +1,18 @@
 {#-
-  Os bancos que unem DUAS tabelas SIDRA sob um token só — pelo TOKEN CURTO, que é o
-  vocabulário do gate de visibilidade e das dims (pevs | pam | ppm | comex | comtrade).
+  The bancos that union TWO SIDRA tables under one token — by the SHORT token, the
+  vocabulary of the visibility gate and of the dims (pevs | pam | ppm | comex | comtrade).
 
   PEVS: extração t289 × silvicultura t291. PPM: rebanho 3939 × produção animal 74.
-  Nos demais a coluna `tabela` não existe no Gold, então nenhum predicado pode
-  referenciá-la — é isto que esta lista decide.
+  The other bancos carry `tabela` in Gold too since v1.47.0, but as a constant (pam 5457,
+  comex ncm, comtrade hs) that tells no two produtos apart. Only in these two can one code
+  name a produto in each table, so only here does hidden_code_predicate match the table:
+  that is what this list decides.
 
-  Espelha `serving.curation._BANCOS_MULTI_TABELA` do lado Python, e
-  `test_bancos_multi_tabela_macro_matches_python` guarda os dois em sincronia. Uma lista
-  que muda de um lado e não do outro é a forma exata do defeito que este projeto já teve
-  (ver `chave_produto`, que documenta a mesma armadilha).
+  Mirrors `serving.curation._BANCOS_MULTI_TABELA` on the Python side, and
+  `test_the_multi_table_banco_list_agrees_between_dbt_and_python` (tests/test_serving.py)
+  keeps the two in sync. A list that changes on one side and not the other is the exact
+  shape of the defect this project has had (see `chave_produto`, which documents the same
+  trap).
 -#}
 {% macro bancos_multi_tabela() %}
     {{ return(['pevs', 'ppm']) }}

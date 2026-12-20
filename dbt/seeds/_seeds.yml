@@ -386,21 +386,22 @@ seeds:
           - accepted_values:
               arguments:
                 values: ["N", "NE", "CO", "SE", "S"]
-      # ⚠ Os dois PARES de códigos sub-UF têm naturezas opostas, e só um é acionável.
+      # ⚠ The two PAIRS of sub-UF codes are opposite in nature, and only one is actionable.
       #
-      # `meso_code` / `micro_code` são a divisão CONGELADA de 1990, que o IBGE substituiu
-      # em 2017 pelas regiões intermediária/imediata (a descrição acima registra que as
-      # duas NÃO se aninham). Um município criado depois disso nunca recebe meso/micro, e
-      # nenhum refresh do seed preenche. **Sem `not_null` de propósito, desde a v1.46.9**:
-      # eles avisavam para sempre sobre 5101837 · Boa Esperança do Norte (MT) — que tem
-      # `intermediaria_code=5103` e `imediata_code=510008` e portanto É plenamente
-      # filtrável —, e ruído permanente tratado como pendência treina a ignorar avisos.
-      # O que importa não é ter ESTE par, é ser filtrável em ALGUM nível, e isso quem
-      # guarda é `assert_municipio_filterable_at_some_sub_uf_level`.
+      # `meso_code` / `micro_code` are the FROZEN 1990 division, which IBGE replaced in
+      # 2017 with the regiões intermediárias/imediatas (the description above records that
+      # the two do NOT nest). A município created after that never gets a meso/micro, and
+      # no seed refresh fills them in. **No `not_null` on purpose, since v1.46.9**: they
+      # warned forever about 5101837 · Boa Esperança do Norte (MT), which has
+      # `intermediaria_code=5103` and `imediata_code=510008` and so IS fully filterable,
+      # and permanent noise treated as a pending item trains people to ignore warnings.
+      # What matters is not having THIS pair but being filterable at SOME level, and that
+      # is what `assert_municipio_filterable_at_some_sub_uf_level` guards.
       #
-      # `intermediaria_code` / `imediata_code` são a divisão VIVA e continuam com
-      # `not_null` (warn): um nulo aqui é acionável de verdade — a divisão corrente
-      # deveria cobrir todo município. Nenhum dispara hoje.
+      # `intermediaria_code` / `imediata_code` are the LIVE division and keep `not_null`
+      # (warn): a null here is truly actionable, since the current division should cover
+      # every município. Neither fires: no row of the CSV leaves either one empty
+      # (checked 2026-12-19).
       - name: intermediaria_code
         tests:
           - not_null:

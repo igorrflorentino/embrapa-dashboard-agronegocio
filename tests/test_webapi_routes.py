@@ -254,7 +254,7 @@ def test_niveis_reach_the_seam_and_absence_means_no_filter(monkeypatch):
 
 
 def test_invalid_tabela_is_400(monkeypatch):
-    """A PEVS half outside {extrativa, silvicultura, all} 400s rather than binding
+    """A `tabela` other than 'all' or a configured SIDRA table id 400s rather than binding
     verbatim and matching zero rows — which would draw an EMPTY dashboard that reads as
     "sem dados para esta seleção" instead of as a bad request."""
     from embrapa_dashboard.webapi import seam, serializers

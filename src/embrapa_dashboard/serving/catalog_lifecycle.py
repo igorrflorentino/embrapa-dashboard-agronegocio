@@ -313,13 +313,14 @@ def purge_plan(banco: str, code: str, settings: Settings | None = None) -> dict:
     code (commodities are registered by exact code now; no prefixes), so the DELETE is a
     plain equality that matches exactly what orphan detection flagged.
 
-    ⚠ O DELETE casa por CÓDIGO, não pela chave inteira. Desde v1.39.0 a identidade de um
-    produto é (banco, tabela SIDRA, código), e o Gold destes bancos carrega um
-    discriminador semântico (`measure_kind` / `origem`), não o id da tabela — então um
-    código presente nas DUAS metades de um banco multi-tabela seria purgado por inteiro,
-    incluindo a metade que NÃO foi marcada como órfã. Não há caso hoje (`embrapa doctor` →
-    `shared-code` vigia), e o plano é impresso para revisão humana antes de qualquer
-    execução — mas quem revisar precisa saber disso, então o aviso vai no plano."""
+    ⚠ The DELETE matches by CODE, not by the whole key. Since v1.39.0 a produto's identity is
+    (banco, SIDRA table, code), and every Gold table this plan purges carries the table id
+    (`tabela`, since v1.47.0), but the plan takes only (banco, code) and `_PURGE_TARGETS`
+    names only the code column — so a code present in BOTH halves of a multi-table banco
+    would be purged in full, including the half that was NOT marked orphan. No case on
+    2026-12-18 (`embrapa doctor` → `shared-code` watches), and the plan is printed for human
+    review before any execution — but whoever reviews it needs to know, so the warning goes
+    in the plan."""
     cfg = settings or get_settings()
     banco = (banco or "").strip()
     code = (code or "").strip()

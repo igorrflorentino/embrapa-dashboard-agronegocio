@@ -717,13 +717,13 @@ def snapshot():
 def _with_filter_axes(summary: dict | None) -> tuple[dict | None, tuple | None]:
     """Fold every OPTIONAL filter axis a data route accepts into its summary.
 
-    Both axes here were shipped wired into ``/snapshot`` alone and into no other route, one
+    Two of them were shipped wired into ``/snapshot`` alone and into no other route, one
     day apart, with the same result: the view answered over a dataset the user had not
     selected while the chip named the selection.
 
-    * ``tabela`` (introduzido em 2026-08-29 como ``origem``) — the map, the município
-      cube and both product rankings summed
-      BOTH halves of PEVS. They differ ~6x in value.
+    * ``tabela`` (introduced on 2026-08-29 as ``origem``) — the map, the município cube and
+      both product rankings summed BOTH halves of PEVS, which are far apart in value (the
+      planted one was 7.2× the native one in 2025, nominal, measured 2026-12-18).
     * ``niveis`` (2026-08-29) — the same readers ignored the industrialization level
       entirely: the snapshot showed 1,3 bi for commodity_pura beside a map showing the whole
       1.063,5 bi.

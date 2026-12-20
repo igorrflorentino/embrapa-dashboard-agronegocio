@@ -36,7 +36,8 @@
 -#}
 
 {#- Configured provider series ids. Same env_var/config.py NAME coupling the BCB codes
-    have: `embrapa doctor` (foreign-inflation-codes) guards the parity. -#}
+    have, kept by hand: `embrapa doctor` (foreign-inflation-codes) reads only config.py's
+    ids, and nothing compares the defaults of config.py and dbt_project.yml. -#}
 {%- set _foreign_codes = [
     "'" ~ var('inflation_series_cpi',  'CUUR0000SA0') ~ "'",
     "'" ~ var('inflation_series_hicp', 'HICP.M.U2.N.000000.4D0.INX') ~ "'",

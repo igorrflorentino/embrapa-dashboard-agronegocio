@@ -8,9 +8,10 @@ say the silviculture half was out.
 
 Table 291 is now ingested too (PLANS/silvicultura_source.md), so the same requirement
 would now be the lie. The test flips: the description must name BOTH halves and the
-`origem` axis that separates them. It failing on that change was the point — a stale
-claim outliving the mechanism that decided it is precisely what this file exists to
-catch, and it caught it in the direction nobody plans for.
+filter that separates them, by its name on screen ("Origem da produção"; the column is
+`tabela`). It failing on that change was the point — a stale claim outliving the
+mechanism that decided it is precisely what this file exists to catch, and it caught it
+in the direction nobody plans for.
 
 The mechanism is still the configured SIDRA tables, and both registry copies are still
 pinned, since two copies agreeing proved nothing before.
@@ -66,11 +67,11 @@ def test_both_sidra_halves_are_configured() -> None:
 @pytest.mark.parametrize("copia", ["spa", "backend"])
 def test_pevs_description_names_both_halves(copia: str) -> None:
     texto = (_js_about() if copia == "spa" else _py_banco().about).lower()
-    assert any(m in texto for m in NAMES_BOTH), f"{copia}: não nomeia a silvicultura"
+    assert any(m in texto for m in NAMES_BOTH), f"{copia}: does not name silvicultura"
     assert any(m in texto for m in NAMES_THE_PLANTED_HALF), (
-        f"{copia}: não diz que a floresta PLANTADA está incluída — e o nome da pesquisa "
-        "sozinho não prova cobertura: ele dizia 'e da Silvicultura' durante todo o período "
-        "em que essa metade faltava"
+        f"{copia}: does not say the PLANTED forest is included, and the survey's name "
+        "alone proves no coverage: it said 'e da Silvicultura' throughout the period in "
+        "which that half was missing"
     )
 
 
@@ -78,8 +79,9 @@ def test_pevs_description_names_both_halves(copia: str) -> None:
 def test_pevs_description_points_at_the_axis_that_separates_them(copia: str) -> None:
     texto = (_js_about() if copia == "spa" else _py_banco().about).lower()
     assert any(m in texto for m in NAMES_THE_AXIS), (
-        f"{copia}: a descrição não menciona o eixo Origem. Sem ele o leitor não tem como "
-        "saber que um total soma nativa + plantada — e a soma é 5:1 a favor da plantada"
+        f"{copia}: the description does not mention the Origem axis. Without it a reader "
+        "cannot know that a total sums native + planted forest, which are far apart in value "
+        "(the planted one was 7.2× the native one in 2025, nominal, measured 2026-12-18)"
     )
 
 
@@ -88,13 +90,40 @@ def test_the_tabela_axis_is_declared_in_both_filter_schemas() -> None:
     from embrapa_dashboard.webapi.registries import FILTER_SCHEMAS
 
     dims = FILTER_SCHEMAS["ibge_pevs"]["dims"]
-    assert any(d.get("id") == "origem" for d in dims), "backend: sem a dimensão tabela"
-    assert "id: 'tabela'" in SCHEMA_JS.read_text("utf-8"), "SPA: sem a dimensão tabela"
+    assert any(d.get("id") == "tabela" for d in dims), "backend: no tabela dimension"
+    assert "id: 'tabela'" in SCHEMA_JS.read_text("utf-8"), "SPA: no tabela dimension"
+
+
+def _spa_table_dim() -> dict[str, str]:
+    """The string fields of the SPA's PEVS `tabela` dimension. A literal split across lines
+    ('a ' + 'b') is joined, as the browser joins it."""
+    src = SCHEMA_JS.read_text("utf-8")
+    start = src.index("ibge_pevs: {", src.index("window.FILTER_SCHEMAS = {"))
+    block = src[start : src.index("ibge_pam: {", start)]
+    m = re.search(r"\{\s*id:\s*'tabela'.*?\}", block, re.S)
+    assert m, "filtersSchema.js: no `tabela` dimension in the PEVS schema"
+    return {
+        name: "".join(re.findall(r"'([^']*)'", literals))
+        for name, literals in re.findall(r"(\w+):\s*((?:'[^']*'\s*\+?\s*)+)", m.group(0))
+    }
+
+
+def test_the_backend_table_dimension_mirrors_the_spa() -> None:
+    """The backend copy is reference data that only tests read, and its module asks for it
+    to stay aligned with the SPA, the live source. It declared the dimension as `origem`
+    (id and column), the column Gold dropped in v1.46.1, while the SPA said `tabela`."""
+    from embrapa_dashboard.webapi.registries import FILTER_SCHEMAS
+
+    segments = [d for d in FILTER_SCHEMAS["ibge_pevs"]["dims"] if d.get("type") == "segment"]
+    assert len(segments) == 1, f"backend: {len(segments)} segment dimensions in PEVS"
+    fields = ("id", "tier", "type", "label", "column", "hint")
+    spa = _spa_table_dim()
+    assert {c: segments[0].get(c) for c in fields} == {c: spa.get(c) for c in fields}
 
 
 def test_the_product_filter_hint_does_not_promise_what_the_codes_do_not_cover() -> None:
     """The products hint describes the PRODUCT list, which is still extraction-only in
-    its wording — the silviculture products are reached through the origem axis."""
+    its wording — the silviculture products are reached through the `tabela` axis."""
     from embrapa_dashboard.webapi.registries import FILTER_SCHEMAS
 
     hints = [SCHEMA_JS.read_text("utf-8")]
@@ -104,6 +133,6 @@ def test_the_product_filter_hint_does_not_promise_what_the_codes_do_not_cover() 
         if d.get("type") == "products" and d.get("hint")
     ]
     # Guard the guard: an empty list would make the loop below vacuously true.
-    assert len(hints) > 1, "nenhum hint de produtos encontrado no registro do backend"
+    assert len(hints) > 1, "no products hint found in the backend registry"
     for hint in hints:
         assert "vegetal e silvicultura" not in hint.lower()

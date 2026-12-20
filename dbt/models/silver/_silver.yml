@@ -2,7 +2,11 @@ version: 2
 
 models:
   - name: silver_ibge_pevs
-    description: "PEVS extractive production cleaned, typed, deduplicated, with per-unit flags."
+    description: |
+      PEVS native-extraction half (SIDRA 289) cleaned, typed, deduplicated, with per-unit
+      flags. LONG: one row per (reference_year, city_code, product_code, tabela,
+      variable_code, unit_of_measure), so a município's quantity and value of a produto in
+      a year are two rows, each under SIDRA's own unit label.
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -15,22 +19,33 @@ models:
               - unit_of_measure
     columns:
       - name: reference_year
+        description: "Survey year (SIDRA's `ano`)."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "between 1986 and extract(year from current_date()) + 1"
+      - name: city_code
+        description: "IBGE município code, verbatim from SIDRA's `municipio_codigo`."
+        tests: [not_null]
+      - name: tabela
+        description: "SIDRA table the row came from, stamped here from var('ibge_table_id'): always '289', the extraction half of PEVS. With product_code, the produto identity (banco, tabela, código)."
+        tests: [not_null]
       - name: state_acronym
         tests: [not_null]
       - name: product_code
         description: "Classification-193 code (e.g. 3405), taken directly from SIDRA's tipo_de_produto_extrativo_codigo."
         tests: [not_null]
       - name: variable_code
+        description: "SIDRA variable of the row: 144 is the quantity produced, 145 the production value (vars ibge_variable_quantity / ibge_variable_value)."
         tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["144", "145"]
+      - name: unit_of_measure
+        description: "SIDRA's unit label for the cell, verbatim: the physical unit on a quantity row, the currency of that year on a value row (it changes with each monetary reform, and historical_currency_factors converts it). In the key because the dedup partitions by it, lower-cased and trimmed."
+        tests: [not_null]
       - name: numeric_value
         tests:
           - dbt_utils.expression_is_true:
@@ -40,6 +55,8 @@ models:
   - name: silver_ibge_silvicultura
     description: >
       PEVS SILVICULTURE half (SIDRA 291, planted forest) — cleaned, typed, deduplicated.
+      LONG like its mirror: one row per (reference_year, city_code, product_code, tabela,
+      variable_code, unit_of_measure).
       Column-identical to silver_ibge_pevs by construction (it is a mirror of that model);
       gold_pevs_production unions the two positionally and tells them apart with `tabela`.
       That parity is pinned by assert_pevs_silvers_column_identical, not by a contract:
@@ -57,6 +74,13 @@ models:
               - unit_of_measure
     columns:
       - name: reference_year
+        description: "Survey year (SIDRA's `ano`)."
+        tests: [not_null]
+      - name: city_code
+        description: "IBGE município code, verbatim from SIDRA's `municipio_codigo`."
+        tests: [not_null]
+      - name: tabela
+        description: "SIDRA table the row came from, stamped here from var('silvicultura_table_id'): always '291', the silviculture half of PEVS. With product_code, the produto identity (banco, tabela, código)."
         tests: [not_null]
       - name: state_acronym
         tests: [not_null]
@@ -64,11 +88,15 @@ models:
         description: "Classification-194 code (3455/3456/3457), from SIDRA's tipo_de_produto_da_silvicultura_codigo."
         tests: [not_null]
       - name: variable_code
+        description: "SIDRA variable of the row: 142 is the quantity produced, 143 the production value (vars silvicultura_variable_quantity / silvicultura_variable_value)."
         tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["142", "143"]
+      - name: unit_of_measure
+        description: "SIDRA's unit label for the cell, verbatim: the physical unit on a quantity row, the currency of that year on a value row (historical_currency_factors converts it). In the key because the dedup partitions by it, lower-cased and trimmed."
+        tests: [not_null]
       - name: numeric_value
         tests:
           - dbt_utils.expression_is_true:
@@ -76,7 +104,10 @@ models:
                 expression: "is null or numeric_value >= 0"
 
   - name: silver_ibge_pam
-    description: "PAM crop production (SIDRA 5457) cleaned, typed, deduplicated. LONG: one row per (year, city, product, variable)."
+    description: |
+      PAM crop production (SIDRA 5457) cleaned, typed, deduplicated. LONG: one row per
+      (reference_year, city_code, product_code, tabela, variable_code, unit_of_measure),
+      so each PAM variable of a crop in a município and year is its own row.
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -89,6 +120,7 @@ models:
               - unit_of_measure
     columns:
       - name: reference_year
+        description: "Survey year (SIDRA's `ano`)."
         tests:
           - not_null
           # PAM history runs to 1974. The monetary value now uses the date-aware
@@ -99,17 +131,27 @@ models:
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "between 1974 and extract(year from current_date()) + 1"
+      - name: city_code
+        description: "IBGE município code, verbatim from SIDRA's `municipio_codigo`."
+        tests: [not_null]
+      - name: tabela
+        description: "SIDRA table the row came from, stamped here from var('pam_table_id'): always '5457', PAM's only table. With product_code, the produto identity (banco, tabela, código)."
+        tests: [not_null]
       - name: state_acronym
         tests: [not_null]
       - name: product_code
         description: "SIDRA classification-782 crop code (e.g. 40124 = Soja)."
         tests: [not_null]
       - name: variable_code
+        description: "SIDRA variable of the row (the pam_variable_* vars): 8331 area planted or set aside for harvest, 216 area harvested, 214 quantity produced, 112 average yield, 215 production value."
         tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["8331", "216", "214", "112", "215"]
+      - name: unit_of_measure
+        description: "SIDRA's unit label for the cell, verbatim, even where it is wrong: the crops IBGE counts in mil frutos keep SIDRA's 'Toneladas' here, and unit_native carries their real unit (pam_count_unit_products). On a value row it is the currency of that year (historical_currency_factors converts it). In the key because the dedup partitions by it, lower-cased and trimmed."
+        tests: [not_null]
       - name: numeric_value
         tests:
           - dbt_utils.expression_is_true:
@@ -119,7 +161,11 @@ models:
         description: "TRUE on the quantity (214) and yield (112) rows converted from a COUNT to weight by seed pam_fruit_unit_eras. FALSE on every other row. NULL only on partitions not yet rebuilt after the column was added (incremental model) — hence no not_null test here; gold_pam_production coalesces it and tests the result."
 
   - name: silver_ibge_ppm
-    description: "PPM livestock (SIDRA 3939 herd + 74 animal production) cleaned, typed, deduplicated, UNIONed. LONG: one row per (year, city, product, variable); measure_kind = stock|flow."
+    description: |
+      PPM livestock (SIDRA 3939 herd + 74 animal production) cleaned, typed, deduplicated,
+      UNIONed. LONG: one row per (reference_year, city_code, product_code, tabela,
+      variable_code, unit_of_measure); `tabela` names the SIDRA table of the row, and
+      measure_kind = stock|flow is derived from it.
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -139,6 +185,7 @@ models:
               arguments:
                 values: ["stock", "flow"]
       - name: reference_year
+        description: "Survey year (SIDRA's `ano`)."
         tests:
           - not_null
           # PPM history runs to 1974 (both tables 3939 + 74). Same reform-correct
@@ -146,17 +193,27 @@ models:
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "between 1974 and extract(year from current_date()) + 1"
+      - name: city_code
+        description: "IBGE município code, verbatim from SIDRA's `municipio_codigo`."
+        tests: [not_null]
+      - name: tabela
+        description: "SIDRA table the row came from: '3939' for the herd (var('ppm_herd_table_id')), '74' for animal production (var('ppm_animal_table_id')). measure_kind is derived from it. With product_code, the produto identity (banco, tabela, código)."
+        tests: [not_null]
       - name: state_acronym
         tests: [not_null]
       - name: product_code
         description: "SIDRA herd code (c79: 2670=Bovino…) or animal-product code (c80: 2682=Leite…)."
         tests: [not_null]
       - name: variable_code
+        description: "SIDRA variable of the row: 105 the herd headcount (table 3939); 106 the quantity and 215 the value of an animal product (table 74)."
         tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["105", "106", "215"]  # herd qty · animal qty · animal value
+      - name: unit_of_measure
+        description: "SIDRA's unit label for the cell, verbatim: Cabeças on a herd row, the product's own unit on an animal-production quantity, the currency of that year on a value row (historical_currency_factors converts it). In the key because the dedup partitions by it, lower-cased and trimmed."
+        tests: [not_null]
       - name: numeric_value
         tests:
           - dbt_utils.expression_is_true:
@@ -166,7 +223,8 @@ models:
   - name: silver_bcb_inflation
     description: |
       Monthly inflation series with chain-linked 100-base index_value, so any
-      historical Brazilian-currency amount can be deflated correctly.
+      historical Brazilian-currency amount can be deflated correctly. One row per
+      (series_code, reference_date): an SGS series and its reference month.
     tests:
       # The chain-linked index assumes EXACTLY one row per (series, month): a
       # duplicate would double-count a month's factor and silently corrupt every
@@ -179,8 +237,10 @@ models:
               - reference_date
     columns:
       - name: reference_date
+        description: "First day of the reference month: SGS dates each monthly reading on the 1st."
         tests: [not_null]
       - name: series_code
+        description: "BCB SGS series code, filtered to the configured ones (vars inflation_series_ipca / _igpm / _igpdi): 433 IPCA, 189 IGP-M, 190 IGP-DI."
         tests: [not_null]
       - name: monthly_pct_change
         description: "Variation % as published by BCB SGS (e.g. series 433, 189, 190)."
@@ -198,7 +258,8 @@ models:
       Published as INDEX LEVELS, so — unlike the BCB series — they are NOT chain-linked;
       the value is the index. Their bases differ (1982-84=100 · 2025=100) and are
       deliberately not normalised: every downstream use is a ratio within one series,
-      which is base-invariant.
+      which is base-invariant. One row per (series_code, reference_date): a publisher's
+      series and its reference month.
     tests:
       # One row per (series, month). A duplicate would count one month twice in the Gold's
       # yearly-mean pivot (and break its "exactly twelve months" test) — a wrong deflator
@@ -210,8 +271,10 @@ models:
               - reference_date
     columns:
       - name: reference_date
+        description: "First day of the reference month."
         tests: [not_null]
       - name: series_code
+        description: "The publisher's own series id, filtered to the configured ones (vars inflation_series_cpi / inflation_series_hicp): CUUR0000SA0 (BLS, CPI-U) and HICP.M.U2.N.000000.4D0.INX (ECB, HICP)."
         tests: [not_null]
       - name: provider
         description: "Who published the row — stored by the ingest, never inferred from the series id."
@@ -252,9 +315,22 @@ models:
     description: |
       Unified deflator source for Gold: the Brazilian indices (BCB SGS) and the foreign
       ones (BLS · ECB), one row shape, so the deflation CTEs are index-agnostic. Mirrors
-      what silver_currency does for FX.
+      what silver_currency does for FX. One row per (series_code, reference_date), the
+      grain of both halves: the union adds no key column, so it relies on the two halves
+      never sharing a series code, and the uniqueness test is what checks that.
+    tests:
+      # The halves are unique on their own; only the union can collide.
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - series_code
+              - reference_date
     columns:
       - name: series_code
+        description: "The series id of its half: a BCB SGS code (433, 189, 190) or the foreign publisher's id (CUUR0000SA0, HICP.M.U2.N.000000.4D0.INX)."
+        tests: [not_null]
+      - name: reference_date
+        description: "First day of the reference month, in both halves."
         tests: [not_null]
       - name: economy
         description: "BR · US · EA — the economy whose price level this index measures."
@@ -283,7 +359,9 @@ models:
                 expression: "= false or economy != 'BR'"
 
   - name: silver_bcb_currency
-    description: "Daily FX rates: BRL per foreign currency unit (BCB SGS: USD, EUR)."
+    description: |
+      Daily FX rates: BRL per foreign currency unit (BCB SGS: USD, EUR). One row per
+      (series_code, reference_date): an SGS series and the day of its PTAX reading.
     tests:
       # One row per (series, day): a duplicate PTAX row would skew the per-year
       # (PEVS) / per-month (COMEX) FX average the Gold val_yearfx_* columns use.
@@ -294,7 +372,11 @@ models:
               - series_code
               - reference_date
     columns:
+      - name: series_code
+        description: "BCB SGS series code, filtered to the configured ones (var currency_series, mirroring BCB_CURRENCY_SERIES): 1 is the USD PTAX, 21619 the EUR PTAX."
+        tests: [not_null]
       - name: reference_date
+        description: "Day of the PTAX reading. A row whose date does not parse is dropped."
         tests: [not_null]
       - name: currency
         # Guards the series_code filter: only configured BCB FX currencies may
@@ -313,8 +395,10 @@ models:
   - name: silver_comex_flows
     description: |
       MDIC Comex Stat flows cleaned, typed, deduplicated at the full source
-      grain (flow × month × NCM × country × UF × transport route × customs
-      office × statistical unit). VL_FOB/VL_FRETE/VL_SEGURO are nominal US$.
+      grain: one row per (flow, reference_year, reference_month, ncm_code_reported,
+      country_code, state_acronym, transport_route_code, customs_office_code,
+      stat_unit_code), the columns of MDIC's file with nothing summed away.
+      VL_FOB/VL_FRETE/VL_SEGURO are nominal US$.
     tests:
       # Uniqueness is on ncm_code_REPORTED (the NCM as the source filed it), not the
       # normalized ncm_code: a retired NCM can map to the same current code as its
@@ -333,12 +417,19 @@ models:
               - customs_office_code
               - stat_unit_code
     columns:
+      # Declared ONCE: dbt keeps only the last entry of a column, and while ncm_code had
+      # two, the description in the first never reached the docs.
       - name: ncm_code
         description: "8-digit NCM, NORMALIZED to the current code (retired→current via comex_ncm_succession)."
+        tests: [not_null]
       - name: ncm_code_reported
         description: "8-digit NCM exactly as the MDIC bulk filed it for that year; audit trail."
         tests: [not_null]
+      - name: tabela
+        description: "Table id of the row, stamped here from var('comex_table_id'): always 'ncm', a project-chosen id (COMEX is not SIDRA). With ncm_code, the produto identity (banco, tabela, código)."
+        tests: [not_null]
       - name: flow
+        description: "Direction of the trade, from Brazil's side: export or import, after the MDIC file the row came from (EXP_<year>.csv / IMP_<year>.csv)."
         tests:
           - not_null
           - accepted_values:
@@ -347,17 +438,33 @@ models:
       - name: reference_date
         tests: [not_null]
       - name: reference_year
+        description: "Year of the record (CO_ANO in MDIC's file); Comex Stat starts in 1997."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "between 1997 and extract(year from current_date()) + 1"
       - name: reference_month
+        description: "Month of the record, 1–12 (CO_MES in MDIC's file). A month that does not parse leaves reference_date NULL, and the model drops that row."
         tests:
+          - not_null
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "between 1 and 12"
-      - name: ncm_code
+      - name: country_code
+        description: "MDIC numeric country code (CO_PAIS), three digits; comex_country names it."
+        tests: [not_null]
+      - name: state_acronym
+        description: "UF of the NCM (SG_UF_NCM), verbatim. Besides the 27 UFs it may hold one of MDIC's special non-UF codes (ND, ZN, …), which dim_geo_br does not know."
+        tests: [not_null]
+      - name: transport_route_code
+        description: "MDIC transport-mode code (CO_VIA), two digits, e.g. 01=Marítima, 04=Aérea, 07=Rodoviária."
+        tests: [not_null]
+      - name: customs_office_code
+        description: "MDIC customs-office code (CO_URF): the Receita Federal unit of the record, seven digits."
+        tests: [not_null]
+      - name: stat_unit_code
+        description: "MDIC statistical-unit code (CO_UNID) of the row's quantity: the unit QT_ESTAT is counted in, which varies by NCM (comex_unit names it, e.g. 10 = quilograma líquido, 16 = metro cúbico)."
         tests: [not_null]
       - name: val_fob_usd
         tests:
@@ -368,7 +475,8 @@ models:
   - name: silver_comtrade_flows
     description: |
       UN Comtrade annual bilateral flows cleaned, typed, reduced to the canonical
-      bilateral grain: one row per (flow, customs_code, year, reporter, partner, cmd).
+      bilateral grain: one row per (flow, reference_year, reporter_code, partner_code,
+      cmd_code_reported, customs_code).
       TOTALS-ONLY (2026-07, v1.13.0): keeps ONLY the fully-aggregated record on every
       dimension — customs_code = C00 ("todos os regimes / total"), flow in {export, import}
       (the two direction totals; the RX/RM/… sub-flows are subsets and are dropped), and the
@@ -382,7 +490,8 @@ models:
       # Uniqueness is on cmd_code_REPORTED (the genuine natural key of a Comtrade
       # record), not the normalized cmd_code: two retired/current codes can map to
       # the same current code (e.g. 080300→080390), which would legitimately repeat
-      # cmd_code. customs_code is part of the grain (the preserved regime dimension).
+      # cmd_code. customs_code stays in the key although the totals-only base (v1.13.0)
+      # keeps only C00: the key is the source's, and a regime would re-enter here.
       # Gold/serving re-aggregate by the normalized cmd_code.
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -394,12 +503,19 @@ models:
               - cmd_code_reported
               - customs_code
     columns:
+      # Declared ONCE, like silver_comex_flows.ncm_code: while cmd_code had two entries,
+      # dbt kept the last one and the description in the first never reached the docs.
       - name: cmd_code
         description: "HS6, NORMALIZED to the current code (retired→current via comtrade_hs_succession)."
+        tests: [not_null]
       - name: cmd_code_reported
         description: "HS6 exactly as reported by the source (the revision in force that year); audit trail."
         tests: [not_null]
+      - name: tabela
+        description: "Table id of the row, stamped here from var('comtrade_table_id'): always 'hs', a project-chosen id (COMTRADE is not SIDRA). With cmd_code, the produto identity (banco, tabela, código)."
+        tests: [not_null]
       - name: flow
+        description: "Direction of the trade as the REPORTER declared it: export (UN flowCode X) or import (M), the two direction totals (see the model description)."
         tests:
           - not_null
           - accepted_values:
@@ -411,22 +527,24 @@ models:
                 values: ["export", "import"]
       - name: customs_code
         description: "UN Comtrade customs procedure (regime aduaneiro). TOTALS-ONLY: always C00 (todos os regimes / total) — the base ingests only customsCode=C00, so the per-regime detail (C01/C03/C20/…) is not present."
+        tests: [not_null]
       - name: reference_year
+        description: "Reference year of the annual record (refYear), floored at var('comtrade_min_year')."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "between 1960 and extract(year from current_date()) + 1"
       - name: reporter_code
+        description: "Reporting country, M49 numeric (reporterCode): the origin of an export, the destination of an import."
         tests: [not_null]
       - name: partner_code
+        description: "Partner country, M49 numeric (partnerCode). Never '0': the World aggregate is dropped here."
         tests:
           - not_null
           - dbt_utils.expression_is_true:
               arguments:
                 expression: "!= '0'"     # World aggregate dropped in Silver
-      - name: cmd_code
-        tests: [not_null]
       - name: family
         tests:
           - not_null
@@ -447,8 +565,25 @@ models:
   - name: silver_currency
     description: |
       Unified FX source for the Gold deflation: BCB SGS (USD, EUR). One row
-      schema for every currency, so the Gold fx CTEs are currency-agnostic.
+      schema for every currency, so the Gold fx CTEs are currency-agnostic. One row
+      per (series_code, reference_date), the grain of silver_bcb_currency, which is
+      today its only source.
+    tests:
+      # A pass-through of silver_bcb_currency today, so this repeats that model's test.
+      # It is kept because this view is where a second FX source would be unioned, and a
+      # union is where the key can collide (as in silver_inflation).
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns:
+              - series_code
+              - reference_date
     columns:
+      - name: series_code
+        description: "BCB SGS series code: 1 is the USD PTAX, 21619 the EUR PTAX."
+        tests: [not_null]
+      - name: reference_date
+        description: "Day of the PTAX reading."
+        tests: [not_null]
       - name: currency
         tests:
           - not_null

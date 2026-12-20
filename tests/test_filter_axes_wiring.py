@@ -4,15 +4,16 @@ TWO axes shipped on 2026-08-29, one day apart, and BOTH were threaded through th
 path and nowhere else:
 
 * `origem` — the map returned identical totals for `extrativa`, `silvicultura` and no
-  filter, where the correct split is 372,9 bi vs 690,6 bi (the halves differ ~6x).
+  filter, where the correct split over 2020–2023 was 372,9 bi vs 690,6 bi (the v1.35.5
+  reading).
 * `niveis` — the same readers ignored the industrialization level completely: the snapshot
   showed 1,3 bi for commodity_pura beside a map showing the whole 1.063,5 bi.
 
 Neither was a rounding error: each was a different dataset wearing the user's label, which
 this project's "no invisible filtering" rule forbids outright. They reach the readers by
-DIFFERENT mechanisms — `origem` is a column predicate passed as a kwarg, `niveis` resolves
-to a code list because the level lives in an SCD2 dim and no fact carries it — so each gets
-the assertion that fits its mechanism.
+DIFFERENT mechanisms — the table axis (`tabela`, then called `origem`) is a column predicate
+passed as a kwarg, `niveis` resolves to a code list because the level lives in an SCD2 dim
+and no fact carries it — so each gets the assertion that fits its mechanism.
 
 So these tests scan the WIRE, not the function. Each individual reader had a passing test
 for its own parameter; what nobody checked was whether the call sites pass it.
@@ -29,7 +30,7 @@ import pytest
 _SEAM = Path(__file__).resolve().parents[1] / "src/embrapa_dashboard/webapi/seam.py"
 _ROUTES = Path(__file__).resolve().parents[1] / "src/embrapa_dashboard/webapi/routes.py"
 
-# Readers over gold_pevs_production / serving_pevs_annual — the only tables with `origem`.
+# Readers over gold_pevs_production / serving_pevs_annual, where `tabela` picks a PEVS half.
 # `fetch_products_by_uf` serves BOTH PEVS production and COMEX export, told apart only by
 # `table_key` — so the sweep reads the table, not just the reader name.
 _TRADE_TABLE = "serving_comex_annual"
@@ -82,9 +83,10 @@ def test_every_pevs_reader_call_in_the_seam_threads_tabela() -> None:
 
 def test_a_trade_call_never_carries_tabela() -> None:
     """The converse. `fetch_products_by_uf` is SHARED: PEVS production and COMEX export
-    differ only by `table_key`. serving_comex_annual has no `tabela` column, so passing it
-    there would be a BigQuery error, not a silent one — but the sweep above must not push
-    anyone into 'fixing' it that way."""
+    differ only by `table_key`. serving_comex_annual carries `tabela` too (since v1.47.0;
+    the constant `ncm` since v1.48.0, `comex_ncm` before), so a SIDRA id passed there would
+    match zero rows in silence — the sweep above must not push anyone into 'fixing' it that
+    way."""
     indevidas = [
         f"{nome} (seam.py:{linha})"
         for nome, linha, kwargs, tabela in _gateway_calls(_SEAM)
@@ -119,9 +121,9 @@ def test_the_sweep_actually_sees_the_calls() -> None:
         "product_ts_by_uf",
     ],
 )
-def test_every_route_reaching_a_pevs_seam_parses_origem(rota: str) -> None:
-    """The seam can only honour what the route parsed. Each of these five builds its own
-    summary, and the axis reached exactly one of them."""
+def test_every_route_reaching_a_pevs_seam_folds_the_filter_axes(rota: str) -> None:
+    """The seam can only honour what the route parsed. Each of these routes builds its own
+    summary; on 2026-08-29 the table axis (then `origem`) reached one of the first five."""
     src = _ROUTES.read_text(encoding="utf-8")
     m = re.search(rf"^\s*(?:summary, err = )?.*seam\.{rota}\(", src, re.M)
     assert m, f"rota {rota} nao encontrada — o teste ficou obsoleto, nao o codigo"

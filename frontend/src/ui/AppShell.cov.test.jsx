@@ -1262,10 +1262,11 @@ describe('AppShell — a referência ABNT, varrida sobre a matriz de estados', (
 // carregava rp=BRA&pt=CHN. A prosa contradizia o próprio link por omissão.
 // ---------------------------------------------------------------------------------
 // ---------------------------------------------------------------------------------
-// `origem` — qual metade da PEVS o painel cobre. A pesquisa tem duas (extração de
-// floresta nativa e silvicultura plantada) e a plantada vale ~5× a nativa, então um
-// total que as soma sem dizer é o defeito da #349 com outro nome. O eixo tem de
-// aparecer na referência como os de comércio aparecem.
+// `tabela`: which half of PEVS the panel covers. The survey has two (extraction from
+// native forest and planted silviculture), far apart in value (the planted one was 7.2×
+// the native one in 2025, nominal, measured 2026-12-18), so a total that sums them
+// without saying so is the #349 defect under another name. The axis has to appear in the
+// citation the way the trade axes do.
 // ---------------------------------------------------------------------------------
 describe('citação — o eixo origem da PEVS', () => {
   const openAndPick = (container, label) => {

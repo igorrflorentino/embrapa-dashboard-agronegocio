@@ -1,25 +1,25 @@
--- Todo município tem de ser filtrável em ALGUM nível sub-UF. Este é o invariante que o
--- produto realmente usa (a cascata de geografia), e substitui os `not_null` que ficavam
--- em `meso_code`/`micro_code` no seed.
+-- Every município must be filterable at SOME sub-UF level. This is the invariant the
+-- product actually uses (the geography cascade), and it replaces the `not_null` tests that
+-- sat on `meso_code`/`micro_code` in the seed.
 --
--- Por que a troca (v1.46.9). O IBGE mantém DUAS divisões sub-UF que não se aninham: a
--- clássica de 1990 (mesorregião → microrregião), CONGELADA, e a de 2017 (região
--- intermediária → imediata), VIVA. Um município criado depois de 2017 nunca recebe a
--- clássica. Os `not_null` antigos avisavam para sempre sobre 5101837 · Boa Esperança do
--- Norte (MT), que tem a divisão moderna completa e é plenamente filtrável — um aviso que
--- nenhuma ação resolve. Ruído permanente tratado como pendência treina a ignorar avisos,
--- que é o defeito que a v1.46.4 corrigiu no `doctor`.
+-- Why the swap (v1.46.9). IBGE keeps TWO sub-UF divisions that do not nest: the classic
+-- one of 1990 (mesorregião → microrregião), FROZEN, and the 2017 one (região
+-- intermediária → imediata), LIVE. A município created after 2017 never gets the classic
+-- one. The old `not_null` tests warned forever about 5101837 · Boa Esperança do Norte (MT),
+-- which has the modern division complete and is fully filterable — a warning no action
+-- resolves. Permanent noise treated as a pending item trains people to ignore warnings,
+-- which is the defect v1.46.4 fixed in `doctor`.
 --
--- A pergunta certa não é "tem meso?" e sim "dá para filtrar este município?". Um município
--- que perdesse AS DUAS divisões sumiria da cascata sub-UF sem que nada quebrasse — é
--- exatamente esse silêncio que este teste fecha, e nenhum `not_null` por coluna o
--- alcançava: cada um olhava a sua coluna, e a condição é sobre a combinação.
+-- The right question is not "does it have a meso?" but "can this município be filtered?".
+-- A município that lost BOTH divisions would vanish from the sub-UF cascade with nothing
+-- breaking — that silence is exactly what this test closes, and no per-column `not_null`
+-- reached it: each looked at its own column, and the condition is about the combination.
 --
--- WARN (não error): um município fora da cascata degrada a navegação daquele lugar, mas
--- não corrompe número nenhum — o mesmo critério dos irmãos em `intermediaria_code` /
--- `imediata_code`, que seguem com `not_null` porque a divisão viva deve cobrir todos.
+-- WARN (not error): a município outside the cascade degrades navigation for that place,
+-- but corrupts no number — the same criterion as its siblings on `intermediaria_code` /
+-- `imediata_code`, which keep `not_null` because the live division must cover them all.
 --
--- Falha (devolve linhas) se um município não tem NENHUM par completo.
+-- Fails (returns rows) if a município has NO complete pair.
 
 {{ config(severity='warn') }}
 

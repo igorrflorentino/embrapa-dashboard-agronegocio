@@ -3,7 +3,7 @@
     silver_ibge_pevs, which carries the EXTRACTION half (t289, native forest).
 
     Deliberately a mirror rather than a parameterized shared model: the two feed one
-    Gold table (`gold_pevs_production`, discriminated by `origem`) but they read
+    Gold table (`gold_pevs_production`, discriminated by `tabela`) but they read
     different Bronze tables with different product-code columns, and keeping each
     model's incremental contract local is what let PAM and PPM ship without touching
     the live PEVS path. Every note below applies to this model exactly as written for
@@ -142,8 +142,8 @@ parsed as (
         municipio_codigo                                                            as city_code,
         regexp_replace(municipio, r'\s-\s[A-Z]{2}$', '')                            as city_name,
         regexp_extract(municipio, r'\s-\s([A-Z]{2})$')                              as state_acronym,
-        -- Product code comes directly from SIDRA (the classification-193
-        -- category id, e.g. "3405"). The product_description is also taken
+        -- Product code comes directly from SIDRA (the classification-194
+        -- category id, e.g. "3455"). The product_description is also taken
         -- from SIDRA — the leading display ordinal (e.g. "1.3 - ") is stripped.
         --
         -- The ordinal is anchored to DIGITS AND DOTS ONLY. The earlier pattern was
@@ -168,12 +168,12 @@ parsed as (
 )
 
 select
-    -- A TABELA da fonte, carimbada AQUI, na primeira camada tipada — cada modelo Silver
-    -- sabe de qual tabela ele lê, então a informação nasce onde é conhecida em vez de ser
-    -- reconstituída depois. Fecha o trio `(banco, tabela, código)` em TODOS os bancos:
-    -- 291, a metade de silvicultura do PEVS.
-    -- Com isso as uniões do Gold são `select *` puro e nenhum consumidor ramifica por
-    -- banco para saber se há tabela. Ver docs/audits/chave_produto_audit_2026-08-30.md.
+    -- The source's TABLE, stamped HERE, in the first typed layer: each Silver model knows
+    -- which table it reads, so the fact is born where it is known instead of being rebuilt
+    -- later. It closes the trio `(banco, tabela, código)` in EVERY banco:
+    -- 291, the silviculture half of PEVS.
+    -- So the Gold unions are a plain `select *` and no consumer branches on the banco to
+    -- learn whether it has a table. See docs/audits/chave_produto_audit_2026-08-30.md.
     '{{ var("silvicultura_table_id") }}' as tabela,
     p.reference_year,
     p.city_code,

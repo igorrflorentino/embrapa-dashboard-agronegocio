@@ -8,23 +8,24 @@
     readers use the equivalent serving/sql.visibility_clause() against the SAME view
     (one source of truth).
 
-    A identidade de um produto é (banco, TABELA, código), então nos bancos multi-tabela o
-    predicado casa também a tabela: esconder a metade extração (289) de um código deixa a
-    metade silvicultura (291) visível. Até a v1.46.4 ele casava só (source, code) e as duas
-    metades sumiam juntas — invisível, porque hoje os códigos das duas tabelas são
-    disjuntos e o caso nunca chegou a acontecer.
+    A produto's identity is (banco, TABELA, código), so in the multi-table bancos the
+    predicate matches the table too: hiding the extração half (289) of a code leaves the
+    silvicultura half (291) visible. Until v1.46.4 it matched only (source, code) and both
+    halves vanished together — invisibly, because today the codes of the two tables are
+    disjoint and the case never actually happened.
 
-    Uma linha do gate SEM tabela é CORINGA (esconde as duas metades). É o comportamento
-    anterior preservado: `tabela` é opcional numa entrada de PEVS, e uma tag ausente
-    tem de continuar escondendo tudo — jamais nada.
+    A gate row WITHOUT a table (null or '') is a WILDCARD: it hides both halves, because an
+    absent tag must hide everything — never nothing. Such a row should not exist any more:
+    the writer has required the table on a new pevs/ppm entry since v1.39.0, and since
+    v1.47.0 the not_null on dim_produto_visibility.tabela fails the build if one appears.
 
-    ⚠ Por que o subselect renomeia a coluna. Dentro do NOT EXISTS, um `tabela` sem
-    qualificação resolve para o escopo INTERNO: `v.tabela = tabela` vira uma
-    tautologia que esconde as duas metades de novo, com aparência de correto. Medido contra
-    o BigQuery em 2026-08-30 — a forma ingênua fez a metade 291 desaparecer junto. Ao expor
-    a coluna do gate como `_vis_tabela`, o nome `tabela` deixa de existir no
-    escopo interno e só pode resolver para o Gold, que é o que se quer comparar. Não troque
-    isto por uma comparação "mais simples".
+    ⚠ Why the subselect renames the column. Inside the NOT EXISTS, an unqualified `tabela`
+    resolves to the INNER scope: `v.tabela = tabela` becomes a tautology that hides both
+    halves again while looking correct. Measured against BigQuery on 2026-08-30 — the
+    naive form made the 291 half disappear along with the other. By exposing the gate's
+    column as `_vis_tabela`, the name `tabela` no longer exists in the inner scope and can
+    only resolve to the Gold row, which is what has to be compared. Do not swap this for a
+    "simpler" comparison.
 
     Args:
       source_literal — the short source token of THIS model's Gold table

@@ -70,7 +70,7 @@
 --  each other. The human name of each half is now DERIVED from the id wherever it is
 --  displayed, so there is one stored fact instead of two that can disagree.
 --
---  They are one banco on purpose. The codes never collide (3433-3435 vs 3455-3457),
+--  They are one banco on purpose. The codes do not collide (3403–3450 vs 3455–3457),
 --  the units match, and the sum is a real quantity IBGE itself publishes as one
 --  survey. What must never happen is a total that mixes them WITHOUT saying so, which
 --  is why the table is a first-class filter axis all the way to the chip, the ABNT
@@ -101,12 +101,12 @@ base_pevs as (
         any_value(city_name)            as city_name,
         product_code,
         any_value(product_description)  as product_description,
-        -- One quantity row per (year, state, city, product) — PEVS reports a
+        -- One quantity row per (table, year, state, city, product) — PEVS reports a
         -- single physical unit per product — so max() simply lifts the
         -- quantity row's family/unit/qty (NULL on the monetary row).
         -- CAVEAT: max() (not sum()) assumes exactly ONE physical unit per
         -- product at this grain. If a product ever reported under TWO units in
-        -- the same (year, state, city) — which PEVS does not today — max()
+        -- the same (table, year, state, city) — which PEVS does not today — max()
         -- would keep one row and DROP the other instead of summing. Were that
         -- to happen, add unit_native to the grain (group by) so each unit gets
         -- its own row, rather than switching to sum() across mixed units.
@@ -158,7 +158,7 @@ enriched as (
         b.val_raw * safe_divide(il.igpm_current,  iy.igpm_year_avg)  as val_real_igpm_brl,
         -- Real-IGPDI BRL: same logic, broader index (wholesale + consumer + construction).
         b.val_raw * safe_divide(il.igpdi_current, iy.igpdi_year_avg) as val_real_igpdi_brl,
-        -- ── Correção no PRÓPRIO nível de preços da moeda ────────────────────────
+        -- ── Correction at the currency's OWN price level ────────────────────────
         -- The columns above answer "what is this worth in R$ at the index's latest month"
         -- and then, in the final select, divide by the LATEST exchange rate — so the dollar figure they
         -- produce is a Brazilian purchasing-power measurement wearing a US$ symbol.
@@ -268,7 +268,7 @@ select
     val_real_hicp_eur                                        as val_real_hicp_eur,
 
     -- ── Quality + provenance ─────────────────────────────────────────────────
-    -- Outlier/problemático detection (ON in prod) reads the DEFLATED value for a stable
+    -- Outlier/problematic detection (ON in prod) reads the DEFLATED value for a stable
     -- implied price — by IGP-DI, the index that reaches every IBGE year (IPCA until v1.90.0;
     -- see macros/quality_outlier_ctes.sql). The missing-check keeps val_raw.
     {{ data_quality_flag('qty_native', 'val_raw',
@@ -297,14 +297,14 @@ from {% if var('enable_quality_outliers', false) -%}
         {{ isolated_spike_select() }}
     from enriched e
     {{ isolated_spike_join('e') }}
-    -- A janela é o grão da IDENTIDADE do produto — (banco, TABELA, código) — mais a
-    -- família. Sem a `tabela`, dois produtos de metades diferentes que dividissem um
-    -- código compartilhariam a mediana de preço, e o detector escoraria um contra a
-    -- distribuição do outro. Hoje os conjuntos de códigos das duas tabelas são
-    -- DISJUNTOS (verificado em produção 2026-09-09), então incluí-la não muda um número
-    -- sequer: muda de correto-por-acidente para correto-por-construção, que é a mesma
-    -- lição da v1.46.5, quando o gate de visibilidade casava só (source, code) e as duas
-    -- metades sumiam juntas — invisível pelo mesmo motivo, até deixar de ser.
+    -- The window is the grain of the produto's IDENTITY — (banco, TABELA, código) — plus
+    -- the family. Without `tabela`, two produtos of different halves that shared a code
+    -- would share the price median, and the detector would score one against the other's
+    -- distribution. Today the code sets of the two tables are DISJOINT (verified in prod
+    -- 2026-09-09), so including it changes not a single number: it moves from correct by
+    -- accident to correct by construction, the same lesson as v1.46.5, when the visibility
+    -- gate matched only (source, code) and both halves vanished together — invisible for
+    -- the same reason, until it was not.
     window _qw as (partition by product_code, tabela, family)
 ) enriched
 {%- else -%}

@@ -23,11 +23,12 @@ cross-source layer. Everything here feeds those; no view/chart/router changes.
 
 | Table | Grain | Backs |
 |---|---|---|
-| `gold.gold_pevs_production` | year × UF × city × product | IBGE PEVS (production) |
-| `gold.gold_pam_production` | year × UF × city × product | IBGE PAM (production), with area/yield columns `area_planted_ha`, `area_harvested_ha`, `yield_kg_ha`, served via the `/api/productivity` seam |
-| `gold.gold_comex_flows` | flow × year × **month** × NCM × country × UF × **via** | MDIC COMEX (Brazil trade) |
-| `gold.gold_comtrade_flows` | flow × year × reporter × partner × cmd(HS6) | UN Comtrade (global trade) |
-| `gold.gold_produto_agrupamento` | (source, code) → agrupamento_id | cross-source product bridge |
+| `gold.gold_pevs_production` | year × UF × city × product × **tabela** (`289` / `291`) | IBGE PEVS (production) |
+| `gold.gold_pam_production` | year × UF × city × product × tabela (`5457`) | IBGE PAM (production), with area/yield columns `area_planted_ha`, `area_harvested_ha`, `yield_kg_ha`, served via the `/api/productivity` seam |
+| `gold.gold_ppm_production` | year × UF × city × product × **tabela** (`3939` / `74`) | IBGE PPM (production: herds + animal products) |
+| `gold.gold_comex_flows` | flow × year × **month** × NCM × tabela (`ncm`) × country × UF × **via** | MDIC COMEX (Brazil trade) |
+| `gold.gold_comtrade_flows` | flow × customs (`C00`) × year × reporter × partner × cmd(HS6) × tabela (`hs`) | UN Comtrade (global trade) |
+| `gold.gold_produto_agrupamento` | (source, code, tabela) → agrupamento_id | cross-source product bridge |
 | `gold.gold_source_metadata` | one row per source | provenance for `dataStore.meta(id)` (§9) |
 
 **Capabilities** (drive the brief's view gating; match `bancos.js`):
@@ -1623,18 +1624,22 @@ Gold carries `{ipca,igpm,igpdi,cpi,hicp}_base_month` and `fx_{usd,eur}_base_date
 See `dbt/models/gold/_gold.yml` for per-column docs.
 
 - **gold_pevs_production**: reference_year, reference_date, state_acronym, state_name,
-  region, city_code, city_name, product_code, product_description, family, unit_native,
-  qty_native, qty_base, base_unit, val_yearfx_{brl,usd,eur},
+  region, city_code, city_name, product_code, tabela, product_description, family,
+  unit_native, qty_native, qty_base, base_unit, val_yearfx_{brl,usd,eur},
   val_real_{ipca,igpm,igpdi}_{brl,usd,eur}, val_real_cpi_usd, val_real_hicp_eur,
   data_quality_flag, last_refresh.
-- **gold_comex_flows**: + reference_month, ncm_code, hs_chapter, ncm_description,
+- **gold_pam_production**: the PEVS columns + area_planted_ha, area_harvested_ha,
+  yield_kg_ha, qty_is_estimated.
+- **gold_ppm_production**: the PEVS columns + measure_kind.
+- **gold_comex_flows**: + reference_month, ncm_code, tabela, hs_chapter, ncm_description,
   country_code/name/iso_a3, transport_route_code, via_name, stat_unit_code,
   unit_native_symbol, net_weight_kg, val_freight_usd, val_insurance_usd, source_rows.
-- **gold_comtrade_flows**: cmd_code, hs_chapter, cmd_description,
+- **gold_comtrade_flows**: cmd_code, tabela, customs_code, hs_chapter, cmd_description,
   reporter_code/name/iso_a3, partner_code/name/iso_a3, partner_is_group,
   qty_unit_code, unit_native_symbol, net_weight_kg, gross_weight_kg,
   val_cif_usd, val_fob_usd, source_rows. (annual — no reference_month.)
-- **gold_produto_agrupamento**: agrupamento_id, agrupamento_nome, source, code.
+- **gold_produto_agrupamento**: agrupamento_id, agrupamento_nome, source, code, tabela
+  (one row per `(source, code, tabela)`; see §6).
 - **gold_source_metadata**: source, gold_table, cadence, year_start, year_end,
   total_rows, products_total, ufs_total, last_refresh. (view; see §9.)
 

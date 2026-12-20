@@ -33,9 +33,9 @@ with comex as (
         reference_month,
         flow,
         ncm_code,
-        -- A TABELA no grão, como em todos os bancos. Constante aqui (banco de UMA tabela
-        -- só), e é justamente por isso que precisa estar: com o trio valendo nos cinco, a
-        -- mart tem a MESMA forma em todos e o consumidor não ramifica por banco.
+        -- `tabela` is in the grain, as in every banco. It is constant here (a banco with
+        -- ONE table), and that is exactly why it must be here: with the trio holding in
+        -- all five bancos, every mart has the SAME shape and no consumer branches on the banco.
         tabela,
         state_acronym,
         -- Which of the summed measures these Gold rows lack, IN the grain: every Gold row

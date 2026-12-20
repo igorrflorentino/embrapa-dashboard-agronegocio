@@ -131,22 +131,23 @@ def test_o_gate_de_visibilidade_casa_o_trio_nos_dois_lados() -> None:
 
 
 def test_o_padrao_por_banco_concorda_entre_dbt_e_python() -> None:
-    """A macro `tabela_com_padrao` e o espelho `sql.tabela_com_padrao` completam a MESMA
-    ausência, em arquivos e linguagens diferentes: a macro para as dims, o Python para os
-    leitores que reimplementam o latest-wins sobre o log cru.
+    """The `tabela_com_padrao` macro and its mirror `sql.tabela_com_padrao` fill in the SAME
+    absence, in different files and languages: the macro for the dims, the Python for the
+    readers that reimplement latest-wins over the raw log.
 
-    Divergirem é sempre defeito — foi assim que a v1.47.0 nasceu com a tabela chegando NULA
-    ao editor do Cadastro (chave `comtrade:nan:440724`): a dim aplicava o padrão e o
-    `fetch_produto_catalog` não. Nenhum dos dois DERIVA do outro; ambos derivam dos ids de
-    tabela, e por isso o teste compara o conjunto de pares que cada lado produz."""
+    Their diverging is always a defect — that is how v1.47.0 was born with the table
+    reaching the Cadastro editor as NULL (key `comtrade:nan:440724`): the dim applied the
+    default and `fetch_produto_catalog` did not. Neither DERIVES from the other; both derive
+    from the table ids, so the test compares which bancos each side gives a default to."""
     from embrapa_dashboard.config import Settings
     from embrapa_dashboard.serving import sql as sqlbuild
 
     cfg = Settings(_env_file=None, gcp_project_id="p")  # type: ignore[call-arg]
-    # Compara o CONJUNTO DE BANCOS que recebe padrão. A macro escreve `{{ var(...) }}` e o
-    # Python escreve o valor já resolvido, então comparar os valores exigiria resolver as
-    # vars aqui — e a paridade var↔config já é guardada por `embrapa doctor`. O que ESTE
-    # teste protege é o que aquele não vê: um banco ganhar padrão de um lado só.
+    # Compares the SET OF BANCOS that get a default. The macro writes `{{ var(...) }}` and
+    # the Python writes the resolved value, so comparing the values would mean resolving
+    # the vars here — and nothing else compares them either: `embrapa doctor` reads only
+    # config.py's values, and dbt_project.yml's defaults match config.py's by hand. What
+    # THIS test guards is a banco gaining a default on one side only.
     ramo = re.compile(r"when\s+'([a-z_]+)'\s+then")
 
     macro = (_RAIZ / "dbt" / "macros" / "tabela_com_padrao.sql").read_text(encoding="utf-8")

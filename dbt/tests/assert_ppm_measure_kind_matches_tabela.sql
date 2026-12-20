@@ -1,18 +1,18 @@
--- `measure_kind` é DERIVADO da tabela, nunca um fato independente.
+-- `measure_kind` is DERIVED from the table, never an independent fact.
 --
--- Ele é o gêmeo sobrevivente do `origem` que a v1.46.1 removeu: como aquele, mapeia 1-para-1
--- com a tabela (3939 → stock, 74 → flow). A auditoria de 2026-08-30 decidiu MANTÊ-LO, por
--- uma diferença real — `origem` era só outro nome para a tabela, enquanto stock/flow é uma
--- REGRA DE AGREGAÇÃO (um estoque não se soma ao longo de anos). Trocá-lo por
--- `tabela = '3939'` vazaria um id de tabela SIDRA para dentro de cada ramo de UI, e
--- quebraria no dia em que outro banco tiver estoques.
+-- It is the surviving twin of the `origem` column v1.46.1 removed: like that one, it maps
+-- 1-to-1 to the table (3939 → stock, 74 → flow). The 2026-08-30 audit decided to KEEP it,
+-- for a real difference — `origem` was just another name for the table, while stock/flow
+-- is an AGGREGATION RULE (a stock is not summed across years). Replacing it with
+-- `tabela = '3939'` would leak a SIDRA table id into every UI branch, and would break the
+-- day another banco has stocks.
 --
--- O que torna a decisão segura é ele ser derivado (`silver_ibge_ppm` o calcula com um
--- `case` sobre a tabela) e não autônomo. Este teste é o que impede que volte a ser
--- autônomo: se alguém passar a gravá-lo à mão, ou trocar o `case`, os dois divergem e o
--- build para. Sem ele, a decisão de manter dependeria de ninguém mexer.
+-- What makes the decision safe is that it is derived (`silver_ibge_ppm` computes it with
+-- a `case` over the table) and not autonomous. This test is what keeps it from becoming
+-- autonomous again: if someone starts writing it by hand, or changes the `case`, the two
+-- diverge and the build stops. Without it, keeping it would depend on nobody touching it.
 --
--- Falha (devolve linhas) se algum par (tabela, measure_kind) do Gold contradiz o mapa.
+-- Fails (returns rows) if any (tabela, measure_kind) pair in Gold contradicts the map.
 
 select
     tabela,

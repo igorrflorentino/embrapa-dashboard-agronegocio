@@ -4,7 +4,7 @@ PEVS has two halves and ``ibge.pipeline`` ingests only the first: table 289,
 extraction from NATIVE forest. This is the second: table 291, PLANTED forest.
 
 It is the same survey and the same banco — ``gold_pevs_production`` carries both,
-discriminated by its ``origem`` column — so this module deliberately does NOT
+discriminated by its ``tabela`` column — so this module deliberately does NOT
 introduce a new source in the medallion sense. What it owns is the fetch: a
 different SIDRA table needs its own request, its own raw-zone segment and its own
 Bronze table, and the two halves only converge once, in Gold.

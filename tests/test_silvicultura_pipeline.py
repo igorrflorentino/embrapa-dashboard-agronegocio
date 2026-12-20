@@ -93,7 +93,7 @@ def test_run_queries_t291_and_loads_to_its_own_bronze_table(settings, sidra_df) 
     assert kw["products"] == ["3457"]
     assert kw["geo_level"] == "n6"
     # Quantity AND value. Dropping 143 would ingest cleanly and null out the value column
-    # for origem='silvicultura' — half a Gold column empty, with no error anywhere.
+    # for tabela='291' (silvicultura) — half a Gold column empty, with no error anywhere.
     assert set(kw["variables"].split(",")) == {"142", "143"}
 
     load_kw = m["load"].call_args.kwargs

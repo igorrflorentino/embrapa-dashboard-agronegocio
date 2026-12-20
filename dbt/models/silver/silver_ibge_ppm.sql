@@ -121,13 +121,13 @@ parsed as (
 
     -- Herd (3939): a STOCK headcount; product dim = tipo_de_rebanho.
     --
-    -- `tabela` é o FATO guardado — a identidade de um produto é
-    -- (banco, tabela, código) — e `measure_kind` passa a ser DERIVADA dele lá na Gold.
-    -- Antes só a prosa era guardada, e o id da tabela existia apenas como nome de
-    -- tabela no Bronze. `measure_kind` NÃO foi aposentada junto com a `origem` do PEVS
-    -- porque ela não é um apelido da tabela: cinco telas perguntam
-    -- `measure_kind === 'stock'` para saber se a linha TEM PREÇO, e trocar isso por
-    -- `tabela === '3939'` poria um número mágico no lugar de uma pergunta legível.
+    -- `tabela` is the STORED fact (a produto's identity is (banco, tabela, código)),
+    -- and `measure_kind` is DERIVED from it, in this model's final select. Before, only
+    -- the prose was stored, and the table id existed only as a Bronze table name.
+    -- `measure_kind` was NOT retired along with PEVS's `origem` because it is not an
+    -- alias of the table: the screens ask `measure_kind === 'stock'` to learn whether
+    -- the row HAS A PRICE, and swapping that for `tabela === '3939'` would put a magic
+    -- number where a readable question stands.
     select
         '{{ var("ppm_herd_table_id") }}'                        as tabela,
         cast(ano as int64)                                      as reference_year,
@@ -165,10 +165,11 @@ parsed as (
 
 select
     p.tabela,
-    -- DERIVADA da tabela, não guardada em paralelo: um fato só. 'stock' = efetivo do
-    -- rebanho (contagem, sem preço) · 'flow' = produção animal (quantidade + valor).
-    -- Continua existindo porque responde "esta linha tem preço?", que é a pergunta que
-    -- cinco telas fazem — o id da tabela responde "de onde veio", que é outra coisa.
+    -- DERIVED from the table, not stored beside it: one fact only. 'stock' = herd
+    -- headcount (efetivo dos rebanhos: a count, no price) · 'flow' = animal production
+    -- (quantity + value). It still exists because it answers "does this row have a
+    -- price?", the question the screens ask; the table id answers "where did it come
+    -- from", which is a different question.
     case when p.tabela = '{{ var("ppm_herd_table_id") }}' then 'stock' else 'flow' end
         as measure_kind,
     p.reference_year,

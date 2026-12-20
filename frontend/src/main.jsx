@@ -413,7 +413,7 @@ function Dashboard() {
   }, [summary.market]);
 
   // Origem → data layer bridge: which half of the PEVS survey is a server-side filter (the
-  // snapshot is pre-aggregated over `origem`), so a change re-fetches rather than
+  // snapshot is pre-aggregated over `tabela`), so a change re-fetches rather than
   // re-rendering the same numbers under a new chip — which is exactly what it did before
   // this bridge existed.
   useEffect(() => {

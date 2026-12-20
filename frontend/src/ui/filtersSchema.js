@@ -38,30 +38,26 @@
 //                 period) have no serverParam.
 
 
-// Flow (fluxo) option universes per banco — the segment control reads these so
-// the menu offers exactly the directions the source declares. `value` is the
-// canonical Gold `flow` token the serving query filters on; `label` is pt-BR.
-// `all` (no filter) sums the directions the snapshot defaults to.
-// A TABELA SIDRA de um banco multi-tabela — o terceiro componente da identidade de um
-// produto, `(banco, tabela, código)`. O `value` é o ID DA TABELA, não uma palavra sobre
-// ela: até v1.46.0 o dado guardava a prosa ('extrativa'/'silvicultura') numa coluna
-// paralela, e o id existia só como NOME de tabela no Bronze — de modo que uma tela que
-// precisasse distinguir duas metades não alcançava a identidade, e fundia dois produtos
-// legítimos numa barra só.
+// The SIDRA TABLE of a multi-table banco — the third component of a produto's identity,
+// `(banco, tabela, código)`. The `value` is the TABLE ID, not a word about it: until
+// v1.46.0 the data kept the prose ('extrativa'/'silvicultura') in a parallel column, and
+// the id existed only as a Bronze table NAME — so a screen that had to tell two halves
+// apart could not reach the identity, and merged two legitimate produtos into one bar.
 //
-// `label`/`short` são o NOME HUMANO daquela tabela, derivado do id — é o que o pesquisador
-// lê, e vive aqui, num lugar só, para não nascer um segundo vocabulário em outro arquivo.
-// `short` serve onde o espaço é do tamanho de uma categoria de gráfico. Sem `short` para
-// 'all': "ambas" nunca rotula uma linha, só o filtro.
+// `label`/`short` are the HUMAN NAME of that table, derived from the id — what the
+// researcher reads, kept here, in one place, so that no second vocabulary is born in
+// another file. `short` serves where the room is the size of a chart category. No `short`
+// for 'all': 'Ambas' never labels a row, only the filter.
 //
-// `all` soma TODAS as tabelas do banco, que no PEVS é o total da própria pesquisa — as
-// metades são DISJUNTAS (nenhuma linha está nas duas), então não há o que contar em dobro.
-// O que nunca pode ser é silencioso: um total que mistura extração nativa com floresta
-// plantada tem de dizer isso, e é por isso que a tabela chega ao chip, à citação ABNT e ao
-// CSV. Ver PLANS/silvicultura_source.md.
+// `all` sums ALL the banco's tables, which in PEVS is the survey's own total — the halves
+// are DISJOINT (no row is in both), so nothing is counted twice. What it may never be is
+// silent: a total that mixes native extraction with planted forest has to say so, which
+// is why the table reaches the chip, the ABNT citation and the CSV. See
+// PLANS/silvicultura_source.md.
 //
-// ⚠ Os ids têm de bater com config.py (ibge_table_id / silvicultura_table_id / ppm_*) e
-// com as vars do dbt_project.yml — `embrapa doctor` valida a paridade.
+// ⚠ The ids must match config.py (ibge_table_id / silvicultura_table_id; ppm_* if PPM's
+// tables are ever listed here) and the dbt_project.yml vars by hand: nothing compares
+// them, and `embrapa doctor` reads only config.py's values.
 window.TABELA_OPTIONS = {
   ibge_pevs: [
     { value: 'all', label: 'Ambas' },
@@ -70,6 +66,10 @@ window.TABELA_OPTIONS = {
   ],
 };
 
+// Flow (fluxo) option universes per banco — the segment control reads these so
+// the menu offers exactly the directions the source declares. `value` is the
+// canonical Gold `flow` token the serving query filters on; `label` is pt-BR.
+// `all` (no filter) sums the directions the snapshot defaults to.
 window.FLOW_OPTIONS = {
   mdic_comex: [
     { value: 'all',    label: 'Todos' },
@@ -360,21 +360,23 @@ window.flowOptionsFor = (bancoId) => window.FLOW_OPTIONS[bancoId] || null;
 window.tabelaOptionsFor = (bancoId) => window.TABELA_OPTIONS[bancoId] || null;
 
 /**
- * Nomeia as linhas de um ranking de produtos, desambiguando SÓ quando é preciso.
+ * Names the rows of a product ranking, disambiguating ONLY when it has to.
  *
- * Madeira em tora, lenha e carvão vegetal existem nas DUAS metades do PEVS com o MESMO
- * nome e códigos diferentes (3457/3435, 3456/3434, 3455/3433). Um gráfico que use o nome
- * como categoria funde as duas: o Plotly junta categorias homônimas numa posição só, então
- * aparecia UMA barra (a maior) com os DOIS rótulos impressos por cima um do outro — o que
- * o pesquisador via como "números borrados" em "O que <lugar> produz".
+ * Madeira em tora, lenha and carvão vegetal exist in BOTH halves of PEVS with the SAME
+ * name and different codes (3457/3435, 3456/3434, 3455/3433). A chart that uses the name
+ * as its category merges the two: Plotly puts same-named categories in one position, so
+ * ONE bar appeared (the larger) with BOTH labels printed on top of each other, which the
+ * researcher saw as "números borrados" in "O que <lugar> produz".
  *
- * Somar as duas seria pior que borrar: a metade plantada é ~5x a nativa, e o CLAUDE.md diz
- * que um total que as mistura em silêncio é "um número errado vestindo um rótulo certo".
+ * Summing the two would be worse than blurring: the halves are far apart in value (the
+ * planted one was 7.2× the native one in 2025, nominal, measured 2026-12-18), and CLAUDE.md
+ * says a total that mixes them silently is "a wrong number wearing a right label".
  *
- * O sufixo entra apenas quando o nome APARECE MAIS DE UMA VEZ no conjunto exibido. Com o
- * filtro em uma metade só, cada nome é único e o rótulo fica limpo — e o chip de Origem já
- * diz qual metade é. Uma linha sem `origem` (bancos sem metades, como o COMEX) nunca ganha
- * sufixo, mesmo que houvesse homônimos, porque não há o que dizer sobre ela.
+ * The suffix goes in only when the name APPEARS MORE THAN ONCE in the displayed set. With
+ * the filter on one half, each name is unique and the label stays clean, and the "Origem
+ * da produção" chip already says which half it is. A row whose `tabela` has no short label
+ * in the banco's `TABELA_OPTIONS` (a banco without halves, like COMEX) never gets a
+ * suffix, even with homonyms, because there is nothing to say about it.
  */
 window.labelProductRows = (rows, bancoId) => {
   const lista = rows || [];

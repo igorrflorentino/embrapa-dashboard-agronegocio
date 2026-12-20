@@ -407,7 +407,7 @@ def test_silvicultura_product_codes_list_parses_and_rejects_empty() -> None:
 
 def test_silvicultura_variable_codes_is_quantity_then_value() -> None:
     """Order matters only for readability, but the PAIR is load-bearing: dropping 143
-    would empty the value column for origem='silvicultura' with no error."""
+    would empty the value column for tabela='291' (silvicultura) with no error."""
     from embrapa_dashboard.config import Settings
 
     s = Settings(gcp_project_id="p", gcs_bucket="b", _env_file=None)  # type: ignore[call-arg]
