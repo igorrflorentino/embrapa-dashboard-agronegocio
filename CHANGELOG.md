@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.62] - 2026-12-19
+## [1.108.62] - 2026-12-20
 
 **Todo modelo do dbt passa a declarar o próprio grão, nas quatro camadas (Silver, core, Gold e
 Serving): cada coluna da chave tem descrição e `not_null`, e a descrição do modelo nomeia a chave
