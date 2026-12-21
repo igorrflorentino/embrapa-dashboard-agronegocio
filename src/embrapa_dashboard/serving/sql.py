@@ -1376,24 +1376,27 @@ def reporters_present_per_year(table: str) -> tuple[str, list]:
 
 
 def current_code_industrialization(table: str) -> tuple[str, list]:
-    """Live current industrialization level per (source, code) from
+    """Live current industrialization level per produto, (source, code, tabela), from
     ``dim_code_industrialization_scd2``.
 
     The result of this query is the ONLY serving cache that a curation write
-    invalidates (the marts are unaffected by a reclassification). The UI LEFT
-    JOINs the Gold code universe (DISTINCT source/code) to this set on
-    (source, code); an unmatched code is "a classificar".
+    invalidates (the marts are unaffected by a reclassification). Its readers key a
+    level by the whole trio: in a multi-table banco (PEVS 289/291, PPM 3939/74) the
+    same code could be classified differently in each table, and the dim's uniqueness
+    is on the trio. Until v1.108.65 this query did not select ``tabela``, and the
+    readers keyed the level by (source, code). An unmatched produto is "a classificar".
     """
     sql = f"""
         select
             source,
             code,
+            tabela,
             industrialization_level,
             edited_by,
             valid_from
         from `{table}`
         where is_current
-        order by source, code
+        order by source, code, tabela
     """
     return sql, []
 

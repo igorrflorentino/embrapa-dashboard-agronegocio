@@ -375,13 +375,6 @@ class _Componente(NamedTuple):
     nomes: dict
 
 
-def _production_tables(lado: str) -> tuple[str, ...]:
-    """The SIDRA tables of a production survey, from Settings — the same source as the dbt
-    vars, never retyped: PEVS spans the extração (289) and the silvicultura (291)."""
-    s = get_settings()
-    return (s.ibge_table_id, s.silvicultura_table_id) if lado == "pevs" else (s.pam_table_id,)
-
-
 def _code_presence(banco: str, code: str, tabela: str) -> tuple[dict, dict]:
     """``({uf: {year: mil t}}, {uf: (name, region)})`` for ONE code in ONE table, over its
     whole history (v1.108.41).
@@ -417,19 +410,26 @@ def _code_presence(banco: str, code: str, tabela: str) -> tuple[dict, dict]:
 def _componentes(sides: dict) -> list[_Componente]:
     """Every (code, table) of the agrupamento with rows, one :class:`_Componente` each.
 
+    ``sides`` is ``{lado: (banco, ((code, tabela), ...))}``, the pairs of
+    :func:`seam_base._code_tables`: each code is read ONLY in the tables the catalog
+    registers it in for this agrupamento. Until v1.108.65 it was read in every table of its
+    survey, so a PEVS code registered in the extração (289) would also have brought in the
+    rows of the silvicultura (291) under the same code, a produto of the other half that
+    the agrupamento never registered.
+
     A survey with NO code in the agrupamento contributes none: it has no half to sum, and
     nothing of it can be missing (carvão vegetal has no PAM side). And nothing is read for
-    it — an empty code list means "no filter" to the readers. A code with rows in no table
-    (no quantity at all) still enters, under its survey's token and with nothing present:
-    every year then lacks it, which is what it is.
+    it — an empty code list means "no filter" to the readers. A code with rows in none of its
+    tables (no quantity at all) still enters, under its survey's token and with nothing
+    present: every year then lacks it, which is what it is.
     """
     out: list[_Componente] = []
-    for lado, (banco, codes) in sides.items():
-        for code in codes:
-            achados = [
-                _Componente(lado, t, *_code_presence(banco, code, t))
-                for t in _production_tables(lado)
-            ]
+    for lado, (banco, pares) in sides.items():
+        tabelas_do_codigo: dict[str, list[str]] = {}
+        for code, tabela in pares:
+            tabelas_do_codigo.setdefault(code, []).append(tabela)
+        for code, tabelas in tabelas_do_codigo.items():
+            achados = [_Componente(lado, t, *_code_presence(banco, code, t)) for t in tabelas]
             com_linha = [c for c in achados if c.presenca]
             out.extend(com_linha or [_Componente(lado, lado, {}, {})])
     return out
@@ -642,6 +642,12 @@ def _production_family_by_agrupamento() -> dict:
     COMEX's whole numerator by a fraction of the denominator (see
     ``export_coefficient``): a produto could be pure-mass in PEVS and never be asked
     whether its PAM half is mass too.
+
+    The join is on the produto, (source, code, tabela): the bridge and both Gold tables
+    carry the table. On the pair alone, a PEVS code registered in the extração (289) would
+    also take the family of the silvicultura's (291) rows under the same code, and an
+    agrupamento with mass in one table and volume in the other would leave the mass views.
+    PAM has one table, so the condition changes nothing there (v1.108.65).
     """
     s = get_settings()
     xwalk = sqlbuild.table_ref(s, "bq_gold_dataset", "gold_produto_agrupamento")
@@ -652,7 +658,8 @@ def _production_family_by_agrupamento() -> dict:
             f"""
             select x.agrupamento_id as cid, p.family as family
             from `{xwalk}` x
-            join `{t}` p on x.source = '{src}' and p.product_code = x.code
+            join `{t}` p
+              on x.source = '{src}' and p.product_code = x.code and p.tabela = x.tabela
             group by cid, family
             union all
             select '*' as cid, family from (select distinct family from `{t}`)
@@ -684,12 +691,16 @@ def produto_catalog_with_family() -> dict:
     set of >1 (or empty) collapses to None and those views drop it from the picker.
     Composes two cached reads (catalog + family index); kept un-memoized so a warm
     instance always reflects their own TTL refresh instead of pinning a stale merge.
+
+    The catalog's per-code tables (``seam_base._TABELAS``) are for the server's readers
+    and stay out: the ``/api/catalog`` payload keeps its shape.
     """
     fams = _production_family_by_agrupamento()
     out: dict = {}
     for cid, c in seam_base.produto_catalog().items():
         fset = fams.get(cid, set())
-        out[cid] = {**c, "family": next(iter(fset)) if len(fset) == 1 else None}
+        publico = {k: v for k, v in c.items() if k != seam_base._TABELAS}
+        out[cid] = {**publico, "family": next(iter(fset)) if len(fset) == 1 else None}
     return out
 
 
@@ -863,8 +874,6 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
         # Volume commodity (m³) or mixed basket: exported-kg ÷ produced-m³ is not a
         # share. Refuse rather than print a dimensionless-nonsense percentage.
         return _incompatible_export_coef("familia", uf_codes)
-    pevs_codes = seam_base._codes(agrupamento_id, "pevs")
-    pam_codes = seam_base._codes(agrupamento_id, "pam")
     ncms = seam_base._codes(agrupamento_id, "comex")
     if agrupamento_id and not ncms:
         # No customs side: since v1.58.0 the family gate reads BOTH production bancos,
@@ -875,7 +884,11 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
         # whether the data is missing or the pipeline broke. Refuse with a REASON, the
         # same honest-note path the volume/mixed refusal already uses.
         return _incompatible_export_coef("sem-ncm", uf_codes)
-    if agrupamento_id and not (pevs_codes or pam_codes):
+    # Each production code with the tables the catalog registers it in: a code is read only
+    # there, never in every table of its survey (v1.108.65).
+    pevs = seam_base._code_tables(agrupamento_id, "pevs")
+    pam = seam_base._code_tables(agrupamento_id, "pam")
+    if agrupamento_id and not (pevs or pam):
         # Codes for the customs side but none for production: empty payload, never the
         # unscoped ALL-commodities totals (empty codes mean "no filter").
         return _empty_export_coef(uf_codes)
@@ -889,7 +902,7 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
     # construção — coleta de mata nativa × lavoura plantada — então somá-las não
     # duplica nada. Um agrupamento sem lado PAM (carvão vegetal, castanha-do-pará)
     # tem codes vazio e o somatório fica idêntico ao de antes.
-    sides = {"pevs": ("ibge_pevs", pevs_codes), "pam": ("ibge_pam", pam_codes)}
+    sides = {"pevs": ("ibge_pevs", pevs), "pam": ("ibge_pam", pam)}
     # TWO ABSENCES, and only one is a refusal (v1.108.41). An agrupamento with NO code in a
     # survey has no side there, and the other survey alone is the right denominator: it adds
     # nothing to `componentes`. A code of the agrupamento with no quantity in a year leaves
@@ -1403,7 +1416,9 @@ class _GateHalves(NamedTuple):
     total_value: float | None  # US$ of every row: the base of the coverage
 
 
-def _gate_value_qty_by_year(banco: str, codes: tuple, uf_codes: tuple = ()) -> dict:
+def _gate_value_qty_by_year(
+    banco: str, codes: tuple, uf_codes: tuple = (), tabela: str | None = None
+) -> dict:
     """``{year: _GateHalves}`` for ONE production banco, in declared US$ and tonnes.
 
     The halves are the mass track's ``priced_value_mass`` / ``priced_qty_mass``
@@ -1413,14 +1428,19 @@ def _gate_value_qty_by_year(banco: str, codes: tuple, uf_codes: tuple = ()) -> d
     rows. The price spread only runs for an all-mass agrupamento (``_is_mass_basis``), so the
     mass track is the whole production side, and its ``qty_base`` is in tonnes.
 
+    ``tabela`` pins ONE SIDRA table, for a multi-table banco (PEVS): the codes are then read
+    in that table alone. ``None`` reads every table of the banco, which for PAM is its one
+    table, so its read is the one it always was.
+
     Empty ``codes`` returns ``{}`` WITHOUT querying: an empty list means "no filter" further
     down, and querying so would sum the WHOLE banco — the defect v1.60.0 fixed (see
     :func:`price_spread`).
     """
     if not codes:
         return {}
+    pino = {} if tabela is None else {"tabela": tabela}
     pts = gateway.fetch_product_timeseries(
-        banco, codes=codes, value_column="val_yearfx_usd", uf_codes=uf_codes
+        banco, codes=codes, value_column="val_yearfx_usd", uf_codes=uf_codes, **pino
     )
     if pts is None or pts.empty:
         return {}
@@ -1436,7 +1456,7 @@ def _gate_value_qty_by_year(banco: str, codes: tuple, uf_codes: tuple = ()) -> d
 
 
 def _gate_price_by_year(
-    pevs_codes: tuple, pam_codes: tuple, uf_codes: tuple = ()
+    pevs: tuple, pam_codes: tuple, uf_codes: tuple = ()
 ) -> dict[int, seam_base.PricedYear]:
     """Implied farm-gate price (US$/kg) = value ÷ (quantity × 1000), per year.
 
@@ -1445,19 +1465,32 @@ def _gate_price_by_year(
     customs FOB price, which cannot tell the productive origin apart. What is summed is the
     value and the quantity, with the division afterwards: averaging the two prices answers
     another question.
+
+    ``pevs`` is the agrupamento's ``(code, tabela)`` pairs (:func:`seam_base._code_tables`):
+    PEVS is read one table at a time, each with only the codes the catalog registers in it.
+    Until v1.108.65 it took the codes alone and read them in both tables, so a code
+    registered in the extração (289) would also have summed the silvicultura's (291) rows
+    under the same code. ``pam_codes`` are codes: PAM has one table (5457).
     """
-    extractive = _gate_value_qty_by_year("ibge_pevs", pevs_codes, uf_codes)
-    crop = _gate_value_qty_by_year("ibge_pam", pam_codes, uf_codes)
+    por_tabela: dict[str, list[str]] = {}
+    for code, tabela in pevs:
+        por_tabela.setdefault(tabela, []).append(code)
+    partes = [
+        _gate_value_qty_by_year("ibge_pevs", tuple(codes), uf_codes, tabela)
+        for tabela, codes in sorted(por_tabela.items())
+    ]
+    partes.append(_gate_value_qty_by_year("ibge_pam", pam_codes, uf_codes))
     out = {}
-    for y in set(extractive) | set(crop):
-        surveys = [s for s in (extractive.get(y), crop.get(y)) if s is not None]
-        # Each survey enters with BOTH halves or with NEITHER. Since v1.108.13 the halves are
-        # absent together by construction (one condition in the SQL); the pairing stays as
-        # the defense of the sum ACROSS surveys, which `(ve or 0) + (vc or 0)` over
-        # `(qe or 0) + (qc or 0)` once broke: a survey with a quantity and no value entered
-        # with 0 above and its whole quantity below, and the result was a price diluted by
-        # production nobody priced. `_finite` refuses None and NaN at once — pandas returns
-        # NaN for a year whose value does not exist, and `NaN is not None` is true.
+    for y in set().union(*partes):
+        surveys = [s for s in (p.get(y) for p in partes) if s is not None]
+        # Each part (a PEVS table, or PAM) enters with BOTH halves or with NEITHER. Since
+        # v1.108.13 the halves are absent together by construction (one condition in the
+        # SQL); the pairing stays as the defense of the sum ACROSS parts, which
+        # `(ve or 0) + (vc or 0)` over `(qe or 0) + (qc or 0)` once broke: a survey with a
+        # quantity and no value entered with 0 above and its whole quantity below, and the
+        # result was a price diluted by production nobody priced. `_finite` refuses None and
+        # NaN at once — pandas returns NaN for a year whose value does not exist, and
+        # `NaN is not None` is true.
         pairs = [
             (fv, fq)
             for s in surveys
@@ -1558,13 +1591,14 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
         # volume isso é US$/m³, não o US$/kg do preço FOB — o spread seria inválido.
         return {"unit": "US$/kg", "incompatible": True, "series": []}
     ncms = seam_base._codes(agrupamento_id, "comex")
-    pevs_codes = seam_base._codes(agrupamento_id, "pevs")
-    pam_codes = seam_base._codes(agrupamento_id, "pam")
     if agrupamento_id and not ncms:
         # No NCM codes for this commodity: empty payload, never the unscoped
         # ALL-commodities FOB price (empty codes mean "no filter" to the reader).
         return {"unit": "US$/kg", "series": []}
-    if agrupamento_id and not (pevs_codes or pam_codes):
+    # PEVS with the table of each code, read only there (v1.108.65); PAM has one table.
+    pevs = seam_base._code_tables(agrupamento_id, "pevs")
+    pam_codes = seam_base._codes(agrupamento_id, "pam")
+    if agrupamento_id and not (pevs or pam_codes):
         # O MESMO cuidado do lado da produção, que faltava. O lado FOB era guardado e o
         # da porteira não: um agrupamento sem códigos de produção lia o BANCO INTEIRO e
         # publicava o preço implícito de toda a PEVS como se fosse o daquele produto.
@@ -1573,7 +1607,7 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
         # markup de 18,85× para a soja, um número inteiramente fabricado.
         return {"unit": "US$/kg", "series": []}
     fob = _fob_price_by_year(ncms, uf_codes)
-    gate = _gate_price_by_year(pevs_codes, pam_codes, uf_codes)
+    gate = _gate_price_by_year(pevs, pam_codes, uf_codes)
     years, below_floor = _fob_floor(ncms, uf_codes, fob, sorted(set(fob) & set(gate)))
     series = [
         {

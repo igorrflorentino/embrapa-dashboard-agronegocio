@@ -7,6 +7,197 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.65] - 2026-12-21
+
+**Os leitores do painel que cruzam bancos passam a identificar o produto pelo trio (banco, tabela,
+código), e não mais pelo par (banco, código).** Desde a v1.47.0 um produto é o trio nos cinco
+bancos, e o PEVS e o PPM juntam duas tabelas do SIDRA cada um: a extração vegetal (289) e a
+silvicultura (291); o efetivo dos rebanhos (3939) e a produção de origem animal (74). O catálogo dos
+agrupamentos, o coeficiente de exportação, o preço de porteira, o índice de família e o nível de
+industrialização ainda casavam o produto pelo código. Nenhum número muda hoje, porque nenhum código
+se repete entre as duas tabelas do PEVS nem entre as do PPM (medido na produção em 18/12, para a
+v1.108.62). No dia em que um código se repetir, esses leitores juntariam as duas metades sem aviso:
+o coeficiente de exportação poria no denominador a produção de uma tabela que o agrupamento não
+registrou, o preço de porteira misturaria os preços das duas, ocultar uma metade ocultaria as duas,
+e o nível de industrialização de uma metade valeria para as duas. A v1.108.62 relatou o catálogo, o
+índice de família e o nível de industrialização em "Fora deste PR"; o coeficiente de exportação e o
+preço de porteira tinham o mesmo defeito. Este PR corrige os cinco no servidor, com um teste para
+cada um em que o mesmo código existe nas duas tabelas do PEVS.
+
+### Corrigido
+- **O catálogo dos agrupamentos (`seam_base._crosswalk_df` e `produto_catalog`).** A leitura da
+  ponte (`gold_produto_agrupamento`) não trazia `tabela`, e o filtro de ocultos casava pelo par:
+  ocultar só a metade da extração de um código ocultava também a da silvicultura, e o agrupamento
+  que tivesse só a outra metade sumia do catálogo, enquanto os leitores do Gold, que comparam a
+  tabela desde a v1.46.5, continuavam a mostrá-la. Agora a leitura traz a tabela e aplica, fonte a
+  fonte, o mesmo predicado desses leitores (`sql.visibility_clause`), com a coluna do código
+  qualificada (`x.code`): sem o prefixo, `code` seria a coluna da própria view de ocultos, e a
+  comparação, uma tautologia. Uma linha de ocultos sem tabela continua valendo para as duas
+  metades, e um banco de tabela única continua sendo filtrado pelo código. O catálogo guarda a
+  tabela de cada código num registro interno (`_tabelas`, lido por `seam_base._code_tables`), que o
+  `/api/catalog` não entrega: a resposta mantém as mesmas chaves. E um código registrado nas duas
+  tabelas para o mesmo agrupamento aparecia duas vezes na lista do agrupamento; agora aparece uma.
+  Um código sem tabela no registro, que a ponte não deixa existir (`tabela` é `not_null` desde a
+  v1.108.62), é recusado como falha do servidor (`RuntimeError`): o painel recebe o 500 genérico,
+  em português, e o log guarda o erro. Não é um `ValueError`, que a API devolve como 400 com o texto
+  da exceção, como se o erro fosse da requisição. No teste, o `main` respondia 200.
+- **O coeficiente de exportação (`seam_cross.export_coefficient`).** Lia cada código do agrupamento
+  nas duas tabelas do PEVS, registradas ou não. Agora lê cada código só nas tabelas em que o
+  agrupamento o registra. No teste, com o código registrado na extração (4 mil t) e linhas também
+  na silvicultura (6 mil t), o `main` dividia a exportação (2 mil t) por 10 mil t e publicava 20%,
+  onde o coeficiente é 50%. Com o código registrado nas duas tabelas, o `main` o lia duas vezes em
+  cada uma e dobrava a produção: 20 mil t em vez de 10 mil t.
+- **O preço de porteira de "Preço: porteira vs. FOB" (`seam_cross.price_spread`).** Lia os códigos
+  do PEVS sem tabela, somando as duas. Agora lê cada tabela registrada à parte e soma valor e
+  quantidade das partes antes de dividir, como já fazia entre o PEVS e a PAM. No teste, com a
+  silvicultura a US$ 900 mil por 50 t ao lado da extração a US$ 100 mil por 50 t, o `main` dava à
+  porteira 10 US$/kg em vez de 2 US$/kg, e o multiplicador de preço sobre o FOB (10 US$/kg) caía de
+  5× para 1×. A PAM tem uma tabela só (5457) e continua lida pelo código.
+- **O índice de família (`seam_cross._production_family_by_agrupamento`),** que decide se um
+  agrupamento tem base em massa, condição do coeficiente de exportação e do preço de porteira.
+  Juntava a ponte às tabelas do Gold pelo par; agora junta pelo trio. No teste, a silvicultura em m³
+  ao lado da extração em toneladas deixava o agrupamento misto no `main` (`massa` e `volume`), e ele
+  sairia dessas duas análises.
+- **O nível de industrialização.** A leitura da classificação vigente
+  (`sql.current_code_industrialization`) não trazia a tabela, e os níveis eram indexados por (banco,
+  código): a linha lida por último decidia o nível das duas metades. Agora a leitura traz a tabela,
+  e os níveis são indexados pelo trio:
+  - na lista do editor de níveis (`seam_attribute_engineering.curation_worklist`), cada metade
+    mostra o próprio nível;
+  - no filtro por nível (`seam._codes_for_levels`), com a tela restrita a uma tabela (`tb`), vale o
+    nível naquela tabela. Sem tabela escolhida, os leitores somam as duas metades de um código, e o
+    código entra em cada nível que alguma das metades tem; "Sem classificação" é o código sem nível
+    em nenhuma delas;
+  - o índice reverso de código para agrupamento (`_code_to_agrupamento`) também passa ao trio.
+    Nenhum leitor do servidor o consome hoje (o `seam` só o reexporta), e ele continua cobrindo
+    PEVS, COMEX e COMTRADE.
+- **A checagem `shared-code` do `doctor`.** A docstring e a mensagem estavam em português, e duas
+  das três consequências que a docstring listava deixaram de valer: o teste de unicidade do Gold
+  inclui a tabela, e o filtro de ocultos a compara desde a v1.46.5. A mensagem ainda dizia que o
+  catálogo e o nível de industrialização "aguentam o caso", o que valia para as chaves e não para os
+  leitores deste PR. Agora, em inglês como o resto do texto de operador, as duas dizem o que ainda
+  casa pelo par e erraria em silêncio: os leitores de produtos por banco (`sql.products`,
+  `products_by_uf` e `products_by_municipio`, que agrupam pelo código e levantam a tabela com
+  `any_value`), a junção final do `serving_ppm_annual`, as gravações por código (o nível de
+  industrialização e o ciclo de vida, via `curation.tabela_do_produto`), a detecção de órfãos e o
+  `purge-orphan` (um `DELETE` pelo código) e, com `catalog_authoritative_ingestion` ligado, a
+  ingestão, que filtra pela tabela e deixaria de buscar a metade não registrada. A checagem continua
+  reprovando.
+- **Comentários desatualizados:** a docstring de `seam_base._codes` dizia que o coeficiente de
+  exportação pede só `'pevs'` (pede `'pevs'` e `'pam'`); a de
+  `gateway.fetch_current_code_industrialization` e o comentário de
+  `dim_code_industrialization_scd2.sql` diziam que a classificação é lida por (`source`, `code`).
+
+### Testes
+- **`tests/test_code_in_both_tables.py`, novo, com 14 testes.** Em cada um, o mesmo código existe
+  nas duas tabelas do PEVS, registrado, oculto ou classificado de forma diferente em cada uma. O
+  catálogo, o preço de porteira e o índice de família rodam o SQL de produção num sqlite em memória
+  (o adaptador `_para_sqlite` de `test_cross_prices_same_rows.py`); o coeficiente de exportação e os
+  níveis rodam com os leitores do BigQuery substituídos, e o código sem tabela passa pela rota
+  `/api/cross/export-coef` de um aplicativo de teste. Os catálogos montados à mão escrevem a chave
+  do registro por extenso (`"_tabelas"`), para que o arquivo carregue também sobre o código do
+  `main` (a contraprova), e um teste fixa essa grafia contra `seam_base._TABELAS`. Três testes
+  guardam o que não mudou: a linha de ocultos sem tabela vale para as duas metades e o banco de
+  tabela única é filtrado pelo código; a união do catálogo lê exatamente as fontes que o
+  `accepted_values` da ponte aceita (`_gold.yml`); e o `/api/catalog` mantém as mesmas chaves.
+- Os testes que montam catálogos, linhas da ponte, classificações ou leituras do preço de porteira
+  passam a trazer a tabela: `test_webapi_seam.py`, `test_cov_attr_eng.py`,
+  `test_cross_prices_same_rows.py`, `test_comex_zero_rule.py`, `test_gate_price_pairs_halves.py`,
+  `test_cov_sql_cross.py` e `test_cross_empty_codes_guard.py`. Os substitutos de
+  `seam._codes_for_levels` em `test_cov_seam.py` e `test_product_ts_by_uf.py` passam a aceitar a
+  tabela da tela, que ignoram: testam a cesta e o sentinela. Em `test_webapi_seam.py`, dois testes
+  do coeficiente de exportação esperavam a leitura de cada código nas duas tabelas do PEVS e agora
+  esperam só a tabela registrada; o de `_componentes` recebe pares (código, tabela) e conta 4
+  leituras em vez de 7; e um quarto registra o código nas duas tabelas para continuar testando o
+  que testava. Em `test_doctor.py`, os testes da checagem `shared-code` conferem a mensagem nova.
+- **`tests/test_dbt_config_defaults_parity.py`, novo, com 23 testes: o `dbt_project.yml` e o
+  `config.py` passam a ter os padrões conferidos um contra o outro.** Cada
+  `env_var('NOME', 'padrão')` do dbt lê uma chave que o `config.Settings` também declara, com padrão
+  próprio, e nada deriva um do outro: com a chave ausente do ambiente, um padrão mudado num arquivo
+  só separaria a ingestão das transformações sem erro nenhum. O mesmo vale para os códigos de
+  variável da SIDRA que o dbt fixa em literais (`pam_variable_*`, `ppm_variable_*`) contra os que o
+  `config.py` ingere, e para o espelho do `doctor` (`_PAM_REQUIRED_VARIABLE_CODES`). Os 20 pares e
+  os 8 códigos conferem hoje. Contraprova por mutação: seis mudanças de um lado só (o código de uma
+  série nos dois arquivos, o nome de uma chave, uma variável da PAM no dbt e no espelho do `doctor`,
+  uma variável do PPM no `config.py`) reprovam cada uma exatamente um teste, e um `env_var` falso
+  num comentário do `dbt_project.yml` não reprova nenhum.
+
+### Validação
+- **Contraprova:** os 14 testes novos rodaram contra o `src/` do `main` (`129507a3`; o `src/`, os
+  `tests/` e o `dbt/` são idênticos aos de `6a969159`, de onde este ramo saiu), com o pacote
+  carregado de lá conferido. 11 falham e 3 passam. Dos 11, 10 falham pelo número ou pelo
+  comportamento: as contas acima (produção de 10 em vez de 4 mil t, de 20 em vez de 10 mil t,
+  porteira a 10 US$/kg), o código listado duas vezes, o agrupamento que some do catálogo, a família
+  mista, o nível da silvicultura nas duas metades, o filtro por nível vazio, o índice reverso com um
+  agrupamento só e o 200 ao código sem tabela. O décimo primeiro falha porque o registro `_TABELAS`
+  não existe no `main`: é a fixação da grafia. Os 3 que passam no `main` guardam o que não mudou e
+  foram provados por mutação. Foram 7 mutações do código deste ramo, cada uma reprovada por um teste
+  do arquivo: o curinga tirado do predicado de ocultos; `code` em vez de `x.code`, que no sqlite
+  vira a tautologia descrita acima; o predicado de uma fonte aplicado a todas; uma fonte fora da
+  união; o registro vazando no `/api/catalog`; e, no código sem tabela, o `ValueError` no lugar do
+  `RuntimeError` e a tabela ausente gravada como texto. Depois de cada mutação, o arquivo de origem
+  voltou byte a byte (sha256).
+- Na árvore já com o `main` da v1.108.63 (129507a3): os 14 passam, e a suíte completa tem 3.000
+  testes passando e 15 pulados, os 2.963 do `main` mais os 14 deste PR e os 23 do teste de
+  paridade. `ruff check` e `ruff format --check` sem achados. A contraprova foi refeita nessa
+  árvore, com os sete arquivos de `src/` trocados pelos do `main`, e deu o mesmo resultado: 11
+  falham e 3 passam.
+- **Na produção, só leitura:** a API local respondeu com o `src/` do `main` e com o deste ramo, no
+  mesmo ambiente. A consulta nova do catálogo, a união de cinco, rodou no BigQuery e devolveu o
+  mesmo catálogo. As 36 respostas são as mesmas nos dois lados:
+  - o catálogo;
+  - a lista de classificação, com 259 entradas, todas com nível;
+  - o coeficiente de exportação e o preço de porteira dos 14 agrupamentos de massa, no Brasil;
+  - os mesmos dois em três UFs: soja em MT, castanha-de-caju no CE e açaí no PA.
+- O único arquivo do `dbt/` tocado muda só um comentário, e o SQL normalizado pela impressão digital
+  do build (`scripts/dbt_build_fingerprint.normalize_sql`) é idêntico ao do `main`.
+
+### Notas
+- **Nenhum número muda hoje**: nenhum código se repete entre as duas tabelas do PEVS nem entre as do
+  PPM (medido na produção em 18/12, para a v1.108.62), e as 36 respostas lidas na produção com o
+  código do `main` e com o deste ramo são as mesmas. Num agrupamento com códigos do PEVS nas duas
+  tabelas, o preço de porteira passa a somar cada tabela à parte e depois as partes; a ordem das
+  somas muda, o que só pode mexer nos últimos bits do ponto flutuante.
+- O merge publica o painel e o Job de ingestão (os gatilhos olham `src/embrapa_dashboard/**`,
+  `pyproject.toml` e `uv.lock`) e não precisa de build do dbt. O comentário em `dbt/` dispara o
+  workflow do build de produção, que deve pular o build: a impressão digital é a mesma.
+- **Custo**, medido por simulação sem cache, que não é cobrada:
+  - a leitura do catálogo passa de uma consulta à ponte para uma união de cinco, cada uma com o seu
+    filtro de ocultos, e lê o mesmo: 98.043 bytes antes, 99.254 depois. As duas são faturadas no
+    mínimo, 10 MiB por tabela: a ponte e o log do catálogo, que a view de ocultos lê;
+  - o índice de família sobe de 64,0 para 89,7 MiB por leitura, porque passa a ler a coluna
+    `tabela` do Gold do PEVS e da PAM;
+  - o preço de porteira passa a ler o PEVS uma vez por tabela num agrupamento com códigos nas duas,
+    o que hoje não acontece.
+
+  O catálogo e o índice de família são memoizados no servidor, e o cache de resultados do BigQuery
+  os devolve sem custo por até 24 horas, enquanto as tabelas não mudam. A comparação na produção
+  custou 900 MiB: 240 do lado do `main` (92 consultas, 68 do cache) e 660 deste ramo (88 consultas,
+  31 do cache).
+
+### Fora deste PR (relatados)
+- **`serving_ppm_annual` junta o agrupamento de volta aos fatos só pelo código.** O CTE `ppm_xwalk`
+  resolve o agrupamento pelo trio, mas sai só com `code`, e a junção final é
+  `x.code = p.product_code`: um código do PPM registrado numa tabela emprestaria o agrupamento à
+  outra metade. O comentário do modelo ("the assumption is gone") e o do teste
+  `assert_catalog_join_cannot_fan_out` ("that one carries the table since v1.46.0") dizem o
+  contrário. O conserto é no dbt e pede um build.
+- **Os leitores de produtos por banco** (`sql.products`, `products_by_uf` e `products_by_municipio`)
+  agrupam pelo código e levantam a tabela com `any_value`: um código repetido seria um produto só no
+  seletor.
+- **As gravações por código** (o nível de industrialização e o ciclo de vida) tomam a tabela do
+  catálogo por (banco, código) em `curation.tabela_do_produto`, e `_current_tabela` devolve a
+  primeira linha de uma consulta sem `ORDER BY`: com duas entradas, gravariam em qualquer uma.
+- **A detecção de órfãos e o `purge-orphan` casam pelo código de ponta a ponta**
+  (`gateway.fetch_orphan_produtos`, as chaves do ciclo de vida e o
+  `embrapa purge-orphan --banco --code`): o `DELETE` que o plano imprime levaria as duas metades. O
+  plano já avisa, e a ferramenta nunca o executa. O conserto pede que a linha de comando receba a
+  tabela.
+- **O índice de família lê a ponte sem o filtro de ocultos**, como antes deste PR: um produto oculto
+  ainda conta na família do seu agrupamento.
+
+---
+
 ## [1.108.64] - 2026-12-21
 
 **A consulta detalhada das cinco análises cruzadas passa a descrever a tela que cita.** Em

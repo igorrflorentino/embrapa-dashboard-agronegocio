@@ -162,7 +162,7 @@ def test_gate_price_by_year_empty_when_no_pts(monkeypatch):
     monkeypatch.setattr(
         seam_cross.gateway, "fetch_product_timeseries", lambda *a, **k: pd.DataFrame()
     )
-    assert seam_cross._gate_price_by_year(("9",), ()) == {}
+    assert seam_cross._gate_price_by_year((("9", "289"),), ()) == {}
 
 
 def test_gate_price_by_year_none_pts_returns_empty(monkeypatch):
@@ -213,7 +213,7 @@ def test_gate_price_by_year_soma_as_duas_pesquisas_de_producao(monkeypatch):
     monkeypatch.setattr(seam_cross.gateway, "fetch_product_timeseries", fake)
     # (100 + 900) US$ ÷ ((1 + 9) t × 1000) = US$ 0,10/kg — e NÃO a média dos dois preços
     # (0,10 e 0,10 coincidem aqui de propósito só na soma; ver o caso assimétrico abaixo).
-    preco = seam_cross._gate_price_by_year(("3404",), ("40143",))
+    preco = seam_cross._gate_price_by_year((("3404", "289"),), ("40143",))
     assert list(preco) == [2020]
     assert preco[2020].price == pytest.approx(0.1)
 
@@ -222,4 +222,6 @@ def test_gate_price_by_year_soma_as_duas_pesquisas_de_producao(monkeypatch):
 
     monkeypatch.setattr(seam_cross.gateway, "fetch_product_timeseries", fake_assimetrico)
     # 200 ÷ 10.000 = 0,02 — a média dos preços (0,10 e 0,011) daria 0,0556, outro número.
-    assert seam_cross._gate_price_by_year(("3404",), ("40143",))[2020].price == pytest.approx(0.02)
+    assert seam_cross._gate_price_by_year((("3404", "289"),), ("40143",))[
+        2020
+    ].price == pytest.approx(0.02)

@@ -60,6 +60,12 @@ _ASSIMETRICO = {
         "ppm": [],
         "comex": ["12010010"],
         "comtrade": ["120100"],
+        # The table of each code, as ``seam_base.produto_catalog`` builds it from the bridge.
+        seam_base._TABELAS: {
+            "pam": {"40124": ["5457"]},
+            "comex": {"12010010": ["ncm"]},
+            "comtrade": {"120100": ["hs"]},
+        },
     }
 }
 
@@ -74,8 +80,8 @@ def catalogo_sem_codigos(monkeypatch):
     # A base é de massa: sem isto, export_coefficient/price_spread recusariam pela
     # FAMÍLIA e o teste passaria sem nunca exercitar a guarda de códigos.
     monkeypatch.setattr(seam_cross, "_is_mass_basis", lambda cid: True)
-    # Each survey's tables come from the settings (seam_cross._production_tables), and CI has
-    # no .env: the default settings, without reading a file.
+    # seam_cross reads the settings (the family index), and CI has no .env: the default
+    # settings, without reading a file.
     monkeypatch.setattr(
         seam_cross, "get_settings", lambda: Settings(_env_file=None, gcp_project_id="p")
     )

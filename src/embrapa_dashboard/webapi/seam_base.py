@@ -65,26 +65,53 @@ def banco_coverage(banco_id: str) -> list[int] | None:
 
 @cache.memoize()
 def _crosswalk_df() -> pd.DataFrame:
-    # F7 visibility gate: exclude commodities a researcher marked "indisponível" so the
-    # cross-source picker AGREES with the (gated) per-banco pickers. Same single source of
-    # truth as the dbt marts + gateway readers — dim_produto_visibility — never re-derived
-    # in Python. gold_produto_agrupamento.source is already the short token (pevs/comex/
-    # comtrade), matching the view. A no-op today (nothing hidden); the admin/orphan readers
-    # are intentionally NOT gated (they must still see hidden-but-active rows).
+    """The agrupamento bridge, one row per produto, the trio (source, code, tabela), minus
+    the produtos a researcher marked "indisponível" (the F7 visibility gate).
+
+    The gate is ``sqlbuild.visibility_clause``, the predicate of the gateway's direct-Gold
+    readers and the mirror of the dbt ``hidden_code_predicate`` macro, so the cross-source
+    picker hides exactly what the per-banco pickers hide. The clause names ONE source, so the
+    bridge is read one source at a time and the parts are unioned: ``GOLD_CODE_SOURCES`` holds
+    the bridge's five sources, the ``accepted_values`` of ``gold_produto_agrupamento.source``.
+    Two column scopings make the reuse exact. The code goes in qualified (``x.code``), because
+    the gate's subselect exposes a ``code`` of its own. The clause's unqualified ``tabela`` can
+    only resolve to the bridge row's, because the subselect renames its own to ``_vis_tabela``.
+    So in a multi-table banco (pevs, ppm) hiding one half of a code leaves the other half in
+    the catalog, and a gate row with no table hides both.
+
+    Until v1.108.65 this read wrote a gate of its own, on the pair (source, code), and did not
+    select the table: hiding the extração half of a code would have taken its silvicultura
+    half out of the cross-source catalog too. The admin and orphan readers stay ungated on
+    purpose: they must still see a hidden-but-active produto.
+    """
     s = get_settings()
     fqn = sqlbuild.table_ref(s, "bq_gold_dataset", "gold_produto_agrupamento")
-    vis = sqlbuild.table_ref(s, "bq_gold_dataset", "dim_produto_visibility")
-    sql = (
-        f"select x.agrupamento_id, x.agrupamento_nome, x.source, x.code from `{fqn}` x "
-        f"where not exists (select 1 from `{vis}` v "
-        f"where v.source = x.source and x.code = v.code)"
+    sql = " union all ".join(
+        "select x.agrupamento_id, x.agrupamento_nome, x.source, x.code, x.tabela "
+        f"from `{fqn}` x where x.source = '{src}' "
+        f"and {sqlbuild.visibility_clause(s, src, 'x.code')}"
+        for src in sqlbuild.GOLD_CODE_SOURCES
     )
     return gateway.run_query(sql, [])
 
 
+# The SIDRA tables of each catalog code, per source: ``{source: {code: [tabela, ...]}}``. A
+# produto is (banco, tabela, código), and in a multi-table banco (pevs, ppm) one code could
+# name a produto in each table, so a code list cannot say which table to read. Kept in the
+# SAME memoized entry as the code lists, so a code and its tables always come from one read
+# of the bridge. ``/api/catalog`` leaves it out (``seam_cross.produto_catalog_with_family``),
+# so the payload keeps its shape.
+_TABELAS = "_tabelas"
+
+
 @cache.memoize()
 def produto_catalog() -> dict:
-    """agrupamento_id -> {id, name, pevs[], comex[], comtrade[]} from the crosswalk.
+    """agrupamento_id -> {id, name, <source>: [code, ...] for every source, _tabelas}.
+
+    Each code is listed ONCE per source, and ``_tabelas`` (:data:`_TABELAS`) holds the SIDRA
+    tables it is registered in. Until v1.108.65 the list had one entry per bridge ROW, so a
+    code registered in both tables of a banco for the same agrupamento came twice, and a
+    reader given the list read it twice.
 
     A crosswalk row whose agrupamento_id is NULL (a catalog entry saved without an
     agrupamento) is SKIPPED: it has no cross-source identity to key on, and a NaN
@@ -108,9 +135,19 @@ def produto_catalog() -> dict:
         c = cat.setdefault(
             r.agrupamento_id,
             {"id": r.agrupamento_id, "name": r.agrupamento_nome}
-            | {src: [] for src in sqlbuild.GOLD_CODE_SOURCES},
+            | {src: [] for src in sqlbuild.GOLD_CODE_SOURCES}
+            | {_TABELAS: {}},
         )
-        c.setdefault(r.source, []).append(str(r.code))
+        code = str(r.code)
+        codes = c.setdefault(r.source, [])
+        if code not in codes:
+            codes.append(code)
+        tabelas = c[_TABELAS].setdefault(r.source, {}).setdefault(code, [])
+        # A missing table is left out, never written down as the text "nan" or "None": the
+        # code then has no table and _code_tables refuses it, instead of every reader
+        # filtering on a table that does not exist and finding nothing.
+        if pd.notna(r.tabela) and str(r.tabela) and str(r.tabela) not in tabelas:
+            tabelas.append(str(r.tabela))
     if skipped:
         logger.warning(
             "produto_catalog: skipped %d crosswalk row(s) with NULL agrupamento_id "
@@ -123,12 +160,50 @@ def produto_catalog() -> dict:
 
 def _codes(agrupamento_id: str | None, source: str) -> tuple:
     """The agrupamento's codes for ONE source — the reason adding a banco to the bridge
-    is safe: every cross-source view names the source it wants (the export coefficient
-    asks 'pevs', market share asks 'comex'/'comtrade'), so nothing ever sums across
-    production sources implicitly. ``.get`` rather than ``[]``: an unknown source
-    returns "no codes" instead of 500-ing the view."""
+    is safe: every cross-source view names the source it wants (the export coefficient and
+    the price spread ask 'pevs' and 'pam', market share asks 'comex'/'comtrade'), so nothing
+    ever sums across sources implicitly. ``.get`` rather than ``[]``: an unknown source
+    returns "no codes" instead of 500-ing the view.
+
+    A code alone identifies a produto only in a single-table banco (pam, comex, comtrade). A
+    reader that queries PEVS or PPM by these codes reads every table of the banco: it takes
+    :func:`_code_tables` instead."""
     c = produto_catalog().get(agrupamento_id) if agrupamento_id else None
     return tuple(c.get(source, ())) if c else ()
+
+
+def _code_tables(agrupamento_id: str | None, source: str) -> tuple[tuple[str, str], ...]:
+    """The agrupamento's ``(code, tabela)`` pairs for ONE source: each code with every SIDRA
+    table the catalog registers it in, in the order of :func:`_codes`, its tables sorted.
+
+    This is what a reader of a multi-table banco needs (pevs 289/291, ppm 3939/74): the same
+    code could be extração in one table and silvicultura in the other, with different
+    agrupamentos, or registered in one table only. Reading the code without its table sums
+    both halves under the agrupamento that registered one.
+
+    Empty when the agrupamento has no code in the source, exactly like :func:`_codes`, so the
+    "empty list = no filter" guard of the callers holds for both. Raises ``RuntimeError`` when
+    a code has no table: the bridge's ``tabela`` is ``not_null``, so only a catalog built by
+    hand can get here, and reading such a code would sum every table of the banco. Not a
+    ``ValueError``: ``routes`` answers that one with a 400 that shows its text to the
+    researcher as a fault of the request, while this is a fault of the server, which the 500
+    handler logs and words in Portuguese.
+    """
+    # ONE read of the catalog for the codes and their tables, never two that a cache
+    # refresh could fall between.
+    c = produto_catalog().get(agrupamento_id) if agrupamento_id else None
+    codes = tuple(c.get(source, ())) if c else ()
+    if not codes:
+        return ()
+    tabelas = (c.get(_TABELAS) or {}).get(source) or {}
+    sem_tabela = [code for code in codes if not tabelas.get(code)]
+    if sem_tabela:
+        raise RuntimeError(
+            f"catalog code(s) {sem_tabela} of {agrupamento_id!r} in {source!r} have no table: "
+            "a produto is (banco, tabela, código), and a code read without its table sums "
+            "every table of the banco"
+        )
+    return tuple((code, t) for code in codes for t in sorted(tabelas[code]))
 
 
 def _xyear(metric: str, codes: tuple, uf_codes: tuple = ()) -> dict:

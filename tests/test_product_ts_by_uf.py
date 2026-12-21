@@ -184,7 +184,9 @@ def test_the_level_narrows_the_codes_and_an_empty_level_matches_nothing(monkeypa
     monkeypatch.setattr(
         seam.gateway, "fetch_products", lambda *a, **k: pd.DataFrame({"code": ["1", "2"]})
     )
-    monkeypatch.setattr(seam, "_codes_for_levels", lambda banco, niveis, universo: set())
+    monkeypatch.setattr(
+        seam, "_codes_for_levels", lambda banco, niveis, universo, tabela=None: set()
+    )
     seam.product_ts_by_uf("ibge_pam", BRL, {"states": ["MT"], "niveis": ["commodity_pura"]})
     (call,) = calls
     assert call["codes"] == (seam._NO_CODE_SENTINEL,)
