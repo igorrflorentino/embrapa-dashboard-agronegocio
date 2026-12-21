@@ -168,7 +168,9 @@ a perspectiva lê a lista ela mesma.
   de antes: o período do banco ativo e a convenção global.
 - **Nas leituras, o Espelho comercial mostra os mesmos indicadores para Todos os agrupamentos e
   para Castanha-do-pará**: "Divergência média 0,0%" e "reportam mais em 18 de 24 anos", nos dois
-  lados. Não foi investigado aqui.
+  lados. A coincidência é dos dados, e não da tela: os indicadores são contados na série do
+  agrupamento escolhido, e a da castanha-do-pará, lida direto da `/api`, tem 24 anos comparáveis,
+  18 deles com os parceiros acima do MDIC, e o MDIC igual ao UN Comtrade (Brasil) nos 26 anos.
 - O dbt e o servidor não mudam.
 
 ---
