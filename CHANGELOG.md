@@ -112,19 +112,41 @@ a perspectiva lê a lista ela mesma.
   tela agora chama. Nenhuma asserção antiga muda.
 
 ### Validação
-- **Conferências**: vitest com 127 arquivos e 3.394 testes, todos passam. O `main` de que o ramo
-  parte (6a969159) tem 127 e 3.324, todos passando, e a diferença, 70, são os testes novos. O lint
-  e o build do painel passam; o único pedaço do build acima de 1.200 kB é o do Plotly, que este
-  ramo não toca. Pytest de `tests/test_release.py`, que confere a versão e a data: os 8 passam.
-- **A tela não foi lida neste ramo.** As perspectivas, a citação e o link estão nos testes, com as
-  leituras simuladas.
+- **Conferências**, na árvore já com o `main` da v1.108.63 (129507a3): vitest com 127 arquivos e
+  3.394 testes, todos passam. O `main` tem 127 e 3.324, e a diferença, 70, são os testes novos. O
+  lint e o build do painel passam; o único pedaço do build acima de 1.200 kB é o do Plotly, que
+  este ramo não toca. Pytest completo: 2.963 passam e 15 são pulados.
+- **A contraprova foi refeita nessa árvore**, com as seis fontes do `main` 129507a3, e dá o mesmo
+  resultado: 68 dos 70 testes novos falham, e os 419 antigos passam.
+- **Na tela, com os dados de produção**: 34 leituras num Chrome sem janela, 20 deste ramo e 14 do
+  `main`, nas cinco perspectivas abertas no padrão e numa escolha feita por link e por clique.
+  - A consulta detalhada do `main` escreve "Recorte: 1986–2025. Convenções métricas: BRL · Nominal
+    · t · m³." em todas, inclusive com Soja e Mato Grosso escolhidos na tela.
+  - A deste ramo nomeia o chip ativo, a UF do seletor e os anos que o gráfico principal desenha:
+    "Recorte: 1997–2025. Agrupamento: Soja. Território: Mato Grosso (MT).", e no Valor agregado
+    "Recorte: 1997–2026 (parcial).", como o rótulo "2026 (parcial)" do gráfico.
+  - O "Disponível em", reaberto numa navegação nova, reproduz a leitura inteira. O clique no chip
+    grava `ag`, e `au` quando há UF, no endereço.
+  - Abrir a citação não faz nenhuma requisição à `/api`, nos dois lados.
+  - O Valor agregado aberto direto tem 1 chip no `main` e 36 neste ramo: "Todas curadas" e 35
+    agrupamentos.
+  - O console fica vazio em todas.
+
+  Não apareceram na tela o "Recorte: —.", porque toda leitura esperou os dados, nem o "(acumulado
+  …)", porque nenhum agrupamento escolhido tem a janela diferente da série. Os dois estão nos
+  testes.
 
 ### Custo (BigQuery)
 - **A referência não faz consulta**: lê a resposta da chamada da própria perspectiva.
 - **O Valor agregado aberto direto passa a pedir a lista de classificação**: o catálogo da
-  curadoria e as classificações vigentes, a mesma leitura que o editor da classificação faz. O custo
-  dela não foi medido neste PR.
-- Nenhuma consulta nas conferências: os testes usam dublês.
+  curadoria e as classificações vigentes, a mesma leitura que o editor da classificação faz. São
+  duas consultas, a `research_inputs.produto_catalog_log` (137 KiB) e a
+  `research_inputs.code_industrialization_log` (42 KiB), medidas por uma simulação sem cache, que
+  não é cobrada. Fora do cache, cada uma é faturada no mínimo de 10 MiB: 20 MiB por abertura. Nas
+  leituras de tela, todas as consultas a essas duas tabelas vieram do cache de resultados do
+  BigQuery, sem bytes faturados.
+- **As leituras de tela**: 374 consultas, 342 delas do cache; as 32 faturadas somam 458 MiB.
+  Nenhuma falhou. Os testes não fazem consulta: usam dublês.
 
 ### Notas
 - **As fontes declaradas do Coeficiente de exportação e do Preço: porteira vs. FOB seguem "IBGE
@@ -144,6 +166,9 @@ a perspectiva lê a lista ela mesma.
   rótulos já dizem.
 - **Encadeamento produtivo e Defasagem temporal**, que ainda não têm fonte, seguem com a referência
   de antes: o período do banco ativo e a convenção global.
+- **Nas leituras, o Espelho comercial mostra os mesmos indicadores para Todos os agrupamentos e
+  para Castanha-do-pará**: "Divergência média 0,0%" e "reportam mais em 18 de 24 anos", nos dois
+  lados. Não foi investigado aqui.
 - O dbt e o servidor não mudam.
 
 ---
