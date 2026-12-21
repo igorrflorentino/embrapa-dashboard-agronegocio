@@ -4,6 +4,10 @@
 //   • sidebar  → selects the data source ("Banco de dados") + info pages
 //   • topnav   → selects the analytical view (perspective) of the active banco
 
+// window.crossAnalysis: what the five analytical cross perspectives draw, for their detailed
+// reference and their permalink (v1.108.64).
+import './crossAnalysis.js';
+
 // Restore the user's saved sidebar width BEFORE first paint (sets the
 // --sidebar-w custom property the .body grid reads). Runs once at import.
 try {
@@ -88,6 +92,8 @@ function AppShell({
   conventions,
   crossState,
   territoryCompare = null,
+  // The agrupamento and the UF of an analytical cross perspective (main.jsx, v1.108.64).
+  analysisPick = null,
   mode = 'single', setMode,
   // "há dado em tela?" — calculado uma vez em main.jsx (isDataView) e passado para cá, em
   // vez de recalculado, para não existirem duas cópias da regra. Default `true` para não
@@ -289,6 +295,23 @@ function AppShell({
     : '';
   const crossSourcesLabel = (activeView2?.sources || [])
     .map(id => window.bancoById ? window.bancoById(id)?.short : id).filter(Boolean).join(' · ');
+  // The five analytical cross perspectives (Coeficiente de exportação, Brasil no mercado
+  // mundial, Preço: porteira vs. FOB, Espelho comercial, Valor agregado) are described by what
+  // each one draws (window.crossAnalysis.reference): the agrupamento by its name, the UF, the
+  // years of its charts and the units they label, read through the SAME producer call with the
+  // same arguments as the perspective, so from the same cached response. Until v1.108.64 this
+  // reference wrote the active banco's window and the global convention over them (on a PEVS
+  // panel with the default conventions: its years and "BRL · Nominal · t · m³", over COMEX
+  // exports in declared dollars) and named neither the agrupamento nor the UF. Read only while
+  // the reference is open, as the Cruzamento's: the call asks for the data. A read on its way or
+  // failed claims no period and no units.
+  const _ca = window.crossAnalysis;
+  const isAnalysisCite = isCrossView && !isPickerCite && !!(_ca && _ca.applies(view));
+  const _ref = isAnalysisCite && citeOpen ? _ca.reference(view, _ca.pickFor(view, analysisPick)) : null;
+  const analysisScope = _ref
+    ? `${_ref.agrupamento ? `Agrupamento: ${_ref.agrupamento}. ` : ''}`
+      + `${_ref.territorio ? `Território: ${_ref.territorio}. ` : ''}`
+    : '';
 
   // Permalink that reproduces the EXACT panel state \u2014 the ABNT "Dispon\u00edvel em:".
   // Same codec as onShare (urlState.js); extracted so the citation and the Share
@@ -302,6 +325,7 @@ function AppShell({
     // the value-range omission both live in buildUrlState now.
     const state = window.buildUrlState({
       view, database, infoPage, conventions, summary, crossState, isCross: isCrossView, territoryCompare,
+      analysisPick,
     });
     return `${location.origin}${location.pathname}?${window.urlEncodeState(state)}`;
   };
@@ -420,9 +444,19 @@ function AppShell({
           `Recorte: ${crossPeriod}. ${crossTerritorio}` +
           `${crossConv ? `Conven\u00e7\u00f5es m\u00e9tricas: ${crossConv}. ` : ''}` +
           `${citeTail}`
-        : ` \u2014 An\u00e1lise cruzada \u2014 ` +
-          `${VIEW_LABEL[view] || view}${crossSourcesLabel ? ` (fontes: ${crossSourcesLabel})` : ''}. ` +
-          `Recorte: ${period}. Conven\u00e7\u00f5es m\u00e9tricas: ${convLabel}. ${citeTail}`)
+        : isAnalysisCite
+          // The order of the single-banco reference: the period, then the scope (agrupamento,
+          // territory), then the conventions. Never the active banco's period nor the global
+          // convention: they describe another screen.
+          ? ` \u2014 An\u00e1lise cruzada \u2014 ` +
+            `${VIEW_LABEL[view] || view}${crossSourcesLabel ? ` (fontes: ${crossSourcesLabel})` : ''}. ` +
+            `Recorte: ${(_ref && _ref.periodo) || '\u2014'}. ${analysisScope}` +
+            `${_ref && _ref.convencoes ? `Conven\u00e7\u00f5es m\u00e9tricas: ${_ref.convencoes}. ` : ''}` +
+            `${citeTail}`
+          // Encadeamento produtivo and Defasagem temporal (data-blocked, a preview of their own).
+          : ` \u2014 An\u00e1lise cruzada \u2014 ` +
+            `${VIEW_LABEL[view] || view}${crossSourcesLabel ? ` (fontes: ${crossSourcesLabel})` : ''}. ` +
+            `Recorte: ${period}. Conven\u00e7\u00f5es m\u00e9tricas: ${convLabel}. ${citeTail}`)
     : ` \u2014 ${bancoCiteLabel} \u2014 ${VIEW_LABEL[view] || view}. ` +
       `Recorte: ${period}. ${scopeStr}Conven\u00e7\u00f5es m\u00e9tricas: ${convLabel}. ${citeTail}`;
 

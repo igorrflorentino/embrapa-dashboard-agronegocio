@@ -332,3 +332,67 @@ describe('the Cruzamento opened from the reported link', () => {
     for (const r of series) expect(new URLSearchParams(r.split('?')[1]).get('states'), r).toBe('PA');
   });
 });
+
+// ── The selection of an analytical cross perspective (?ag= / ?au=, v1.108.64) ──────────────────
+// The agrupamento and the UF of Coeficiente de exportação, Brasil no mercado mundial, Preço:
+// porteira vs. FOB, Espelho comercial and Valor agregado were each view's own state: the detailed
+// reference could not name them, and "Disponível em", Compartilhar and a reload reopened the
+// perspective at its default. They travel as `ag` and `au` (window.crossAnalysis), written only on
+// the perspective they were chosen on. A link without them opens the default, and the default
+// writes neither.
+//
+// Counter-proof: against main's urlState.js every test here fails: main writes neither key, reads
+// neither, and returns no `analysisPick`.
+describe('?ag= / ?au= — the selection of an analytical cross perspective (v1.108.64)', () => {
+  const COM_UF = ['cross_export_coef', 'cross_price_spread', 'curated_value_added'];
+  const SEM_UF = ['cross_market_share', 'cross_mirror'];
+  const estado = (view, analysisPick) => ({ view, isCross: true, summary: {}, analysisPick });
+  const link = (view, analysisPick) => `?${window.urlEncodeState(window.buildUrlState(estado(view, analysisPick)))}`;
+
+  it.each(COM_UF)('%s: the agrupamento and the UF go into the link and come back', (view) => {
+    const analysisPick = { view, ag: 'castanha_do_para', uf: 'PA' };
+    expect(window.buildUrlState(estado(view, analysisPick))).toMatchObject({ ag: 'castanha_do_para', au: 'PA' });
+    expect(decode(link(view, analysisPick)).analysisPick).toEqual(analysisPick);
+  });
+
+  it.each(SEM_UF)('%s: the agrupamento goes into the link and comes back, and no UF is written or read', (view) => {
+    expect(window.buildUrlState(estado(view, { view, ag: 'madeira', uf: 'PA' }))).toMatchObject({ ag: 'madeira', au: '' });
+    expect(decode(`?v=${view}&ag=madeira&au=PA`).analysisPick).toEqual({ view, ag: 'madeira', uf: '' });
+  });
+
+  it.each(COM_UF)('%s: a UF alone (the default agrupamento) travels too', (view) => {
+    expect(decode(link(view, { view, ag: null, uf: 'AM' })).analysisPick).toEqual({ view, ag: null, uf: 'AM' });
+  });
+
+  it.each([...COM_UF, ...SEM_UF])('%s: with no key the perspective opens at its default, and the default writes no key', (view) => {
+    expect(decode(`?v=${view}`).analysisPick).toBeNull();
+    expect(window.buildUrlState(estado(view, null))).toMatchObject({ ag: '', au: '' });
+    // Choosing "Todos os agrupamentos" / "Todas curadas" or "Brasil" is the default again.
+    expect(window.buildUrlState(estado(view, { view, ag: null, uf: '' }))).toMatchObject({ ag: '', au: '' });
+    expect(link(view, null)).not.toMatch(/[?&](ag|au)=/);
+  });
+
+  it("a selection belongs to its perspective: another one neither writes nor reads it", () => {
+    const analysisPick = { view: 'cross_export_coef', ag: 'acai', uf: 'PA' };
+    expect(window.buildUrlState(estado('cross_mirror', analysisPick))).toMatchObject({ ag: '', au: '' });
+    expect(window.buildUrlState(estado('cross_source', analysisPick))).toMatchObject({ ag: '', au: '' });
+    expect(window.buildUrlState({ ...estado('overview', analysisPick), isCross: false })).toMatchObject({ ag: '', au: '' });
+    expect(decode('?v=cross_source&ag=acai&au=PA').analysisPick).toBeNull();
+    expect(decode('?v=overview&ag=acai&au=PA').analysisPick).toBeNull();
+  });
+
+  it.each(['XX', 'pa', 'BR', 'PA,RS'])('?au=%s, a UF the picker does not offer, opens Brasil', (au) => {
+    expect(decode(`?v=cross_export_coef&ag=acai&au=${encodeURIComponent(au)}`).analysisPick)
+      .toEqual({ view: 'cross_export_coef', ag: 'acai', uf: '' });
+  });
+
+  it('an id longer than the curation writer accepts names no agrupamento and is dropped', () => {
+    expect(decode(`?v=cross_mirror&ag=${'a'.repeat(201)}`).analysisPick).toBeNull();
+    expect(decode(`?v=cross_mirror&ag=${'a'.repeat(200)}`).analysisPick)
+      .toEqual({ view: 'cross_mirror', ag: 'a'.repeat(200), uf: '' });
+  });
+
+  it('`ag` and `au` are keys of the link', () => {
+    expect(window.URL_STATE_KEYS).toEqual(expect.arrayContaining(['ag', 'au']));
+  });
+});

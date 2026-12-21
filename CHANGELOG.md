@@ -7,6 +7,174 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.64] - 2026-12-21
+
+**A consulta detalhada das cinco análises cruzadas passa a descrever a tela que cita.** Em
+Coeficiente de exportação, Brasil no mercado mundial, Preço: porteira vs. FOB, Espelho comercial e
+Valor agregado, a "Consulta detalhada" da citação escrevia o período e as convenções do banco ativo,
+que descrevem outra tela, e não nomeava o agrupamento nem a UF da análise. Nos testes, com um painel
+do PEVS de 2010 a 2024 em reais corrigidos pelo IPCA, as cinco diziam "Recorte: 2010–2024.
+Convenções métricas: BRL · IPCA · t · m³.", sobre gráficos em dólares nominais, em mil t e em
+porcentagem. É o defeito que a v1.108.42 corrigiu no Cruzamento entre fontes. Agora cada uma se
+descreve pela leitura que desenha, feita pela mesma chamada e com os mesmos argumentos da tela: o
+agrupamento pelo nome, a UF quando há uma, os anos que os gráficos desenham e as unidades que eles
+rotulam. Nos mesmos testes:
+
+| perspectiva | a consulta detalhada agora escreve |
+|---|---|
+| Coeficiente de exportação | Recorte: 1997–2025 (acumulado 1997–2024). Agrupamento: Castanha-do-pará. Território: Pará (PA). Convenções métricas: coeficiente em % da massa produzida; produção e exportação em mil t. |
+| Brasil no mercado mundial | Recorte: 2000–2024. Agrupamento: Todos os agrupamentos. Convenções métricas: participação em % da exportação mundial; exportações em US$ bi nominais. |
+| Preço: porteira vs. FOB | Recorte: 1997–2025. Agrupamento: Açaí. Convenções métricas: preços em US$/kg nominais; multiplicador de preço (FOB ÷ porteira). |
+| Espelho comercial | Recorte: 1997–2026 (parcial). Agrupamento: Madeira em tora. Convenções métricas: exportações em US$ bi nominais; divergência em % da média das duas fontes. |
+| Valor agregado | Recorte: 1997–2026 (parcial). Agrupamento: Castanha-do-pará. Território: Amazonas (AM). Convenções métricas: valor em US$ bi nominais; volume em mil t; preço médio em US$/kg nominais. |
+
+Os anos são os dos dados de teste, e não os da base analítica.
+
+A escolha também não ia para o link. O agrupamento e a UF ficavam num estado de cada tela, que nada
+mais lia: o "Disponível em" da citação, o Compartilhar e a página recarregada abriam a perspectiva
+no padrão. Agora vão no endereço, em duas chaves novas: `ag`, o agrupamento, e `au`, a UF.
+
+E o Valor agregado aberto direto, por um link ou ao recarregar a página, mostrava só o chip "Todas
+curadas": os nomes dos agrupamentos vinham de uma lista que só o editor da classificação lia. Agora
+a perspectiva lê a lista ela mesma.
+
+### Corrigido
+- **A consulta detalhada das cinco perspectivas** (`AppShell.jsx`, com os campos de
+  `crossAnalysis.js`):
+  - "Recorte:" o primeiro e o último ano que os gráficos desenham, o último marcado "(parcial)"
+    quando o COMEX ainda não fechou o ano (`window.anoParcial`, a regra que o Valor agregado segue
+    na tela desde a v1.108.58). No Coeficiente de exportação, o indicador nacional, a composição e
+    o ranking somam uma janela que pode terminar antes da série, e a tela escreve "acumulado …" ao
+    lado deles; quando a janela difere da série, a referência também: "1997–2025 (acumulado
+    1997–2024)".
+  - "Agrupamento:" o nome do chip, nunca o identificador; "Todos os agrupamentos" ou "Todas
+    curadas" quando é o chip de todos.
+  - "Território:" a UF pelo nome e pela sigla, "Pará (PA)". No Brasil, o campo fica de fora.
+  - "Convenções métricas:" as unidades que os gráficos da perspectiva rotulam.
+
+  Enquanto a leitura não chega, ou se ela falha, a referência não afirma período nem unidades:
+  escreve "Recorte: —." e deixa as convenções de fora, como a do Cruzamento. O agrupamento e a UF,
+  que são a escolha e não dependem da resposta, seguem nomeados. Uma tela que recusa a seleção (um
+  agrupamento sem NCM, no Coeficiente de exportação e no Preço: porteira vs. FOB) ou que não desenha
+  gráfico (o Valor agregado sem código classificado) também não tem período a afirmar. A referência
+  lê só com a janela da citação aberta, pela mesma chamada da perspectiva, e por isso recebe a mesma
+  resposta, sem consulta própria.
+- **O link reabre a escolha** (`urlState.js`, `main.jsx`). `ag` leva o identificador do agrupamento
+  e `au` a UF, esta só nas três perspectivas que têm o seletor de UF: Coeficiente de exportação,
+  Preço: porteira vs. FOB e Valor agregado. As duas chaves só são escritas na perspectiva em que a
+  escolha foi feita, e só quando há escolha: o padrão não escreve nada, e um link sem elas abre o
+  padrão. Na leitura do link, uma `au` que o seletor não oferece abre o Brasil, e um `ag` com mais
+  de 200 caracteres, o limite do gravador da curadoria, é descartado. Um `ag` que o catálogo não
+  conhece não é conferido na leitura, porque o catálogo ainda não chegou: vai ao servidor, e a tela
+  mostra o que ele responde.
+- **Os chips do Valor agregado aberto direto** (`ViewCuratedAnalyses.jsx`). A perspectiva pede a
+  lista de classificação (`/api/attributes/worklist`), de onde os nomes vêm. Antes, só o editor de
+  Nível de industrialização a pedia: aberto depois do editor, o Valor agregado tinha os chips;
+  aberto direto, só "Todas curadas".
+
+### Alterado
+- **A escolha passa a ser do painel, e não de cada tela** (`main.jsx`, `crossAnalysis.js`,
+  `MainScreen.jsx`, `ViewsMultiSource.jsx`, `ViewCuratedAnalyses.jsx`). Um valor só, que a
+  perspectiva desenha, o endereço grava e a referência nomeia, como o do Comparativo entre
+  territórios. O `crossAnalysis.js` é o lugar único que diz o que ele significa: as perspectivas que
+  o recebem, o agrupamento e a UF que cada uma desenha, a chamada que lê os dados, as chaves do link
+  e os campos da referência. O padrão de cada perspectiva não muda: o Coeficiente de exportação e o
+  Preço: porteira vs. FOB abrem no primeiro agrupamento de massa que o indicador consegue calcular
+  (a regra saiu das duas telas sem mudança), e as outras três, no chip de todos.
+- **Sair da perspectiva descarta a escolha, como antes; passar por uma página de informação, não.**
+  Antes, a escolha morria com a tela, e uma página como o Glossário desmontava a perspectiva. Agora
+  ela fica no painel enquanto a perspectiva for a ativa, como já ficam as escolhas do Cruzamento
+  entre fontes e do Comparativo entre territórios.
+
+### Testes
+- **Novos, 70, em cinco arquivos:**
+  - a referência das cinco perspectivas (`AppShell.cov.test.jsx`, 30): os campos com a leitura
+    chegada; nada afirmado enquanto ela não chega e quando falha; nenhuma leitura com a citação
+    fechada, e a chamada da tela com ela aberta; o agrupamento do padrão; a tela que recusa a
+    seleção ou não desenha gráfico; e o "Disponível em" com `ag` e `au`. Cada referência passa
+    também pelas regras de forma da varredura da citação (nada de "undefined", ponto duplo ou
+    espaço duplo);
+  - o link (`deepLinkCross.test.jsx`, 20): ida e volta de `ag` e `au`, a chave ausente como padrão,
+    a escolha que pertence à sua perspectiva, a UF que o seletor não oferece e o identificador
+    longo demais;
+  - as quatro perspectivas de `ViewsMultiSource.jsx` (`ViewsMultiSource.cov.test.jsx`, 16):
+    desenham a escolha que recebem, a devolvem ao painel sem guardar cópia, e fazem a mesma leitura
+    que a referência;
+  - o roteador (`MainScreen.cov.test.jsx`, 2): cada perspectiva recebe só a própria escolha;
+  - o Valor agregado (`ViewValueAdded.test.jsx`, 2): os chips na abertura direta, e a escolha
+    recebida e devolvida.
+- **Contraprova**: com os testes deste ramo e o código do `main` (6a969159), 68 dos 70 novos
+  falham. Os dois que passam nos dois lados são de controle: o agrupamento em que o Coeficiente de
+  exportação e o Preço: porteira vs. FOB abrem, a regra que esta versão preserva. Nenhum dos 419
+  testes antigos dos cinco arquivos falha, de um lado ou de outro. O `crossAnalysis.js` ficou
+  presente na contraprova: dois dos arquivos de teste o importam, e o código do `main` não o lê.
+- O dublê do `window.enrichment` nos testes antigos do Valor agregado ganhou a `worklist`, que a
+  tela agora chama. Nenhuma asserção antiga muda.
+
+### Validação
+- **Conferências**, na árvore já com o `main` da v1.108.63 (129507a3): vitest com 127 arquivos e
+  3.394 testes, todos passam. O `main` tem 127 e 3.324, e a diferença, 70, são os testes novos. O
+  lint e o build do painel passam; o único pedaço do build acima de 1.200 kB é o do Plotly, que
+  este ramo não toca. Pytest completo: 2.963 passam e 15 são pulados.
+- **A contraprova foi refeita nessa árvore**, com as seis fontes do `main` 129507a3, e dá o mesmo
+  resultado: 68 dos 70 testes novos falham, e os 419 antigos passam.
+- **Na tela, com os dados de produção**: 34 leituras num Chrome sem janela, 20 deste ramo e 14 do
+  `main`, nas cinco perspectivas abertas no padrão e numa escolha feita por link e por clique.
+  - A consulta detalhada do `main` escreve "Recorte: 1986–2025. Convenções métricas: BRL · Nominal
+    · t · m³." em todas, inclusive com Soja e Mato Grosso escolhidos na tela.
+  - A deste ramo nomeia o chip ativo, a UF do seletor e os anos que o gráfico principal desenha:
+    "Recorte: 1997–2025. Agrupamento: Soja. Território: Mato Grosso (MT).", e no Valor agregado
+    "Recorte: 1997–2026 (parcial).", como o rótulo "2026 (parcial)" do gráfico.
+  - O "Disponível em", reaberto numa navegação nova, reproduz a leitura inteira. O clique no chip
+    grava `ag`, e `au` quando há UF, no endereço.
+  - Abrir a citação não faz nenhuma requisição à `/api`, nos dois lados.
+  - O Valor agregado aberto direto tem 1 chip no `main` e 36 neste ramo: "Todas curadas" e 35
+    agrupamentos.
+  - O console fica vazio em todas.
+
+  Não apareceram na tela o "Recorte: —.", porque toda leitura esperou os dados, nem o "(acumulado
+  …)", porque nenhum agrupamento escolhido tem a janela diferente da série. Os dois estão nos
+  testes.
+
+### Custo (BigQuery)
+- **A referência não faz consulta**: lê a resposta da chamada da própria perspectiva.
+- **O Valor agregado aberto direto passa a pedir a lista de classificação**: o catálogo da
+  curadoria e as classificações vigentes, a mesma leitura que o editor da classificação faz. São
+  duas consultas, a `research_inputs.produto_catalog_log` (137 KiB) e a
+  `research_inputs.code_industrialization_log` (42 KiB), medidas por uma simulação sem cache, que
+  não é cobrada. Fora do cache, cada uma é faturada no mínimo de 10 MiB: 20 MiB por abertura. Nas
+  leituras de tela, todas as consultas a essas duas tabelas vieram do cache de resultados do
+  BigQuery, sem bytes faturados.
+- **As leituras de tela**: 374 consultas, 342 delas do cache; as 32 faturadas somam 458 MiB.
+  Nenhuma falhou. Os testes não fazem consulta: usam dublês.
+
+### Notas
+- **As fontes declaradas do Coeficiente de exportação e do Preço: porteira vs. FOB seguem "IBGE
+  PEVS · MDIC COMEX"**, embora o servidor divida pela produção das duas pesquisas do IBGE, PEVS e
+  PAM. A lista não é só texto. Além do "(fontes: …)" da citação, da linha "Fontes" do cabeçalho da
+  perspectiva e do indicador "Fontes no cruzamento" da barra lateral, ela habilita a perspectiva no
+  menu (`crossViewApplies`, `views.js`), que a desliga com "Fonte indisponível" quando uma fonte
+  declarada está oculta ou sem dados. Pôr o PAM na lista faria as duas perspectivas dependerem dele;
+  fica para uma decisão.
+- **O Valor agregado declara MDIC COMEX e UN Comtrade**, e o servidor lê só o COMEX
+  (`value_added`).
+- **Das cinco telas, só o Valor agregado marca o ano parcial do COMEX**; a referência marca nas
+  cinco, quando a série chega a ele. Se as séries das outras quatro chegam ao ano aberto na base
+  analítica, não foi medido aqui.
+- **Os rótulos de Brasil no mercado mundial dizem "US$ … bi", sem "nominais".** A referência diz
+  "US$ bi nominais", porque são os dólares declarados de cada ano, como no Espelho comercial, cujos
+  rótulos já dizem.
+- **Encadeamento produtivo e Defasagem temporal**, que ainda não têm fonte, seguem com a referência
+  de antes: o período do banco ativo e a convenção global.
+- **Nas leituras, o Espelho comercial mostra os mesmos indicadores para Todos os agrupamentos e
+  para Castanha-do-pará**: "Divergência média 0,0%" e "reportam mais em 18 de 24 anos", nos dois
+  lados. A coincidência é dos dados, e não da tela: os indicadores são contados na série do
+  agrupamento escolhido, e a da castanha-do-pará, lida direto da `/api`, tem 24 anos comparáveis,
+  18 deles com os parceiros acima do MDIC, e o MDIC igual ao UN Comtrade (Brasil) nos 26 anos.
+- O dbt e o servidor não mudam.
+
+---
+
 ## [1.108.63] - 2026-12-21
 
 Reúne num PR só os dois PRs de grupo que o Dependabot abriu em 19 e 20/12, o #669 (painel, 3

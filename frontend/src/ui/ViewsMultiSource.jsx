@@ -1,11 +1,13 @@
 // ViewsMultiSource.jsx — the four analytical multi-source perspectives.
 // All read their cross-analytics producers from src/data/producers.js
-// (window.tradeMirror / priceSpread / marketShare / exportCoefficient); all are
-// self-contained
-// (own commodity selector), since unlike "Cruzamento entre fontes" they
-// don't need a lifted multi-series selection. Charts are reused as-is.
+// (window.tradeMirror / priceSpread / marketShare / exportCoefficient), through
+// window.crossAnalysis, which also gives the detailed reference the same read. Each has its own
+// agrupamento selector (and three a UF picker); the choice lives in main.jsx since v1.108.64, so
+// the link and the reference carry it (`pick` / `onPick`, from MainScreen). Mounted without
+// `onPick`, a view keeps the choice in its own state. Charts are reused as-is.
 
-const { useState: useMSState } = React;
+// window.crossAnalysis / window.useAnalysisSelection: the selection, its default and the read.
+import './crossAnalysis.js';
 
 // Shared commodity selector (single-select; null = whole basket).
 // Options come from the CROSSWALK catalog (/api/catalog) — each chip's `code` is
@@ -506,25 +508,23 @@ function UFsForaDoCoeficiente({ byUf, nome, janela, recorte }) {
   });
 }
 
-function ViewExportCoef() {
-  const [product, setProduct] = useMSState(null);
+function ViewExportCoef({ pick = null, onPick }) {
+  const [sel, choose] = window.useAnalysisSelection(pick, onPick);
   // This view compares PEVS MASS to COMEX weight, so only a pure-mass commodity works.
-  // Offer just those and default to the first (the mixed "Todos os agrupamentos" is always
-  // incompatible here) — the user lands on a working indicator, not a fallback note.
-  const massProds = window.agrupamentoCatalog().filter(p => p.family === 'mass');
-  // O padrão é o primeiro agrupamento CALCULÁVEL, não o primeiro da ordem alfabética:
-  // abrir no Café, que não tem NCM, dava as boas-vindas com uma recusa. Os sem lado
-  // aduaneiro seguem na lista, escolhíveis, e explicam-se quando escolhidos.
-  const primeiro = massProds.find(p => p.hasCustoms) || massProds[0];
-  const effProduct = product || (primeiro && primeiro.code) || null;
+  // Offer just those and default to the first COMPUTABLE one (window.crossAnalysis.effective;
+  // the mixed "Todos os agrupamentos" is always incompatible here) — the user lands on a
+  // working indicator, not a fallback note.
+  const { ag: effProduct, uf } = window.crossAnalysis.effective('cross_export_coef', sel);
+  const setProduct = (code) => choose({ ag: code });
   // Per-UF scoping ('' = Brasil), the same in-view control ViewPriceSpread uses.
   // NOT the global state filter: the cross-banco perspectives deliberately hide the
   // filter bar (they have no single-banco filter surface), so honouring it here would
   // narrow the map for a reason invisible on this screen. Both sides of the ratio —
   // PEVS production and COMEX exports — are scoped together server-side; narrowing
   // only production would divide a state's output by the whole country's exports.
-  const [uf, setUf] = useMSState('');
-  const data = window.exportCoefficient(effProduct, uf ? [uf] : undefined);
+  const setUf = (v) => choose({ uf: v || '' });
+  // window.exportCoefficient(agrupamento, UFs), the call the detailed reference also makes.
+  const data = window.crossAnalysis.read('cross_export_coef', sel);
   const comProducao = data.byUf.filter(u => u.production > 0);
   const nat = data.national || {};
   // The UFs of the payload's scope, which the server echoes (the selection while it has none).
@@ -766,9 +766,12 @@ function ViewExportCoef() {
 }
 
 // ── (2) Brazil in the world market ─────────────────────────────────────
-function ViewMarketShare() {
-  const [product, setProduct] = useMSState(null);
-  const data = window.marketShare(product);
+function ViewMarketShare({ pick = null, onPick }) {
+  const [sel, choose] = window.useAnalysisSelection(pick, onPick);
+  const { ag: product } = window.crossAnalysis.effective('cross_market_share', sel);
+  const setProduct = (code) => choose({ ag: code });
+  // window.marketShare(agrupamento), the call the detailed reference also makes.
+  const data = window.crossAnalysis.read('cross_market_share', sel);
   const last = data.series[data.series.length - 1];
   const first = data.series[0];
   // The largest share among the years above zero, as in every "Pico histórico" (v1.108.23):
@@ -807,19 +810,17 @@ function ViewMarketShare() {
 }
 
 // ── (3) Price: farm-gate vs. FOB ──────────────────────────────────────
-function ViewPriceSpread() {
-  const [product, setProduct] = useMSState(null);
+function ViewPriceSpread({ pick = null, onPick }) {
+  const [sel, choose] = window.useAnalysisSelection(pick, onPick);
   // Same mass-basis requirement as the export coefficient — offer only pure-mass
-  // commodities and default to the first, so the user opens on a real spread.
-  const massProds = window.agrupamentoCatalog().filter(p => p.family === 'mass');
-  // O padrão é o primeiro agrupamento CALCULÁVEL, não o primeiro da ordem alfabética:
-  // abrir no Café, que não tem NCM, dava as boas-vindas com uma recusa. Os sem lado
-  // aduaneiro seguem na lista, escolhíveis, e explicam-se quando escolhidos.
-  const primeiro = massProds.find(p => p.hasCustoms) || massProds[0];
-  const effProduct = product || (primeiro && primeiro.code) || null;
+  // commodities and default to the first COMPUTABLE one (window.crossAnalysis.effective), so
+  // the user opens on a real spread.
+  const { ag: effProduct, uf } = window.crossAnalysis.effective('cross_price_spread', sel);
+  const setProduct = (code) => choose({ ag: code });
   // Per-UF scoping ('' = Brasil). Both sides (PEVS farm-gate + COMEX FOB) honour it.
-  const [uf, setUf] = useMSState('');
-  const data = window.priceSpread(effProduct, uf ? [uf] : undefined);
+  const setUf = (v) => choose({ uf: v || '' });
+  // window.priceSpread(agrupamento, UFs), the call the detailed reference also makes.
+  const data = window.crossAnalysis.read('cross_price_spread', sel);
 
   // Same mass-basis requirement as the export coefficient: the gate price is
   // value ÷ mass, undefined for volume/mixed selections. The seam refuses with
@@ -938,9 +939,12 @@ function ViewPriceSpread() {
 }
 
 // ── (4) Espelho comercial ─────────────────────────────────────────────
-function ViewMirror() {
-  const [product, setProduct] = useMSState(null);
-  const data = window.tradeMirror(product);
+function ViewMirror({ pick = null, onPick }) {
+  const [sel, choose] = window.useAnalysisSelection(pick, onPick);
+  const { ag: product } = window.crossAnalysis.effective('cross_mirror', sel);
+  const setProduct = (code) => choose({ ag: code });
+  // window.tradeMirror(agrupamento), the call the detailed reference also makes.
+  const data = window.crossAnalysis.read('cross_mirror', sel);
   const last = data.series[data.series.length - 1];
   // meanPresent: um ano sem dado nas DUAS fontes chega com v null e não pode entrar na
   // média como zero — puxaria a divergência média para baixo com anos que ninguém mediu.
