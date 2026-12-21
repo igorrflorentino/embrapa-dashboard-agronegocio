@@ -7,6 +7,172 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.70] - 2026-12-21
+
+**As gravações por código da curadoria e o ciclo de vida dos órfãos passam a identificar o produto
+pelo trio (banco, tabela, código), e não mais pelo par (banco, código).** Desde a v1.47.0 um
+produto é o trio nos cinco bancos, e o PEVS e o PPM juntam duas tabelas do SIDRA cada um: a
+extração vegetal (289) e a silvicultura (291); o efetivo dos rebanhos (3939) e a produção de origem
+animal (74). A v1.108.65 levou o trio aos leitores que cruzam bancos e relatou, em "Fora deste PR",
+dois pontos que ainda casavam o produto pelo par:
+
+- **as gravações por código.** Uma gravação que não dizia a tabela a tirava do catálogo por
+  (banco, código), e `curation._current_tabela` devolvia a primeira linha de uma consulta sem
+  `ORDER BY`. Com um código nas duas tabelas, o nível de industrialização, a remoção de uma entrada
+  do cadastro e os eventos do ciclo de vida cairiam em qualquer uma das duas metades, e a edição de
+  uma entrada lia pelo par a nota e os eixos guardados, que podiam ser os da outra metade;
+- **a detecção de órfãos e o `purge-orphan`**, que casavam pelo código de ponta a ponta. Removida
+  uma metade de um código que continua ativo na outra, as linhas da outra metade no Gold faziam
+  dela um órfão, e o `DELETE` que o plano imprime levaria as linhas das duas. O plano avisava, e a
+  ferramenta nunca o executa.
+
+Nenhum número e nenhuma tela mudam hoje. Medido na produção em 21/12, só leitura: nenhum código tem
+entrada em mais de uma tabela do catálogo, ativa ou removida; nenhum código tem nível de
+industrialização em mais de uma tabela; o registro do ciclo de vida tem um evento só, do COMTRADE,
+banco de uma tabela; e não há órfão, então o quadro de descontinuados do Cadastro de produtos, onde
+entra a coluna nova, nem é desenhado.
+
+### Corrigido
+- **Nível de industrialização** (Engenharia de atributos, na barra lateral):
+  - cada linha da lista de classificação traz a tabela (`seam_attribute_engineering`), e o editor
+    a põe na identidade da linha (`enrichment.js`: `fonte:tabela:código`, onde era
+    `fonte:código`). Duas metades de um código viram duas linhas, dois rascunhos e duas gravações;
+    antes dividiam uma identidade, e escolher o nível numa escolhia para as duas;
+  - a gravação (`POST /api/attributes/code-level`) leva a tabela da linha. O servidor
+    (`curation.tabela_do_produto`) a valida contra o banco; sem ela, num banco de duas tabelas, lê
+    a do catálogo e recusa com 400 um código cadastrado nas duas, com uma mensagem que pede a
+    tabela;
+  - num banco de uma tabela só o catálogo deixa de ser consultado: o registro guarda NULL em toda
+    entrada desses bancos (medido), e a consulta sempre devolvia isso.
+- **Cadastro de produtos**:
+  - **remover uma entrada** (`POST /api/catalog/entry/remove`): a tela já mandava a tabela da
+    linha, e o servidor a ignorava, pondo a remoção na tabela que `_current_tabela` achasse. Agora
+    a remoção vai para a tabela pedida; sem ela, para a da única entrada do código, e com duas
+    entradas, 400. Uma metade ativa não faz a outra contar como cadastrada;
+  - **editar uma entrada**: a gravação resolve primeiro a tabela do produto (`_tabela_alvo`) e lê
+    pela chave inteira (`_UM_PRODUTO`) se a entrada já existe, a nota e os eixos de ingestão e de
+    visibilidade guardados. Sem a tabela, um código nas duas é recusado;
+  - **renomear um agrupamento** (`agrupamentos._restamp_members`): cada membro é regravado com a
+    própria tabela. Antes, num código das duas tabelas, a nota de uma metade ia para a outra; com a
+    recusa nova, sem a tabela o renomear falharia.
+  - As mensagens de 400 das duas rotas, para um pedido sem código ou sem banco, passam a dizer que
+    a tabela, omitida, vem da entrada já cadastrada, e que um código em mais de uma tabela do banco
+    a exige.
+- **Ciclo de vida dos órfãos**:
+  - `gateway.fetch_orphan_produtos`: órfão é o produto cuja última entrada é uma remoção e que
+    ainda tem linhas da PRÓPRIA tabela no Gold. Cada linha traz a `tabela` na forma do painel (a
+    padrão de um banco de uma tabela preenchida, como no leitor do catálogo). Uma entrada de banco
+    de duas tabelas gravada sem tabela não casa com linha nenhuma: essa identidade não tem dado;
+  - as chaves e os `change_id` do ciclo de vida levam a tabela nos bancos de duas tabelas
+    (`descontinuado:commodity:pevs:291:4403:<geração>`). Nos de uma tabela, o `change_id` é o de
+    sempre, e o evento que existe na produção continua recalculado igual. A tabela do evento vem de
+    quem o achou, a detecção ou o operador, e não mais do catálogo pelo par;
+  - `embrapa purge-orphan` ganha `--tabela`. Nos bancos de duas tabelas o `DELETE` impresso filtra
+    `AND tabela = '<tabela>'`, e um cabeçalho no plano diz que as linhas da outra tabela ficam. A
+    tabela vem do ciclo de vida e só é exigida quando o código está marcado nas duas, caso em que o
+    plano recusa adivinhar. Um elemento marcado sem tabela num banco de duas tabelas também é
+    recusado: pelo código, o `DELETE` levaria as duas metades. Nos bancos de uma tabela o `DELETE`
+    segue pelo código, que ali é a chave inteira;
+  - a recusa por "voltou ao catálogo" olha só este produto: a outra metade ativa não bloqueia a
+    purga desta, cujo `DELETE` não a toca. `--mark-purged` grava na metade nomeada, e a dica
+    impressa ao fim do plano repete o `--tabela`;
+  - sai o aviso em português que o plano imprimia para todo banco ("casa por CÓDIGO, não pela
+    chave"): descrevia o defeito corrigido. As mensagens da ferramenta são do operador e seguem em
+    inglês.
+- **`embrapa doctor`**: `orphan-lifecycle` e `catalog-data-arrival` juntam o catálogo ao Gold pelo
+  trio, e o segundo nomeia a tabela (`código/tabela`) quando ela não é a padrão do banco. A
+  docstring e a mensagem de `shared-code` deixam de listar as gravações por código e o
+  `purge-orphan` entre o que casa pelo par.
+- **Comentários**: os das funções mudadas passam para o inglês, e um comentário do Cadastro de
+  produtos que dizia vir do Gold "por (banco, código)" o estado de cada entrada passa a dizer o que
+  o código faz: a leitura agrupa por código e tabela, e a tela casa pelo trio.
+- `docs/operations_runbook.md`: o `purge-orphan` com `--tabela` e a terceira proteção, um produto e
+  não um código.
+
+### Testes
+- **`tests/test_curation_writes_by_trio.py` (novo), 23 testes.** Rodam o SQL dos próprios módulos,
+  traduzido para o SQLite, num BigQuery falso, com o mesmo código nas duas tabelas do PEVS (4403,
+  nota "nativa" na 289 e "plantada" na 291):
+  - o nível de industrialização: com a tabela, cai na metade pedida, e sem ela, 400; uma tabela de
+    outro banco, 400; num banco de uma tabela, nenhuma leitura do catálogo;
+  - o cadastro: a remoção cai na metade nomeada e, só pelo código, é recusada; a edição de uma
+    metade, idem, e com a tabela mantém a nota dela; o renomear de um agrupamento regrava cada
+    metade com a própria nota;
+  - a lista de classificação devolve a tabela que o editor manda de volta, e as duas rotas
+    respondem 400 com a mensagem em português;
+  - os órfãos: remover uma metade não faz dela órfã pelas linhas da outra; o órfão é a metade cujas
+    linhas próprias continuam; cada metade é marcada na sua chave; o plano apaga só a metade
+    marcada, recusa adivinhar entre duas marcadas e, num banco de uma tabela, apaga pelo código; a
+    recusa por "voltou ao catálogo" olha esta metade; a purga é registrada na metade nomeada; a
+    linha de comando recebe `--tabela`, e a dica o repete; o quadro de descontinuados mostra a
+    tabela e a situação de cada metade;
+  - o `doctor` conta o órfão só pelas linhas da própria tabela e nomeia a metade que não chega;
+  - uma varredura da árvore sintática de sete módulos: nenhuma leitura do catálogo filtra por
+    código e banco sem a tabela, exceto `curation._current_tabela`, que existe para isso.
+- Atualizados: `test_chave_produto.py` (os dois testes que liam a tabela do catálogo pelo par viram
+  testes de comportamento, com nomes novos), `test_cov_curation.py`,
+  `test_cov_catalog_lifecycle.py`, `test_cov_cli.py`, `test_cov_seam_curation.py`,
+  `test_serving.py`, `test_doctor.py`, `test_webapi_routes.py` e `test_webapi_seam.py`.
+- Painel:
+  - `enrichment.test.js`, 3 testes novos: as duas metades de um código viram duas linhas; gravar
+    uma metade manda a tabela dela; uma linha sem tabela manda `null`. Os ids e as gravações dos
+    testes que já existiam passam a levar a tabela;
+  - `ViewCadastroProdutos.test.jsx`, 1 teste novo: as duas metades de um código descontinuado em
+    duas linhas, cada uma com a sua tabela, a sua situação e o significado da tabela no `title`.
+- Contraprovas, com os arquivos do `main` no lugar dos deste PR:
+  - os 23 testes novos de Python falham todos, com os 10 arquivos de `src/` trocados;
+  - `enrichment.test.js`: 7 falham (os 3 novos e os 4 que conferem ids ou a tabela gravada) e 3
+    passam;
+  - `ViewCadastroProdutos.test.jsx`: só o teste novo falha, sem a coluna Tabela, e os outros 40
+    passam.
+
+### Validação
+- Suíte completa de Python: 3.023 testes passando e 15 pulados, os 3.000 do `main` mais os 23
+  novos. Pelos ids coletados, a diferença é exatamente o arquivo novo e os 2 testes renomeados de
+  `test_chave_produto.py`.
+- Painel: os 10 arquivos de teste afetados (os que carregam `enrichment.js` ou o Cadastro de
+  produtos, a varredura editorial e `ViewCuration.cov.test.jsx`), 635 testes passando. ESLint sem
+  achados; build ok.
+- `ruff check` e `ruff format --check` sem achados.
+- **Na produção, só leitura**: as três leituras cujo SQL muda (a detecção de órfãos e as duas
+  verificações do `doctor`) rodaram com o `src/` do `main` e com o deste ramo e responderam igual:
+  nenhum órfão, "no orphans (no removal left Gold data behind)" e "every cataloged produto has data
+  in Gold".
+
+### Custo
+- As três leituras passam a ler a coluna `tabela` do Gold, e leem mais (medido por simulação, que
+  não é cobrada):
+  - a detecção de órfãos, que roda depois de cada build de produção que não é pulado
+    (`mark-orphans`) e quando o Cadastro de produtos é aberto (memoizada): de 33,9 para 53,6 MB;
+  - cada uma das duas verificações do `doctor`, que só roda à mão: de 79,5 para 137,8 MB.
+- O nível de industrialização num banco de uma tabela deixa de consultar o catálogo: uma consulta
+  faturada a menos por gravação.
+- A medição custou 588 MiB faturados: 100 MiB no levantamento do catálogo e do ciclo de vida (9
+  consultas) e 488 MiB na comparação entre o `main` e o ramo (10 consultas, 3 delas do cache).
+
+### Notas
+- O merge publica o painel (o gatilho olha `src/embrapa_dashboard/**`, `frontend/**`,
+  `pyproject.toml` e `uv.lock`) e o Job de ingestão (o mesmo, menos `frontend/**`), e não precisa
+  de build do dbt: nada em `dbt/` muda.
+
+### Fora deste PR (relatados)
+- **O editor do nível de industrialização não mostra a tabela de cada linha.** Duas metades de um
+  código apareceriam como duas linhas iguais, cada uma gravando na sua tabela. Hoje nenhum código
+  classificado está nas duas.
+- **`curation._check_code_status`**, que ao cadastrar uma entrada nova registra no log se o código
+  ainda não tem dado no Gold, compara só o código: uma metade nova de um código que já tem dado na
+  outra não é registrada como pendente de ingestão. É só uma linha de log.
+- **A resposta da gravação do nível não devolve a tabela gravada.** O editor não precisa dela, mas
+  um cliente por script não vê onde a gravação caiu.
+- **Um elemento do ciclo de vida marcado sem tabela num banco de duas tabelas não pode ser purgado
+  pela ferramenta**, que o recusa. Não há nenhum, e a detecção nova não os cria.
+- **Os dois pontos que ainda casam pelo par**, de outros PRs: os leitores de produtos por banco
+  (`sql.products`, `products_by_uf` e `products_by_municipio`) e a junção do `serving_ppm_annual`
+  pelo código. Quando forem corrigidos, a mensagem de `shared-code` no `doctor` precisa perder as
+  duas frases que os citam.
+
+---
+
 ## [1.108.67] - 2026-12-21
 
 **A nota de preço apoiado em parte do valor passa a ser uma só, e Parceiros comerciais deixa de

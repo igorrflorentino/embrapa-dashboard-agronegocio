@@ -186,6 +186,9 @@ def test_record_produto_catalog_new_ppm_requires_tabela(monkeypatch):
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)
     monkeypatch.setattr(curation, "_is_active_entry", lambda *a, **k: False)  # NEW entry
     monkeypatch.setattr(curation, "_check_code_status", lambda *a, **k: None)
+    # A new code has no entry under it, so resolving the omitted table finds none (it would
+    # be the stored entry's table, or a refusal when the code is in both tables).
+    monkeypatch.setattr(curation, "_current_tabela", lambda *a, **k: None)
     with pytest.raises(ValueError, match="obrigatória"):
         curation.record_produto_catalog(
             "2670",
@@ -283,7 +286,10 @@ def test_is_active_entry_false_when_table_absent():
     client = mock.Mock()
     client.query.side_effect = NotFound("table does not exist yet")
     # No log table yet → the entry can't be active → False.
-    assert curation._is_active_entry(client, "proj.ds.tbl", "4403", "un_comtrade") is False
+    assert (
+        curation._is_active_entry(client, "proj.ds.tbl", "4403", "un_comtrade", tabela=None)
+        is False
+    )
 
 
 # ── record_produto_catalog: over-length text guards (lines 241, 243) ────────
@@ -908,7 +914,7 @@ def test_current_descricao_reads_the_pre_migration_shapes_as_nothing_stored(boom
 
     bq = mock.Mock()
     bq.query.side_effect = boom
-    assert curation._current_descricao(bq, "t.log", "3405", "ibge_pevs") is None
+    assert curation._current_descricao(bq, "t.log", "3405", "ibge_pevs", tabela="289") is None
 
 
 @pytest.mark.parametrize("boom", [NotFound("no table"), BadRequest("no column")])
@@ -918,7 +924,10 @@ def test_current_lifecycle_reads_the_pre_migration_shapes_as_nothing_stored(boom
 
     bq = mock.Mock()
     bq.query.side_effect = boom
-    assert curation._current_lifecycle(bq, "t.log", "3405", "ibge_pevs") == (None, None)
+    assert curation._current_lifecycle(bq, "t.log", "3405", "ibge_pevs", tabela="289") == (
+        None,
+        None,
+    )
 
 
 def test_current_lifecycle_returns_none_pair_when_the_code_has_no_row():
@@ -927,7 +936,10 @@ def test_current_lifecycle_returns_none_pair_when_the_code_has_no_row():
 
     bq = mock.Mock()
     bq.query.return_value.result.return_value = []
-    assert curation._current_lifecycle(bq, "t.log", "3405", "ibge_pevs") == (None, None)
+    assert curation._current_lifecycle(bq, "t.log", "3405", "ibge_pevs", tabela="289") == (
+        None,
+        None,
+    )
 
 
 def test_check_code_status_hard_rejects_an_unknown_banco():

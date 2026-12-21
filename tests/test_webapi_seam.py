@@ -5113,7 +5113,7 @@ def test_record_code_level_forwards_headers_to_writer(monkeypatch):
 
     captured = {}
 
-    def fake_writer(source, code, level, headers, change_id=None):
+    def fake_writer(source, code, level, headers, change_id=None, tabela=None):
         captured.update(source=source, code=code, level=level, headers=headers, change_id=change_id)
         return {"ok": True}
 
