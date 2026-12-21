@@ -588,6 +588,11 @@ window.agrupamentoCatalog = function agrupamentoCatalog() {
       // Eles CONTINUAM na lista — esconder seria filtragem invisível, e o pesquisador
       // que procura café tem de achá-lo e ler o motivo — mas não servem de padrão.
       hasCustoms: (c.comex || []).length > 0,
+      // Tem lado no UN Comtrade? Mercado mundial e Espelho comercial leem os dois lados
+      // do comércio, e o servidor devolve a série vazia quando falta um deles (nunca o
+      // total de todos os produtos). Açaí e cupuaçu têm NCM e nenhum código SH: sem esta
+      // bandeira a tela mostrava "—" e gráficos em branco, sem dizer o que falta.
+      hasComtrade: (c.comtrade || []).length > 0,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 };

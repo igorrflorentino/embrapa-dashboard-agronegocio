@@ -1735,6 +1735,73 @@ describe('ViewMarketShare', () => {
       { y: 2020, share: 6, br: 1, world: 20 }, { y: 2021, share: 2, br: 1, world: 20 },
     ])).toEqual({ value: '6.0%', sub: 'em 2019' });
   });
+
+  // The screen's only dollar figures (v1.108.73): they carry the convention, and an absent value
+  // is the bare dash, never "US$ — bi" (msUnit). Counter-proof: on main's view the first test
+  // reads "US$ — bi" and the second has no "valores nominais".
+  const exportacaoBr = (series) => {
+    window.marketShare = () => ({ series, byProduct: [] });
+    const card = render(<ViewMarketShare />).container.querySelector('.kpi[data-label="Exportação BR"]');
+    return { value: card.querySelector('.kpi-value').textContent, sub: card.querySelector('.kpi-sub').textContent };
+  };
+
+  it('"Exportação BR" sem série é o travessão, sem "US$" nem "bi" em volta', () => {
+    expect(exportacaoBr([])).toEqual({ value: '—', sub: 'mundo: — · valores nominais' });
+  });
+
+  it('"Exportação BR" diz que os dólares são nominais', () => {
+    expect(exportacaoBr([{ y: 2023, share: 25.6, br: 85.45, world: 333.73 }]))
+      .toEqual({ value: 'US$ 85.5 bi', sub: 'mundo: US$ 334 bi · valores nominais' });
+  });
+
+  // An agrupamento with no code on one side of the trade (v1.108.73): the server answers an empty
+  // series, and the screen drew "—" and blank charts without saying why. Now it refuses with the
+  // reason, as the Coeficiente de exportação does, and keeps the ranking of every agrupamento,
+  // which does not depend on the one chosen. Counter-proof: on main's view the three refusal tests
+  // find no refusal card (the KPIs of an empty screen are drawn instead); the fourth passes on both,
+  // since it pins that nothing refuses without an explicit flag.
+  const recusa = (entrada, escolhe = entrada.name) => {
+    window.agrupamentoCatalog = () => [...CATALOG, entrada];
+    window.marketShare = () => ({ series: [], byProduct: [{ name: 'Soja', share: 48.8 }] });
+    const { container } = render(<ViewMarketShare />);
+    const chip = [...container.querySelectorAll('.pp-chip')].find((c) => c.textContent === escolhe);
+    fireEvent.click(chip);
+    return container;
+  };
+
+  it('sem código no UN Comtrade, recusa e diz que falta o Sistema Harmonizado', () => {
+    const c = recusa({ code: 'cupuacu', name: 'Cupuaçu', family: 'mass', hasCustoms: true, hasComtrade: false });
+    const card = c.querySelector('.sem-lado-comercial');
+    expect(card.querySelector('.sh-title').textContent).toBe('Indicador indisponível para esta seleção');
+    expect(card.textContent).toContain('não tem código do Sistema Harmonizado (UN Comtrade) no cadastro de produtos, só da NCM (MDIC).');
+    expect(card.textContent).toContain('Escolha um agrupamento com códigos nas duas fontes para ver a participação.');
+    expect(c.querySelectorAll('.kpi')).toHaveLength(0);
+    expect(c.querySelector('.line')).toBeNull();
+    // The ranking of every agrupamento stays.
+    expect(c.querySelector('.bar')).toBeTruthy();
+  });
+
+  it('sem código na NCM, recusa e diz que falta o MDIC', () => {
+    const c = recusa({ code: 'x', name: 'Só SH', family: 'mass', hasCustoms: false, hasComtrade: true });
+    expect(c.querySelector('.sem-lado-comercial').textContent)
+      .toContain('não tem código da NCM (MDIC) no cadastro de produtos, só do Sistema Harmonizado (UN Comtrade).');
+  });
+
+  it('sem código de comércio exterior nenhum, nomeia as duas fontes', () => {
+    const c = recusa({ code: 'cafe', name: 'Café', family: 'mass', hasCustoms: false, hasComtrade: false });
+    expect(c.querySelector('.sem-lado-comercial').textContent)
+      .toContain('não tem código de comércio exterior no cadastro de produtos: nenhum da NCM (MDIC) nem do Sistema Harmonizado (UN Comtrade).');
+  });
+
+  it('"Todos os agrupamentos" e uma entrada sem bandeira nunca recusam', () => {
+    // An entry without the flags (the catalog's shape before v1.108.73, or one not loaded) says
+    // nothing about the sides, so it does not refuse: only an explicit false does.
+    const c = recusa({ code: 'sem_bandeira', name: 'Sem bandeira', family: 'mass' });
+    expect(c.querySelector('.sem-lado-comercial')).toBeNull();
+    expect(c.querySelector('.kpi[data-label="Exportação BR"]')).toBeTruthy();
+    fireEvent.click([...c.querySelectorAll('.pp-chip')].find((b) => b.textContent === 'Todos os agrupamentos'));
+    expect(c.querySelector('.sem-lado-comercial')).toBeNull();
+  });
 });
 
 // ── ViewPriceSpread ──────────────────────────────────────────────────────────
@@ -1983,6 +2050,29 @@ describe('ViewMirror', () => {
     const { container } = render(<ViewMirror />);
     expect(container.textContent).toContain('Exportação MDIC');
     expect(container.textContent).not.toContain('undefined');
+  });
+
+  it('"Exportação MDIC" sem série é o travessão, sem "US$" nem "bi" em volta (v1.108.73)', () => {
+    window.tradeMirror = () => ({ series: [], discrepancy: [] });
+    const card = render(<ViewMirror />).container.querySelector('.kpi[data-label="Exportação MDIC"]');
+    expect(card.querySelector('.kpi-value').textContent).toBe('—');
+  });
+
+  it('sem código no UN Comtrade, recusa com o motivo em vez de desenhar o espelho vazio (v1.108.73)', () => {
+    // Açaí and cupuaçu, measured on prod 2026-12-21: COMEX codes, no HS code, an empty mirror.
+    // Counter-proof: on main's view no refusal card is drawn, and the empty KPIs are.
+    window.agrupamentoCatalog = () => [
+      ...CATALOG, { code: 'cupuacu', name: 'Cupuaçu', family: 'mass', hasCustoms: true, hasComtrade: false },
+    ];
+    window.tradeMirror = () => ({ series: [], discrepancy: [] });
+    const { container } = render(<ViewMirror />);
+    fireEvent.click([...container.querySelectorAll('.pp-chip')].find((c) => c.textContent === 'Cupuaçu'));
+    const card = container.querySelector('.sem-lado-comercial');
+    expect(card.querySelector('.sh-title').textContent).toBe('Comparação indisponível para esta seleção');
+    expect(card.textContent).toContain('O espelho compara a exportação brasileira declarada ao MDIC com a registrada no UN Comtrade, e precisa dos dois lados.');
+    expect(card.textContent).toContain('para ver o espelho.');
+    expect(container.querySelectorAll('.kpi')).toHaveLength(0);
+    expect(container.querySelector('.mlc')).toBeNull();
   });
 });
 
