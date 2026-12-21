@@ -317,7 +317,9 @@ def _levels_fixture(monkeypatch, por_nivel: dict[str, set[str]], universo: list[
     monkeypatch.setattr(
         seam,
         "_codes_for_levels",
-        lambda banco_id, niveis, universe: {
+        # The real one also takes the table on screen (v1.108.65); these tests are about the
+        # basket and the sentinel, so the fake ignores it.
+        lambda banco_id, niveis, universe, tabela=None: {
             c for n in niveis for c in por_nivel.get(n, set()) if c in universe
         },
     )

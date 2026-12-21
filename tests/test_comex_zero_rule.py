@@ -385,8 +385,8 @@ def test_value_added_draws_the_year_with_no_export_and_reads_the_indicators_wher
         _curation(),
         "_current_code_levels",
         lambda: {
-            ("mdic_comex", "A"): "commodity_pura",
-            ("mdic_comex", "C"): "manufaturado_industrial",
+            ("mdic_comex", "ncm", "A"): "commodity_pura",
+            ("mdic_comex", "ncm", "C"): "manufaturado_industrial",
         },
     )
     precos = {

@@ -23,6 +23,9 @@ metades da trilha de massa (``priced_value_mass`` / ``priced_qty_mass``, as linh
 E massa) e o valor de todas as linhas (``total_value``). As simulações abaixo imitam o SQL:
 as metades existem juntas ou faltam juntas. A prova sobre o SQL de verdade, com uma linha de
 valor sem quantidade, está em ``tests/test_cross_prices_same_rows.py``.
+
+Desde a v1.108.65 a PEVS entra como pares (código, tabela), lida tabela a tabela: o código só
+é lido na tabela em que o catálogo o registra.
 """
 
 from __future__ import annotations
@@ -31,6 +34,9 @@ import pandas as pd
 import pytest
 
 from embrapa_dashboard.webapi import seam_cross
+
+# The agrupamento's PEVS side: each code with the table the catalog registers it in.
+_PEVS = (("3901", "289"),)
 
 
 def _linha(ano, valor, qtd, valor_total=None):
@@ -51,7 +57,7 @@ def _linha(ano, valor, qtd, valor_total=None):
 def sem_rede(monkeypatch):
     """Substitui o leitor do gateway por um cubo à mão, com o vão do valor no lugar."""
 
-    def fake(banco, codes, value_column, uf_codes=()):
+    def fake(banco, codes, value_column, uf_codes=(), tabela=None):
         assert codes, "o leitor não pode ser chamado com lista de códigos vazia"
         # 1993: quantidade sim, valor NÃO (o vão do USD nominal do IBGE).
         # 1994: as duas metades presentes.
@@ -64,7 +70,7 @@ def sem_rede(monkeypatch):
 
 
 def test_ano_sem_valor_recusa_em_vez_de_valer_zero(sem_rede):
-    preco = seam_cross._gate_price_by_year(("3901",), ("40124",))
+    preco = seam_cross._gate_price_by_year(_PEVS, ("40124",))
     assert preco[1993].price is None, (
         "um ano em que nenhuma pesquisa tem valor não vale US$ 0,00/kg — não há preço"
     )
@@ -72,7 +78,7 @@ def test_ano_sem_valor_recusa_em_vez_de_valer_zero(sem_rede):
 
 def test_ano_completo_continua_sendo_calculado(sem_rede):
     """A recusa não pode virar recusa geral: o ano com as duas metades tem preço."""
-    preco = seam_cross._gate_price_by_year(("3901",), ("40124",))
+    preco = seam_cross._gate_price_by_year(_PEVS, ("40124",))
     # (500 + 4500) US$ ÷ ((100 + 900) t × 1000 kg/t) = 5000 ÷ 1e6 = 0,005 US$/kg
     assert preco[1994].price == pytest.approx(0.005)
 
@@ -86,13 +92,13 @@ def test_uma_pesquisa_sem_valor_nao_dilui_a_outra(monkeypatch):
     correto sai de aritmética feita à mão sobre a fixture.
     """
 
-    def fake(banco, codes, value_column, uf_codes=()):
+    def fake(banco, codes, value_column, uf_codes=(), tabela=None):
         if banco == "ibge_pam":
             return pd.DataFrame([_linha(2000, None, 900.0)])
         return pd.DataFrame([_linha(2000, 500.0, 100.0)])
 
     monkeypatch.setattr(seam_cross.gateway, "fetch_product_timeseries", fake)
-    preco = seam_cross._gate_price_by_year(("3901",), ("40124",))
+    preco = seam_cross._gate_price_by_year(_PEVS, ("40124",))
     # Só a PEVS tem as duas metades: 500 ÷ (100 × 1000) = 0,005 US$/kg.
     assert preco[2000].price == pytest.approx(0.005)
     # Se a quantidade da PAM entrasse sozinha: 500 ÷ (1000 × 1000) = 0,0005 — dez vezes
@@ -107,7 +113,7 @@ def test_a_soma_do_grupo_todo_ausente_nao_vira_zero(monkeypatch):
     o valor 0.0 que chega já não se distingue de um zero medido.
     """
 
-    def fake(banco, codes, value_column, uf_codes=()):
+    def fake(banco, codes, value_column, uf_codes=(), tabela=None):
         return pd.DataFrame([_linha(1993, None, 50.0), _linha(1993, None, 50.0)])
 
     monkeypatch.setattr(seam_cross.gateway, "fetch_product_timeseries", fake)
@@ -127,13 +133,13 @@ def test_o_preco_le_as_metades_pareadas_e_a_cobertura_le_o_total(monkeypatch):
     quantidade, era 625 ÷ 100.000 = 0,00625 — 25% acima. A cobertura é 500 ÷ 625 = 80%.
     """
 
-    def fake(banco, codes, value_column, uf_codes=()):
+    def fake(banco, codes, value_column, uf_codes=(), tabela=None):
         if banco == "ibge_pam":
             return pd.DataFrame()
         return pd.DataFrame([_linha(2001, 500.0, 100.0, valor_total=625.0)])
 
     monkeypatch.setattr(seam_cross.gateway, "fetch_product_timeseries", fake)
-    ano = seam_cross._gate_price_by_year(("3901",), ("40124",))[2001]
+    ano = seam_cross._gate_price_by_year(_PEVS, ("40124",))[2001]
     assert ano.price == pytest.approx(0.005)
     assert ano.price != pytest.approx(0.00625)
     assert ano.priced_value / ano.total_value == pytest.approx(0.8)

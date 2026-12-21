@@ -1538,30 +1538,58 @@ _UF_NOMES = {
 
 
 def _settings_padrao(monkeypatch):
-    """The default Settings, no ``.env`` read: the table ids of each survey come from them
-    (``seam_cross._production_tables``), and CI has no ``.env``."""
+    """The default Settings, no ``.env`` read: CI has no ``.env``."""
     monkeypatch.setattr(
         _cross(), "get_settings", lambda: Settings(_env_file=None, gcp_project_id="p")
     )
 
 
-def _catalogo_coef(monkeypatch, *, pevs, pam, comex=("08013100",)):
-    """One mass agrupamento ``x`` with the given codes per banco."""
+def _tabelas_do_catalogo(*, pevs=(), pam=(), comex=(), comtrade=(), tabelas=None) -> dict:
+    """The ``_tabelas`` registry of a catalog entry, as ``seam_base.produto_catalog`` builds
+    it from the bridge: each code in the table the catalog registers it in.
+
+    By default each code gets the table it has in the real catalog — a silvicultura code
+    (``silvicultura_product_codes``) the 291, any other PEVS code the 289, PAM the 5457,
+    COMEX ``ncm``, COMTRADE ``hs`` — and ``tabelas`` overrides it per code,
+    ``{código: (tabela, ...)}`` (a code registered in BOTH tables of the PEVS)."""
+    s = Settings(_env_file=None, gcp_project_id="p")
+    silvicultura = set(s.silvicultura_product_codes_list)
+    tabelas = tabelas or {}
+
+    def _da_pevs(code):
+        return (s.silvicultura_table_id,) if code in silvicultura else (s.ibge_table_id,)
+
+    padrao = {
+        "pevs": _da_pevs,
+        "pam": lambda code: (s.pam_table_id,),
+        "comex": lambda code: (s.comex_table_id,),
+        "comtrade": lambda code: (s.comtrade_table_id,),
+    }
+    codigos = {"pevs": pevs, "pam": pam, "comex": comex, "comtrade": comtrade}
+    return {
+        src: {str(c): list(tabelas.get(str(c), padrao[src](str(c)))) for c in codes}
+        for src, codes in codigos.items()
+    }
+
+
+def _catalogo_coef(monkeypatch, *, pevs, pam, comex=("08013100",), tabelas=None):
+    """One mass agrupamento ``x`` with the given codes per banco, each code registered in the
+    table :func:`_tabelas_do_catalogo` gives it (``tabelas`` overrides it per code)."""
     _settings_padrao(monkeypatch)
     monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
-    monkeypatch.setattr(
-        _base(),
-        "produto_catalog",
-        lambda: {
-            "x": {
-                "name": "X",
-                "pevs": list(pevs),
-                "pam": list(pam),
-                "comex": list(comex),
-                "comtrade": [],
-            }
-        },
-    )
+    catalogo = {
+        "x": {
+            "name": "X",
+            "pevs": list(pevs),
+            "pam": list(pam),
+            "comex": list(comex),
+            "comtrade": [],
+            _base()._TABELAS: _tabelas_do_catalogo(
+                pevs=pevs, pam=pam, comex=comex, tabelas=tabelas
+            ),
+        }
+    }
+    monkeypatch.setattr(_base(), "produto_catalog", lambda: catalogo)
 
 
 def _gold_producao(monkeypatch, linhas):
@@ -1715,12 +1743,12 @@ def test_export_coefficient_soma_pevs_e_pam_no_denominador(monkeypatch):
 
     out = _seam().export_coefficient("x")
 
-    # BOTH surveys were read, each with the codes of ITS OWN banco, and PEVS in both of its
-    # tables (extração 289, silvicultura 291).
+    # BOTH surveys were read, each with the codes of ITS OWN banco, and each code in the table
+    # the catalog registers it in: 3404 is extração (289). Until v1.108.65 every PEVS code was
+    # also read in the silvicultura (291), the other half of the survey.
     assert sorted(chamadas) == [
         ("ibge_pam", ("40143",), "5457"),
         ("ibge_pevs", ("3404",), "289"),
-        ("ibge_pevs", ("3404",), "291"),
     ]
     # E o coeficiente saiu sobre a SOMA (0,204 + 5,292 = 5,496 mil t) → 36,4%.
     # Sobre a PEVS sozinha daria 980,4%: a mesma ordem de grandeza do defeito real.
@@ -2200,8 +2228,13 @@ def test_export_coef_by_uf_peso_nulo_nao_e_exportacao_zero(monkeypatch):
 
 def test_export_coefficient_a_uf_com_0_exato_chega_ao_payload(monkeypatch):
     """Through ``export_coefficient``: the 0% of a UF that exported nothing reaches ``by_uf``,
-    and the window, the series and the country are those of the refusal it replaces."""
-    _catalogo_coef(monkeypatch, pevs=["3433"], pam=[], comex=["44029000"])
+    and the window, the series and the country are those of the refusal it replaces.
+
+    The code is registered in BOTH tables of the PEVS (``tabelas``), so both are read: since
+    v1.108.65 a code is read only where the catalog registers it."""
+    _catalogo_coef(
+        monkeypatch, pevs=["3433"], pam=[], comex=["44029000"], tabelas={"3433": ("289", "291")}
+    )
     _gold_producao(
         monkeypatch,
         {
@@ -2905,9 +2938,12 @@ def test_code_presence_le_um_codigo_numa_tabela_e_toda_a_historia(monkeypatch):
 
 
 def test_componentes_um_por_codigo_e_tabela_com_linha(monkeypatch):
-    """Cada código da PEVS é lido nas duas tabelas e vira um componente por tabela em que
-    tem linha; o código sem linha em tabela nenhuma entra com o nome da pesquisa e sem
-    presença, para faltar em todo ano; a pesquisa sem código não é lida."""
+    """Each code is read in the tables the catalog registers it in and becomes one component
+    per table where it has rows; a code with rows in no table comes in under the survey's name
+    and with no presence, so that it is missing in every year; a survey with no code is not
+    read.
+
+    Until v1.108.65 every PEVS code was read in both tables: 3 codes made 6 PEVS reads."""
     cross = _cross()
     _settings_padrao(monkeypatch)
     chamadas = _gold_producao(
@@ -2919,7 +2955,10 @@ def test_componentes_um_por_codigo_e_tabela_com_linha(monkeypatch):
         },
     )
     comps = cross._componentes(
-        {"pevs": ("ibge_pevs", ("3433", "3455", "9999")), "pam": ("ibge_pam", ("40143",))}
+        {
+            "pevs": ("ibge_pevs", (("3433", "289"), ("3455", "291"), ("9999", "289"))),
+            "pam": ("ibge_pam", (("40143", "5457"),)),
+        }
     )
     assert [(c.lado, c.tabela) for c in comps] == [
         ("pevs", "289"),
@@ -2928,9 +2967,14 @@ def test_componentes_um_por_codigo_e_tabela_com_linha(monkeypatch):
         ("pam", "5457"),
     ]
     assert comps[2].presenca == {} and comps[1].presenca == {"PA": {2000: 2.0}}
-    assert len(chamadas) == 7  # 3 códigos × 2 tabelas da PEVS + 1 da PAM
+    assert sorted(chamadas) == [
+        ("ibge_pam", ("40143",), "5457"),
+        ("ibge_pevs", ("3433",), "289"),
+        ("ibge_pevs", ("3455",), "291"),
+        ("ibge_pevs", ("9999",), "289"),
+    ]
     assert cross._componentes({"pevs": ("ibge_pevs", ()), "pam": ("ibge_pam", ())}) == []
-    assert len(chamadas) == 7
+    assert len(chamadas) == 4
 
 
 def test_side_tables_lista_as_tabelas_de_cada_lado_sem_repetir():
@@ -3010,11 +3054,11 @@ def test_value_added_batches_codes_per_level(monkeypatch):
         _curation(),
         "_current_code_levels",
         lambda: {
-            ("mdic_comex", "A"): "commodity_pura",
-            ("mdic_comex", "B"): "commodity_pura",
-            ("mdic_comex", "C"): "manufaturado_industrial",
-            ("ibge_pevs", "Z"): "commodity_pura",  # other source — out of scope
-            ("mdic_comex", "D"): "not_a_level",  # free-text value outside the 8-level scale
+            ("mdic_comex", "ncm", "A"): "commodity_pura",
+            ("mdic_comex", "ncm", "B"): "commodity_pura",
+            ("mdic_comex", "ncm", "C"): "manufaturado_industrial",
+            ("ibge_pevs", "289", "Z"): "commodity_pura",  # other source — out of scope
+            ("mdic_comex", "ncm", "D"): "not_a_level",  # free-text value outside the 8-level scale
         },
     )
     calls = []
@@ -3063,7 +3107,15 @@ def test_produto_catalog_is_ttl_cached_not_process_lifetime(monkeypatch):
     def fake_run(query, params):
         calls["n"] += 1
         return pd.DataFrame(
-            [{"agrupamento_id": "x", "agrupamento_nome": "X", "source": "pevs", "code": "1"}]
+            [
+                {
+                    "agrupamento_id": "x",
+                    "agrupamento_nome": "X",
+                    "source": "pevs",
+                    "code": "1",
+                    "tabela": "289",
+                }
+            ]
         )
 
     monkeypatch.setattr(seam.gateway, "run_query", fake_run)
@@ -3097,6 +3149,7 @@ def test_produto_catalog_skips_null_id_rows_and_stays_json_safe(monkeypatch):
                 "agrupamento_nome": ["Açaí", None, None],
                 "source": ["pevs", "pevs", "pevs"],
                 "code": ["3403", "3433", "3434"],
+                "tabela": ["289", "289", "289"],
             }
         )
 
@@ -4557,6 +4610,9 @@ def test_price_spread_happy_path_markup(monkeypatch):
                 "comex": ["0801"],
                 "comtrade": ["080121"],
                 "pevs": ["1"],
+                _base()._TABELAS: _tabelas_do_catalogo(
+                    pevs=["1"], comex=["0801"], comtrade=["080121"]
+                ),
             }
         },
     )
@@ -4722,8 +4778,9 @@ def test_export_coefficient_narrows_BOTH_sides_of_the_ratio(monkeypatch):
     out = seam.export_coefficient("x", ("PA",))
     assert ("serie", ("PA",)) in leituras
     assert ("por_uf", (2000, 2000), ()) in leituras
-    # The production read carries no scope...
-    assert chamadas == [("ibge_pevs", ("3405",), "289"), ("ibge_pevs", ("3405",), "291")]
+    # The production read carries no scope (and reads 3405 only in the extração, the table the
+    # catalog registers it in, since v1.108.65)...
+    assert chamadas == [("ibge_pevs", ("3405",), "289")]
     # ...and only PA's quantity is summed: 4 ÷ 10 = 40%, never 5 ÷ 1,000 = 0.5%.
     assert out["timeseries"] == [{"y": 2000, "v": pytest.approx(40.0)}]
     assert [u["uf"] for u in out["by_uf"]] == ["PA"]
@@ -4859,10 +4916,11 @@ def test_curation_worklist_joins_catalog_entries_to_levels(monkeypatch):
     monkeypatch.setattr(
         _curation(),
         "_current_code_levels",
-        lambda: {("mdic_comex", "0801"): "commodity_acondicionada"},
+        lambda: {("mdic_comex", "ncm", "0801"): "commodity_acondicionada"},
     )
-    # The catalog carries banco (short token), codigo_produto, agrupamento, agrupamento_id
-    # and both descriptions — a PAM row is included to prove PAM/PPM group by commodity.
+    # The catalog carries banco (short token), codigo_produto, agrupamento, agrupamento_id,
+    # both descriptions and the table (a single-table banco's default, filled by the reader)
+    # — a PAM row is included to prove PAM/PPM group by commodity.
     monkeypatch.setattr(
         seam_curation,
         "catalog_worklist",
@@ -4875,6 +4933,7 @@ def test_curation_worklist_joins_catalog_entries_to_levels(monkeypatch):
                     "agrupamento_id": "castanha",
                     "descricao_produto": "Castanhas",
                     "descricao_fonte": "Castanhas do Pará",
+                    "tabela": "ncm",
                 },
                 {
                     "banco": "comex",
@@ -4883,6 +4942,7 @@ def test_curation_worklist_joins_catalog_entries_to_levels(monkeypatch):
                     "agrupamento_id": "castanha",
                     "descricao_produto": "Nozes",
                     "descricao_fonte": None,
+                    "tabela": "ncm",
                 },
                 {
                     "banco": "pam",
@@ -4891,6 +4951,7 @@ def test_curation_worklist_joins_catalog_entries_to_levels(monkeypatch):
                     "agrupamento_id": "arroz",
                     "descricao_produto": "Arroz (em casca)",
                     "descricao_fonte": "Arroz",
+                    "tabela": "5457",
                 },
             ]
         },
@@ -4962,13 +5023,17 @@ def test_code_to_agrupamento_reverse_indexes_every_source(monkeypatch):
                 "pevs": ["1"],
                 "comex": ["0801"],
                 "comtrade": ["080121"],
+                _base()._TABELAS: _tabelas_do_catalogo(
+                    pevs=["1"], comex=["0801"], comtrade=["080121"]
+                ),
             }
         },
     )
     idx = seam._code_to_agrupamento()
-    assert idx[("ibge_pevs", "1")] == "castanha"
-    assert idx[("mdic_comex", "0801")] == "castanha"
-    assert idx[("un_comtrade", "080121")] == "castanha"
+    # Keyed by the produto, (source, tabela, code), since v1.108.65.
+    assert idx[("ibge_pevs", "289", "1")] == "castanha"
+    assert idx[("mdic_comex", "ncm", "0801")] == "castanha"
+    assert idx[("un_comtrade", "hs", "080121")] == "castanha"
 
 
 def test_production_family_by_agrupamento_indexes_run_query(monkeypatch):
@@ -5095,7 +5160,7 @@ def test_value_added_threads_uf_to_export_side(monkeypatch):
     """value_added narrows the per-level export split to the UF via _export_price_by_year."""
     seam = _seam()
     monkeypatch.setattr(
-        _curation(), "_current_code_levels", lambda: {("mdic_comex", "A"): "commodity_pura"}
+        _curation(), "_current_code_levels", lambda: {("mdic_comex", "ncm", "A"): "commodity_pura"}
     )
     seen = []
     ano = _base().PricedYear(2.0, 2e9, 2e9, 1e9, 1e9)
@@ -5263,18 +5328,21 @@ def _crosswalk_rows():
                 "agrupamento_nome": "Castanha-de-caju",
                 "source": "pevs",
                 "code": "3404",
+                "tabela": "289",
             },
             {
                 "agrupamento_id": "castanha_de_caju",
                 "agrupamento_nome": "Castanha-de-caju",
                 "source": "pam",
                 "code": "40143",
+                "tabela": "5457",
             },
             {
                 "agrupamento_id": "castanha_de_caju",
                 "agrupamento_nome": "Castanha-de-caju",
                 "source": "comex",
                 "code": "08013200",
+                "tabela": "ncm",
             },
         ]
     )
@@ -5321,15 +5389,34 @@ def test_codes_stays_source_scoped_so_nothing_sums_across_sources(monkeypatch):
 
 
 # ─── nível de industrialização ────────────────────────────────────────────────
-def _levels_df(pares):
-    return pd.DataFrame(
-        [{"source": s, "code": c, "industrialization_level": n} for s, c, n in pares]
-    )
+def _levels_df(linhas):
+    """The current classifications, as ``gateway.fetch_current_code_industrialization``
+    returns them. A ``(source, code, level)`` row takes the table the code has in the catalog
+    (a silvicultura code the 291, any other PEVS code the 289, COMEX ``ncm``); a
+    ``(source, code, tabela, level)`` row names it."""
+    s = Settings(_env_file=None, gcp_project_id="p")
+    silvicultura = set(s.silvicultura_product_codes_list)
+
+    def _tabela(source, code):
+        if source == "ibge_pevs":
+            return s.silvicultura_table_id if code in silvicultura else s.ibge_table_id
+        return {"mdic_comex": s.comex_table_id, "un_comtrade": s.comtrade_table_id}[source]
+
+    registros = []
+    for linha in linhas:
+        if len(linha) == 3:
+            source, code, nivel = linha
+            linha = (source, code, _tabela(source, code), nivel)
+        source, code, tabela, nivel = linha
+        registros.append(
+            {"source": source, "code": code, "tabela": tabela, "industrialization_level": nivel}
+        )
+    return pd.DataFrame(registros)
 
 
 def test_codes_for_levels_selects_only_the_chosen_levels_of_that_banco(monkeypatch):
-    """The dim is keyed by (source, code): another banco's code with the same digits must
-    not be pulled in."""
+    """The dim is keyed by (source, code, tabela): another banco's code with the same digits
+    must not be pulled in."""
     seam = _seam()
     monkeypatch.setattr(
         seam.gateway,
