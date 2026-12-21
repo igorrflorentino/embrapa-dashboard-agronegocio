@@ -11,8 +11,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// Import the registries in dependency order so the filtersSchema module-load audit
-// sees CAPABILITIES (views.js) and does NOT emit a false drift warning at import.
+// Import the registries in main.jsx's dependency order (bancos → views → filtersSchema).
 import './bancos.js';
 import './views.js';
 import './filtersSchema.js'; // window.VALUE_PRESETS

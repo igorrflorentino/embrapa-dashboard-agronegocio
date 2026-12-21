@@ -441,15 +441,21 @@ window.marketOptionsFor = (bancoId) => window.MARKET_OPTIONS[bancoId] || null;
 window.hasCountryFilters = (bancoId) => bancoId === 'un_comtrade';
 
 // ── Dev-time COVERAGE LINT (mirrors window.auditBancoCoverage) ────────────
-// Catches the drift the dual capability sources invite: a dim whose `requires`
-// is not a known capability token, a banco that `provides` a filterable
-// capability but has no backed dim for it, or a serverParam dim missing its
-// FLOW_OPTIONS. Console-only, once per run — never touches data.
+// Catches the drift the dual capability sources invite, with two checks: a dim
+// whose `requires` is not a known capability token, and a serverParam dim
+// missing its FLOW_OPTIONS. Console-only, once per run — never touches data.
+// (A third check, a banco that `provides` a filterable capability with no backed
+// dim for it, was described here from the lint's first version but never written.)
 window.__filterSchemaAudited = false;
 window.auditFilterSchemaCoverage = () => {
   if (window.__filterSchemaAudited) return;
+  // An absent registry is not an empty one. Read as `{}`, a missing CAPABILITIES
+  // turned every `requires` into an unknown token and the lint listed every dim as
+  // drift, in each test harness that loads this file without views.js. With nothing
+  // to audit against, the lint waits instead, unlatched, so a later call runs it.
+  const caps = window.CAPABILITIES;
+  if (!caps) return;
   window.__filterSchemaAudited = true;
-  const caps = window.CAPABILITIES || {};
   const problems = [];
   Object.entries(window.FILTER_SCHEMAS).forEach(([bancoId, schema]) => {
     (schema.dims || []).forEach(d => {
@@ -471,7 +477,9 @@ window.auditFilterSchemaCoverage = () => {
 
 // Run the coverage lint once the registries have loaded (window 'load', mirroring
 // contracts.js). views.js (CAPABILITIES) imports before this file in main.jsx, so
-// the token check is valid even on an immediate run. Console-only; never blocks.
+// the token check is valid even on an immediate run. A harness that loads this file
+// without views.js gets no audit, not a false drift (see above). Console-only;
+// never blocks.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   if (document.readyState === 'complete') window.auditFilterSchemaCoverage();
   else window.addEventListener('load', () => window.auditFilterSchemaCoverage());
