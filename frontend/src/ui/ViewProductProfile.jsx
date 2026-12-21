@@ -8,8 +8,10 @@
 import './RecorteNote.jsx';
 // window.countProductUnit — what a count product counts, named on every label below.
 import './countUnits.js';
-// window.CollapsingNameList — names the years whose price rests on part of the value.
+// window.CollapsingNameList — names the UFs left out of the bars, each list with its reason.
 import './CollapsingNameList.jsx';
+// window.PartialSupportNote — names the years whose price rests on part of the value.
+import './PartialSupportNote.jsx';
 // window.valueGapMotivo — WHY a year has no value in the chosen convention.
 import './MonetaryNotes.jsx';
 
@@ -565,18 +567,17 @@ function ViewProductProfile({ families, summary, database, conventions }) {
                   : <window.LineChart data={priceSeries} label={fx.symbol + '/' + perUnit} valueKey="v" color="var(--viz-7)" height={220} trend />}
               {/* The price stands on the rows with both measures; a year where they hold too
                   little of the value says so, by name, as Parceiros does for a partner. */}
-              <window.CollapsingNameList
-                titulo="Preço apoiado em parte do valor"
-                itens={precoParcial.map(d => `${d.y} (${window.fmtPctSig(parcelaDoPreco(d))})`)}
+              <window.PartialSupportNote
+                itens={precoParcial.map(d => window.partialSupportItem(d.y, parcelaDoPreco(d)))}
                 substantivo="anos"
-                regra={
+                base="do valor do ano"
+                contexto={
                   <>
                     Nesses anos, parte do valor está em registros sem quantidade na unidade do
-                    produto: em outra unidade, ou sem quantidade alguma. Um preço só pode ser
-                    calculado onde valor e quantidade existem juntos, e a porcentagem é quanto do
-                    valor do ano sustenta o preço exibido. A série de valor soma o ano inteiro.
+                    produto: em outra unidade, ou sem quantidade alguma.
                   </>
-                } />
+                }
+                depois="A série de valor soma o ano inteiro." />
             </div>
             <div className="card">
               <window.SectionHeader
