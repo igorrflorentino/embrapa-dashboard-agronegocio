@@ -15,7 +15,7 @@ repos:
   # format/lint differently than CI. tests/test_precommit_ruff_pin.py fails when
   # they drift (it sat at v0.15.13 while uv.lock reached 0.17.6).
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       - id: ruff
         args: [--fix]

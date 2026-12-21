@@ -7,6 +7,177 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.63] - 2026-12-21
+
+Reúne num PR só os dois PRs de grupo que o Dependabot abriu em 19 e 20/12, o #669 (painel, 3
+atualizações em `frontend/`) e o #671 (Python, 7 atualizações no `uv.lock`), e entram os dois
+inteiros. No lock do Python, 7 pacotes sobem e nenhum desce, entra ou sai; no do painel, 29 sobem, 1
+entra (o `character-entities`, que o jsdom 31.3 passou a pedir) e nenhum desce ou sai. Chegam à
+produção, nas imagens do painel e da ingestão, o `google-auth`, o `google-cloud-storage`, o `pyyaml`
+(que o dbt usa para ler o projeto) e o `typer` (a CLI `embrapa`), e o código que o vite 8.4.4 e o
+rolldown 1.5.1 geram. Nenhuma biblioteca que o painel carrega muda: React, plotly.js e maplibre ficam
+onde estavam. O resto é ferramenta de build, de teste e de verificação, e o lote não traz dbt. O que
+roda em produção foi conferido pelo que faz, não pelo CI: a sonda de execução nos dois locks, o
+build comparado módulo a módulo com o do `main`, e os mapas e os gráficos lidos na tela contra o
+build do `main`. O #671 sozinho reprova no CI, e é o teste da v1.108.59 fazendo o seu papel: o
+Dependabot subiu o `ruff` no lock sem mexer no gancho de pre-commit, e aqui o gancho acompanha.
+
+### Alterado
+- **Python** (`uv.lock`, #671):
+  - nas duas imagens de produção, a do painel e a da ingestão:
+    - `google-auth` 2.63.5 → 2.63.7 e `google-cloud-storage` 3.18.1 → 3.18.2, o acesso do painel e
+      da ingestão ao GCP;
+    - `pyyaml` 6.0.4 → 6.0.5, que o dbt usa para ler os YAML do projeto. Está nas imagens porque o
+      `dbt-core` é dependência principal; o código do painel e da ingestão não o importa. Fora do
+      dbt, leem-no a impressão digital do build de produção (`scripts/dbt_build_fingerprint.py`) e
+      12 arquivos de teste;
+    - `typer` 0.29.3 → 0.29.4, a CLI `embrapa`;
+  - fora das imagens, do grupo de desenvolvimento: `ruff` 0.17.7 → 0.17.8, e `sqlfluff` e
+    `sqlfluff-templater-dbt` 4.6.0 → 4.6.1.
+- **Painel** (`frontend/`, #669):
+  - build: `vite` 8.4.2 → 8.4.4, com o `rolldown` 1.4.0 → 1.5.1, os 16 pacotes de binário dele (15
+    nativos e o de WebAssembly) e o `@oxc-project/types` 0.161.0 → 0.163.0; e o `postcss` 8.5.34 →
+    8.5.35.
+  - testes: `jsdom` 31.2.0 → 31.3.0, e com ele o `tough-cookie` 6.1.0 → 6.1.1, o `tldts` e o
+    `tldts-core` 7.6.6 → 7.6.9, o `whatwg-url` 17.3.1 → 17.3.2 e o `character-entities` 2.0.2, que
+    entra; e o `@babel/parser` 8.1.6 → 8.1.8, com os três pacotes que ele aninha (`@babel/types`,
+    `@babel/helper-string-parser` e `@babel/helper-validator-identifier`). O `@babel/parser` é o que
+    as varreduras do painel usam para ler o código-fonte (a editorial, a de ausência, a da cesta, a
+    dos rótulos do mouse e a da cobertura dos filtros).
+- **Gancho de pre-commit** (`.pre-commit-config.yaml`): o `ruff` do gancho passa de v0.17.7 para
+  v0.17.8, a versão do `uv.lock`. É o que faltava ao #671: o `tests/test_precommit_ruff_pin.py`
+  (v1.108.59) o reprovou no CI, como deve, com 1 falha em 2.978 testes. O Dependabot não cobre
+  ganchos de pre-commit, então todo lote que mover o `ruff` traz esta linha junto. A etiqueta v0.17.8
+  do `ruff-pre-commit` tem os mesmos ganchos `ruff` e `ruff-format`.
+
+### Validação (antes do merge)
+- **Os locks** são exatamente a união dos dois PRs, pacote a pacote e nos dois sentidos: cada PR
+  conta pelo que ele mesmo muda contra a própria base, e nada fora da união muda. As cabeças
+  conferidas, #669 `05b51095` e #671 `b09a4d00`, são um commit cada sobre o `main` 6a969159.
+  - Python: 7 sobem; nenhum desce, entra ou sai. O lock foi refeito do `main` com
+    `uv lock --upgrade-package` dos sete e saiu igual, byte a byte, ao do #671 (fora a versão do
+    projeto). Foi gerado com o uv 0.13.15, porque o desta máquina (0.11.14) grava a revisão 3 e o do
+    `main` está na 5; `uv lock --check` passa no 0.11.14, no 0.13.15 e no 0.14.0.
+  - Painel: 29 sobem e 1 entra; nenhum desce ou sai. O `package.json` e o lock do #669 foram
+    reproduzidos byte a byte com `npm install` dos três pacotes e `--before` em 17/12 às 23:38 UTC,
+    72 h antes da última execução do Dependabot no PR (20/12, 23:38 UTC).
+  - Os dois lados seguem o mesmo corte de 72 h: no Python, as versões escolhidas tinham de 78,6 h a
+    143,1 h quando o #671 abriu, e o `typer` 0.29.5, com 55,9 h, ficou de fora.
+  - `npm ci` limpo e `npm install --package-lock-only` sem mudar entrada nenhuma.
+- **Auditorias, do `main` para este PR:** `npm audit`, 0 → 0 (só produção: 0 → 0); `pip-audit` nos
+  145 pacotes do lock, 0 → 0.
+- **Python.** A sonda de execução nos dois locks (receita em `docs/testing.md`), com saídas idênticas:
+  - as 70 rotas da API, pelo próprio app, contra os dados de produção: o mesmo corpo, byte a byte, e
+    status 200 em todas;
+  - as seções do lote anterior: a verificação do token do IAP (o válido aceito, os sete inválidos
+    recusados com as mesmas mensagens), a renovação das credenciais (a padrão e a personificação de
+    uma conta de serviço), a leitura de identificadores do BigQuery, a trilha do Bronze bruto do BCB
+    no GCS, o Parquet do `land_raw` ida e volta (o mesmo arquivo, byte a byte), a carga de um Bronze
+    de teste num dataset de dev, as configurações, a autenticação e a CLI;
+  - uma seção nova, para o `pyyaml`: os 39 arquivos YAML do repositório (os 22 versionados e os 17 do
+    pacote `dbt_utils`), lidos pelos dois leitores do `pyyaml`, o de C (`CSafeLoader`, o que o dbt
+    usa) e o escrito em Python (`SafeLoader`, o da impressão digital do build), dão o mesmo objeto
+    nos dois leitores e nas duas versões. O mapa `--vars` que o build de produção passa e a leitura
+    verificada do `dbt_project.yml` pelo dbt também saem iguais;
+  - nenhuma tabela de produção mudou durante as duas execuções nem entre elas;
+  - o pytest dá o mesmo resultado nos dois locks, com os mesmos 3 avisos distintos.
+- **O que as notas das versões mudam, e onde o painel passa:**
+  - `google-auth` 2.63.7 reconstrói os endereços e zera o estado da fronteira de acesso regional
+    quando uma credencial é clonada ou embrulhada para outro domínio de universo
+    (`universe_domain`); a 2.63.6 só mexe em documentação. O `google-cloud-storage` 3.18.2 passa a
+    exigir o domínio de universo para assinar pelo `signBlob` do IAM e avisa para trocar as URLs
+    assinadas V2 pelas V4. O código não usa domínio de universo, `signBlob` nem URLs assinadas
+    (nenhuma ocorrência em `src/`, `scripts/`, `deploy/`, `tests/` e `.github/`): a ingestão só lê e
+    grava objetos, e a sonda passou pelas credenciais, pela personificação e pelo GCS;
+  - `pyyaml` 6.0.5 corrige regressões da 6.0.4 nas chaves de mesclagem (`<<`) e limita o tamanho
+    dos números em base 60 (como `1:30:00`), a CVE-2026-142207. Lidos pelo próprio analisador do
+    `pyyaml`, os 39 YAML não têm âncora, referência, chave de mesclagem nem número em base 60. Na
+    amostra de contexto da sonda, a mesclagem por lista dá o mesmo mapeamento nas duas versões, com
+    as chaves em outra ordem;
+  - `typer` 0.29.4 mexe só em documentação e em código interno, e a sonda passou pela CLI. O `ruff`
+    0.17.8 só muda regras do modo de prévia, que o projeto não liga, e o `sqlfluff` 4.6.1 traz
+    correções de dialeto, de conserto automático e de desempenho; o CI do #671 passou nos dois.
+- **vitest.** A suíte do painel inteira nas duas árvores: 3.324 testes em 127 arquivos, todos
+  passando, com os mesmos identificadores e os mesmos 81 blocos de saída. A cobertura é a mesma
+  linha a linha, ramo a ramo e função a função nos 109 arquivos medidos (7.325 de 7.797 linhas e
+  10.697 de 12.623 ramos).
+- **O build** (vite 8.4.4 e rolldown 1.5.1), arquivo a arquivo contra o do `main`: 62 dos 69
+  arquivos iguais byte a byte, com 69 dos dois lados. E, num build sem minificação dos dois lados,
+  módulo a módulo: nenhum módulo entra ou sai (626 → 627 marcas de módulo: o `array.js` do
+  `d3-array`, que o rolldown 1.4 escrevia sob a marca do `number.js`, ganha a sua), e mudam estes:
+  - no arquivo principal (757.332 → 756.430 B minificado), seis dos 110 módulos e o cabeçalho. Quatro
+    mudam só na forma como o rolldown 1.5 escreve a chamada a uma função de um módulo CommonJS:
+    `(0, import_react.useState)(...)` passa a `import_react.useState(...)`, em 66 chamadas aos
+    ganchos do React (24 em `main.jsx`, 19 em `BrazilChoropleth.jsx`, 17 em `MunicipioChoropleth.jsx`
+    e 6 em `_base.jsx`). As duas formas diferem só no `this` da chamada, que os ganchos do React não
+    leem. Os outros: `maplibreLoader.js`, nos nomes dos arquivos que carrega; `enrichment.js`, na
+    versão e nas faixas do `package.json` que ele embute; e o cabeçalho, no nome do arquivo do
+    plotly. Trocados no lado do `main` a forma da chamada, os nomes dos arquivos e o `package.json`,
+    o arquivo fica igual ao deste PR byte a byte;
+  - no código do mapa (1.126.445 → 1.124.945 B), um lugar: a classe `DEMData` passa a ser escrita
+    onde é registrada, em vez de numa variável usada uma vez, com o mesmo corpo, linha a linha;
+  - no plotly (1.252.420 → 1.249.991 B), 52 dos 505 módulos, todos por geração de código do
+    rolldown 1.5: as funções de inicialização vazias de módulos ES (do `d3-array`, `d3-force`,
+    `d3-format`, `d3-quadtree`, `d3-shape` e `d3-sankey`) deixam de ser criadas e chamadas, e duas
+    variáveis usadas uma vez passam a ser escritas onde são usadas (`canvases`, no
+    `cartesian/index.js` do plotly, e `isBrowser`, no `has-passive-events`), sem nada entre a
+    definição e o uso;
+  - o arquivo do React (218.433 → 218.098 B) e o *worker* do mapa (524.550 → 523.149 B) têm o mesmo
+    código módulo a módulo sem minificação, e diferem minificados: o minificador do rolldown 1.5
+    renomeia as variáveis curtas de outro jeito e passa a escrever dentro de quem chama algumas
+    funções usadas uma vez. É a parte que nenhuma comparação de módulos alcança, e por isso as telas
+    foram lidas.
+- **Na tela, o código do vite 8.4.4 e do rolldown 1.5.** O kit de leituras do lote anterior (versão
+  8), com as mesmas onze cenas, pôs o build do `main` e o deste PR lado a lado, servidos pelo mesmo
+  Flask contra os dados de produção (só leitura), numa moldura de 1366 × 900, e um Chrome sem janela
+  fez as leituras com eventos de mouse de verdade: cada cena antes e depois, 22 leituras em 5,9 min.
+  - **Os dois mapas da Geografia (IBGE PAM):** o enquadramento (zoom 2,264671), os pixels do mapa (o
+    mesmo resumo das rodadas do #655 e do #665, com 35.220 pixels pintados), os 12 pontos de teste e
+    o estado que cada um acerta, a legenda («R$60 bi – 245 bi»), os controles, a caixa do mouse («NE ·
+    Nordeste74 bi R$») e o estilo dela; o clique em Pernambuco (zoom 3,561683), o clique no espaço
+    vazio e o mapa por município de Pernambuco (185 de 185 municípios desenhados, zoom 5,586204, com
+    a caixa de Petrolina).
+  - **Os gráficos (Plotly):** os dois mapas de calor, as barras por região, os painéis do Cruzamento
+    entre fontes (o rótulo do mouse em 2011 e um zoom arrastando), a série histórica da Visão geral
+    (PAM, 52 anos, com o rótulo do mouse em 2024) e o diagrama de fluxos do COMEX (34 nós e 40
+    ligações, com o mouse no nó da China).
+  - Tudo idêntico: as 92 leituras de cada lado, com o console sem erro nem aviso e as mesmas
+    requisições à API nos dois builds. As folhas de estilos com regras do maplibre também são as
+    mesmas desde o lote anterior: a cópia do plotly, ligada na abertura, e a do 6.22, baixada com o
+    mapa.
+  - Um «nada mudou» só vale se a leitura enxerga mudança. A mesma versão do kit, no lote anterior,
+    achou a que devia achar (as folhas de estilos, em duas cenas), e aqui cada rótulo lido traz o
+    valor da tela, o mesmo nos dois lados: «China  R$ 1.711 bi», «2024  627.373.132.000,00»,
+    «Petrolina117 mi R$».
+- **Verificações completas neste PR:** `ruff` 0.17.8 limpo (verificação e formato, 272 arquivos);
+  2.963 testes Python passando, com os mesmos 15 pulados de antes; ESLint limpo; 3.324 testes do
+  painel passando; `npm run build` sem erro; `uv lock --check` sem divergência.
+
+### Notas
+- O merge publica o painel e o Job de ingestão (os gatilhos de publicação olham `frontend/**`,
+  `pyproject.toml` e `uv.lock`) e **não** dispara build de produção do dbt: nada no `dbt/`, no
+  `config.py` ou no próprio workflow muda.
+- O que a v1.108.59 deixou para o próximo lote chegou neste: o vite (lá ficou de fora o 8.4.3; aqui
+  vem o 8.4.4), o jsdom 31.3.0, o `@babel/parser` (8.1.7 lá, 8.1.8 aqui), o `whatwg-url` 17.3.2, o
+  `tough-cookie` 6.1.1 e o `tldts` e o `tldts-core` (7.6.7 e 7.6.8 lá, 7.6.9 aqui).
+- Versões publicadas nas 72 h antes da execução do Dependabot ficaram de fora, como ele faz: o
+  `maplibre-gl` 6.23.0 (49 h antes), o `@babel/parser` 8.1.9, o `tldts` 7.6.10 e o `typer` 0.29.5.
+  Ficam para o próximo lote, e o maplibre 6.23 é o que muda código publicado: os dois mapas da
+  Geografia.
+- A validação faturou 9.452 MiB no BigQuery (cerca de 9,2 GiB):
+  - 8.429 MiB na sonda de execução. A primeira execução, fria, faturou 8.419 MiB: só 2 das 174
+    consultas vieram do cache, contra 103 na primeira execução do lote anterior, que fez as mesmas
+    174. O Brasil no mercado mundial, sozinho, faturou 1.474 MiB nas suas 37 consultas. A segunda
+    execução, quase toda do cache, faturou 10 MiB;
+  - 1.023 MiB na rodada do kit, todos no lado do `main`, que leu primeiro: 390 MiB nos painéis do
+    Cruzamento entre fontes, 388 MiB na abertura do painel na primeira cena (87 consultas), 185 MiB
+    no mapa por município de Pernambuco, 40 MiB na sazonalidade do COMEX e 20 MiB no clique em
+    Pernambuco. O lado deste PR saiu inteiro do cache.
+  - Ficam no dev as tabelas de teste da sonda (`dbt_dev_silver.zz_probe_dep63_*`), que expiram em 7
+    dias. Nenhum build do dbt rodou: o lote não traz dbt.
+
+---
+
 ## [1.108.62] - 2026-12-20
 
 **Todo modelo do dbt passa a declarar o próprio grão, nas quatro camadas (Silver, core, Gold e
