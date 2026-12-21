@@ -110,6 +110,17 @@ cada um em que o mesmo código existe nas duas tabelas do PEVS.
   esperam só a tabela registrada; o de `_componentes` recebe pares (código, tabela) e conta 4
   leituras em vez de 7; e um quarto registra o código nas duas tabelas para continuar testando o
   que testava. Em `test_doctor.py`, os testes da checagem `shared-code` conferem a mensagem nova.
+- **`tests/test_dbt_config_defaults_parity.py`, novo, com 23 testes: o `dbt_project.yml` e o
+  `config.py` passam a ter os padrões conferidos um contra o outro.** Cada
+  `env_var('NOME', 'padrão')` do dbt lê uma chave que o `config.Settings` também declara, com padrão
+  próprio, e nada deriva um do outro: com a chave ausente do ambiente, um padrão mudado num arquivo
+  só separaria a ingestão das transformações sem erro nenhum. O mesmo vale para os códigos de
+  variável da SIDRA que o dbt fixa em literais (`pam_variable_*`, `ppm_variable_*`) contra os que o
+  `config.py` ingere, e para o espelho do `doctor` (`_PAM_REQUIRED_VARIABLE_CODES`). Os 20 pares e
+  os 8 códigos conferem hoje. Contraprova por mutação: seis mudanças de um lado só (o código de uma
+  série nos dois arquivos, o nome de uma chave, uma variável da PAM no dbt e no espelho do `doctor`,
+  uma variável do PPM no `config.py`) reprovam cada uma exatamente um teste, e um `env_var` falso
+  num comentário do `dbt_project.yml` não reprova nenhum.
 
 ### Validação
 - **Contraprova:** os 14 testes novos rodaram contra o `src/` do `main` (`129507a3`; o `src/`, os
@@ -121,35 +132,48 @@ cada um em que o mesmo código existe nas duas tabelas do PEVS.
   agrupamento só e o 200 ao código sem tabela. O décimo primeiro falha porque o registro `_TABELAS`
   não existe no `main`: é a fixação da grafia. Os 3 que passam no `main` guardam o que não mudou e
   foram provados por mutação. Foram 7 mutações do código deste ramo, cada uma reprovada por um teste
-  do arquivo: o curinga tirado do predicado de ocultos; `code` em vez de `x.code`, que no sqlite vira
-  a tautologia descrita acima; o predicado de uma fonte aplicado a todas; uma fonte fora da união; o
-  registro vazando no `/api/catalog`; e, no código sem tabela, o `ValueError` no lugar do
+  do arquivo: o curinga tirado do predicado de ocultos; `code` em vez de `x.code`, que no sqlite
+  vira a tautologia descrita acima; o predicado de uma fonte aplicado a todas; uma fonte fora da
+  união; o registro vazando no `/api/catalog`; e, no código sem tabela, o `ValueError` no lugar do
   `RuntimeError` e a tabela ausente gravada como texto. Depois de cada mutação, o arquivo de origem
   voltou byte a byte (sha256).
-- No ramo, os 14 passam. Suíte completa: 2.977 passaram e 15 foram pulados. `ruff check` e
-  `ruff format --check` sem achados.
-- O SQL do catálogo gerado por este ramo foi lido pelo analisador do dialeto do BigQuery (`sqlglot`):
-  é uma união de cinco consultas, uma por fonte, cada uma com um `NOT EXISTS` sobre a view de
-  ocultos, a mesma forma que os leitores do Gold já usam em produção. Ler não é compilar: o BigQuery
-  não viu essa consulta.
+- Na árvore já com o `main` da v1.108.63 (129507a3): os 14 passam, e a suíte completa tem 3.000
+  testes passando e 15 pulados, os 2.963 do `main` mais os 14 deste PR e os 23 do teste de
+  paridade. `ruff check` e `ruff format --check` sem achados. A contraprova foi refeita nessa
+  árvore, com os sete arquivos de `src/` trocados pelos do `main`, e deu o mesmo resultado: 11
+  falham e 3 passam.
+- **Na produção, só leitura:** a API local respondeu com o `src/` do `main` e com o deste ramo, no
+  mesmo ambiente. A consulta nova do catálogo, a união de cinco, rodou no BigQuery e devolveu o
+  mesmo catálogo. As 36 respostas são as mesmas nos dois lados:
+  - o catálogo;
+  - a lista de classificação, com 259 entradas, todas com nível;
+  - o coeficiente de exportação e o preço de porteira dos 14 agrupamentos de massa, no Brasil;
+  - os mesmos dois em três UFs: soja em MT, castanha-de-caju no CE e açaí no PA.
 - O único arquivo do `dbt/` tocado muda só um comentário, e o SQL normalizado pela impressão digital
   do build (`scripts/dbt_build_fingerprint.normalize_sql`) é idêntico ao do `main`.
-- Nenhuma chamada ao BigQuery nem ao GCP.
 
 ### Notas
 - **Nenhum número muda hoje**: nenhum código se repete entre as duas tabelas do PEVS nem entre as do
-  PPM (medido na produção em 18/12, para a v1.108.62). Num agrupamento com códigos do PEVS nas duas
+  PPM (medido na produção em 18/12, para a v1.108.62), e as 36 respostas lidas na produção com o
+  código do `main` e com o deste ramo são as mesmas. Num agrupamento com códigos do PEVS nas duas
   tabelas, o preço de porteira passa a somar cada tabela à parte e depois as partes; a ordem das
   somas muda, o que só pode mexer nos últimos bits do ponto flutuante.
 - O merge publica o painel e o Job de ingestão (os gatilhos olham `src/embrapa_dashboard/**`,
   `pyproject.toml` e `uv.lock`) e não precisa de build do dbt. O comentário em `dbt/` dispara o
   workflow do build de produção, que deve pular o build: a impressão digital é a mesma.
-- **Custo:** a leitura do catálogo passa de uma consulta à ponte para uma união de cinco, cada uma
-  com o seu filtro de ocultos, e o preço de porteira passa a ler o PEVS uma vez por tabela num
-  agrupamento com códigos nas duas. O catálogo é memoizado (o cache do servidor), e em 18/12, para a
-  v1.108.62, a ponte tinha 259 linhas e a view de ocultos, nenhuma. Mas o custo não foi medido: este
-  PR não fez chamada ao BigQuery. Uma estimativa sem execução (`dry_run`) da consulta do catálogo
-  mede os bytes e prova que ela compila.
+- **Custo**, medido por simulação sem cache, que não é cobrada:
+  - a leitura do catálogo passa de uma consulta à ponte para uma união de cinco, cada uma com o seu
+    filtro de ocultos, e lê o mesmo: 98.043 bytes antes, 99.254 depois. As duas são faturadas no
+    mínimo, 10 MiB por tabela: a ponte e o log do catálogo, que a view de ocultos lê;
+  - o índice de família sobe de 64,0 para 89,7 MiB por leitura, porque passa a ler a coluna
+    `tabela` do Gold do PEVS e da PAM;
+  - o preço de porteira passa a ler o PEVS uma vez por tabela num agrupamento com códigos nas duas,
+    o que hoje não acontece.
+
+  O catálogo e o índice de família são memoizados no servidor, e o cache de resultados do BigQuery
+  os devolve sem custo por até 24 horas, enquanto as tabelas não mudam. A comparação na produção
+  custou 900 MiB: 240 do lado do `main` (92 consultas, 68 do cache) e 660 deste ramo (88 consultas,
+  31 do cache).
 
 ### Fora deste PR (relatados)
 - **`serving_ppm_annual` junta o agrupamento de volta aos fatos só pelo código.** O CTE `ppm_xwalk`
