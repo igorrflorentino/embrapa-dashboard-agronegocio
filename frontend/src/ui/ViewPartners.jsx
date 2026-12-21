@@ -178,9 +178,10 @@ function ViewPartners({ summary, conventions, database }) {
           Media <strong>US$ 3,50/kg</strong> e ocupava a segunda posição em preço médio.
         </p>
         {/* Collapses above 10 names, through the same atom as the floor note just below.
-            Measured in production: in the madeira agrupamento this note reaches 19 of the 30
-            partners shown, and listing them inline took five lines, the conclusion buried
-            under its own list. The rule and the item format are every price screen's
+            Measured in production with every reporter (again on 2026-12-21): in the madeira
+            agrupamento this note reaches 19 of the 30 partners shown, and listing them inline
+            took five lines, the conclusion buried under its own list. With Brazil alone, the
+            screen's default, it names none. The rule and the item format are every price screen's
             (window.PartialSupportNote); this screen alone printed the share with fmtPct, whose
             single decimal reads a share below 0,05% as "0,0%". */}
         <window.PartialSupportNote

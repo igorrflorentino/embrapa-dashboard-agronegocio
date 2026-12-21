@@ -73,14 +73,26 @@ v1.108.36.
   cada um com o mesmo resultado, e os 10 novos também.
 - **Suíte inteira do painel:** 128 arquivos, 3.334 testes passando (os 3.324 do `main` mais os 10
   novos).
+- **Com dado real.** A resposta de `/api/partners` para o ranking de preço do UN COMTRADE foi lida
+  da produção, só leitura, pelo cliente de teste do Flask, e Parceiros comerciais foi desenhada
+  com ela, com a tela deste PR e com a do `main`:
+  - madeira, com todos os países declarantes: 19 dos 30 parceiros ficam abaixo de 90%, como o
+    comentário da tela registrava. As duas versões nomeiam os mesmos 19, com as mesmas
+    porcentagens, e só a frase muda;
+  - com o Brasil como único declarante, como a tela abre, nenhum parceiro fica abaixo de 90%, nem
+    na madeira nem no banco inteiro (o menor, 99,997%), e a nota não aparece.
+  - Três leituras, 314 MiB faturados (as duas da madeira; o banco inteiro e o catálogo vieram do
+    cache).
 - ESLint sem achados; build ok.
 
 ### Notas
 - A varredura do `fmtPct` reconhece a parcela pelo nome. Uma parcela guardada com outro nome
   (`parcela`, por exemplo) e formatada pelo `fmtPct` passa por ela.
-- Não foi medido se algum parceiro chega, em produção, a uma parcela abaixo de 0,1%. O comentário
-  do `fmtPctSig` registra um caso medido em outra perspectiva: o código SH 440310, em 2022, com
-  0,03% do valor sustentando o preço (todos os declarantes, medido em 23/11).
+- Nos três recortes lidos, nenhum parceiro tem parcela abaixo de 0,1% (o menor, 45,6%, na madeira
+  com todos os declarantes), e aí o formato novo não muda nenhum número. Os outros 16 agrupamentos
+  com lado no COMTRADE não foram lidos: cada leitura sem cache custa cerca de 157 MiB. O
+  comentário do `fmtPctSig` registra um caso medido em outra perspectiva: o código SH 440310, em
+  2022, com 0,03% do valor sustentando o preço (todos os declarantes, medido em 23/11).
 
 ---
 
