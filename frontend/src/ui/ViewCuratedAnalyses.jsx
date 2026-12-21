@@ -14,6 +14,9 @@
 // alone runs the real coverage rule (window.pricedShareLow) instead of an undefined global.
 import './seriesUtils.js';
 import './CollapsingNameList.jsx';
+// window.crossAnalysis / window.useAnalysisSelection: Valor agregado's selection, its link keys
+// and the read its detailed reference shares (v1.108.64).
+import './crossAnalysis.js';
 
 const { useState: useCaState, useEffect: useCaEffect } = React;
 
@@ -58,12 +61,21 @@ function NotaAnoParcial({ parcial, rotulo, semExportacao }) {
 }
 
 // ── Value added: exports across the 8 industrialization levels ─────────
-function ViewValueAdded() {
+function ViewValueAdded({ pick = null, onPick }) {
   useEnrichmentTick();
-  const [group, setGroup] = useCaState(null);
+  // The chips are the agrupamentos of the classification worklist (window.ENRICH_GROUPS), and
+  // only a read of the worklist fills them. Opened directly, by a link or from the menu without
+  // passing through the classification editor, nothing read it, and the chips stayed empty:
+  // "Todas curadas" was the only choice. This is the read the editor and Finalidade econômica
+  // make; its arrival re-renders the view (useEnrichmentTick).
+  window.enrichment.worklist();
+  const [sel, choose] = window.useAnalysisSelection(pick, onPick);
+  const { ag: group, uf } = window.crossAnalysis.effective('curated_value_added', sel);
+  const setGroup = (id) => choose({ ag: id });
   // Per-UF scoping ('' = Brasil). The COMEX export side honours it.
-  const [uf, setUf] = useCaState('');
-  const data = window.valueAddedAnalysis(group, uf ? [uf] : undefined);
+  const setUf = (v) => choose({ uf: v || '' });
+  // window.valueAddedAnalysis(agrupamento, UFs), the call the detailed reference also makes.
+  const data = window.crossAnalysis.read('curated_value_added', sel);
   const levels = data.levels || [];
   // The year the indicators read: the latest one WITH exports (seam_attribute_engineering
   // value_added). A later year of COMEX's single zero rule, with no export of any level, is a

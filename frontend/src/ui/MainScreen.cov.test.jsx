@@ -8,7 +8,7 @@
 // the capability-mismatch "não se aplica", the 'soon' banco placeholder, the
 // perspective-soon placeholder, and the live-banco data view with its hero counters.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 
 const BANCOS = [
@@ -828,5 +828,40 @@ describe('MainScreen — "UFs cobertas" num banco sem UF', () => {
     const v = ufsCobertas(render(<MainScreen database="ibge_pevs" filters={BREVES} />).container);
     expect(v.textContent).toBe('0 / 27');
     expect(v.getAttribute('title')).toBe('Nenhuma UF com valor ou quantidade acima de zero no período.');
+  });
+});
+
+// ── The selection of the analytical cross perspectives (v1.108.64) ──────────────────────────────
+// main.jsx holds the agrupamento and the UF of the five analytical cross perspectives. The router
+// hands each one its own selection and reports its choices back tagged with the perspective, and a
+// selection made on one perspective never reaches another.
+//
+// Counter-proof: against main's MainScreen.jsx both tests fail: main passes the view neither
+// `pick` nor `onPick`.
+describe('MainScreen — the selection of the analytical cross perspectives (v1.108.64)', () => {
+  const montar = (view, analysisPick, pickAnalysis) => {
+    const recebido = [];
+    window.viewById = (id) => ({ id, label: 'Análise', crossBanco: true, sources: ['ibge_pevs'], desc: 'fixo' });
+    const Vista = (props) => { recebido.push(props); return <div className="child-analysis" />; };
+    window.viewComponent = () => Vista;
+    render(<MainScreen view={view} database="ibge_pevs" analysisPick={analysisPick} pickAnalysis={pickAnalysis} />);
+    return recebido.at(-1);
+  };
+
+  it('hands a perspective its own selection, and reports its choices tagged with it', () => {
+    const pickAnalysis = vi.fn();
+    const pick = { view: 'cross_export_coef', ag: 'castanha_do_para', uf: 'PA' };
+    const props = montar('cross_export_coef', pick, pickAnalysis);
+    expect(props.pick).toEqual(pick);
+    props.onPick({ uf: 'AM' });
+    expect(pickAnalysis).toHaveBeenCalledWith('cross_export_coef', { uf: 'AM' });
+  });
+
+  it("never hands a perspective another one's selection", () => {
+    const pickAnalysis = vi.fn();
+    const props = montar('cross_mirror', { view: 'cross_export_coef', ag: 'castanha_do_para', uf: 'PA' }, pickAnalysis);
+    expect(props.pick).toBeNull();
+    props.onPick({ ag: 'madeira' });
+    expect(pickAnalysis).toHaveBeenCalledWith('cross_mirror', { ag: 'madeira' });
   });
 });

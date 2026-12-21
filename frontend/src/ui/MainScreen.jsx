@@ -7,7 +7,14 @@
 // page) — bad for heading navigation and tab order, and it pushed the hero far down. main.jsx
 // still owns their state/wiring and their render conditions; this component only places them.
 // Rendered in every branch that showed them before, so their visibility is unchanged.
-function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPage = null, basket = null, conventions = null, setDatabase = null, crossState = null, setCrossState = null, territoryCompare = null, setTerritoryCompare = null, controls = null }) {
+
+// window.crossAnalysis: which perspective a selection belongs to (`analysisPick`, below).
+import './crossAnalysis.js';
+
+// `analysisPick` / `pickAnalysis`: the agrupamento and the UF of the five analytical cross
+// perspectives, owned by main.jsx (v1.108.64). Without `pickAnalysis` (a test that mounts this
+// alone) each perspective keeps the choice in its own state, as before.
+function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPage = null, basket = null, conventions = null, setDatabase = null, crossState = null, setCrossState = null, territoryCompare = null, setTerritoryCompare = null, analysisPick = null, pickAnalysis = null, controls = null }) {
   const VIEW_LABEL = Object.fromEntries(
     (window.VIEW_GROUPS || []).flatMap(g => g.views.map(v => [v.id, v.label]))
   );
@@ -224,8 +231,16 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
           // tell the two apart. Its identity changes only when the researcher switches
           // views, and remounting on that switch is the intended behaviour: each view owns
           // its own data fetches and local state, and must not inherit the previous one's.
-          // eslint-disable-next-line react-hooks/static-components
-          : (Comp ? <Comp view={_cvm.id} /> : null)}
+          // The five analytical ones draw the selection main.jsx holds for them, and only their
+          // own (pickFor): the next perspective never receives the previous one's choice.
+          : (Comp
+            // eslint-disable-next-line react-hooks/static-components
+            ? <Comp view={_cvm.id}
+                pick={window.crossAnalysis.pickFor(_cvm.id, analysisPick)}
+                onPick={pickAnalysis && window.crossAnalysis.applies(_cvm.id)
+                  ? (patch) => pickAnalysis(_cvm.id, patch)
+                  : undefined} />
+            : null)}
       </div>
     );
   }
