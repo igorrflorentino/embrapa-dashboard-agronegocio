@@ -17,6 +17,11 @@ leem o Gold teriam ficado verdes. A queda só apareceu porque um CI tentou grava
 recusado. Nesse meio-tempo, a ingestão das 08h00 UTC de 20/12 nem começou. Muda o `doctor`, que fica
 em `src/embrapa_dashboard/`, então leva tag, como a v1.98.0.
 
+**O limite: o `doctor` só roda à mão.** Nenhum workflow nem Job o chama (o Job de ingestão roda
+`embrapa ingest`, e o build de produção, `embrapa mark-orphans`), então a checagem acusa a queda na
+próxima vez que alguém rodar o `doctor`, não sozinha. A cópia de segurança do Gold mostra o efeito:
+o limite é de 14 dias, e a cópia de 18/11 chegou a 33 em 21/12.
+
 ### Adicionado
 - **Checagem `billing` ("Billing enabled")** no `doctor`, logo depois da credencial ADC e antes das
   do BigQuery, para que a linha vermelha fique acima das verdes que ela explica:
@@ -56,6 +61,8 @@ em `src/embrapa_dashboard/`, então leva tag, como a v1.98.0.
 ### Validação
 - **Ao vivo contra a produção,** em 21/12 às 17h30 UTC: `Billing enabled ✓ a billed API answered
   (Cloud Scheduler, us-central1)`, em 3,4 s.
+- **De novo às 20h47 UTC,** depois do build agendado de 21/12, com o `doctor` inteiro: todas as
+  checagens passaram, a de faturamento entre elas, e a da cópia do Gold com o aviso de 33 dias.
 - **Uma região sem jobs** (europe-west1) também responde, então o veredito não depende de onde ficam
   os gatilhos.
 - **As consultas do runbook rodadas em 21/12:**

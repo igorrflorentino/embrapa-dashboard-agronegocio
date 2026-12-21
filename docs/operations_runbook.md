@@ -727,6 +727,8 @@ WHERE EXISTS (
 
 **What `doctor` shows.** `Billing enabled ✗ BILLING DISABLED on <project>` (key `billing`, since v1.108.74). The check lists one Cloud Scheduler job, a free read-only call to an API that requires billing. It turns red only when the refusal carries the reason `BILLING_DISABLED`. A 403 with any other reason means the identity lacks the role, so the row says `skipped:` instead.
 
+**It only sees what a manual run sees.** No workflow or Job calls `embrapa doctor`: the ingestion Job runs `embrapa ingest`, and the prod build runs `embrapa mark-orphans`. So the check reports an outage at the next time someone runs `doctor`, never on its own. Every other `doctor` warning has the same limit: the Gold backup threshold is 14 days, and the snapshot of 2026-11-18 had reached 33 days when `doctor` ran on 2026-12-21.
+
 **Why there is a check: the one outage so far went unnoticed.** Billing went off between 20:05 and 20:25Z on 2026-12-19 and was found back on at 22:10Z on 2026-12-20. What each part of the project did meanwhile:
 - **BigQuery fell back to *sandbox mode*, and reads kept answering:** a 10 MiB query returned its row mid-outage. So every `doctor` check that reads Gold would have stayed green, and the panel stayed up.
 - **Writes did not.** The CI's dbt unit tests failed: 32 jobs refused with `billingNotEnabled` between 20:25 and 20:29Z, reading *"Billing has not been enabled for this project … while in sandbox mode"*. That is how the outage was found, by chance.
