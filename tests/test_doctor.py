@@ -1938,13 +1938,16 @@ def test_shared_code_clean_when_no_banco_shares_a_code(monkeypatch, settings: Se
 
     r = doctor._check_shared_code_across_tables(settings)
 
-    assert r.ok is True and "nenhum código compartilhado" in r.detail
+    assert r.ok is True and "no code shared" in r.detail
     assert client.query.call_count == len(doctor._BANCOS_MULTI_TABELA), "faltou consultar um banco"
 
 
 def test_shared_code_fails_and_names_the_banco(monkeypatch, settings: Settings) -> None:
-    """A condição nunca é benigna: o teste de unicidade do Gold vai quebrar o build, e a
-    curadoria — que identifica um produto por (banco, código) — não consegue representá-la."""
+    """The condition is never benign, and the message says what still goes wrong. The Gold
+    uniqueness tests and the visibility gate key on the trio, so neither would announce it
+    (the message said they did until v1.108.65); what is left keys a produto by
+    (banco, code): the per-banco product readers, the PPM mart's agrupamento join, the
+    per-code writers and the purge plan."""
     client = MagicMock()
     client.query.return_value.result.side_effect = [[_Cod("3405")], []]
     monkeypatch.setattr("embrapa_dashboard.gcp.clients.resolve_bq_client", lambda s: client)
@@ -1953,7 +1956,15 @@ def test_shared_code_fails_and_names_the_banco(monkeypatch, settings: Settings) 
 
     assert r.ok is False
     assert "ibge_pevs: 3405" in r.detail
-    assert "esconderia as duas" in r.detail
+    for consequencia in (
+        "per-banco product readers",
+        "serving_ppm_annual",
+        "per-code writers",
+        "purge-orphan",
+    ):
+        assert consequencia in r.detail
+    # The two consequences that stopped holding are no longer claimed.
+    assert "visibility" not in r.detail and "uniqueness" not in r.detail
 
 
 _RAIZ = Path(__file__).resolve().parents[1]

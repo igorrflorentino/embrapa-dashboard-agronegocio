@@ -51,6 +51,16 @@ _CATALOGO = {
         "ppm": [],
         "comex": ["08012200"],
         "comtrade": [],
+        # The table the catalog registers each code in, as ``seam_base.produto_catalog``
+        # builds it from the bridge: the PEVS castanha-do-pará is extração (289). The key is
+        # ``seam_base._TABELAS`` written out, so that this module, which
+        # ``tests/test_code_in_both_tables.py`` imports, also loads over the code before
+        # v1.108.65 (the counter-proof); that file pins the two spellings together.
+        "_tabelas": {
+            "pevs": {"3404": ["289"]},
+            "pam": {"40143": ["5457"]},
+            "comex": {"08012200": ["ncm"]},
+        },
     }
 }
 
@@ -247,7 +257,7 @@ def test_o_preco_do_nivel_divide_valor_e_peso_dos_mesmos_embarques(armazem, monk
     """Até a v1.108.40 o Valor agregado dividia a série do valor exportado pela do peso, cada
     uma somando os próprios embarques: 1800 US$ ÷ 130 kg = 13,85 US$/kg, com o embarque sem
     peso só no numerador. Agora é o par do preço FOB: 1300 ÷ 130 = 10 US$/kg."""
-    va = _valor_agregado(monkeypatch, {("mdic_comex", "08012200"): "commodity_pura"})
+    va = _valor_agregado(monkeypatch, {("mdic_comex", "ncm", "08012200"): "commodity_pura"})
     (ponto,) = va["series"]
     nivel = ponto["levels"]["commodity_pura"]
     assert nivel["price"] == pytest.approx(10.0)
@@ -272,8 +282,8 @@ def test_um_nivel_sem_embarque_no_ano_nao_tem_preco(armazem, monkeypatch):
     va = _valor_agregado(
         monkeypatch,
         {
-            ("mdic_comex", "08012200"): "commodity_pura",
-            ("mdic_comex", "08013100"): "manufaturado_industrial",
+            ("mdic_comex", "ncm", "08012200"): "commodity_pura",
+            ("mdic_comex", "ncm", "08013100"): "manufaturado_industrial",
         },
     )
     out = serializers.serialize_value_added(va)

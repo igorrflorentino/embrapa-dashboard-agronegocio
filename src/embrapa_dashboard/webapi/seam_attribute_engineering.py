@@ -49,17 +49,23 @@ CUR_LEVELS = (
 
 @cache.memoize()
 def _code_to_agrupamento() -> dict:
-    """{(source, code) -> agrupamento_id} reverse index of the crosswalk, for
-    grouping the worklist by commodity."""
+    """{(source, tabela, code) -> agrupamento_id} reverse index of the crosswalk, for
+    grouping the worklist by commodity.
+
+    Keyed by the whole produto: in PEVS the same code could be registered in extração (289)
+    for one agrupamento and in silvicultura (291) for another, and until v1.108.65 a
+    (source, code) key kept whichever the loop met last. No reader in ``src/`` consumes it
+    today (``seam`` only re-exports it), so it still indexes the three sources it always
+    did; PAM and PPM would come in the day a consumer needs them."""
     idx: dict = {}
-    for cid, c in seam_base.produto_catalog().items():
+    for cid in seam_base.produto_catalog():
         for src_key, source in (
             ("pevs", "ibge_pevs"),
             ("comex", "mdic_comex"),
             ("comtrade", "un_comtrade"),
         ):
-            for code in c.get(src_key, ()):
-                idx[(source, str(code))] = cid
+            for code, tabela in seam_base._code_tables(cid, src_key):
+                idx[(source, tabela, code)] = cid
     return idx
 
 
@@ -78,8 +84,12 @@ def attribute_editor_emails() -> set[str]:
 
 
 def _current_code_levels() -> dict:
-    """{(source, code): level} from the SCD2 view; {} when the view is absent
-    (curation not enabled in this dataset yet) — so the worklist still renders."""
+    """{(source, tabela, code): level} from the SCD2 view; {} when the view is absent
+    (curation not enabled in this dataset yet) — so the worklist still renders.
+
+    A level belongs to a produto, (banco, tabela, código): in PEVS or PPM the same code
+    could be classified differently in each table. Until v1.108.65 the key was
+    (source, code), and the row read last decided the level of both halves."""
     try:
         df = gateway.fetch_current_code_industrialization()
     except NotFound:
@@ -89,7 +99,9 @@ def _current_code_levels() -> dict:
         return {}
     if df is None or df.empty:
         return {}
-    return {(r.source, str(r.code)): r.industrialization_level for r in df.itertuples()}
+    return {
+        (r.source, str(r.tabela), str(r.code)): r.industrialization_level for r in df.itertuples()
+    }
 
 
 def curation_worklist() -> dict:
@@ -121,7 +133,9 @@ def curation_worklist() -> dict:
                 "name": e.get("descricao_fonte") or e.get("descricao_produto") or code,
                 "commodity": e.get("agrupamento_id"),
                 "agrupamento_nome": e.get("agrupamento"),
-                "level": levels.get((src, code)),
+                # The level of THIS produto, (banco, tabela, código): the entry carries its
+                # table (a single-table banco's default is filled by the catalog reader).
+                "level": levels.get((src, e.get("tabela"), code)),
             }
         )
     classified = sum(1 for r in rows if r["level"])
@@ -291,7 +305,8 @@ def _value_added_codes_by_level(agrupamento_id: str | None) -> dict[str, list[st
     scope = set(seam_base._codes(agrupamento_id, "comex")) if agrupamento_id else None
     valid = set(CUR_LEVELS)
     by_level: dict[str, list[str]] = {}
-    for (src, code), lvl in _current_code_levels().items():
+    # COMEX has one table (``ncm``), so its code alone names the produto here.
+    for (src, _tabela, code), lvl in _current_code_levels().items():
         if src != "mdic_comex" or lvl not in valid:
             continue
         if scope is not None and code not in scope:

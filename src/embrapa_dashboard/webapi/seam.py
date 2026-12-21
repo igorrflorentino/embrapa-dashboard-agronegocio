@@ -30,6 +30,7 @@ from . import format as fmt
 from .registries import BANCOS, Banco, banco_by_id
 from .seam_base import (  # noqa: F401  (commodity toolkit re-exported via seam)
     _LIVE_SOURCES,
+    _code_tables,
     _codes,
     _comex_years_without_value,
     _crosswalk_df,
@@ -171,12 +172,23 @@ def _basket(summary: dict | None) -> tuple[str, ...]:
 UNCLASSIFIED_LEVEL = "sem_classificacao"
 
 
-def _codes_for_levels(banco_id: str, niveis: tuple[str, ...], universe: set[str]) -> set[str]:
+def _codes_for_levels(
+    banco_id: str, niveis: tuple[str, ...], universe: set[str], tabela: str | None = None
+) -> set[str]:
     """The codes of ``banco_id`` whose current industrialization level is in ``niveis``.
 
     ``universe`` is the banco's full code set, needed only for the ``sem_classificacao``
     sentinel: an unclassified code is defined by ABSENCE from the classification dim, so
     it cannot be selected by looking at the dim alone.
+
+    A classification belongs to a produto, (banco, tabela, código), and the dim holds one
+    per (source, code, tabela). ``tabela`` is the table the screen is filtered to: with it,
+    only that table's classifications count, so a code classified only in the other half is
+    unclassified here. Without it the readers sum every table of a code, so a code whose
+    tables carry different levels cannot be split: it counts in each of its levels, and as
+    unclassified only when none of its tables is classified; the table filter separates the
+    halves. Until v1.108.65 the classifications were keyed by the code alone, and with one
+    code in both tables of a banco the row read last decided the level of both.
 
     Returns a SET so the caller can intersect it with the basket — the two narrowings
     compose (a researcher may want "só o açaí, e só o que é bruto"), and intersection is
@@ -185,14 +197,16 @@ def _codes_for_levels(banco_id: str, niveis: tuple[str, ...], universe: set[str]
     if not niveis:
         return set(universe)
     df = gateway.fetch_current_code_industrialization()
-    classificados: dict[str, str] = {}
+    # {(code, tabela): level} of this banco, within the table the screen reads.
+    classificados: dict[tuple[str, str], str] = {}
     if df is not None and len(df):
         for row in df.itertuples(index=False):
-            if row.source == banco_id:
-                classificados[str(row.code)] = str(row.industrialization_level)
-    escolhidos = {c for c, nivel in classificados.items() if nivel in niveis}
+            if row.source == banco_id and (tabela is None or str(row.tabela) == tabela):
+                classificados[(str(row.code), str(row.tabela))] = str(row.industrialization_level)
+    escolhidos = {code for (code, _t), nivel in classificados.items() if nivel in niveis}
     if UNCLASSIFIED_LEVEL in niveis:
-        escolhidos |= {c for c in universe if c not in classificados}
+        com_nivel = {code for code, _t in classificados}
+        escolhidos |= {c for c in universe if c not in com_nivel}
     return escolhidos
 
 
@@ -378,6 +392,10 @@ def _apply_levels(
 
     ``products`` is the banco's product universe; callers that already fetched it pass it
     in (the reader is cached, so the others simply fetch it).
+
+    The level is read in the table the screen is filtered to, the table the production
+    readers pin (:func:`_tabela_from_summary`); the trade bancos have one table and take
+    none.
     """
     niveis = _niveis_from_summary(summary)
     if not niveis:
@@ -385,7 +403,8 @@ def _apply_levels(
     if products is None:
         products = gateway.fetch_products(banco_id)
     universo = {str(c) for c in (products["code"] if products is not None else [])}
-    do_nivel = _codes_for_levels(banco_id, niveis, universo)
+    tabela = None if banco_id in _TRADE else _tabela_from_summary(summary)
+    do_nivel = _codes_for_levels(banco_id, niveis, universo, tabela)
     codes = tuple(sorted(set(codes) & do_nivel)) if codes else tuple(sorted(do_nivel))
     return codes or (_NO_CODE_SENTINEL,)
 

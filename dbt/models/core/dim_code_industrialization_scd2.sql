@@ -30,10 +30,10 @@
 --
 -- Materialized as a VIEW on purpose: the log is small, and a view means a fresh
 -- INSERT from the curation panel is visible to the UI immediately, with no dbt
--- rebuild. The dashboard reads the is_current rows by (source, code)
--- (serving/sql.current_code_industrialization) and matches them to the Gold code
--- universe — an unclassified code surfaces as "a classificar" (the dynamic worklist).
--- That reader matches on the pair, not on the whole (source, code, tabela).
+-- rebuild. The dashboard reads the is_current rows by (source, code, tabela)
+-- (serving/sql.current_code_industrialization) and matches them to the catalog's
+-- produtos — an unclassified produto surfaces as "a classificar" (the dynamic
+-- worklist). That reader matched on the pair (source, code) until v1.108.65.
 --
 -- Grain: one row per (source, code, tabela, version). `tabela` is in the key
 -- because PEVS and PPM each join two SIDRA tables under one source token.

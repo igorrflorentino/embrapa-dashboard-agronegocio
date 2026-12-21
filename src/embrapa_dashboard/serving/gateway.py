@@ -1722,7 +1722,8 @@ def _fetch_cross_series_cached(
 
 @cache.memoize(timeout=DEFAULT_CLASSIFICATION_TTL)
 def fetch_current_code_industrialization():
-    """Live current industrialization level per (source, code) from the SCD2 view.
+    """Live current industrialization level per produto, (source, code, tabela), from the
+    SCD2 view.
 
     Short TTL (``Settings.cache_classification_timeout``, default 30s, bound by
     ``init_cache`` onto this function's writable ``cache_timeout``) + explicit

@@ -69,14 +69,22 @@ def test_current_code_levels_maps_rows_to_levels(monkeypatch):
     seam = _curation()
     df = pd.DataFrame(
         [
-            {"source": "mdic_comex", "code": "0801", "industrialization_level": "processada"},
-            {"source": "ibge_pevs", "code": 5, "industrialization_level": "bruta"},
+            {
+                "source": "mdic_comex",
+                "code": "0801",
+                "tabela": "ncm",
+                "industrialization_level": "processada",
+            },
+            {"source": "ibge_pevs", "code": 5, "tabela": "289", "industrialization_level": "bruta"},
         ]
     )
     monkeypatch.setattr(seam.gateway, "fetch_current_code_industrialization", lambda: df)
     out = seam._current_code_levels()
-    # Codes are stringified (note ibge_pevs code 5 -> "5").
-    assert out == {("mdic_comex", "0801"): "processada", ("ibge_pevs", "5"): "bruta"}
+    # Keyed by the produto, (source, tabela, code); codes are stringified (ibge_pevs 5 -> "5").
+    assert out == {
+        ("mdic_comex", "ncm", "0801"): "processada",
+        ("ibge_pevs", "289", "5"): "bruta",
+    }
 
 
 # ── seam line 173: _value_added_codes_by_level skips out-of-scope codes ─────────
@@ -91,7 +99,10 @@ def test_value_added_codes_by_level_drops_out_of_scope_code(monkeypatch):
     monkeypatch.setattr(
         seam,
         "_current_code_levels",
-        lambda: {("mdic_comex", "A"): "commodity_pura", ("mdic_comex", "B"): "commodity_pura"},
+        lambda: {
+            ("mdic_comex", "ncm", "A"): "commodity_pura",
+            ("mdic_comex", "ncm", "B"): "commodity_pura",
+        },
     )
     monkeypatch.setattr(seam_base, "_codes", lambda cid, src: ["A"])  # scope = {"A"}
 
@@ -131,7 +142,7 @@ def test_value_added_returns_empty_when_value_query_empty(monkeypatch):
     from embrapa_dashboard.webapi import seam_base
 
     monkeypatch.setattr(
-        seam, "_current_code_levels", lambda: {("mdic_comex", "A"): "commodity_pura"}
+        seam, "_current_code_levels", lambda: {("mdic_comex", "ncm", "A"): "commodity_pura"}
     )
     monkeypatch.setattr(seam_base, "_export_price_by_year", lambda codes, uf_codes=(): {})
     out = seam.value_added()
