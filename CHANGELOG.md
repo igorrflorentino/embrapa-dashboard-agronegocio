@@ -96,6 +96,436 @@ v1.108.36.
 
 ---
 
+## [1.108.66] - 2026-12-21
+
+**A conferência do registro de filtros deixa de acusar uma deriva que não existe.** O registro de
+filtros do painel (`filtersSchema.js`) confere as próprias dimensões contra as capacidades que
+`views.js` declara (`window.CAPABILITIES`), uma vez por carga, e avisa no console quando uma não
+bate. Sem `views.js` carregado, a conferência lia o registro ausente como vazio
+(`window.CAPABILITIES || {}`): toda dimensão com `requires` virava uma capacidade desconhecida, e
+o console recebia um aviso de deriva de 24 linhas, nenhuma verdadeira. No painel isso não
+acontece, porque o `main.jsx` importa `views.js` antes. Nos testes, sim: 12 arquivos carregam o
+registro sem `views.js` e imprimiam o aviso a cada execução da suíte, ao lado dos avisos que
+importam. Um aviso falso que se repete ensina a ignorar o verdadeiro.
+
+Agora a conferência espera. Sem o registro de capacidades, ela não confere nada e não se dá por
+feita, e uma chamada posterior, com o registro carregado, confere. Ausente não é vazio, a mesma
+regra que o painel segue para os números.
+
+### Corrigido
+- **`auditFilterSchemaCoverage` (`filtersSchema.js`):** sem `window.CAPABILITIES`, retorna sem
+  avisar e sem fechar a trava de uma conferência por carga (`__filterSchemaAudited`). Com o
+  registro, a conferência é a de antes. No painel, que importa `views.js` antes do registro, o
+  caminho novo nunca é tomado.
+- **O comentário da conferência prometia três checagens, e o código faz duas.** A terceira, um
+  banco que oferece (`provides`) uma capacidade filtrável sem uma dimensão para ela, está no
+  comentário desde a primeira versão da conferência (v1.2.0, #143) e nunca foi escrita. O
+  comentário agora descreve as duas que existem e registra a que falta.
+- **Dois comentários de teste** (`dataFilters.cov.test.js` e `ViewValueVolume.cov.test.jsx`)
+  justificavam a importação de `views.js` pelo aviso falso, que deixou de existir. Agora dizem que
+  seguem a ordem do `main.jsx`.
+
+### Testes
+- **`filtersSchema.cov.test.js`, dois testes novos:**
+  - sem o registro, a chamada não avisa e deixa a trava aberta; com o registro de volta, a mesma
+    chamada confere e acusa a capacidade desconhecida do teste, o que prova que a primeira pulou a
+    conferência, e não que passou nela;
+  - o arquivo carregado sozinho, como nos 12 testes, não imprime nada e deixa a conferência para
+    depois.
+- Contraprova: com o `filtersSchema.js` do `main`, os dois falham, cada um com o aviso chamado uma
+  vez, e os outros 21 testes dos dois arquivos da conferência passam.
+
+### Validação
+- **Os 16 arquivos afetados:** os 12 que imprimiam o aviso, os dois arquivos de teste da
+  conferência e os dois que já importavam `views.js`.
+  - No `main`: 12 avisos, um por arquivo, cada um com 24 linhas, 288 no total, e 970 testes
+    passando.
+  - Com a correção: nenhum aviso, e os mesmos 970 testes, com o mesmo resultado, mais os 2 novos.
+- **Suíte inteira do painel:** 127 arquivos, 3.326 testes passando (os 3.324 do `main` mais os 2
+  novos) e nenhum aviso de deriva. Os outros dois avisos da suíte (`[chart] Plotly render failed`
+  e `[csv] nothing to export`) vêm de testes que exercitam esses caminhos de propósito.
+- ESLint sem achados; build ok.
+
+### Notas
+- A conferência só escreve no console e nunca bloqueia nada.
+- A primeira ideia era importar `views.js` nos 12 arquivos, como dois testes já faziam. Corrigir a
+  conferência resolve os 12 de uma vez e evita o 13º, sem mudar o ambiente desses testes.
+
+### Fora deste PR (relatados)
+- **Comentários em português no código**, contra a regra de idioma do `CLAUDE.md` (o que só a
+  equipe lê vai em inglês). Uma busca por marcas fortes do português (`ção`, `não`, `é`,
+  `também`…), só nas linhas de comentário, acha:
+  - no painel, 153 arquivos e 1.915 linhas;
+  - no servidor (`src/embrapa_dashboard`), 18 arquivos e 175 linhas;
+  - nos testes de Python, 30 arquivos e 221 linhas.
+
+  A busca é aproximada nos dois sentidos: pega comentário em inglês que cita um texto da tela e
+  perde comentário em português sem essas marcas. Quatro dos 12 testes desta correção comentam em
+  português a importação do registro: três em bloco e um na própria linha.
+- **A terceira checagem da conferência**, que o comentário descrevia: escrevê-la pede decidir
+  antes quais capacidades contam como filtráveis.
+
+---
+
+## [1.108.65] - 2026-12-21
+
+**Os leitores do painel que cruzam bancos passam a identificar o produto pelo trio (banco, tabela,
+código), e não mais pelo par (banco, código).** Desde a v1.47.0 um produto é o trio nos cinco
+bancos, e o PEVS e o PPM juntam duas tabelas do SIDRA cada um: a extração vegetal (289) e a
+silvicultura (291); o efetivo dos rebanhos (3939) e a produção de origem animal (74). O catálogo dos
+agrupamentos, o coeficiente de exportação, o preço de porteira, o índice de família e o nível de
+industrialização ainda casavam o produto pelo código. Nenhum número muda hoje, porque nenhum código
+se repete entre as duas tabelas do PEVS nem entre as do PPM (medido na produção em 18/12, para a
+v1.108.62). No dia em que um código se repetir, esses leitores juntariam as duas metades sem aviso:
+o coeficiente de exportação poria no denominador a produção de uma tabela que o agrupamento não
+registrou, o preço de porteira misturaria os preços das duas, ocultar uma metade ocultaria as duas,
+e o nível de industrialização de uma metade valeria para as duas. A v1.108.62 relatou o catálogo, o
+índice de família e o nível de industrialização em "Fora deste PR"; o coeficiente de exportação e o
+preço de porteira tinham o mesmo defeito. Este PR corrige os cinco no servidor, com um teste para
+cada um em que o mesmo código existe nas duas tabelas do PEVS.
+
+### Corrigido
+- **O catálogo dos agrupamentos (`seam_base._crosswalk_df` e `produto_catalog`).** A leitura da
+  ponte (`gold_produto_agrupamento`) não trazia `tabela`, e o filtro de ocultos casava pelo par:
+  ocultar só a metade da extração de um código ocultava também a da silvicultura, e o agrupamento
+  que tivesse só a outra metade sumia do catálogo, enquanto os leitores do Gold, que comparam a
+  tabela desde a v1.46.5, continuavam a mostrá-la. Agora a leitura traz a tabela e aplica, fonte a
+  fonte, o mesmo predicado desses leitores (`sql.visibility_clause`), com a coluna do código
+  qualificada (`x.code`): sem o prefixo, `code` seria a coluna da própria view de ocultos, e a
+  comparação, uma tautologia. Uma linha de ocultos sem tabela continua valendo para as duas
+  metades, e um banco de tabela única continua sendo filtrado pelo código. O catálogo guarda a
+  tabela de cada código num registro interno (`_tabelas`, lido por `seam_base._code_tables`), que o
+  `/api/catalog` não entrega: a resposta mantém as mesmas chaves. E um código registrado nas duas
+  tabelas para o mesmo agrupamento aparecia duas vezes na lista do agrupamento; agora aparece uma.
+  Um código sem tabela no registro, que a ponte não deixa existir (`tabela` é `not_null` desde a
+  v1.108.62), é recusado como falha do servidor (`RuntimeError`): o painel recebe o 500 genérico,
+  em português, e o log guarda o erro. Não é um `ValueError`, que a API devolve como 400 com o texto
+  da exceção, como se o erro fosse da requisição. No teste, o `main` respondia 200.
+- **O coeficiente de exportação (`seam_cross.export_coefficient`).** Lia cada código do agrupamento
+  nas duas tabelas do PEVS, registradas ou não. Agora lê cada código só nas tabelas em que o
+  agrupamento o registra. No teste, com o código registrado na extração (4 mil t) e linhas também
+  na silvicultura (6 mil t), o `main` dividia a exportação (2 mil t) por 10 mil t e publicava 20%,
+  onde o coeficiente é 50%. Com o código registrado nas duas tabelas, o `main` o lia duas vezes em
+  cada uma e dobrava a produção: 20 mil t em vez de 10 mil t.
+- **O preço de porteira de "Preço: porteira vs. FOB" (`seam_cross.price_spread`).** Lia os códigos
+  do PEVS sem tabela, somando as duas. Agora lê cada tabela registrada à parte e soma valor e
+  quantidade das partes antes de dividir, como já fazia entre o PEVS e a PAM. No teste, com a
+  silvicultura a US$ 900 mil por 50 t ao lado da extração a US$ 100 mil por 50 t, o `main` dava à
+  porteira 10 US$/kg em vez de 2 US$/kg, e o multiplicador de preço sobre o FOB (10 US$/kg) caía de
+  5× para 1×. A PAM tem uma tabela só (5457) e continua lida pelo código.
+- **O índice de família (`seam_cross._production_family_by_agrupamento`),** que decide se um
+  agrupamento tem base em massa, condição do coeficiente de exportação e do preço de porteira.
+  Juntava a ponte às tabelas do Gold pelo par; agora junta pelo trio. No teste, a silvicultura em m³
+  ao lado da extração em toneladas deixava o agrupamento misto no `main` (`massa` e `volume`), e ele
+  sairia dessas duas análises.
+- **O nível de industrialização.** A leitura da classificação vigente
+  (`sql.current_code_industrialization`) não trazia a tabela, e os níveis eram indexados por (banco,
+  código): a linha lida por último decidia o nível das duas metades. Agora a leitura traz a tabela,
+  e os níveis são indexados pelo trio:
+  - na lista do editor de níveis (`seam_attribute_engineering.curation_worklist`), cada metade
+    mostra o próprio nível;
+  - no filtro por nível (`seam._codes_for_levels`), com a tela restrita a uma tabela (`tb`), vale o
+    nível naquela tabela. Sem tabela escolhida, os leitores somam as duas metades de um código, e o
+    código entra em cada nível que alguma das metades tem; "Sem classificação" é o código sem nível
+    em nenhuma delas;
+  - o índice reverso de código para agrupamento (`_code_to_agrupamento`) também passa ao trio.
+    Nenhum leitor do servidor o consome hoje (o `seam` só o reexporta), e ele continua cobrindo
+    PEVS, COMEX e COMTRADE.
+- **A checagem `shared-code` do `doctor`.** A docstring e a mensagem estavam em português, e duas
+  das três consequências que a docstring listava deixaram de valer: o teste de unicidade do Gold
+  inclui a tabela, e o filtro de ocultos a compara desde a v1.46.5. A mensagem ainda dizia que o
+  catálogo e o nível de industrialização "aguentam o caso", o que valia para as chaves e não para os
+  leitores deste PR. Agora, em inglês como o resto do texto de operador, as duas dizem o que ainda
+  casa pelo par e erraria em silêncio: os leitores de produtos por banco (`sql.products`,
+  `products_by_uf` e `products_by_municipio`, que agrupam pelo código e levantam a tabela com
+  `any_value`), a junção final do `serving_ppm_annual`, as gravações por código (o nível de
+  industrialização e o ciclo de vida, via `curation.tabela_do_produto`), a detecção de órfãos e o
+  `purge-orphan` (um `DELETE` pelo código) e, com `catalog_authoritative_ingestion` ligado, a
+  ingestão, que filtra pela tabela e deixaria de buscar a metade não registrada. A checagem continua
+  reprovando.
+- **Comentários desatualizados:** a docstring de `seam_base._codes` dizia que o coeficiente de
+  exportação pede só `'pevs'` (pede `'pevs'` e `'pam'`); a de
+  `gateway.fetch_current_code_industrialization` e o comentário de
+  `dim_code_industrialization_scd2.sql` diziam que a classificação é lida por (`source`, `code`).
+
+### Testes
+- **`tests/test_code_in_both_tables.py`, novo, com 14 testes.** Em cada um, o mesmo código existe
+  nas duas tabelas do PEVS, registrado, oculto ou classificado de forma diferente em cada uma. O
+  catálogo, o preço de porteira e o índice de família rodam o SQL de produção num sqlite em memória
+  (o adaptador `_para_sqlite` de `test_cross_prices_same_rows.py`); o coeficiente de exportação e os
+  níveis rodam com os leitores do BigQuery substituídos, e o código sem tabela passa pela rota
+  `/api/cross/export-coef` de um aplicativo de teste. Os catálogos montados à mão escrevem a chave
+  do registro por extenso (`"_tabelas"`), para que o arquivo carregue também sobre o código do
+  `main` (a contraprova), e um teste fixa essa grafia contra `seam_base._TABELAS`. Três testes
+  guardam o que não mudou: a linha de ocultos sem tabela vale para as duas metades e o banco de
+  tabela única é filtrado pelo código; a união do catálogo lê exatamente as fontes que o
+  `accepted_values` da ponte aceita (`_gold.yml`); e o `/api/catalog` mantém as mesmas chaves.
+- Os testes que montam catálogos, linhas da ponte, classificações ou leituras do preço de porteira
+  passam a trazer a tabela: `test_webapi_seam.py`, `test_cov_attr_eng.py`,
+  `test_cross_prices_same_rows.py`, `test_comex_zero_rule.py`, `test_gate_price_pairs_halves.py`,
+  `test_cov_sql_cross.py` e `test_cross_empty_codes_guard.py`. Os substitutos de
+  `seam._codes_for_levels` em `test_cov_seam.py` e `test_product_ts_by_uf.py` passam a aceitar a
+  tabela da tela, que ignoram: testam a cesta e o sentinela. Em `test_webapi_seam.py`, dois testes
+  do coeficiente de exportação esperavam a leitura de cada código nas duas tabelas do PEVS e agora
+  esperam só a tabela registrada; o de `_componentes` recebe pares (código, tabela) e conta 4
+  leituras em vez de 7; e um quarto registra o código nas duas tabelas para continuar testando o
+  que testava. Em `test_doctor.py`, os testes da checagem `shared-code` conferem a mensagem nova.
+- **`tests/test_dbt_config_defaults_parity.py`, novo, com 23 testes: o `dbt_project.yml` e o
+  `config.py` passam a ter os padrões conferidos um contra o outro.** Cada
+  `env_var('NOME', 'padrão')` do dbt lê uma chave que o `config.Settings` também declara, com padrão
+  próprio, e nada deriva um do outro: com a chave ausente do ambiente, um padrão mudado num arquivo
+  só separaria a ingestão das transformações sem erro nenhum. O mesmo vale para os códigos de
+  variável da SIDRA que o dbt fixa em literais (`pam_variable_*`, `ppm_variable_*`) contra os que o
+  `config.py` ingere, e para o espelho do `doctor` (`_PAM_REQUIRED_VARIABLE_CODES`). Os 20 pares e
+  os 8 códigos conferem hoje. Contraprova por mutação: seis mudanças de um lado só (o código de uma
+  série nos dois arquivos, o nome de uma chave, uma variável da PAM no dbt e no espelho do `doctor`,
+  uma variável do PPM no `config.py`) reprovam cada uma exatamente um teste, e um `env_var` falso
+  num comentário do `dbt_project.yml` não reprova nenhum.
+
+### Validação
+- **Contraprova:** os 14 testes novos rodaram contra o `src/` do `main` (`129507a3`; o `src/`, os
+  `tests/` e o `dbt/` são idênticos aos de `6a969159`, de onde este ramo saiu), com o pacote
+  carregado de lá conferido. 11 falham e 3 passam. Dos 11, 10 falham pelo número ou pelo
+  comportamento: as contas acima (produção de 10 em vez de 4 mil t, de 20 em vez de 10 mil t,
+  porteira a 10 US$/kg), o código listado duas vezes, o agrupamento que some do catálogo, a família
+  mista, o nível da silvicultura nas duas metades, o filtro por nível vazio, o índice reverso com um
+  agrupamento só e o 200 ao código sem tabela. O décimo primeiro falha porque o registro `_TABELAS`
+  não existe no `main`: é a fixação da grafia. Os 3 que passam no `main` guardam o que não mudou e
+  foram provados por mutação. Foram 7 mutações do código deste ramo, cada uma reprovada por um teste
+  do arquivo: o curinga tirado do predicado de ocultos; `code` em vez de `x.code`, que no sqlite
+  vira a tautologia descrita acima; o predicado de uma fonte aplicado a todas; uma fonte fora da
+  união; o registro vazando no `/api/catalog`; e, no código sem tabela, o `ValueError` no lugar do
+  `RuntimeError` e a tabela ausente gravada como texto. Depois de cada mutação, o arquivo de origem
+  voltou byte a byte (sha256).
+- Na árvore já com o `main` da v1.108.63 (129507a3): os 14 passam, e a suíte completa tem 3.000
+  testes passando e 15 pulados, os 2.963 do `main` mais os 14 deste PR e os 23 do teste de
+  paridade. `ruff check` e `ruff format --check` sem achados. A contraprova foi refeita nessa
+  árvore, com os sete arquivos de `src/` trocados pelos do `main`, e deu o mesmo resultado: 11
+  falham e 3 passam.
+- **Na produção, só leitura:** a API local respondeu com o `src/` do `main` e com o deste ramo, no
+  mesmo ambiente. A consulta nova do catálogo, a união de cinco, rodou no BigQuery e devolveu o
+  mesmo catálogo. As 36 respostas são as mesmas nos dois lados:
+  - o catálogo;
+  - a lista de classificação, com 259 entradas, todas com nível;
+  - o coeficiente de exportação e o preço de porteira dos 14 agrupamentos de massa, no Brasil;
+  - os mesmos dois em três UFs: soja em MT, castanha-de-caju no CE e açaí no PA.
+- O único arquivo do `dbt/` tocado muda só um comentário, e o SQL normalizado pela impressão digital
+  do build (`scripts/dbt_build_fingerprint.normalize_sql`) é idêntico ao do `main`.
+
+### Notas
+- **Nenhum número muda hoje**: nenhum código se repete entre as duas tabelas do PEVS nem entre as do
+  PPM (medido na produção em 18/12, para a v1.108.62), e as 36 respostas lidas na produção com o
+  código do `main` e com o deste ramo são as mesmas. Num agrupamento com códigos do PEVS nas duas
+  tabelas, o preço de porteira passa a somar cada tabela à parte e depois as partes; a ordem das
+  somas muda, o que só pode mexer nos últimos bits do ponto flutuante.
+- O merge publica o painel e o Job de ingestão (os gatilhos olham `src/embrapa_dashboard/**`,
+  `pyproject.toml` e `uv.lock`) e não precisa de build do dbt. O comentário em `dbt/` dispara o
+  workflow do build de produção, que deve pular o build: a impressão digital é a mesma.
+- **Custo**, medido por simulação sem cache, que não é cobrada:
+  - a leitura do catálogo passa de uma consulta à ponte para uma união de cinco, cada uma com o seu
+    filtro de ocultos, e lê o mesmo: 98.043 bytes antes, 99.254 depois. As duas são faturadas no
+    mínimo, 10 MiB por tabela: a ponte e o log do catálogo, que a view de ocultos lê;
+  - o índice de família sobe de 64,0 para 89,7 MiB por leitura, porque passa a ler a coluna
+    `tabela` do Gold do PEVS e da PAM;
+  - o preço de porteira passa a ler o PEVS uma vez por tabela num agrupamento com códigos nas duas,
+    o que hoje não acontece.
+
+  O catálogo e o índice de família são memoizados no servidor, e o cache de resultados do BigQuery
+  os devolve sem custo por até 24 horas, enquanto as tabelas não mudam. A comparação na produção
+  custou 900 MiB: 240 do lado do `main` (92 consultas, 68 do cache) e 660 deste ramo (88 consultas,
+  31 do cache).
+
+### Fora deste PR (relatados)
+- **`serving_ppm_annual` junta o agrupamento de volta aos fatos só pelo código.** O CTE `ppm_xwalk`
+  resolve o agrupamento pelo trio, mas sai só com `code`, e a junção final é
+  `x.code = p.product_code`: um código do PPM registrado numa tabela emprestaria o agrupamento à
+  outra metade. O comentário do modelo ("the assumption is gone") e o do teste
+  `assert_catalog_join_cannot_fan_out` ("that one carries the table since v1.46.0") dizem o
+  contrário. O conserto é no dbt e pede um build.
+- **Os leitores de produtos por banco** (`sql.products`, `products_by_uf` e `products_by_municipio`)
+  agrupam pelo código e levantam a tabela com `any_value`: um código repetido seria um produto só no
+  seletor.
+- **As gravações por código** (o nível de industrialização e o ciclo de vida) tomam a tabela do
+  catálogo por (banco, código) em `curation.tabela_do_produto`, e `_current_tabela` devolve a
+  primeira linha de uma consulta sem `ORDER BY`: com duas entradas, gravariam em qualquer uma.
+- **A detecção de órfãos e o `purge-orphan` casam pelo código de ponta a ponta**
+  (`gateway.fetch_orphan_produtos`, as chaves do ciclo de vida e o
+  `embrapa purge-orphan --banco --code`): o `DELETE` que o plano imprime levaria as duas metades. O
+  plano já avisa, e a ferramenta nunca o executa. O conserto pede que a linha de comando receba a
+  tabela.
+- **O índice de família lê a ponte sem o filtro de ocultos**, como antes deste PR: um produto oculto
+  ainda conta na família do seu agrupamento.
+
+---
+
+## [1.108.64] - 2026-12-21
+
+**A consulta detalhada das cinco análises cruzadas passa a descrever a tela que cita.** Em
+Coeficiente de exportação, Brasil no mercado mundial, Preço: porteira vs. FOB, Espelho comercial e
+Valor agregado, a "Consulta detalhada" da citação escrevia o período e as convenções do banco ativo,
+que descrevem outra tela, e não nomeava o agrupamento nem a UF da análise. Nos testes, com um painel
+do PEVS de 2010 a 2024 em reais corrigidos pelo IPCA, as cinco diziam "Recorte: 2010–2024.
+Convenções métricas: BRL · IPCA · t · m³.", sobre gráficos em dólares nominais, em mil t e em
+porcentagem. É o defeito que a v1.108.42 corrigiu no Cruzamento entre fontes. Agora cada uma se
+descreve pela leitura que desenha, feita pela mesma chamada e com os mesmos argumentos da tela: o
+agrupamento pelo nome, a UF quando há uma, os anos que os gráficos desenham e as unidades que eles
+rotulam. Nos mesmos testes:
+
+| perspectiva | a consulta detalhada agora escreve |
+|---|---|
+| Coeficiente de exportação | Recorte: 1997–2025 (acumulado 1997–2024). Agrupamento: Castanha-do-pará. Território: Pará (PA). Convenções métricas: coeficiente em % da massa produzida; produção e exportação em mil t. |
+| Brasil no mercado mundial | Recorte: 2000–2024. Agrupamento: Todos os agrupamentos. Convenções métricas: participação em % da exportação mundial; exportações em US$ bi nominais. |
+| Preço: porteira vs. FOB | Recorte: 1997–2025. Agrupamento: Açaí. Convenções métricas: preços em US$/kg nominais; multiplicador de preço (FOB ÷ porteira). |
+| Espelho comercial | Recorte: 1997–2026 (parcial). Agrupamento: Madeira em tora. Convenções métricas: exportações em US$ bi nominais; divergência em % da média das duas fontes. |
+| Valor agregado | Recorte: 1997–2026 (parcial). Agrupamento: Castanha-do-pará. Território: Amazonas (AM). Convenções métricas: valor em US$ bi nominais; volume em mil t; preço médio em US$/kg nominais. |
+
+Os anos são os dos dados de teste, e não os da base analítica.
+
+A escolha também não ia para o link. O agrupamento e a UF ficavam num estado de cada tela, que nada
+mais lia: o "Disponível em" da citação, o Compartilhar e a página recarregada abriam a perspectiva
+no padrão. Agora vão no endereço, em duas chaves novas: `ag`, o agrupamento, e `au`, a UF.
+
+E o Valor agregado aberto direto, por um link ou ao recarregar a página, mostrava só o chip "Todas
+curadas": os nomes dos agrupamentos vinham de uma lista que só o editor da classificação lia. Agora
+a perspectiva lê a lista ela mesma.
+
+### Corrigido
+- **A consulta detalhada das cinco perspectivas** (`AppShell.jsx`, com os campos de
+  `crossAnalysis.js`):
+  - "Recorte:" o primeiro e o último ano que os gráficos desenham, o último marcado "(parcial)"
+    quando o COMEX ainda não fechou o ano (`window.anoParcial`, a regra que o Valor agregado segue
+    na tela desde a v1.108.58). No Coeficiente de exportação, o indicador nacional, a composição e
+    o ranking somam uma janela que pode terminar antes da série, e a tela escreve "acumulado …" ao
+    lado deles; quando a janela difere da série, a referência também: "1997–2025 (acumulado
+    1997–2024)".
+  - "Agrupamento:" o nome do chip, nunca o identificador; "Todos os agrupamentos" ou "Todas
+    curadas" quando é o chip de todos.
+  - "Território:" a UF pelo nome e pela sigla, "Pará (PA)". No Brasil, o campo fica de fora.
+  - "Convenções métricas:" as unidades que os gráficos da perspectiva rotulam.
+
+  Enquanto a leitura não chega, ou se ela falha, a referência não afirma período nem unidades:
+  escreve "Recorte: —." e deixa as convenções de fora, como a do Cruzamento. O agrupamento e a UF,
+  que são a escolha e não dependem da resposta, seguem nomeados. Uma tela que recusa a seleção (um
+  agrupamento sem NCM, no Coeficiente de exportação e no Preço: porteira vs. FOB) ou que não desenha
+  gráfico (o Valor agregado sem código classificado) também não tem período a afirmar. A referência
+  lê só com a janela da citação aberta, pela mesma chamada da perspectiva, e por isso recebe a mesma
+  resposta, sem consulta própria.
+- **O link reabre a escolha** (`urlState.js`, `main.jsx`). `ag` leva o identificador do agrupamento
+  e `au` a UF, esta só nas três perspectivas que têm o seletor de UF: Coeficiente de exportação,
+  Preço: porteira vs. FOB e Valor agregado. As duas chaves só são escritas na perspectiva em que a
+  escolha foi feita, e só quando há escolha: o padrão não escreve nada, e um link sem elas abre o
+  padrão. Na leitura do link, uma `au` que o seletor não oferece abre o Brasil, e um `ag` com mais
+  de 200 caracteres, o limite do gravador da curadoria, é descartado. Um `ag` que o catálogo não
+  conhece não é conferido na leitura, porque o catálogo ainda não chegou: vai ao servidor, e a tela
+  mostra o que ele responde.
+- **Os chips do Valor agregado aberto direto** (`ViewCuratedAnalyses.jsx`). A perspectiva pede a
+  lista de classificação (`/api/attributes/worklist`), de onde os nomes vêm. Antes, só o editor de
+  Nível de industrialização a pedia: aberto depois do editor, o Valor agregado tinha os chips;
+  aberto direto, só "Todas curadas".
+
+### Alterado
+- **A escolha passa a ser do painel, e não de cada tela** (`main.jsx`, `crossAnalysis.js`,
+  `MainScreen.jsx`, `ViewsMultiSource.jsx`, `ViewCuratedAnalyses.jsx`). Um valor só, que a
+  perspectiva desenha, o endereço grava e a referência nomeia, como o do Comparativo entre
+  territórios. O `crossAnalysis.js` é o lugar único que diz o que ele significa: as perspectivas que
+  o recebem, o agrupamento e a UF que cada uma desenha, a chamada que lê os dados, as chaves do link
+  e os campos da referência. O padrão de cada perspectiva não muda: o Coeficiente de exportação e o
+  Preço: porteira vs. FOB abrem no primeiro agrupamento de massa que o indicador consegue calcular
+  (a regra saiu das duas telas sem mudança), e as outras três, no chip de todos.
+- **Sair da perspectiva descarta a escolha, como antes; passar por uma página de informação, não.**
+  Antes, a escolha morria com a tela, e uma página como o Glossário desmontava a perspectiva. Agora
+  ela fica no painel enquanto a perspectiva for a ativa, como já ficam as escolhas do Cruzamento
+  entre fontes e do Comparativo entre territórios.
+
+### Testes
+- **Novos, 70, em cinco arquivos:**
+  - a referência das cinco perspectivas (`AppShell.cov.test.jsx`, 30): os campos com a leitura
+    chegada; nada afirmado enquanto ela não chega e quando falha; nenhuma leitura com a citação
+    fechada, e a chamada da tela com ela aberta; o agrupamento do padrão; a tela que recusa a
+    seleção ou não desenha gráfico; e o "Disponível em" com `ag` e `au`. Cada referência passa
+    também pelas regras de forma da varredura da citação (nada de "undefined", ponto duplo ou
+    espaço duplo);
+  - o link (`deepLinkCross.test.jsx`, 20): ida e volta de `ag` e `au`, a chave ausente como padrão,
+    a escolha que pertence à sua perspectiva, a UF que o seletor não oferece e o identificador
+    longo demais;
+  - as quatro perspectivas de `ViewsMultiSource.jsx` (`ViewsMultiSource.cov.test.jsx`, 16):
+    desenham a escolha que recebem, a devolvem ao painel sem guardar cópia, e fazem a mesma leitura
+    que a referência;
+  - o roteador (`MainScreen.cov.test.jsx`, 2): cada perspectiva recebe só a própria escolha;
+  - o Valor agregado (`ViewValueAdded.test.jsx`, 2): os chips na abertura direta, e a escolha
+    recebida e devolvida.
+- **Contraprova**: com os testes deste ramo e o código do `main` (6a969159), 68 dos 70 novos
+  falham. Os dois que passam nos dois lados são de controle: o agrupamento em que o Coeficiente de
+  exportação e o Preço: porteira vs. FOB abrem, a regra que esta versão preserva. Nenhum dos 419
+  testes antigos dos cinco arquivos falha, de um lado ou de outro. O `crossAnalysis.js` ficou
+  presente na contraprova: dois dos arquivos de teste o importam, e o código do `main` não o lê.
+- O dublê do `window.enrichment` nos testes antigos do Valor agregado ganhou a `worklist`, que a
+  tela agora chama. Nenhuma asserção antiga muda.
+
+### Validação
+- **Conferências**, na árvore já com o `main` da v1.108.63 (129507a3): vitest com 127 arquivos e
+  3.394 testes, todos passam. O `main` tem 127 e 3.324, e a diferença, 70, são os testes novos. O
+  lint e o build do painel passam; o único pedaço do build acima de 1.200 kB é o do Plotly, que
+  este ramo não toca. Pytest completo: 2.963 passam e 15 são pulados.
+- **A contraprova foi refeita nessa árvore**, com as seis fontes do `main` 129507a3, e dá o mesmo
+  resultado: 68 dos 70 testes novos falham, e os 419 antigos passam.
+- **Na tela, com os dados de produção**: 34 leituras num Chrome sem janela, 20 deste ramo e 14 do
+  `main`, nas cinco perspectivas abertas no padrão e numa escolha feita por link e por clique.
+  - A consulta detalhada do `main` escreve "Recorte: 1986–2025. Convenções métricas: BRL · Nominal
+    · t · m³." em todas, inclusive com Soja e Mato Grosso escolhidos na tela.
+  - A deste ramo nomeia o chip ativo, a UF do seletor e os anos que o gráfico principal desenha:
+    "Recorte: 1997–2025. Agrupamento: Soja. Território: Mato Grosso (MT).", e no Valor agregado
+    "Recorte: 1997–2026 (parcial).", como o rótulo "2026 (parcial)" do gráfico.
+  - O "Disponível em", reaberto numa navegação nova, reproduz a leitura inteira. O clique no chip
+    grava `ag`, e `au` quando há UF, no endereço.
+  - Abrir a citação não faz nenhuma requisição à `/api`, nos dois lados.
+  - O Valor agregado aberto direto tem 1 chip no `main` e 36 neste ramo: "Todas curadas" e 35
+    agrupamentos.
+  - O console fica vazio em todas.
+
+  Não apareceram na tela o "Recorte: —.", porque toda leitura esperou os dados, nem o "(acumulado
+  …)", porque nenhum agrupamento escolhido tem a janela diferente da série. Os dois estão nos
+  testes.
+
+### Custo (BigQuery)
+- **A referência não faz consulta**: lê a resposta da chamada da própria perspectiva.
+- **O Valor agregado aberto direto passa a pedir a lista de classificação**: o catálogo da
+  curadoria e as classificações vigentes, a mesma leitura que o editor da classificação faz. São
+  duas consultas, a `research_inputs.produto_catalog_log` (137 KiB) e a
+  `research_inputs.code_industrialization_log` (42 KiB), medidas por uma simulação sem cache, que
+  não é cobrada. Fora do cache, cada uma é faturada no mínimo de 10 MiB: 20 MiB por abertura. Nas
+  leituras de tela, todas as consultas a essas duas tabelas vieram do cache de resultados do
+  BigQuery, sem bytes faturados.
+- **As leituras de tela**: 374 consultas, 342 delas do cache; as 32 faturadas somam 458 MiB.
+  Nenhuma falhou. Os testes não fazem consulta: usam dublês.
+
+### Notas
+- **As fontes declaradas do Coeficiente de exportação e do Preço: porteira vs. FOB seguem "IBGE
+  PEVS · MDIC COMEX"**, embora o servidor divida pela produção das duas pesquisas do IBGE, PEVS e
+  PAM. A lista não é só texto. Além do "(fontes: …)" da citação, da linha "Fontes" do cabeçalho da
+  perspectiva e do indicador "Fontes no cruzamento" da barra lateral, ela habilita a perspectiva no
+  menu (`crossViewApplies`, `views.js`), que a desliga com "Fonte indisponível" quando uma fonte
+  declarada está oculta ou sem dados. Pôr o PAM na lista faria as duas perspectivas dependerem dele;
+  fica para uma decisão.
+- **O Valor agregado declara MDIC COMEX e UN Comtrade**, e o servidor lê só o COMEX
+  (`value_added`).
+- **Das cinco telas, só o Valor agregado marca o ano parcial do COMEX**; a referência marca nas
+  cinco, quando a série chega a ele. Se as séries das outras quatro chegam ao ano aberto na base
+  analítica, não foi medido aqui.
+- **Os rótulos de Brasil no mercado mundial dizem "US$ … bi", sem "nominais".** A referência diz
+  "US$ bi nominais", porque são os dólares declarados de cada ano, como no Espelho comercial, cujos
+  rótulos já dizem.
+- **Encadeamento produtivo e Defasagem temporal**, que ainda não têm fonte, seguem com a referência
+  de antes: o período do banco ativo e a convenção global.
+- **Nas leituras, o Espelho comercial mostra os mesmos indicadores para Todos os agrupamentos e
+  para Castanha-do-pará**: "Divergência média 0,0%" e "reportam mais em 18 de 24 anos", nos dois
+  lados. A coincidência é dos dados, e não da tela: os indicadores são contados na série do
+  agrupamento escolhido, e a da castanha-do-pará, lida direto da `/api`, tem 24 anos comparáveis,
+  18 deles com os parceiros acima do MDIC, e o MDIC igual ao UN Comtrade (Brasil) nos 26 anos.
+- O dbt e o servidor não mudam.
+
+---
+
 ## [1.108.63] - 2026-12-21
 
 Reúne num PR só os dois PRs de grupo que o Dependabot abriu em 19 e 20/12, o #669 (painel, 3

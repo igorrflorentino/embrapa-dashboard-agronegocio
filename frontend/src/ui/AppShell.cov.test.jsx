@@ -27,6 +27,8 @@ import './scopeChips.js';
 import './filtersSchema.js';
 // The geography texts the reference quotes, as the chip paths write them (v1.108.61).
 import './filterSummary.js';
+// What the five analytical cross perspectives draw, and their link keys (v1.108.64).
+import './crossAnalysis.js';
 
 const BANCOS = [
   { id: 'ibge_pevs', short: 'IBGE PEVS', label: 'Produção · Extração vegetal', maturity: 'estavel', status: 'live' },
@@ -1524,5 +1526,225 @@ describe('AppShell — citação do comparativo entre territórios', () => {
   it('as outras telas seguem citando o filtro de geografia', () => {
     const { container } = render(<AppShell {...props('overview', escolha)} />);
     expect(openAndPick(container, 'Consulta detalhada')).toContain('Território: Brasil · 27 UFs');
+  });
+});
+
+// ---------------------------------------------------------------------------------
+// The five analytical cross perspectives (v1.108.64). Their detailed reference wrote the ACTIVE
+// banco's period and the global convention ("Recorte: 2010–2024. Convenções métricas: BRL · IPCA
+// · t · m³" in this harness, whose summary and conventions are a PEVS panel's) over screens that
+// draw COMEX exports in declared dollars, and named neither the agrupamento nor the UF; its
+// "Disponível em" reopened the perspective at its default. Each one is now described from the
+// read it draws (window.crossAnalysis.reference), through the same producer call with the same
+// arguments, made only while the reference is open.
+//
+// Counter-proof: against main's AppShell.jsx every test here fails.
+// ---------------------------------------------------------------------------------
+describe('the reference of the five analytical cross perspectives (v1.108.64)', () => {
+  const ANALISES = [
+    { id: 'cross_export_coef', label: 'Coeficiente de exportação', sources: ['ibge_pevs', 'mdic_comex'] },
+    { id: 'cross_market_share', label: 'Brasil no mercado mundial', sources: ['mdic_comex', 'un_comtrade'] },
+    { id: 'cross_price_spread', label: 'Preço: porteira vs. FOB', sources: ['ibge_pevs', 'mdic_comex'] },
+    { id: 'cross_mirror', label: 'Espelho comercial', sources: ['mdic_comex', 'un_comtrade'] },
+    { id: 'curated_value_added', label: 'Valor agregado', sources: ['mdic_comex', 'un_comtrade'] },
+  ];
+  const IDS = ANALISES.map((v) => v.id);
+  const FONTES = [
+    ...BANCOS,
+    { id: 'mdic_comex', short: 'MDIC COMEX', label: 'Comércio · Exportações', maturity: 'estavel', status: 'live' },
+    { id: 'un_comtrade', short: 'UN Comtrade', label: 'Comércio · Mundo', maturity: 'estavel', status: 'live' },
+  ];
+  // Açaí comes first alphabetically and has no NCM: the mass-only perspectives open on Castanha.
+  const CATALOGO = [
+    { code: 'acai', name: 'Açaí', family: 'mass', hasCustoms: false },
+    { code: 'castanha_do_para', name: 'Castanha-do-pará', family: 'mass', hasCustoms: true },
+    { code: 'madeira', name: 'Madeira em tora', family: 'volume', hasCustoms: true },
+  ];
+  // Per perspective: its producer, a selection, the call it draws that selection with, a landed
+  // response, the producer's empty shell (a read on its way), and what the reference then writes.
+  const CASOS = {
+    cross_export_coef: {
+      produtor: 'exportCoefficient',
+      pick: { view: 'cross_export_coef', ag: 'castanha_do_para', uf: 'PA' },
+      args: ['castanha_do_para', ['PA']],
+      dados: {
+        byUf: [], national: { coefPct: 30 }, states: ['PA'],
+        timeseries: [{ y: 1997, v: 20 }, { y: 2025, v: 31 }], window: { y0: 1997, y1: 2024 },
+      },
+      vazio: { preview: false, unit: 'mil t', byUf: [], national: {}, timeseries: [], states: [] },
+      texto: 'Coeficiente de exportação (fontes: IBGE PEVS · MDIC COMEX). '
+        + 'Recorte: 1997–2025 (acumulado 1997–2024). Agrupamento: Castanha-do-pará. Território: Pará (PA). '
+        + 'Convenções métricas: coeficiente em % da massa produzida; produção e exportação em mil t. ',
+      escopo: 'Agrupamento: Castanha-do-pará. Território: Pará (PA). ',
+    },
+    cross_market_share: {
+      produtor: 'marketShare',
+      pick: null,
+      args: [null],
+      dados: { series: [{ y: 2000, share: 3 }, { y: 2024, share: 4 }], byProduct: [] },
+      vazio: { preview: false, unit: 'US$ bi', series: [], byProduct: [] },
+      texto: 'Brasil no mercado mundial (fontes: MDIC COMEX · UN Comtrade). Recorte: 2000–2024. '
+        + 'Agrupamento: Todos os agrupamentos. '
+        + 'Convenções métricas: participação em % da exportação mundial; exportações em US$ bi nominais. ',
+      escopo: 'Agrupamento: Todos os agrupamentos. ',
+    },
+    cross_price_spread: {
+      produtor: 'priceSpread',
+      pick: { view: 'cross_price_spread', ag: 'acai', uf: '' },
+      args: ['acai', undefined],
+      dados: { incompatible: false, series: [{ y: 1997, fob: 2 }, { y: 2025, fob: 3 }] },
+      vazio: { preview: false, unit: 'US$/kg', series: [] },
+      texto: 'Preço: porteira vs. FOB (fontes: IBGE PEVS · MDIC COMEX). Recorte: 1997–2025. Agrupamento: Açaí. '
+        + 'Convenções métricas: preços em US$/kg nominais; multiplicador de preço (FOB ÷ porteira). ',
+      escopo: 'Agrupamento: Açaí. ',
+    },
+    cross_mirror: {
+      produtor: 'tradeMirror',
+      pick: { view: 'cross_mirror', ag: 'madeira', uf: '' },
+      args: ['madeira'],
+      dados: { series: [{ y: 1997, mdic: 1 }, { y: 2026, mdic: 2 }], discrepancy: [] },
+      vazio: { preview: false, unit: 'US$ bi', series: [], discrepancy: [] },
+      texto: 'Espelho comercial (fontes: MDIC COMEX · UN Comtrade). Recorte: 1997–2026 (parcial). '
+        + 'Agrupamento: Madeira em tora. '
+        + 'Convenções métricas: exportações em US$ bi nominais; divergência em % da média das duas fontes. ',
+      escopo: 'Agrupamento: Madeira em tora. ',
+    },
+    curated_value_added: {
+      produtor: 'valueAddedAnalysis',
+      pick: { view: 'curated_value_added', ag: 'castanha_do_para', uf: 'AM' },
+      args: ['castanha_do_para', ['AM']],
+      dados: { nCodes: 4, years: [1997, 2026], levels: [], series: [{ y: 1997, levels: {} }, { y: 2026, levels: {} }] },
+      vazio: {
+        preview: false, years: [], levels: [], byLevel: {}, byLevelWeight: {}, byLevelPrice: {},
+        series: [], premium: 0, predominant: null, nCodes: 0,
+      },
+      texto: 'Valor agregado (fontes: MDIC COMEX · UN Comtrade). Recorte: 1997–2026 (parcial). '
+        + 'Agrupamento: Castanha-do-pará. Território: Amazonas (AM). '
+        + 'Convenções métricas: valor em US$ bi nominais; volume em mil t; preço médio em US$/kg nominais. ',
+      escopo: 'Agrupamento: Castanha-do-pará. Território: Amazonas (AM). ',
+    },
+  };
+
+  let salvo;
+  beforeEach(() => {
+    salvo = Object.fromEntries(['UF_DATA', 'anoParcial', 'ENRICH_GROUPS', 'enrichment', 'agrupamentoCatalog']
+      .map((k) => [k, window[k]]));
+    window.VIEW_GROUPS = [...VIEW_GROUPS, {
+      id: 'analises', label: 'Análises cruzadas', hint: 'fontes fixas',
+      views: ANALISES.map((v) => ({ ...v, desc: 'Análise.', crossBanco: true })),
+    }];
+    const porId = Object.fromEntries(window.VIEW_GROUPS.flatMap((g) => g.views.map((v) => [v.id, { ...v, group: g }])));
+    window.viewById = (id) => porId[id] || null;
+    window.viewLabel = (id) => porId[id]?.label || id;
+    window.bancoById = (id) => FONTES.find((b) => b.id === id) || null;
+    window.UF_DATA = [{ uf: 'AM', name: 'Amazonas', region: 'N' }, { uf: 'PA', name: 'Pará', region: 'N' }];
+    // COMEX's 2026 is open (11 months); every other year is closed.
+    window.anoParcial = (b, y) => (b === 'mdic_comex' && y === 2026 ? { ano: 2026, meses: 11 } : null);
+    window.agrupamentoCatalog = () => CATALOGO;
+    window.ENRICH_GROUPS = [{ id: 'castanha_do_para', label: 'Castanha-do-pará' }, { id: 'acai', label: 'Açaí' }];
+    window.enrichment = { worklist: vi.fn(() => []) };
+    // The harness's encoder, plus the keys of the real one for these perspectives.
+    const stub = window.buildUrlState;
+    window.buildUrlState = (args) => ({ ...stub(args), ...window.crossAnalysis.encode(args.view, args.analysisPick) });
+  });
+
+  afterEach(() => {
+    Object.assign(window, salvo);
+    for (const c of Object.values(CASOS)) delete window[c.produtor];
+  });
+
+  const abreReferencia = (container) => {
+    fireEvent.click([...container.querySelectorAll('.util-action')].find((b) => b.textContent.includes('Citar painel')));
+    [...container.querySelectorAll('.cite-level')]
+      .find((l) => l.textContent.includes('Consulta detalhada')).querySelector('input').click();
+    return container.querySelector('.cite-text:not(.cite-text-inline)').textContent;
+  };
+  const detalhada = (props) => {
+    const { container, unmount } = render(<AppShell {...baseProps()} mode="multi" {...props} />);
+    const txt = abreReferencia(container);
+    unmount();
+    return txt;
+  };
+  // The sweep's rules (N1, N2, N5 above), for each reference below.
+  const bemFormada = (txt) => {
+    expect(['undefined', 'null', 'NaN', '[object Object]'].filter((x) => txt.includes(x)), txt).toEqual([]);
+    expect([/\.\./, / \./, /\s\s/, /:\s*\./, /—\s*—/].filter((re) => re.test(txt)).map(String), txt).toEqual([]);
+    expect(txt).toMatch(/Acesso em: \d{1,2} \S+ \d{4}\.$/);
+  };
+
+  it.each(IDS)('%s: names the agrupamento, the UF, the years drawn and the units of its charts', (view) => {
+    const c = CASOS[view];
+    window[c.produtor] = vi.fn(() => c.dados);
+    const txt = detalhada({ view, analysisPick: c.pick });
+    expect(txt).toContain(` — Análise cruzada — ${c.texto}Brasília, DF: Embrapa`);
+    expect(window[c.produtor].mock.calls.at(-1)).toStrictEqual(c.args);
+    // Never the active banco's period nor the global convention: they describe another screen.
+    expect(txt).not.toContain('2010–2024');
+    expect(txt).not.toContain('BRL');
+    bemFormada(txt);
+  });
+
+  it.each(IDS)('%s: claims no period and no units while the read is on its way', (view) => {
+    const c = CASOS[view];
+    window[c.produtor] = vi.fn(() => ({ ...c.vazio, loadError: null }));
+    const txt = detalhada({ view, analysisPick: c.pick });
+    expect(txt).toContain(`. Recorte: —. ${c.escopo}Brasília, DF: Embrapa`);
+    expect(txt).not.toContain('Convenções métricas');
+    bemFormada(txt);
+  });
+
+  it.each(IDS)('%s: claims no period and no units when the read failed', (view) => {
+    const c = CASOS[view];
+    window[c.produtor] = vi.fn(() => ({ ...c.vazio, loadError: 'HTTP 500' }));
+    const txt = detalhada({ view, analysisPick: c.pick });
+    expect(txt).toContain(`. Recorte: —. ${c.escopo}Brasília, DF: Embrapa`);
+    expect(txt).not.toContain('Convenções métricas');
+    bemFormada(txt);
+  });
+
+  it.each(IDS)('%s: reads nothing until the reference is open, then the call the screen draws', (view) => {
+    const c = CASOS[view];
+    window[c.produtor] = vi.fn(() => c.dados);
+    const { container, unmount } = render(<AppShell {...baseProps()} mode="multi" view={view} analysisPick={c.pick} />);
+    expect(window[c.produtor]).not.toHaveBeenCalled();
+    abreReferencia(container);
+    expect(window[c.produtor]).toHaveBeenCalled();
+    expect(window[c.produtor].mock.calls.at(-1)).toStrictEqual(c.args);
+    unmount();
+  });
+
+  it.each([
+    ['cross_export_coef', 'exportCoefficient'],
+    ['cross_price_spread', 'priceSpread'],
+  ])('%s with no choice names the agrupamento it opens on, the first it can compute', (view, produtor) => {
+    window[produtor] = vi.fn(() => CASOS[view].dados);
+    const txt = detalhada({ view, analysisPick: null });
+    expect(window[produtor].mock.calls.at(-1)).toStrictEqual(['castanha_do_para', undefined]);
+    expect(txt).toContain('. Agrupamento: Castanha-do-pará. Convenções métricas: ');
+    expect(txt).not.toContain('Território:');
+  });
+
+  it.each([
+    ['cross_export_coef', { incompatible: true, incompatibleReason: 'sem-ncm', byUf: [], national: {}, timeseries: [{ y: 1997, v: null }] }],
+    ['cross_price_spread', { incompatible: true, series: [{ y: 1997, fob: 2 }] }],
+    ['curated_value_added', { nCodes: 0, series: [{ y: 1997, levels: {} }] }],
+  ])('%s: a screen that refuses the selection or draws no chart claims no period', (view, dados) => {
+    const c = CASOS[view];
+    window[c.produtor] = vi.fn(() => dados);
+    const txt = detalhada({ view, analysisPick: c.pick });
+    expect(txt).toContain(`. Recorte: —. ${c.escopo}Brasília, DF: Embrapa`);
+    expect(txt).not.toContain('Convenções métricas');
+  });
+
+  it.each([
+    ['cross_export_coef', { ag: 'castanha_do_para', uf: 'PA' }, 'ag=castanha_do_para&au=PA'],
+    ['cross_market_share', { ag: 'acai', uf: '' }, 'ag=acai'],
+    ['cross_price_spread', { ag: 'acai', uf: 'AM' }, 'ag=acai&au=AM'],
+    ['cross_mirror', { ag: 'madeira', uf: '' }, 'ag=madeira'],
+    ['curated_value_added', { ag: 'castanha_do_para', uf: 'AM' }, 'ag=castanha_do_para&au=AM'],
+  ])('%s: its "Disponível em" reopens the selection the reference names', (view, sel, query) => {
+    window[CASOS[view].produtor] = vi.fn(() => CASOS[view].dados);
+    const txt = detalhada({ view, analysisPick: { view, ...sel } });
+    expect(txt.match(/Disponível em: (\S+)\. Acesso em/)[1]).toContain(query);
   });
 });

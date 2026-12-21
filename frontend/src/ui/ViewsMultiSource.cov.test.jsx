@@ -7,9 +7,9 @@
 // the main branches — including the family-gated mass-only pickers and the seam's
 // `incompatible:true` honest-note branch for export-coef / price-spread.
 //
-// IMPORTANT: ViewsMultiSource binds `msNum = window.numBR` / `msPct = window.pctBR` and the
-// `useMSState = React` hook at MODULE-LOAD time, so those globals (and React) must be set
-// BEFORE the dynamic import. We do that in a one-time module-load step.
+// IMPORTANT: ViewsMultiSource binds `msNum = window.numBR` / `msPct = window.pctBR` at
+// MODULE-LOAD time, so those globals (and React) must be set BEFORE the dynamic import. We do
+// that in a one-time module-load step.
 
 import * as React from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,9 @@ import './MaterialityFloorNote.jsx';
 // The REAL names of the PEVS tables (window.TABELA_OPTIONS): the export coefficient names its
 // halves with them, and a stub would let a renamed half pass green.
 import './filtersSchema.js';
+// The REAL selection module (window.crossAnalysis): the read the views and the detailed
+// reference share (v1.108.64).
+import './crossAnalysis.js';
 
 // pt-BR-ish stubs for the import-time-captured formatters.
 const numBR = (v, d = 0) => (v == null ? '—' : Number(v).toFixed(d));
@@ -1980,5 +1983,106 @@ describe('ViewMirror', () => {
     const { container } = render(<ViewMirror />);
     expect(container.textContent).toContain('Exportação MDIC');
     expect(container.textContent).not.toContain('undefined');
+  });
+});
+
+// ── The selection main.jsx holds (v1.108.64) ─────────────────────────────────────────────────
+// Until v1.108.64 each view kept its agrupamento (and UF) in a state of its own, out of reach of
+// the link and of the detailed reference: "Disponível em" reopened the view at its default, and the
+// reference described another screen. The app now passes `pick` and `onPick` (main.jsx through
+// MainScreen): the view draws the pick, reports a choice through onPick without keeping a copy,
+// and reads through window.crossAnalysis.read, the call the reference makes.
+//
+// Counter-proof: against main's ViewsMultiSource.jsx every test here fails (the view ignores
+// `pick` and never calls `onPick`), except the last one, which pins the default that only moved
+// (into window.crossAnalysis.effective) and passes on both.
+describe('the selection main.jsx holds (v1.108.64)', () => {
+  // Castanha is the first mass agrupamento with an NCM; Açaí comes first alphabetically.
+  const CATALOGO = [
+    { code: 'acai', name: 'Açaí', family: 'mass', hasCustoms: false },
+    { code: 'castanha', name: 'Castanha-do-pará', family: 'mass', hasCustoms: true },
+    { code: 'madeira', name: 'Madeira em tora', family: 'volume', hasCustoms: true },
+  ];
+  const DADOS = {
+    cross_export_coef: () => ({
+      incompatible: false, national: { coefPct: 10, production: 100 }, byUf: [],
+      timeseries: [{ y: 2010, v: 8 }, { y: 2020, v: 12 }], window: { y0: 2010, y1: 2020 },
+      incompleteYears: [], sideTables: { pevs: ['289'], pam: ['5457'] },
+    }),
+    cross_market_share: () => ({ series: [{ y: 2020, share: 4, br: 1, world: 25 }], byProduct: [] }),
+    cross_price_spread: () => ({
+      incompatible: false, series: [{ y: 2020, fob: 3, gate: 1, markup: 3, spread: 2 }],
+    }),
+    cross_mirror: () => ({
+      series: [{ y: 2020, mdic: 2, comtrade: 2.1, partners: 2.3 }], discrepancy: [{ y: 2020, v: 5 }],
+    }),
+  };
+  const PRODUTOR = {
+    cross_export_coef: 'exportCoefficient', cross_market_share: 'marketShare',
+    cross_price_spread: 'priceSpread', cross_mirror: 'tradeMirror',
+  };
+  const VISTAS = Object.keys(PRODUTOR);
+  const COM_UF = ['cross_export_coef', 'cross_price_spread'];
+  const vista = (view) => ({
+    cross_export_coef: ViewExportCoef, cross_market_share: ViewMarketShare,
+    cross_price_spread: ViewPriceSpread, cross_mirror: ViewMirror,
+  })[view];
+  const chip = (container, nome) => [...container.querySelectorAll('.pp-chip')].find((c) => c.textContent === nome);
+  const ligado = (container) => container.querySelector('.pp-chip.on').textContent;
+
+  let chamadas;
+  beforeEach(() => {
+    window.agrupamentoCatalog = () => CATALOGO;
+    chamadas = {};
+    for (const view of VISTAS) {
+      chamadas[view] = [];
+      window[PRODUTOR[view]] = (...args) => { chamadas[view].push(args); return DADOS[view](); };
+    }
+  });
+
+  it.each(VISTAS)('%s draws the selection it is given', (view) => {
+    const V = vista(view);
+    const uf = COM_UF.includes(view) ? 'PA' : '';
+    const { container } = render(<V pick={{ view, ag: 'acai', uf }} onPick={vi.fn()} />);
+    expect(chamadas[view].at(-1)).toEqual(uf ? ['acai', ['PA']] : ['acai']);
+    expect(ligado(container)).toBe('Açaí');
+    if (uf) expect(container.querySelector('.uf-picker').value).toBe('PA');
+  });
+
+  it.each(VISTAS)('%s reports a chosen agrupamento through onPick and keeps no copy of its own', (view) => {
+    const V = vista(view);
+    const onPick = vi.fn();
+    const pick = { view, ag: 'acai', uf: '' };
+    const { container, rerender } = render(<V pick={pick} onPick={onPick} />);
+    fireEvent.click(chip(container, 'Castanha-do-pará'));
+    expect(onPick).toHaveBeenCalledWith({ ag: 'castanha' });
+    // Until the app answers with a new selection, the screen draws the one it was given.
+    rerender(<V pick={pick} onPick={onPick} />);
+    expect(ligado(container)).toBe('Açaí');
+    expect(chamadas[view].at(-1)[0]).toBe('acai');
+  });
+
+  it.each(COM_UF)('%s reports a chosen UF through onPick', (view) => {
+    const V = vista(view);
+    const onPick = vi.fn();
+    const { container } = render(<V pick={null} onPick={onPick} />);
+    fireEvent.change(container.querySelector('.uf-picker'), { target: { value: 'PA' } });
+    expect(onPick).toHaveBeenCalledWith({ uf: 'PA' });
+  });
+
+  it.each(VISTAS)('%s and its detailed reference make the same read', (view) => {
+    const V = vista(view);
+    const pick = { view, ag: 'acai', uf: COM_UF.includes(view) ? 'PA' : '' };
+    render(<V pick={pick} onPick={vi.fn()} />);
+    const daTela = chamadas[view].at(-1);
+    window.crossAnalysis.reference(view, pick);
+    expect(chamadas[view].at(-1)).toEqual(daTela);
+  });
+
+  it.each(COM_UF)('%s opens on the first agrupamento it can compute, not the first in alphabetical order', (view) => {
+    const V = vista(view);
+    const { container } = render(<V />);
+    expect(chamadas[view].at(-1)).toEqual(['castanha', undefined]);
+    expect(ligado(container)).toBe('Castanha-do-pará');
   });
 });

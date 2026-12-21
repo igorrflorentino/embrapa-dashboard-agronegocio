@@ -7,6 +7,10 @@
 // module is the single source of truth for the keys and the array
 // encode/decode, so the two halves can't drift.
 
+// window.crossAnalysis: what the keys ag/au mean (below). Imported here so the codec carries
+// its own dependency; main.jsx loads it earlier anyway.
+import './crossAnalysis.js';
+
 // Every query param the dashboard owns. Used by the encoder (to know what to
 // emit) and by the decoder (to detect whether a URL carries OUR state at all,
 // so unrelated params like ?t=… stay inert).
@@ -28,6 +32,9 @@ window.URL_STATE_KEYS = [
   // Comparativo entre territórios (v1.94.0): the places (tc), the metric (tm) and the
   // scale (tx). Written only on that view, so no other view's URL carries them.
   'tc', 'tm', 'tx',
+  // The five analytical cross perspectives (v1.108.64): the agrupamento (ag) and the UF of the
+  // analysis (au), written only on the perspective they were chosen on (window.crossAnalysis).
+  'ag', 'au',
 ];
 
 // Array dimension → param. null = "no filter" (omitted → all on restore); an
@@ -80,7 +87,9 @@ window.MN_URL_CAP = 200;
 // caller runs urlEncodeState() on it. Value-range (vmn/vmx) is INTENTIONALLY not
 // emitted here: it has no backend filter path, so persisting it would let a stale
 // URL re-assert a phantom "Faixa de valor" in the citation.
-window.buildUrlState = ({ view, database, infoPage, conventions, summary, crossState, isCross, territoryCompare }) => {
+window.buildUrlState = ({
+  view, database, infoPage, conventions, summary, crossState, isCross, territoryCompare, analysisPick,
+}) => {
   const arr = window.urlEncodeArr || (() => '');
   const conv = conventions || {};
   const s = summary || {};
@@ -156,6 +165,11 @@ window.buildUrlState = ({ view, database, infoPage, conventions, summary, crossS
         tx: territoryCompare.mode === 'index' ? 'index' : '',
       };
     })(),
+    // The agrupamento and the UF of Coeficiente de exportação, Brasil no mercado mundial, Preço:
+    // porteira vs. FOB, Espelho comercial and Valor agregado (v1.108.64). The reference names
+    // them, so its "Disponível em" must reopen them. Empty (dropped) on every other perspective
+    // and while the default is on screen.
+    ...(window.crossAnalysis ? window.crossAnalysis.encode(view, analysisPick) : { ag: '', au: '' }),
   };
 };
 
@@ -348,6 +362,9 @@ window.readStateFromURL = (search = location.search) => {
   const _INFO_PAGES = new Set(['about', 'referencias', 'cadastro_produtos', 'health']);
   const ip = q.get('ip');
   const infoPage = ip && _INFO_PAGES.has(ip) ? ip : null;
+  // The agrupamento (ag) and the UF (au) of an analytical cross perspective, read only for the
+  // perspective the link opens; absent = its default (window.crossAnalysis.decode).
+  const analysisPick = window.crossAnalysis ? window.crossAnalysis.decode(view, q) : null;
   return {
     view,
     database,
@@ -356,6 +373,7 @@ window.readStateFromURL = (search = location.search) => {
     summary,
     crossState,
     territoryCompare,
+    analysisPick,
     mode: isCross ? 'multi' : 'single',
   };
 };

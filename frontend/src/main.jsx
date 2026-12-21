@@ -17,6 +17,7 @@ import './ui/views.js';
 import './ui/filtersSchema.js';
 import './ui/glossary.js';
 import './ui/italico.jsx'; // window.comItalico / textoSimples — *termo* → <em>
+import './ui/crossAnalysis.js'; // window.crossAnalysis — the selection of the five analytical cross perspectives
 import './ui/urlState.js';
 import './ui/chipFmt.js';
 import './ui/scopeChips.js';
@@ -342,13 +343,32 @@ function Dashboard() {
   // a calm, non-data entry point — instead of a banco's Visão geral. A deep link
   // (shared/bookmarked URL with its own state) is honoured as-is.
   const initial = window.readStateFromURL() || { infoPage: 'about' };
-  const [view, setView] = useState(initial.view || 'overview');
+  const [view, setViewState] = useState(initial.view || 'overview');
   const [database, setDatabase] = useState(initial.database || 'ibge_pevs');
   const [infoPage, setInfoPage] = useState(initial.infoPage ?? null);
   const [summary, setSummary] = useState(initial.summary || {});
   const [conventions, setConventions] = useState(initial.conventions || window.DEFAULT_CONVENTIONS);
   const [crossState, setCrossState] = useState(initial.crossState || window.DEFAULT_CROSS_STATE);
   const [territoryCompare, setTerritoryCompare] = useState(initial.territoryCompare || {});
+  // The agrupamento and the UF chosen on one of the five analytical cross perspectives
+  // (window.crossAnalysis): `{ view, ag, uf }`, or null while the perspective's default is on
+  // screen. Lifted here, as territoryCompare is, because three readers need the SAME value: the
+  // perspective draws it, the address bar and the permalink write it (buildUrlState), and the
+  // detailed reference names it (AppShell). A store would need a subscription of its own to
+  // reach the write-back below, and a module-level value would carry one test's choice into the
+  // next; a state here has neither problem.
+  const [analysisPick, setAnalysisPick] = useState(initial.analysisPick || null);
+  // A perspective's choice, merged into the selection, which then belongs to that perspective.
+  const pickAnalysis = React.useCallback((viewId, patch) => {
+    setAnalysisPick((p) => ({ ...(p && p.view === viewId ? p : {}), ...patch, view: viewId }));
+  }, []);
+  // Every change of perspective goes through here. A choice stays with its perspective while the
+  // perspective is the active one: leaving drops it, so coming back opens the default, as it did
+  // when each perspective kept the choice in its own state and lost it on unmount.
+  const setView = React.useCallback((next) => {
+    setViewState(next);
+    setAnalysisPick((p) => window.crossAnalysis.pickFor(next, p));
+  }, []);
   const [mode, setMode] = useState(initial.mode || 'single');
   const [filterOpen, setFilterOpen] = useState(false);
   // Lifted above DataGate for the same reason as filterOpen: every conventions onChange
@@ -390,7 +410,7 @@ function Dashboard() {
     return () => {
       delete window.patchFilter; delete window.openFilterMenu; delete window.goToView;
     };
-  }, []);
+  }, [setView]);
 
   // Flow → data layer bridge: fluxo (export/import) is the ONE server-side FILTER
   // (the trade snapshot is pre-aggregated over flow), so a direction change re-fetches
@@ -470,7 +490,7 @@ function Dashboard() {
     // exits any open info page (Sobre/Glossário/Saúde) back into the data.
     setView('overview');
     setInfoPage(null);
-  }, []);
+  }, [setView]);
 
   // Mode switch (single ↔ multi) always loads a consistent default perspective so
   // the change is visually unmistakable: multi → the general cross view
@@ -482,7 +502,7 @@ function Dashboard() {
     setMode(nextMode);
     setInfoPage(null);
     setView(nextMode === 'multi' ? 'cross_source' : 'overview');
-  }, []);
+  }, [setView]);
 
   // Sync-over-async gate (contract map §3.1): the cross/curation producers are
   // synchronous cache reads that kick off a fetch on a miss. Re-render the tree
@@ -524,10 +544,12 @@ function Dashboard() {
     // so the address-bar URL and the shared URL can never encode the SAME state
     // differently (the H1 drift, where the write-back dropped me/mc/it/im/mn).
     const qs = window.urlEncodeState(
-      window.buildUrlState({ view, database, infoPage, conventions, summary, crossState, isCross, territoryCompare }),
+      window.buildUrlState({
+        view, database, infoPage, conventions, summary, crossState, isCross, territoryCompare, analysisPick,
+      }),
     );
     window.history.replaceState(null, '', qs ? `${location.pathname}?${qs}` : location.pathname);
-  }, [view, database, infoPage, summary, conventions, crossState, territoryCompare]);
+  }, [view, database, infoPage, summary, conventions, crossState, territoryCompare, analysisPick]);
 
   // The filter bar/menu apply only to per-banco DATA views (not info pages or
   // the cross-banco perspectives, which have no single-banco filter surface).
@@ -597,6 +619,7 @@ function Dashboard() {
       conventions={conventions}
       crossState={crossState}
       territoryCompare={territoryCompare}
+      analysisPick={analysisPick}
       mode={mode}
       setMode={changeMode}
       dataView={isDataView}
@@ -615,6 +638,8 @@ function Dashboard() {
             setCrossState={setCrossState}
             territoryCompare={territoryCompare}
             setTerritoryCompare={setTerritoryCompare}
+            analysisPick={analysisPick}
+            pickAnalysis={pickAnalysis}
             controls={viewControls}
           />
         </ViewErrorBoundary>

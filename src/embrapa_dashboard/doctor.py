@@ -2041,17 +2041,17 @@ def _check_curation_referential_integrity(settings: Settings) -> CheckResult:
         return _skip_ou_quebra("Curation referential integrity", exc)
 
 
-# A coluna que distingue as duas tabelas SIDRA de um banco multi-tabela. É `tabela`
-# em TODO banco, por definição: a identidade de um produto é `(banco, tabela, código)`, e a
-# tabela é o dado — não um rótulo derivado dela. Constante, e não um campo por banco, de
-# propósito: enquanto cada entrada trazia o seu próprio discriminador, o PEVS trazia
-# `origem` (prosa) e o PPM `measure_kind` (prosa), e quando a v1.46.1 removeu `origem` este
-# check virou uma consulta a uma coluna inexistente. Um campo por banco torna representável
-# exatamente o erro que a v1.46.x foi corrigir.
+# The column that tells the two SIDRA tables of a multi-table banco apart. It is `tabela` in
+# EVERY banco, by definition: a produto's identity is `(banco, tabela, código)`, and the table
+# is the datum, not a label derived from it. A constant rather than a field per banco, on
+# purpose: while each entry carried its own discriminator, PEVS carried `origem` (prose) and
+# PPM `measure_kind` (prose), and when v1.46.1 removed `origem` this check became a query on a
+# column that no longer existed. A field per banco makes representable exactly the error
+# v1.46.x set out to fix.
 _COLUNA_DISCRIMINADORA = "tabela"
 
-# Os bancos que unem DUAS tabelas SIDRA sob um token só. Uma segunda entrada aqui é tudo o
-# que um novo banco multi-tabela precisa.
+# The bancos that join TWO SIDRA tables under one token. An entry here is all a new
+# multi-table banco needs.
 _BANCOS_MULTI_TABELA = (
     ("ibge_pevs", "gold_pevs_production"),
     ("ibge_ppm", "gold_ppm_production"),
@@ -2059,32 +2059,43 @@ _BANCOS_MULTI_TABELA = (
 
 
 def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
-    """Um código pode existir nas DUAS tabelas SIDRA de um banco multi-tabela?
+    """Can a code exist in BOTH SIDRA tables of a multi-table banco?
 
-    Hoje não: PEVS tem 7 códigos de extração contra 3 de silvicultura, PPM tem 8 de
-    rebanho contra 6 de produção animal, sem interseção (medido 2026-08-29). Se o IBGE
-    publicar um código compartilhado, três coisas acontecem, e só a primeira faz barulho:
+    Not today: no code is in both tables of PEVS or of PPM (measured 2026-08-29, when PEVS
+    had 7 extração codes against 3 silvicultura ones and PPM 8 herd codes against 6
+    animal-product ones; the absence was measured again on 2026-12-18, for v1.108.62). Most
+    of the project already keys a produto on the whole trio, so a shared code would NOT trip
+    what this check was first written for:
 
-    1. O teste de unicidade do Gold — chave sem o discriminador, severidade `error` — falha,
-       e como o prod roda ``dbt build`` os modelos downstream são pulados. O número errado
-       NÃO chega ao dashboard.
-    2. O **gate de visibilidade** não consegue representar o caso — e só ele. Catálogo
-       (grão ``(banco, tabela, código)``) e nível de industrialização (grão
-       ``(source, code, tabela, version)``) já carregam a tabela na chave. A view
-       ``dim_produto_visibility`` também é única em ``(source, code, tabela)``, mas o
-       PREDICADO que a consome casa só ``source`` e ``code`` — nos dois lados, a macro
-       ``hidden_code_predicate`` e o espelho Python ``serving/sql.visibility_clause``.
-       Esconder uma metade esconderia as DUAS, em silêncio. Medido em 2026-08-30.
-    3. Com ``catalog_authoritative_ingestion`` ligado, o resolver filtra por
-       ``tabela``: a metade não marcada deixaria de ser buscada em silêncio.
+    - the uniqueness tests of the Gold tables and of the agrupamento bridge include
+      ``tabela``, so the build does not fail, and nothing else would announce the case;
+    - the visibility gate matches the table in the multi-table bancos since v1.46.5, in the
+      ``hidden_code_predicate`` macro and in its Python mirror ``sql.visibility_clause``;
+    - since v1.108.65 so do the panel's cross-source readers: the catalog and its gate, the
+      production of the export coefficient, the farm-gate side of the price spread, the
+      family index and the industrialization levels.
 
-    Corrigir (2) de verdade custaria trocar a identidade do produto em ~25 pontos, 3 dims e
-    3 logs — sobre o único dado que não se recalcula. Este check é a alternativa barata:
-    avisa no instante em que o caso aparecer, antes do build quebrar e muito antes de a
-    ingestão dirigida ser ligada, dando tempo de decidir com um caso concreto na mão.
+    What still identifies a produto by (banco, code), and would go wrong in silence:
 
-    FALHA (ok=False): a condição nunca é benigna. Qualquer falta (tabela ausente, sem
-    permissão) degrada para 'skipped'.
+    1. The per-banco product readers (``sql.products``, ``products_by_uf``,
+       ``products_by_municipio``) group by code and lift the table with ``any_value``, on
+       the stated assumption that a code belongs to one table: a shared code would be ONE
+       product in the picker, with either half's table on it, summing both halves unless the
+       screen is filtered to one table.
+    2. ``serving_ppm_annual`` resolves the agrupamento on the trio but joins it back to the
+       facts by code alone: a PPM code registered in one table would lend its agrupamento to
+       the other half (registered in both, ``assert_catalog_join_cannot_fan_out`` fails the
+       build).
+    3. The per-code writers, the industrialization level and the lifecycle event, take the
+       table from the catalog by (banco, code) (``curation.tabela_do_produto``), and with two
+       entries they would write to either one.
+    4. Orphan detection joins Gold by (banco, code), and ``purge-orphan`` prints a DELETE by
+       code that would take both halves (the plan warns; the tool never runs it).
+    5. With ``catalog_authoritative_ingestion`` on, the resolver filters by table: a half not
+       registered in the catalog would silently stop being fetched.
+
+    FAILS (ok=False): the condition is never benign. A missing table or permission degrades
+    to 'skipped'; a query that no longer compiles is a broken check (``_skip_ou_quebra``).
     """
     try:
         from embrapa_dashboard.gcp.clients import resolve_bq_client
@@ -2110,17 +2121,18 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
             return CheckResult(
                 "Shared code across SIDRA tables",
                 False,
-                "código(s) presente(s) nas DUAS tabelas de um banco — "
+                "code(s) present in BOTH tables of a banco — "
                 + "; ".join(achados)
-                + ". O gate de visibilidade casa só (source, code): esconder uma metade "
-                "esconderia as duas, sem aviso. Catálogo e nível de industrialização já "
-                "trazem a tabela na chave e aguentam o caso. Ver "
-                "PLANS/silvicultura_source.md antes de mexer no predicado do gate.",
+                + ". The per-banco product readers would merge the two halves into one "
+                "product, serving_ppm_annual joins the agrupamento by code alone, the per-code "
+                "writers (industrialization level, lifecycle) would pick either catalog entry, "
+                "and purge-orphan would delete both halves. See this check's docstring "
+                "before registering the code.",
             )
         return CheckResult(
             "Shared code across SIDRA tables",
             True,
-            f"nenhum código compartilhado em {len(_BANCOS_MULTI_TABELA)} banco(s) multi-tabela",
+            f"no code shared between tables in {len(_BANCOS_MULTI_TABELA)} multi-table banco(s)",
         )
     except Exception as exc:  # sem dado → verde; check quebrado → vermelho
         return _skip_ou_quebra("Shared code across SIDRA tables", exc)
