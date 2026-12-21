@@ -11,10 +11,12 @@
 // porque a nota não existe.
 
 import * as React from 'react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 // A nota REAL (window.NominalSeriesNote) que o gráfico de valor desenha.
 import './MonetaryNotes.jsx';
+// The REAL resource cache, which the real enrichment store reads the worklist through (v1.108.64).
+import { invalidate } from '../data/resource';
 
 const capturado = {};
 
@@ -48,7 +50,8 @@ function stubs() {
     { id: 'manufaturado_industrial', label: 'Manufaturado Industrial', color: 'var(--viz-1)' },
   ];
   window.ENRICH_GROUPS = [];
-  window.enrichment = { subscribe: () => () => {} };
+  // The view reads the worklist on every render since v1.108.64 (it fills the chips).
+  window.enrichment = { subscribe: () => () => {}, worklist: () => [] };
   window.fmtPct = (n, d = 1) => (n == null ? '—' : (n * 100).toFixed(d).replace('.', ',') + '%');
 }
 
@@ -287,5 +290,79 @@ describe('ViewValueAdded · the partial latest year of COMEX', () => {
       expect([...container.querySelectorAll('p.caption')].some((p) => p.textContent.includes('(parcial)'))).toBe(false);
       unmount();
     }
+  });
+});
+
+// ── The agrupamento chips on a direct open, and the selection main.jsx holds (v1.108.64) ─────────
+// The chips are window.ENRICH_GROUPS, which only a read of the classification worklist fills, and
+// the view never made that read: opened directly (a link, or the menu) without passing through
+// the classification editor, it offered "Todas curadas" alone. Here the REAL enrichment store reads
+// a stubbed /api/attributes/worklist through the REAL resource cache, from a cold cache as on a
+// direct open.
+//
+// Counter-proof: against main's ViewCuratedAnalyses.jsx both fail. Main never reads the worklist,
+// so no chip arrives; and it ignores `pick` and never calls `onPick`.
+describe('ViewValueAdded · the agrupamento chips and the selection (v1.108.64)', () => {
+  const WORKLIST = {
+    rows: [
+      { source: 'comex', code: '08012100', name: 'Castanha-do-pará, com casca', level: 'commodity_pura',
+        commodity: 'castanha_do_para', agrupamento_nome: 'Castanha-do-pará' },
+      { source: 'comex', code: '20089900', name: 'Açaí, preparado', level: 'manufaturado_industrial',
+        commodity: 'acai', agrupamento_nome: 'Açaí' },
+    ],
+  };
+  let enrichmentReal;
+  let fetchOriginal;
+  let pedidos;
+
+  beforeAll(async () => {
+    await import('../data/enrichment.js');
+    enrichmentReal = window.enrichment;
+  });
+
+  beforeEach(() => {
+    invalidate('curation:worklist');
+    window.enrichment = enrichmentReal;
+    window.ENRICH_GROUPS = [];
+    pedidos = [];
+    fetchOriginal = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url) => {
+      pedidos.push(String(url));
+      return { ok: true, status: 200, json: async () => WORKLIST };
+    });
+  });
+
+  afterEach(() => { globalThis.fetch = fetchOriginal; });
+
+  const chips = (container) => [...container.querySelectorAll('.pp-chip')].map((c) => c.textContent);
+  const chip = (container, nome) => [...container.querySelectorAll('.pp-chip')].find((c) => c.textContent === nome);
+
+  it('a direct open reads the worklist and offers its agrupamentos as chips', async () => {
+    window.valueAddedAnalysis = () => analise({});
+    const { container } = render(<window.ViewValueAdded />);
+    await waitFor(() => expect(chips(container)).toEqual(['Todas curadas', 'Castanha-do-pará', 'Açaí']));
+    expect(pedidos).toContain('/api/attributes/worklist');
+  });
+
+  it('draws the selection it is given, and reports a chosen agrupamento or UF through onPick', async () => {
+    const chamadas = [];
+    window.valueAddedAnalysis = (...args) => { chamadas.push(args); return analise({}); };
+    window.UfScopePicker = ({ value, onChange }) => (
+      <select className="uf-picker" value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Brasil</option><option value="AM">AM</option><option value="PA">PA</option>
+      </select>
+    );
+    const onPick = vi.fn();
+    const pick = { view: 'curated_value_added', ag: 'castanha_do_para', uf: 'PA' };
+    const { container } = render(<window.ViewValueAdded pick={pick} onPick={onPick} />);
+    expect(chamadas.at(-1)).toEqual(['castanha_do_para', ['PA']]);
+    expect(container.querySelector('.uf-picker').value).toBe('PA');
+    await waitFor(() => expect(container.querySelector('.pp-chip.on').textContent).toBe('Castanha-do-pará'));
+    fireEvent.click(chip(container, 'Açaí'));
+    expect(onPick).toHaveBeenLastCalledWith({ ag: 'acai' });
+    fireEvent.click(chip(container, 'Todas curadas'));
+    expect(onPick).toHaveBeenLastCalledWith({ ag: null });
+    fireEvent.change(container.querySelector('.uf-picker'), { target: { value: 'AM' } });
+    expect(onPick).toHaveBeenLastCalledWith({ uf: 'AM' });
   });
 });
