@@ -7,6 +7,104 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.72] - 2026-12-21
+
+**O Comtrade deixa de descartar 287 pares declarante-ano por causa de um espaço num código.** Em 287
+pares declarante-ano de 2004 a 2018, todas as linhas do lote mais recente trazem o código do modo de
+fornecimento como `'0 '`, com um espaço no fim. O `silver_comtrade_flows` comparava esse código com
+`'0'` exatamente e descartava cada um desses pares inteiro, sem que nada falhasse. Ficaram de fora a
+China em 2015 e 2017, a Alemanha em 9 dos 11 anos de 2008 a 2018, a Argentina de 2014 a 2017 e, só
+em 2017, 89 declarantes: US$ 872,9 bi em declarações de exportação e importação. Um país ausente de
+um ano se lia, nas telas, como um país que não comerciou. Duas perspectivas mostravam o efeito:
+- no Espelho comercial, a linha "Reportado pelos parceiros" despencava em 2015 e 2017 (US$ 15,9 e
+  10,5 bi, contra 36,1 e 39,7 bi do MDIC);
+- em Brasil no mercado mundial, o total do mundo encolhia, e a participação do Brasil subia com ele:
+  a soja aparecia com 46,4% do mundo em 2015, e são 32,2%.
+
+O achado veio da investigação de outro relato: o Espelho comercial mostrava os mesmos indicadores
+para "Todos os agrupamentos" e para Castanha-do-pará. Isso não era defeito. A divergência média é
+mesmo próxima de 0%, porque o Brasil entrega ao Comtrade os números do MDIC (0,036% em "Todos",
+exatamente 0 na Castanha-do-pará), e os "18 de 24 anos" caem em anos diferentes nos dois recortes.
+
+### Corrigido
+- **`silver_comtrade_flows`:** os dez códigos que o modelo compara, particiona ou junta passam a ser
+  aparados na primeira leitura da Bronze, num CTE `bronze` que vem antes do lote mais recente:
+  - ano, declarante, parceiro, segundo parceiro, fluxo, regime, produto, transporte, modo de
+    fornecimento e unidade;
+  - só o modo de fornecimento chega com espaço hoje. Os outros nove são aparados com ele porque o
+    próximo código com espaço sumiria do mesmo jeito: um parceiro perderia o país, um produto o
+    filtro de 6 dígitos, uma unidade a família;
+  - os números já eram aparados pela macro `safe_numeric`.
+- **`docs/comtrade_world_backfill.md`:** a tabela dizia 90–174 declarantes por ano e chamava o 90 de
+  2017 de "comportamento da fonte, não uma lacuna da ingestão". Era este defeito. A tabela passa a
+  129–180, com 2017 como o ano mais coberto (180), e o engano fica registrado.
+
+### Testes
+- **Teste unitário do dbt novo no `silver_comtrade_flows`,** com quatro linhas da Bronze:
+  - (a) a China de 2015 como a API a entrega, com `'0 '`, que precisa ficar;
+  - (b) o mesmo registro sem o espaço, o controle;
+  - (c) uma linha de detalhamento por modo de fornecimento (`'1 '`), também com espaço, que precisa
+    continuar fora;
+  - (d) uma linha com espaço nos outros códigos, que precisa sair com o parceiro, o produto e a
+    família de unidade certos.
+- Contraprova: com o modelo do `main`, o teste falha. Somem as linhas (a) e (d), e só o controle
+  passa.
+
+### Validação
+- **Alcance, medido na Bronze inteira** (lote mais recente de cada declarante e ano, 1,80 GiB):
+  - 287 pares declarante-ano, de 115 declarantes, entre 2004 e 2018;
+  - nas 789.848 linhas desses lotes o modo de fornecimento é `'0 '`, e 224.472 passam no filtro
+    depois de aparadas;
+  - nenhum outro dos dez códigos tem espaço;
+  - nas outras nove tabelas Bronze (BCB, COMEX, deflatores estrangeiros, PEVS, PAM e PPM), nenhuma
+    coluna de texto tem espaço sobrando (5,70 GiB).
+- **Build de dev das três camadas do Comtrade** (Silver, Gold e tabela pré-agregada; o resto lido
+  da produção com `--defer`): 55 aprovados, 0 erros e 1 aviso, o de sempre
+  (`assert_unconvertible_quantities_for_curation`). Os testes de conservação Silver→Gold e
+  Gold→tabela pré-agregada passam.
+- **Comparação com a produção, por declarante e ano:**
+  - Silver: 4.074 pares idênticos bit a bit e os 287 da lista novos (224.472 linhas). Nenhum par se
+    perde e nenhum muda;
+  - Bronze × Silver: os 4.361 pares declarante-ano da Bronze a partir de 2000 chegam todos à Silver,
+    e a Silver não tem nenhum que a Bronze não tenha;
+  - tabela pré-agregada, a que as telas leem: nos 4.074 pares que já existiam, contagens e colunas
+    exatas iguais, e somas de ponto flutuante iguais dentro de 1e-9 (dois builds somam as mesmas
+    parcelas em outra ordem, e os últimos bits mudam);
+  - Gold: o mesmo, exceto o selo de qualidade de 2.327 das 2.550.655 linhas que já existiam
+    (0,09%). O selo compara o preço de cada linha com a mediana do produto, e as linhas novas movem
+    a mediana;
+  - na rosca de qualidade do Comtrade, nenhum selo se move 2 p.p. (o maior movimento é a fatia de
+    valor de OUTLIER_VALUE, de 12,25% para 11,39%), nenhuma contagem triplica e nenhum selo aparece
+    ou some. O `quality-drift` do `doctor` não deve avisar.
+- **As telas, pelo servidor real:** Espelho comercial e Brasil no mercado mundial, para "Todos os
+  agrupamentos" e para os 17 agrupamentos com lado no Comtrade, com só a tabela pré-agregada do
+  Comtrade trocada pela de dev:
+  - Espelho comercial: muda só a linha dos parceiros, e só em 2004–2018. A linha do MDIC, a do
+    Brasil no Comtrade e a divergência ficam iguais. Em "Todos", 2015 passa de US$ 15,86 para 37,75
+    bi (MDIC: 36,09) e 2017, de 10,50 para 39,10 bi (MDIC: 39,67). O indicador "Maior reporte"
+    passa de "reportam mais em 18 de 24 anos" para "21 de 24";
+  - Brasil no mercado mundial: muda só o total do mundo, e com ele a participação, só em 2004–2018.
+    O lado do Brasil, a janela e as barras por produto ficam iguais. Em "Todos", 2017 passa de
+    28,22% para 16,65% (o mundo, de US$ 140,6 para 238,3 bi); a soja em 2015, de 46,38% para 32,23%;
+    a Castanha-do-pará em 2015, de 27,51% para 11,06%;
+  - o último ano completo do mundo segue 2023, com os mesmos números. 2017 passa a ser o ano com
+    mais exportadores (176), o limiar de 90% sobe de 149,4 para 158,4, e 2023 tem 161.
+- **Custo do ramo incremental:** a consulta do lote mais recente leu 2.801,4 MiB em dev, contra
+  2.799,7 MiB nos três últimos builds de produção. A diferença é a própria Silver, maior: o ramo lê
+  dela o horário de ingestão, e 224.472 linhas × 8 bytes dão 1,71 MiB.
+- Faturado na investigação e na validação: 34,8 GiB, cerca de US$ 0,21.
+
+### Operação
+- **O merge não basta.** O `silver_comtrade_flows` é incremental e só reprocessa os anos com
+  ingestão nova, e nenhum dos anos afetados (2004–2018) tem. A correção chega à produção com um
+  build de produção com `full_refresh=true`, precedido de `backup-gold`, como na v1.99.0; o
+  cabeçalho do modelo já pedia isso para toda mudança na lógica de deduplicação. Até lá, a produção
+  segue sem os 287 pares.
+- O `full_refresh=true` reconstrói do zero todos os modelos incrementais. O
+  `serving_quality_history` tem `full_refresh=false` e não é apagado.
+
+---
+
 ## [1.108.67] - 2026-12-21
 
 **A nota de preço apoiado em parte do valor passa a ser uma só, e Parceiros comerciais deixa de
