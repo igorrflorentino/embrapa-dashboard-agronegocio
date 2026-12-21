@@ -522,15 +522,18 @@ def _products(df: pd.DataFrame | None) -> list[dict]:
             "unit": r.unit,
             "family": _fam(r.family),
         }
-        # measure_kind (stock | flow) rides along ONLY for the livestock survey (the
-        # gateway selects it just for PPM). It lets the UI separate the herd (stock,
-        # value-less) from animal-product flows (eggs/milk) that share 'contagem'.
-        # A TABELA SIDRA — só nos bancos multi-tabela (o gateway a seleciona para eles).
-        # Sem ela a tela não distingue dois produtos que dividem o nome, e o Donut de
-        # "Participação por produto" mostrava duas fatias rotuladas "Madeira em tora".
+        # The SIDRA table, the third part of the produto's identity (banco, tabela, código).
+        # Every banco's list carries it (a constant in the single-table ones: 5457, ncm, hs),
+        # and the list has one entry per produto, so a code in two tables is two entries.
+        # Without it the screen cannot tell apart two produtos that share a name: the
+        # "Participação por produto" donut showed two slices labelled "Madeira em tora". A
+        # row with no value leaves the key out rather than sending an empty one.
         st = getattr(r, "tabela", None)
         if isinstance(st, str) and st:
             row["tabela"] = st
+        # measure_kind (stock | flow) rides along ONLY for the livestock survey (the
+        # gateway selects it just for PPM). It lets the UI separate the herd (stock,
+        # value-less) from animal-product flows (eggs/milk) that share 'contagem'.
         mk = getattr(r, "measure_kind", None)
         if isinstance(mk, str) and mk:
             row["measure_kind"] = mk
@@ -554,14 +557,23 @@ _QTY_TRACK = {"massa": ("mass", 1e3), "volume": ("vol", 1e6), "contagem": ("coun
 
 
 def _product_families(products: pd.DataFrame | None) -> dict[str, str]:
-    """``{code: family}`` as ``products`` lists them (Gold's pt id), for :func:`_product_ts`."""
+    """``{code: family}`` as ``products`` lists them (Gold's pt id), for :func:`_product_ts`.
+
+    ``products`` has one entry per produto, (code, tabela), while the series it serves is
+    keyed by the code alone (``sql.product_timeseries``). A code listed under two tables with
+    two different families has no single family, so it is left out, and each point of its
+    series keeps the family the SQL ranked for its own year over the rows that series read
+    (under a table filter, that table's rows). Taking either entry would put the other
+    table's series on the wrong quantity track, and its quantities would read as absent. No
+    code is in two tables today (measured on prod 2026-12-21), so every code keeps its family.
+    """
     if _empty(products) or "family" not in products.columns:
         return {}
-    return {
-        str(r.code): r.family
-        for r in products.itertuples()
-        if isinstance(r.family, str) and r.family
-    }
+    by_code: dict[str, set[str]] = {}
+    for r in products.itertuples():
+        if isinstance(r.family, str) and r.family:
+            by_code.setdefault(str(r.code), set()).add(r.family)
+    return {code: next(iter(fams)) for code, fams in by_code.items() if len(fams) == 1}
 
 
 def _product_ts(df: pd.DataFrame | None, products: pd.DataFrame | None = None) -> dict:
@@ -1497,19 +1509,20 @@ def serialize_products_by_uf(
         {
             "code": str(r.product_code),
             "name": r.product_name,
-            # A TABELA SIDRA da linha — o terceiro componente da identidade de um
-            # produto, (banco, tabela, código). NÃO é decoração: madeira, lenha e carvão
-            # existem nas DUAS tabelas do PEVS com o mesmo nome, então uma tela que rotule
-            # as linhas pelo nome funde duas linhas legítimas — o gráfico "O que <lugar>
-            # produz" desenhava uma barra só e dois rótulos sobrepostos. `None` nos bancos
-            # de tabela única, o que mantém a chave presente e o contrato estável em vez de
-            # aparecer e sumir por banco.
+            # The row's SIDRA table, the third part of a produto's identity
+            # (banco, tabela, código), in every banco: both readers group by it, so a code in
+            # two tables is two rows. It is NOT decoration: madeira, lenha and carvão exist in
+            # BOTH tables of PEVS under one name, and a screen that labels the rows by name
+            # merges two legitimate rows ("O que <lugar> produz" drew one bar with two labels
+            # on top of each other). COMEX's rows carry its constant `ncm` since v1.108.69;
+            # until then they had `None`, the one banco whose reader did not ask for the column.
             "tabela": getattr(r, "tabela", None),
-            # 'stock' (rebanho, contado em cabeças) | 'flow' — só a PPM tem a coluna; `None`
-            # nos demais bancos, pelo mesmo motivo da `tabela` acima. Um rebanho chega com
-            # `value: None` POR NATUREZA (estoque não tem valor de produção), e um fluxo pode
-            # chegar com `value: None` porque a convenção não alcança a janela. São duas
-            # ausências com motivos diferentes, e a tela precisa dizer o motivo certo.
+            # 'stock' (a herd, counted in heads) | 'flow'. Only PPM has the column; `None` in
+            # the other bancos, and the key is always present, so the contract has one shape.
+            # A herd arrives with `value: None` BY NATURE (a stock has no production value),
+            # and a flow can arrive with `value: None` because the convention does not reach
+            # the window: two absences with different reasons, and the screen must give the
+            # right one.
             "measure_kind": _str_or_none(getattr(r, "measure_kind", None)),
             # Idem: valor deflacionado preserva a ausência (ver serialize_product_uf).
             # Medido no mesmo teste: "O que o Pará produz" trazia os 10 produtos com

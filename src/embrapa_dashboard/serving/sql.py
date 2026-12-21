@@ -868,7 +868,6 @@ def products_by_municipio(
     value_column: str = "val_real_ipca_brl",
     visibility_predicate: str = "",
     tabela: str | None = None,
-    include_tabela: bool = False,
     price_base: bool = False,
     has_measure_kind: bool = False,
 ) -> tuple[str, list]:
@@ -884,13 +883,8 @@ def products_by_municipio(
     so this only ever scans the selected cities. Quantities stay split by ``family`` —
     they are only summable WITHIN a family.
 
-    ``include_tabela`` faz a TABELA viajar junto com cada linha. Ela é constante
-    por ``product_code`` (um código pertence a uma tabela SIDRA só), então o ``any_value``
-    é exato, não uma escolha arbitrária. Serve a quem EXIBE: madeira, lenha e carvão
-    existem nas duas metades com o MESMO nome, e uma tela que rotule as linhas pelo nome
-    funde as duas — foi o que aconteceu no gráfico "O que <lugar> produz", que desenhava
-    uma barra só e dois rótulos sobrepostos. Fora do PEVS a coluna não existe (COMEX não
-    tem metades), daí o sinalizador em vez de sempre selecionar.
+    One row per produto, grouped by the code AND the table, as in :func:`products_by_uf`
+    (see there for why). The three Gold tables this reads all carry ``tabela``.
 
     ``has_measure_kind`` (PPM only, see :func:`products_by_uf`) carries the stock|flow
     discriminator on each row and makes the value flow-only.
@@ -909,14 +903,13 @@ def products_by_municipio(
     _tabela(conditions, params, tabela)
     if visibility_predicate:
         conditions.append(visibility_predicate)
-    tabela_select = "any_value(tabela) as tabela," if include_tabela else ""
     kind_select = "any_value(measure_kind) as measure_kind," if has_measure_kind else ""
     base = _price_base_select(value_column, price_base)
     sql = f"""
         select
             {code_column}                                        as product_code,
+            tabela,
             any_value({name_column})                             as product_name,
-            {tabela_select}
             {kind_select}
             {_value_sum(value_column, has_measure_kind)}         as total_value,
             sum(case when family = 'massa'    then qty_base end) as q_mass,
@@ -924,7 +917,7 @@ def products_by_municipio(
             sum(case when family = 'contagem' then qty_base end) as q_count{base}
         from `{table}`
         {_where(conditions)}
-        group by {code_column}
+        group by {code_column}, tabela
         order by total_value desc
     """
     return sql, params
@@ -1022,7 +1015,6 @@ def products_by_uf(
     value_column: str = "val_yearfx_usd",
     flow: str | None = None,
     tabela: str | None = None,
-    include_tabela: bool = False,
     price_base: bool = False,
     has_measure_kind: bool = False,
 ) -> tuple[str, list]:
@@ -1037,21 +1029,25 @@ def products_by_uf(
     family-split ``q_mass`` (t) / ``q_vol`` (m³) so the view can rank by Capital,
     Volume(massa) or Volume(volume) — quantities only ever sum WITHIN a family.
 
+    One row per produto, the trio (banco, tabela, código): the rows are grouped by the code
+    AND the table, and the table travels with each row. Every mart has the column since
+    v1.47.0 (a constant in the single-table bancos: ``5457``, ``ncm``), so the select is the
+    same for every banco. The table is what tells apart two produtos with the same NAME:
+    madeira, lenha and carvão exist in both tables of PEVS under one name, and a screen that
+    labels its rows by name merges them ("O que <lugar> produz" drew one bar with two labels
+    on top of each other). Until v1.108.69 the rows were grouped by the code alone, with the
+    table lifted by ``any_value`` behind an ``include_tabela`` flag, off by default on the
+    stated grounds that COMEX had no such column. It had one, and the flag only kept COMEX's
+    rows from carrying their constant; a code in both tables of a banco (none is, measured on
+    prod 2026-12-21) would have been one row summing both halves under either half's table.
+
     ``has_measure_kind`` is for the one mart that carries the stock|flow discriminator
     (``serving_ppm_annual``). Each row then says which it is, because a herd (stock, a
     headcount) has no value BY NATURE, and a screen that ranks by value must tell that
     apart from a flow whose value the chosen convention does not reach — both arrive as
     a null value. The value sum is flow-only (:func:`_value_sum`), as in the other PPM
     readers. ``any_value`` is exact: the discriminator derives from the SIDRA table, which
-    is constant per code.
-
-    ``include_tabela`` faz a TABELA viajar junto com cada linha. Ela é constante
-    por ``product_code`` (um código pertence a uma tabela SIDRA só), então o ``any_value``
-    é exato, não uma escolha arbitrária. Serve a quem EXIBE: madeira, lenha e carvão
-    existem nas duas metades com o MESMO nome, e uma tela que rotule as linhas pelo nome
-    funde as duas — foi o que aconteceu no gráfico "O que <lugar> produz", que desenhava
-    uma barra só e dois rótulos sobrepostos. Fora do PEVS a coluna não existe (COMEX não
-    tem metades), daí o sinalizador em vez de sempre selecionar.
+    the rows are grouped by.
     """
     code_column = _validate_column(code_column, ALLOWED_PRODUCT_COLUMNS, "product column")
     name_column = _validate_column(name_column, ALLOWED_PRODUCT_COLUMNS, "product column")
@@ -1069,14 +1065,13 @@ def products_by_uf(
     # number under a right label. Left off on 2026-08-29 when the axis was introduced — the
     # aggregate path honoured it and this one silently did not.
     _tabela(conditions, params, tabela)
-    tabela_select = "any_value(tabela) as tabela," if include_tabela else ""
     kind_select = "any_value(measure_kind) as measure_kind," if has_measure_kind else ""
     base = _price_base_select(value_column, price_base)
     sql = f"""
         select
             {code_column}                                      as product_code,
+            tabela,
             any_value({name_column})                           as product_name,
-            {tabela_select}
             {kind_select}
             {_value_sum(value_column, has_measure_kind)}       as total_value,
             sum(case when family = 'massa'  then qty_base end) as q_mass,
@@ -1084,7 +1079,7 @@ def products_by_uf(
             sum(case when family = 'contagem' then qty_base end) as q_count{base}
         from `{table}`
         {_where(conditions)}
-        group by {code_column}
+        group by {code_column}, tabela
         order by total_value desc
     """
     return sql, params
@@ -2065,12 +2060,12 @@ def products(
     code_column: str,
     name_column: str,
     with_measure_kind: bool = False,
-    with_tabela: bool = False,
 ) -> tuple[str, list]:
-    """Distinct product list ``(code, name, unit, unit_native, family)`` (backs `products`).
+    """Distinct product list ``(code, tabela, name, unit, unit_native, family)`` (backs
+    `products`): one entry per produto, the trio (banco, tabela, código).
 
     ``family``, ``unit`` (the family's base unit) and ``unit_native`` describe ONE unit
-    of the code, picked as one struct by :data:`_FAMILY_RANK` and then the most common
+    of the produto, picked as one struct by :data:`_FAMILY_RANK` and then the most common
     (base_unit, unit_native) pair inside the family. They always come from the same
     group of rows, and the order is total, so the same mart gives the same answer on
     every read. Rows in another unit keep their value in the per-product series and
@@ -2086,35 +2081,41 @@ def products(
     the same number under any filter. Cost, by dry run: the ``source_rows`` column, +0.08 to
     +1.02 MB on the first four marts and +20.4 MB (+5.8%) on serving_comtrade_annual.
 
-    ``name``, ``measure_kind`` and ``tabela`` stay ``any_value``: each is constant per
-    code in all five marts (measured on prod 2026-11-23: 0 codes with more than one of
-    any of them), so any row gives the same answer.
+    The rows are grouped by the code AND the table at every level, so a code in both tables
+    of a banco is two entries, each with its own unit. None is today (measured on prod
+    2026-12-21: PEVS has 7 codes in 289 and 3 in 291, PPM 8 in 3939 and 6 in 74, and no code is
+    in both). Every mart has ``tabela`` since v1.47.0, a constant in the single-table bancos
+    (``5457``, ``ncm``, ``hs``), so the select is the same for all five. The table is what
+    tells apart two produtos with the same NAME: madeira, lenha and carvão exist in both
+    tables of PEVS under one name, and without it the "Participação por produto" donut and
+    the product comparison showed two identical entries. Until v1.108.69 the list was grouped
+    by the code alone, with the table lifted by ``any_value`` behind a ``with_tabela`` flag
+    whose stated reason (a single-table mart has no such column) no longer held: a code in
+    both tables would have been ONE entry under either half's table, and the origin filter
+    (``productsInOrigin``) would have left it out of the other half.
+
+    ``name`` and ``measure_kind`` stay ``any_value``: each is constant per produto in all five
+    marts (measured on prod 2026-11-23: 0 codes with more than one of either), so any row
+    gives the same answer.
 
     ``with_measure_kind`` adds ``measure_kind`` (stock | flow) — the livestock
     discriminator that ONLY ``serving_ppm_annual`` carries. The seam sets it for PPM
     so the herd (stock, value-less) can be told apart from animal-product flows (eggs,
     milk) that share the ``contagem`` family. Other marts have no such column, so the
     flag defaults False and the SELECT stays schema-compatible with them.
-
-    ``with_tabela`` adds the SIDRA table id — the third component of a produto's
-    identity ``(banco, tabela, código)``, carried only by the marts of multi-table bancos.
-    Quem exibe precisa dela: madeira, lenha e carvão existem nas DUAS tabelas do PEVS com o
-    MESMO nome, então uma tela que rotule as linhas pelo nome mostra duas entradas
-    idênticas — foi o que restou no Donut "Participação por produto" e no comparativo entre
-    produtos depois que os rankings por UF/município já haviam sido corrigidos. É constante
-    por código (um código pertence a uma tabela só), então o ``any_value`` é exato.
     """
     code_column = _validate_column(code_column, ALLOWED_PRODUCT_COLUMNS, "product column")
     name_column = _validate_column(name_column, ALLOWED_PRODUCT_COLUMNS, "product column")
-    extras = [c for c, on in (("measure_kind", with_measure_kind), ("tabela", with_tabela)) if on]
-    # Constant per code (see the docstring): carried up through the two grouped levels with
-    # any_value, then selected as they are.
+    extras = ["measure_kind"] if with_measure_kind else []
+    # Constant per produto (see the docstring): carried up through the two grouped levels
+    # with any_value, then selected as it is.
     per_unit = "".join(f",\n                        any_value({c}) as {c}" for c in extras)
     per_code = "".join(f",\n                any_value({c}) as {c}" for c in extras)
     selected = "".join(f",\n            {c}" for c in extras)
     sql = f"""
         select
             code,
+            tabela,
             name,
             unit_pick.base_unit   as unit,
             unit_pick.unit_native as unit_native,
@@ -2122,6 +2123,7 @@ def products(
         from (
             select
                 code,
+                tabela,
                 any_value(name) as name,
                 array_agg(
                     struct(family, base_unit, unit_native)
@@ -2131,22 +2133,23 @@ def products(
             from (
                 select
                     *,
-                    sum(unit_rows) over (partition by code, family) as family_rows
+                    sum(unit_rows) over (partition by code, tabela, family) as family_rows
                 from (
                     select
                         {code_column}            as code,
+                        tabela,
                         family,
                         base_unit,
                         unit_native,
                         sum(source_rows)         as unit_rows,
                         any_value({name_column}) as name{per_unit}
                     from `{table}`
-                    group by {code_column}, family, base_unit, unit_native
+                    group by {code_column}, tabela, family, base_unit, unit_native
                 )
             )
-            group by code
+            group by code, tabela
         )
-        order by code
+        order by code, tabela
     """
     return sql, []
 
