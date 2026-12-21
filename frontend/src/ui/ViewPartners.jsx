@@ -16,6 +16,9 @@
 // nota abaixo nomeá-los — o nicho REAL continua subindo: a Estônia, com 3.604 t a
 // US$ 2,20/kg, é o topo agora.
 
+// window.PartialSupportNote — names the partners whose price rests on part of their trade.
+import './PartialSupportNote.jsx';
+
 const _PARTNER_METRICS = [
   { id: 'value',  label: 'Capital',     field: 'value',  additive: true },
   { id: 'weight', label: 'Volume',      field: 'weight', additive: true },
@@ -174,23 +177,25 @@ function ViewPartners({ summary, conventions, database }) {
           (o MDIC lhe dá código de país próprio), e um país não é parceiro de si mesmo.
           Media <strong>US$ 3,50/kg</strong> e ocupava a segunda posição em preço médio.
         </p>
-        {/* Recolhe acima de 10 nomes, pelo mesmo átomo da nota do piso logo abaixo.
-            Medido em produção: no agrupamento madeira esta nota alcança 19 dos 30
-            parceiros exibidos, e enumerá-los inline ocupava cinco linhas — a conclusão
-            enterrada sob a própria lista. A nota irmã já resolvia isso na MESMA tela; foi
-            escrever uma segunda sem propagar a regra. */}
-        <window.CollapsingNameList
-          titulo="Preço apoiado em parte do comércio"
-          itens={parcial.map((p) => `${p.name} (${window.fmtPct(p.pricedShare)})`)}
+        {/* Collapses above 10 names, through the same atom as the floor note just below.
+            Measured in production: in the madeira agrupamento this note reaches 19 of the 30
+            partners shown, and listing them inline took five lines, the conclusion buried
+            under its own list. The rule and the item format are every price screen's
+            (window.PartialSupportNote); this screen alone printed the share with fmtPct, whose
+            single decimal reads a share below 0,05% as "0,0%". */}
+        <window.PartialSupportNote
+          parteDe="do comércio"
+          itens={parcial.map((p) => window.partialSupportItem(p.name, p.pricedShare))}
           substantivo="parceiros"
-          regra={
+          quantidade="peso"
+          base="do comércio de cada um"
+          contexto={
             <>
-              O país declarante registrou essas transações <em>sem</em> quantidade, e um preço
-              só pode ser calculado onde valor e peso existem juntos — a porcentagem é
-              quanto do comércio de cada um sustenta o número exibido. O restante entra no
-              ranking de Capital, onde o valor é o próprio dado.
+              No comércio desses parceiros, o país declarante registrou parte das
+              transações <em>sem</em> quantidade.
             </>
-          } />
+          }
+          depois="O restante entra no ranking de Capital, onde o valor é o próprio dado." />
         <window.MaterialityFloorNote
           dropped={data.belowFloor}
           valueKey="weight" labelKey="name"

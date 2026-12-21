@@ -7,6 +7,83 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.67] - 2026-12-21
+
+**A nota de preço apoiado em parte do valor passa a ser uma só, e Parceiros comerciais deixa de
+escrever "0,0%" ao lado de um preço.** Um preço divide o valor pela quantidade só nas linhas em que
+as duas existem (e o rendimento, a produção pela área). Quando essas linhas somam menos de 90% da
+base, seis perspectivas nomeiam os anos, os parceiros ou as UFs, cada um com a sua porcentagem, e
+explicam o que ela é. Essa explicação estava escrita em sete lugares. Em seis deles a frase era a
+mesma, e mudava só o que cabe a cada tela: a medida, o que falta e de que é a porcentagem.
+Parceiros comerciais tinha redação própria e formatava a porcentagem com o `fmtPct`, de uma casa
+decimal, que escreve "0,0%" para uma parcela abaixo de 0,05%: um preço apoiado em quase nada
+aparecia como apoiado em nada. As outras cinco perspectivas já usavam o `fmtPctSig`, criado na
+v1.108.10 exatamente para isso. Agora o título, a frase e o formato da porcentagem ficam num
+componente só, e uma varredura reprova a frase escrita fora dele. Fecha a pendência das Notas da
+v1.108.36.
+
+### Alterado
+- **`PartialSupportNote.jsx` (novo):** escreve o título ("Preço apoiado em parte do valor",
+  "Rendimento apoiado em parte da produção", ou outra base, como "do comércio"), a frase da regra e
+  o formato de cada nome da lista (`window.partialSupportItem`, pelo `fmtPctSig`). A tela passa só
+  o que só ela sabe: onde está a parte sem as duas metades, de que é a porcentagem e, se houver,
+  uma frase de fecho. A lista continua sendo a `CollapsingNameList`, que recolhe acima de 10 nomes.
+- **As notas das seis perspectivas passam a usar o componente:** Cruzamento entre fontes, Valor
+  agregado, Parceiros comerciais, Perfil do produto, Preço: porteira vs. FOB e Produtividade, que
+  tem três (os anos, e as UFs no mapa e no ranking). Nas outras cinco perspectivas o texto fica
+  igual, letra por letra.
+- **Parceiros comerciais**, a única mudança que o pesquisador vê:
+  - abaixo de 0,1%, a porcentagem ganha as casas que o primeiro dígito significativo pede: uma
+    parcela de 0,04% aparece como "0,04%", onde saía "0,0%", e uma de 0,07% como "0,07%", onde
+    saía "0,1%". De 0,1% para cima, nada muda;
+  - a frase segue a das outras perspectivas. Antes: "O país declarante registrou essas transações
+    *sem* quantidade, e um preço só pode ser calculado onde valor e peso existem juntos — a
+    porcentagem é quanto do comércio de cada um sustenta o número exibido." Agora: "No comércio
+    desses parceiros, o país declarante registrou parte das transações *sem* quantidade. Um preço
+    só pode ser calculado onde valor e peso existem juntos, e a porcentagem é quanto do comércio de
+    cada um sustenta o preço exibido." "Essas transações" lia como se todo o comércio do parceiro
+    estivesse sem quantidade, e a porcentagem ao lado do nome diz que é só parte. A frase de fecho
+    ("O restante entra no ranking de Capital, onde o valor é o próprio dado.") continua.
+
+### Testes
+- **`PartialSupportNote.test.jsx` (novo), 9 testes:**
+  - o componente: título e frase inteiros de um preço, de um preço sobre o peso líquido (com outra
+    base no título e uma frase de fecho) e de um rendimento (no feminino, "juntas"); nada desenhado
+    sem nome a dar; a lista recolhida acima de 10 nomes, com a contagem e a regra à vista;
+  - o formato: 0,04% sai "0,04%", e o mesmo valor pelo `fmtPct` sai "0,0%";
+  - a varredura: lê como texto todo arquivo de `src/ui` que não é teste, com os espaços colapsados
+    para achar uma frase quebrada entre linhas do JSX, e reprova a frase da regra fora do
+    componente e uma parcela de cobertura (`pricedShare`, `yieldShare`) formatada com o `fmtPct`.
+- **`ViewPartners.cov.test.jsx`, 1 teste novo**, com o `fmtPct` real (o do arquivo arredonda para
+  porcentagens inteiras): a nota de Parceiros comerciais inteira, com um parceiro em 0,04% e o
+  *sem* em itálico.
+- Contraprovas:
+  - com as seis perspectivas do `main`, os dois testes da varredura falham, porque a regra aparece
+    em seis arquivos além do componente e a parcela pelo `fmtPct` em `ViewPartners.jsx`; os outros
+    7 passam;
+  - com o `ViewPartners.jsx` do `main`, o teste novo de Parceiros comerciais falha, com
+    "Guam (0,0%)" e a frase antiga no texto recebido; os outros 21 testes do arquivo passam.
+
+### Validação
+- **O texto das outras notas não muda.** Uma sonda descartável desenhou cada nota duas vezes, com o
+  JSX do `main` copiado letra por letra e com o componente nos argumentos da tela, e comparou o
+  texto. Saiu igual nas seis frases das outras cinco perspectivas, e diferente só em Parceiros
+  comerciais, de propósito.
+- **Os 10 arquivos de teste que carregam as seis perspectivas:** os 381 testes do `main` passam,
+  cada um com o mesmo resultado, e os 10 novos também.
+- **Suíte inteira do painel:** 128 arquivos, 3.334 testes passando (os 3.324 do `main` mais os 10
+  novos).
+- ESLint sem achados; build ok.
+
+### Notas
+- A varredura do `fmtPct` reconhece a parcela pelo nome. Uma parcela guardada com outro nome
+  (`parcela`, por exemplo) e formatada pelo `fmtPct` passa por ela.
+- Não foi medido se algum parceiro chega, em produção, a uma parcela abaixo de 0,1%. O comentário
+  do `fmtPctSig` registra um caso medido em outra perspectiva: o código SH 440310, em 2022, com
+  0,03% do valor sustentando o preço (todos os declarantes, medido em 23/11).
+
+---
+
 ## [1.108.63] - 2026-12-21
 
 Reúne num PR só os dois PRs de grupo que o Dependabot abriu em 19 e 20/12, o #669 (painel, 3

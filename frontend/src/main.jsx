@@ -22,6 +22,7 @@ import './ui/chipFmt.js';
 import './ui/scopeChips.js';
 import './ui/RecorteNote.jsx';
 import './ui/CollapsingNameList.jsx';
+import './ui/PartialSupportNote.jsx'; // window.PartialSupportNote — the price / yield coverage note
 import './ui/MaterialityFloorNote.jsx';
 import './ui/CountUnitNotes.jsx';
 import './ui/MonetaryNotes.jsx';

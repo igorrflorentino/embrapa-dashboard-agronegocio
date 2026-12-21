@@ -13,7 +13,7 @@
 // main.jsx loads both earlier, so in the app this is a no-op, and a test that mounts the view
 // alone runs the real coverage rule (window.pricedShareLow) instead of an undefined global.
 import './seriesUtils.js';
-import './CollapsingNameList.jsx';
+import './PartialSupportNote.jsx';
 
 const { useState: useCaState, useEffect: useCaEffect } = React;
 
@@ -180,17 +180,12 @@ function ViewValueAdded() {
             action={<span className="caption">{data.premium ? 'prêmio ×' + caNum(data.premium, 1) : '—'}</span>} />
           <window.MultiLineChart series={priceSeries} valueKey="v" label="US$/kg nominais" height={260} trend
             xLabelAlias={xLabelAlias} />
-          <window.CollapsingNameList
-            titulo="Preço apoiado em parte do valor"
+          <window.PartialSupportNote
             itens={precoParcial}
             substantivo="anos"
-            regra={
-              <>
-                Nesses anos, parte do valor exportado no nível está em embarques sem peso líquido. Um
-                preço só pode ser calculado onde valor e peso existem juntos, e a porcentagem é quanto
-                do valor do nível no ano sustenta o preço exibido.
-              </>
-            } />
+            quantidade="peso"
+            base="do valor do nível no ano"
+            contexto="Nesses anos, parte do valor exportado no nível está em embarques sem peso líquido." />
           <p className="caption" style={{ padding: '8px 4px 0' }}>
             O prêmio de processamento é o quociente entre o preço do nível <strong>mais processado</strong> e o do
             <strong> menos processado</strong> presentes — agregar valor é vender o quilo mais caro.

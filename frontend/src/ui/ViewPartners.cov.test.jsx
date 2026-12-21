@@ -20,6 +20,8 @@ import './MonetaryNotes.jsx';
 // partnerData captures the metric it was asked for so we can prove the toggle
 // drives a server-side recompute (a new partnerData call per metric).
 let partnerDataCalls;
+// The real fmtPct (data.js, loaded by vitest.setup.js), before stubGlobals swaps in a rounding one.
+const REAL_FMT_PCT = window.fmtPct;
 
 function stubGlobals(byMetric) {
   window.React = React;
@@ -162,6 +164,29 @@ describe('ViewPartners — preço apoiado em parte do comércio', () => {
     // E nenhum nome se perde: recolher não é truncar.
     expect(det.textContent.match(/País \d+ /g)).toHaveLength(19);
     expect(container.textContent).not.toMatch(/e mais \d+/);
+  });
+
+  it('states the rule every price screen states, and a tiny share keeps a digit', () => {
+    // The real fmtPct: the harness stub rounds to whole percentages. With it, the share below
+    // 0,05% that Parceiros printed through fmtPct read "0,0%", a price standing on nothing.
+    stubGlobals({ ...BY_METRIC, price: { ...BY_METRIC.price, partners: [
+      ...BY_METRIC.price.partners, { name: 'Guam', price: 1.25, pricedShare: 0.0004 },
+    ] } });
+    window.fmtPct = REAL_FMT_PCT;
+    const { container } = render(
+      <ViewPartners summary={{}} conventions={{}} database="un_comtrade" />
+    );
+    fireEvent.click([...container.querySelectorAll('.seg-opt')].find(
+      (b) => b.textContent === 'Preço médio'));
+    const nota = [...container.querySelectorAll('p.caption')].find(
+      (e) => e.textContent.startsWith('Preço apoiado em parte do comércio'));
+    expect(nota.textContent).toBe(
+      'Preço apoiado em parte do comércio: Japão (54,7%), Guam (0,04%). No comércio desses '
+      + 'parceiros, o país declarante registrou parte das transações sem quantidade. Um preço só '
+      + 'pode ser calculado onde valor e peso existem juntos, e a porcentagem é quanto do comércio '
+      + 'de cada um sustenta o preço exibido. O restante entra no ranking de Capital, onde o valor '
+      + 'é o próprio dado.');
+    expect(nota.querySelector('em').textContent).toBe('sem');
   });
 
   it('a nota só existe no ranking de PREÇO', () => {

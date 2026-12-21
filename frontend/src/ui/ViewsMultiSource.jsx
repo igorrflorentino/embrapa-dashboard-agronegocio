@@ -7,6 +7,9 @@
 
 const { useState: useMSState } = React;
 
+// window.PartialSupportNote — names the years whose price rests on part of the value.
+import './PartialSupportNote.jsx';
+
 // Shared commodity selector (single-select; null = whole basket).
 // Options come from the CROSSWALK catalog (/api/catalog) — each chip's `code` is
 // the agrupamento_id SLUG the cross/* endpoints expect, NOT a PEVS product code.
@@ -901,16 +904,14 @@ function ViewPriceSpread() {
           ))}
         </div>
         <window.NominalSeriesNote />
-        <window.CollapsingNameList
-          titulo="Preço apoiado em parte do valor"
+        <window.PartialSupportNote
           itens={precoParcial}
           substantivo="anos"
-          regra={
+          base="do valor do ano"
+          contexto={
             <>
               Nesses anos, parte do valor está em registros sem quantidade: no porto, embarques
-              sem peso líquido; na porteira, produção sem quantidade em massa. Um preço só pode ser
-              calculado onde valor e quantidade existem juntos, e a porcentagem é quanto do valor
-              do ano sustenta o preço exibido.
+              sem peso líquido; na porteira, produção sem quantidade em massa.
             </>
           } />
         <window.MaterialityFloorNote

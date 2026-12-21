@@ -11,10 +11,10 @@
 
 // window.recorteNaoSeAplica — imported for real, so the view's tests load it on their own.
 import './RecorteNote.jsx';
-// window.CollapsingNameList, for the same reason: the coverage note below is the half of the
+// window.PartialSupportNote, for the same reason: the coverage note below is the half of the
 // yield's pairing that says who stands on part of the production, and a stub would keep the
 // test green with the screen silent.
-import './CollapsingNameList.jsx';
+import './PartialSupportNote.jsx';
 
 const { useState: useProdState } = React;
 
@@ -119,15 +119,17 @@ function ViewProductivity({ summary, conventions, database }) {
   // measured on prod 2026-12-04), so no note shows. Only a yield on screen is named: a UF out
   // of the map's colour (the area floor) shows none.
   const apoioBaixo = (d) => !!d && d.yieldKgHa != null && window.pricedShareLow(d.yieldShare);
-  const comApoio = (nome) => (d) => `${nome(d)} (${window.fmtPctSig(d.yieldShare)})`;
+  const comApoio = (nome) => (d) => window.partialSupportItem(nome(d), d.yieldShare);
   const anosParciais = series.filter(apoioBaixo).map(comApoio((d) => d.y));
   const ufsParciais = (lista) => lista.filter(apoioBaixo).map(comApoio((u) => u.name));
-  const regraUF = (
-    <>
-      Nessas UFs, parte da produção do ano está em registros sem área colhida. O rendimento só
-      pode ser calculado onde produção e área existem juntas, e a porcentagem é quanto da
-      produção da UF sustenta o rendimento exibido.
-    </>
+  // The map and the ranking name their UFs with one note: the share is of the UF's production.
+  const notaUF = (lista) => (
+    <window.PartialSupportNote
+      medida="rendimento"
+      itens={ufsParciais(lista)}
+      substantivo="UFs"
+      base="da produção da UF"
+      contexto="Nessas UFs, parte da produção do ano está em registros sem área colhida." />
   );
 
   return (
@@ -225,18 +227,13 @@ function ViewProductivity({ summary, conventions, database }) {
               data={series.map(d => ({ y: d.y, v: window.roundPresent(d.yieldKgHa) }))}
               label={yUnit} valueKey="v" color="var(--viz-6)" height={230} />
           )}
-          <window.CollapsingNameList
-            titulo="Rendimento apoiado em parte da produção"
+          <window.PartialSupportNote
+            medida="rendimento"
             itens={anosParciais}
             substantivo="anos"
-            regra={
-              <>
-                Nesses anos, parte da produção está em registros sem área colhida. O rendimento só
-                pode ser calculado onde produção e área existem juntas, e a porcentagem é quanto da
-                produção do ano sustenta o rendimento exibido. A produção e a área somam o ano
-                inteiro.
-              </>
-            } />
+            base="da produção do ano"
+            contexto="Nesses anos, parte da produção está em registros sem área colhida."
+            depois="A produção e a área somam o ano inteiro." />
         </div>
         <div className="card">
           <window.SectionHeader
@@ -270,9 +267,7 @@ function ViewProductivity({ summary, conventions, database }) {
             base="da área colhida do recorte"
             porque="base pequena demais para o rendimento médio representar a UF"
             segue="Seguem no mapa em cinza, sem cor de intensidade." />
-          <window.CollapsingNameList
-            titulo="Rendimento apoiado em parte da produção"
-            itens={ufsParciais(mapData)} substantivo="UFs" regra={regraUF} />
+          {notaUF(mapData)}
         </div>
         <div className="card">
           <window.SectionHeader
@@ -296,9 +291,7 @@ function ViewProductivity({ summary, conventions, database }) {
             base="da área colhida do recorte"
             porque="base pequena demais para o rendimento médio representar a UF"
             segue="Seguem no mapa em cinza, sem cor de intensidade." />
-          <window.CollapsingNameList
-            titulo="Rendimento apoiado em parte da produção"
-            itens={ufsParciais(byUFTop)} substantivo="UFs" regra={regraUF} />
+          {notaUF(byUFTop)}
         </div>
       </div>
     </>

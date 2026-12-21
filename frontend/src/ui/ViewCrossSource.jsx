@@ -10,6 +10,10 @@
 // native-extraction half only (SIDRA 289); until v1.106.0 it silently summed the
 // planted half too, and in 2024 that sum read 7.3× the extraction value. Silviculture is
 // `silv_value`.
+
+// window.PartialSupportNote — names the years whose price rests on part of the value.
+import './PartialSupportNote.jsx';
+
 window.DEFAULT_CROSS_STATE = {
   series: [
     { b: 'ibge_pevs', m: 'prod_value' },
@@ -574,20 +578,14 @@ function ViewCrossSource({ value, onChange }) {
             gap={it.valueGap} correcao={conv.correction} preco={it.family === 'ratio'} />
         ))}
         {/* The price stands on the shipments with both measures; a year where they hold too
-            little of the value says so, by name, with the wording of the other price screens. */}
+            little of the value says so, by name, with the rule every price screen states. */}
         {items.filter((it) => it.precoParcial.length).map((it) => (
-          <window.CollapsingNameList
+          <window.PartialSupportNote
             key={it.key}
-            titulo="Preço apoiado em parte do valor"
-            itens={it.precoParcial.map((p) => `${p.y} (${window.fmtPctSig(p.pricedShare)})`)}
+            itens={it.precoParcial.map((p) => window.partialSupportItem(p.y, p.pricedShare))}
             substantivo="anos"
-            regra={
-              <>
-                Nesses anos, parte do valor exportado está em embarques sem peso líquido. Um
-                preço só pode ser calculado onde valor e quantidade existem juntos, e a
-                porcentagem é quanto do valor do ano sustenta o preço exibido.
-              </>
-            } />
+            base="do valor do ano"
+            contexto="Nesses anos, parte do valor exportado está em embarques sem peso líquido." />
         ))}
         </>
         )}
