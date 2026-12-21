@@ -2073,7 +2073,10 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
       ``hidden_code_predicate`` macro and in its Python mirror ``sql.visibility_clause``;
     - since v1.108.65 so do the panel's cross-source readers: the catalog and its gate, the
       production of the export coefficient, the farm-gate side of the price spread, the
-      family index and the industrialization levels.
+      family index and the industrialization levels;
+    - since v1.108.68 so does every serving mart's catalog join: ``serving_ppm_annual`` used
+      to join the agrupamento back to the facts by code alone, lending a code registered in
+      one table to the other half.
 
     What still identifies a produto by (banco, code), and would go wrong in silence:
 
@@ -2082,16 +2085,12 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
        the stated assumption that a code belongs to one table: a shared code would be ONE
        product in the picker, with either half's table on it, summing both halves unless the
        screen is filtered to one table.
-    2. ``serving_ppm_annual`` resolves the agrupamento on the trio but joins it back to the
-       facts by code alone: a PPM code registered in one table would lend its agrupamento to
-       the other half (registered in both, ``assert_catalog_join_cannot_fan_out`` fails the
-       build).
-    3. The per-code writers, the industrialization level and the lifecycle event, take the
+    2. The per-code writers, the industrialization level and the lifecycle event, take the
        table from the catalog by (banco, code) (``curation.tabela_do_produto``), and with two
        entries they would write to either one.
-    4. Orphan detection joins Gold by (banco, code), and ``purge-orphan`` prints a DELETE by
+    3. Orphan detection joins Gold by (banco, code), and ``purge-orphan`` prints a DELETE by
        code that would take both halves (the plan warns; the tool never runs it).
-    5. With ``catalog_authoritative_ingestion`` on, the resolver filters by table: a half not
+    4. With ``catalog_authoritative_ingestion`` on, the resolver filters by table: a half not
        registered in the catalog would silently stop being fetched.
 
     FAILS (ok=False): the condition is never benign. A missing table or permission degrades
@@ -2124,10 +2123,9 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
                 "code(s) present in BOTH tables of a banco — "
                 + "; ".join(achados)
                 + ". The per-banco product readers would merge the two halves into one "
-                "product, serving_ppm_annual joins the agrupamento by code alone, the per-code "
-                "writers (industrialization level, lifecycle) would pick either catalog entry, "
-                "and purge-orphan would delete both halves. See this check's docstring "
-                "before registering the code.",
+                "product, the per-code writers (industrialization level, lifecycle) would "
+                "pick either catalog entry, and purge-orphan would delete both halves. See "
+                "this check's docstring before registering the code.",
             )
         return CheckResult(
             "Shared code across SIDRA tables",
