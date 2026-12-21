@@ -7,6 +7,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.66] - 2026-12-21
+
+**A conferência do registro de filtros deixa de acusar uma deriva que não existe.** O registro de
+filtros do painel (`filtersSchema.js`) confere as próprias dimensões contra as capacidades que
+`views.js` declara (`window.CAPABILITIES`), uma vez por carga, e avisa no console quando uma não
+bate. Sem `views.js` carregado, a conferência lia o registro ausente como vazio
+(`window.CAPABILITIES || {}`): toda dimensão com `requires` virava uma capacidade desconhecida, e
+o console recebia um aviso de deriva de 24 linhas, nenhuma verdadeira. No painel isso não
+acontece, porque o `main.jsx` importa `views.js` antes. Nos testes, sim: 12 arquivos carregam o
+registro sem `views.js` e imprimiam o aviso a cada execução da suíte, ao lado dos avisos que
+importam. Um aviso falso que se repete ensina a ignorar o verdadeiro.
+
+Agora a conferência espera. Sem o registro de capacidades, ela não confere nada e não se dá por
+feita, e uma chamada posterior, com o registro carregado, confere. Ausente não é vazio, a mesma
+regra que o painel segue para os números.
+
+### Corrigido
+- **`auditFilterSchemaCoverage` (`filtersSchema.js`):** sem `window.CAPABILITIES`, retorna sem
+  avisar e sem fechar a trava de uma conferência por carga (`__filterSchemaAudited`). Com o
+  registro, a conferência é a de antes. No painel, que importa `views.js` antes do registro, o
+  caminho novo nunca é tomado.
+- **O comentário da conferência prometia três checagens, e o código faz duas.** A terceira, um
+  banco que oferece (`provides`) uma capacidade filtrável sem uma dimensão para ela, está no
+  comentário desde a primeira versão da conferência (v1.2.0, #143) e nunca foi escrita. O
+  comentário agora descreve as duas que existem e registra a que falta.
+- **Dois comentários de teste** (`dataFilters.cov.test.js` e `ViewValueVolume.cov.test.jsx`)
+  justificavam a importação de `views.js` pelo aviso falso, que deixou de existir. Agora dizem que
+  seguem a ordem do `main.jsx`.
+
+### Testes
+- **`filtersSchema.cov.test.js`, dois testes novos:**
+  - sem o registro, a chamada não avisa e deixa a trava aberta; com o registro de volta, a mesma
+    chamada confere e acusa a capacidade desconhecida do teste, o que prova que a primeira pulou a
+    conferência, e não que passou nela;
+  - o arquivo carregado sozinho, como nos 12 testes, não imprime nada e deixa a conferência para
+    depois.
+- Contraprova: com o `filtersSchema.js` do `main`, os dois falham, cada um com o aviso chamado uma
+  vez, e os outros 21 testes dos dois arquivos da conferência passam.
+
+### Validação
+- **Os 16 arquivos afetados:** os 12 que imprimiam o aviso, os dois arquivos de teste da
+  conferência e os dois que já importavam `views.js`.
+  - No `main`: 12 avisos, um por arquivo, cada um com 24 linhas, 288 no total, e 970 testes
+    passando.
+  - Com a correção: nenhum aviso, e os mesmos 970 testes, com o mesmo resultado, mais os 2 novos.
+- **Suíte inteira do painel:** 127 arquivos, 3.326 testes passando (os 3.324 do `main` mais os 2
+  novos) e nenhum aviso de deriva. Os outros dois avisos da suíte (`[chart] Plotly render failed`
+  e `[csv] nothing to export`) vêm de testes que exercitam esses caminhos de propósito.
+- ESLint sem achados; build ok.
+
+### Notas
+- A conferência só escreve no console e nunca bloqueia nada.
+- A primeira ideia era importar `views.js` nos 12 arquivos, como dois testes já faziam. Corrigir a
+  conferência resolve os 12 de uma vez e evita o 13º, sem mudar o ambiente desses testes.
+
+### Fora deste PR (relatados)
+- **Comentários em português no código**, contra a regra de idioma do `CLAUDE.md` (o que só a
+  equipe lê vai em inglês). Uma busca por marcas fortes do português (`ção`, `não`, `é`,
+  `também`…), só nas linhas de comentário, acha:
+  - no painel, 153 arquivos e 1.915 linhas;
+  - no servidor (`src/embrapa_dashboard`), 18 arquivos e 175 linhas;
+  - nos testes de Python, 30 arquivos e 221 linhas.
+
+  A busca é aproximada nos dois sentidos: pega comentário em inglês que cita um texto da tela e
+  perde comentário em português sem essas marcas. Quatro dos 12 testes desta correção comentam em
+  português a importação do registro: três em bloco e um na própria linha.
+- **A terceira checagem da conferência**, que o comentário descrevia: escrevê-la pede decidir
+  antes quais capacidades contam como filtráveis.
+
+---
+
 ## [1.108.63] - 2026-12-21
 
 Reúne num PR só os dois PRs de grupo que o Dependabot abriu em 19 e 20/12, o #669 (painel, 3

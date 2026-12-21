@@ -16,8 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 // The REAL registries, in main.jsx's order. filtersSchema.js carries the tables' registry and
 // `labelProductRows`: the stack's layers are labelled as the Visão geral's slices are, and a
-// missing helper has to throw. views.js comes first because filtersSchema.js audits its dims
-// against views.js' CAPABILITIES on `load`, and without them it warns of a drift that is not there.
+// missing helper has to throw. views.js comes first, as in main.jsx.
 import './views.js';
 import './filtersSchema.js';
 
