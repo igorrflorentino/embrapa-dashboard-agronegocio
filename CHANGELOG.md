@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.87] - 2026-12-22
+
+**Os comentários em português dos workflows, do Makefile e dos scripts passam ao inglês.** A
+regra do projeto (CLAUDE.md, *Code Style → Language*) manda escrever em inglês o que só a equipe
+lê, e comentário está na lista. Este é o primeiro de seis PRs, um por área, que traduzem os
+comentários em português que restavam: o levantamento no `main` (`49a7a93`), com o analisador de
+cada linguagem, achou 4.605 linhas em 296 arquivos. Nesta área eram 181 linhas em 56 arquivos,
+mas só 7 arquivos tinham português de fato. Nos outros 49 o comentário já é inglês e só cita
+nomes do domínio, como município, extração e Telêmaco Borba: 40 arquivos do dbt (modelos,
+testes, macros, o `dbt_project.yml` e o `_seeds.yml`), dois workflows, os cinco scripts de
+implantação e agendamento da ingestão e os dois que atualizam a malha municipal do IBGE. Muda só
+comentário; nada chega ao painel (sem tag, pela política de release).
+
+### Documentação
+- `.github/workflows/dbt-build-prod.yml`: o comentário, no nível do YAML, que explica por que o
+  build agendado roda duas vezes por semana.
+- `.github/workflows/release.yml`: os comentários de shell de dois passos, o que resolve a versão
+  e confere a tag e o que escreve o resumo da execução.
+- `Makefile`: o comentário da receita `lint`.
+- Quatro scripts de manutenção da curadoria: `migrate_catalog_key_add_table.py`,
+  `register_missing_agrupamentos.py`, `reorganize_madeira_agrupamento.py` e
+  `stamp_pevs_sidra_tabela.py`.
+- Fica em português, de propósito: as linhas 83–84 do `geo-mesh-check.yml`. Parecem comentário,
+  mas são o texto da issue que o workflow abre.
+
+### Validação
+- O código não mudou: sem os comentários, cada arquivo é a mesma sequência de símbolos que no
+  `main`, e a árvore sintática dos quatro scripts é idêntica. Nos dois blocos `run:` do
+  `release.yml` só mudaram linhas de comentário, e nenhum dos dois tem heredoc, onde um `#` seria
+  dado.
+- O merge não roda o build de produção do dbt. O push dispara o `dbt-build-prod.yml`, mas a
+  impressão digital do build não muda: o workflow entra nela já interpretado (`yaml.safe_load`),
+  e a parte dele mede o mesmo nas duas árvores (`3a9be04d…`, pela função do próprio
+  `scripts/dbt_build_fingerprint.py`). Desde o último build bem-sucedido (`3ce157db`) não
+  mudaram nem o dbt nem as versões do dbt-core e do dbt-bigquery, então o workflow pula o build.
+- Os fatos ficaram: números com a pontuação original, versões, referências a PR, URLs, trechos
+  entre crases e nomes de código são os mesmos em cada arquivo.
+- pytest: 3.159 aprovados e 32 pulados, o mesmo resultado e a mesma lista de pulos do `main`,
+  numa árvore com os três PRs de Python juntos. `ruff check` e `ruff format --check` limpos.
+
+---
+
 ## [1.108.86] - 2026-12-22
 
 **O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda
