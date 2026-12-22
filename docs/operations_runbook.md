@@ -736,7 +736,7 @@ WHERE EXISTS (
 
 **What `doctor` shows.** `Billing enabled ✗ BILLING DISABLED on <project>` (key `billing`, since v1.108.74). The check lists one Cloud Scheduler job, a free read-only call to an API that requires billing. It turns red only when the refusal carries the reason `BILLING_DISABLED`. A 403 with any other reason means the identity lacks the role, so the row says `skipped:` instead.
 
-**It only sees what a manual run sees.** No workflow or Job calls `embrapa doctor`: the ingestion Job runs `embrapa ingest`, and the prod build runs `embrapa mark-orphans`. So the check reports an outage at the next time someone runs `doctor`, never on its own. Every other `doctor` warning has the same limit: the Gold backup threshold is 14 days, and the snapshot of 2026-11-18 had reached 33 days when `doctor` ran on 2026-12-21.
+**It only sees what a run sees.** Until v1.108.81 no workflow or Job called `embrapa doctor`: the ingestion Job runs `embrapa ingest`, and the prod build runs `embrapa mark-orphans`. So the check reported an outage the next time someone ran `doctor`, never on its own, and every other `doctor` warning had the same limit: the Gold backup threshold is 14 days, and the snapshot of 2026-11-18 had reached 33 days when `doctor` ran on 2026-12-21. Since v1.108.81, `.github/workflows/doctor-weekly.yml` runs it every Monday, but only once its read-only identity exists, which is still pending (§ [Weekly doctor](#weekly-doctor--githubworkflowsdoctor-weeklyyml)). Even then, weekly would not have caught this outage: it started on a Saturday evening and ended on Sunday night.
 
 **Why there is a check: the one outage so far went unnoticed.** Billing went off between 20:05 and 20:25Z on 2026-12-19 and was found back on at 22:10Z on 2026-12-20. What each part of the project did meanwhile:
 - **BigQuery fell back to *sandbox mode*, and reads kept answering:** a 10 MiB query returned its row mid-outage. So every `doctor` check that reads Gold would have stayed green, and the panel stayed up.
@@ -758,6 +758,62 @@ WHERE EXISTS (
    - a CI job: `gh run rerun <run-id> --failed`;
    - an ingestion execution that never started: usually nothing, because the next scheduled run is delta and covers the missed days (BCB rewinds the whole year, and weekends have no PTAX). Start the Job by hand only if a source must catch up before its next trigger;
    - a dbt build that ran in the window: its table writes are jobs like the 32 CI ones that failed, so dispatch it again with `gh workflow run dbt-build-prod.yml --ref main`.
+
+## Weekly doctor — `.github/workflows/doctor-weekly.yml`
+
+**Inert until its identity exists.** The workflow (v1.108.81) runs `embrapa doctor` against production every Monday at 12:37 UTC, and on demand with `gh workflow run doctor-weekly.yml --ref main`. It authenticates as `sa-doctor-ci`, a read-only service account that does not exist yet: its commands await approval in [`iam_setup.md`](iam_setup.md#sa-doctor-ci--not-yet-applied). Until the repository variable `GCP_DOCTOR_SERVICE_ACCOUNT` is set, each run prints the notice *Weekly doctor skipped* and ends green without running the doctor.
+
+**Why Monday 12:37 UTC.**
+- It comes after the weekly ingestion (`embrapa-ingest-all-weekly`, 05:00 America/Sao_Paulo = 08:00 UTC; on 2026-12-21 it ran 08:01–08:05 UTC), so the heartbeat check reads this week's run.
+- It is off the hour, because GitHub's documentation names the start of every hour as the load peak that delays scheduled runs and can drop them.
+- A scheduled run starts late, never early: the reconcile reminder, due at 12:00 UTC, started 6h18, 5h49 and 22h33 late from 2026-10 to 2026-12.
+
+**The issue: one at a time, titled "🩺 Weekly doctor: checks failing in production" and assigned to the repository owner.**
+- A run opens it when the doctor did not exit 0: a ✗ row, a doctor that crashed before its table, or an earlier step that failed, such as the install or the authentication. A broken identity must not go quiet.
+- While it is open, each failing run rewrites its body with the failing rows, whole, and adds a comment naming the run.
+- The first run in which the doctor exits 0 closes it, with a comment.
+- Warnings never open it and never keep it open. A ✓ row carrying ⚠ is the doctor saying "look", not "broken". Every run's summary lists the rows marked ⚠ and carries the whole report, so read the summary, not only the issue. Some advisories carry no ⚠ and show only in the whole report: an orphan left unmarked, a cataloged produto with no Gold rows, a catalog that drifted from the defaults, a missing Bronze table or mart.
+- A run cancelled by hand changes nothing. A failing scheduled run is also red, and GitHub notifies the user who last changed its cron line.
+
+The verdict is the doctor's exit code, never a reading of its table. The table is parsed only to quote the failing rows (`scripts/doctor_weekly_report.py`).
+
+**What it still does not catch.**
+- **Anything that starts and ends between two Mondays.** It would not have seen the 2026-12-19/20 billing outage (§ [Billing disabled](#billing-disabled)), which ran from Saturday evening to Sunday night.
+- **The prod Job's environment.** The runner has no `.env`, so the configuration checks prove `config.py`'s defaults, not what `deploy/ingestion/deploy.sh` put on the Job.
+- **A quiet repository.** GitHub disables the scheduled workflows of a public repository after 60 days without activity, and this one would stop with them.
+
+**Each check on the runner.** Measured on 2026-12-22: the eight configuration checks pass with no `.env` and only `GCP_PROJECT_ID` and `BQ_LOCATION` set. The rest is read from the code and has not been seen from a runner, because the identity does not exist yet. Every check that queries BigQuery also needs `roles/bigquery.jobUser`, granted once on the project.
+
+| Check (key) | Needs on the runner | Expected |
+|---|---|---|
+| `.env parsed` (`env`) | `GCP_PROJECT_ID`, which the workflow sets | ✓, on `config.py`'s defaults |
+| `pinned-end-years`, `inflation-codes`, `currency-codes`, `foreign-inflation-codes`, `pam-variable-codes`, `ibge-variable-codes`, `silvicultura-variable-codes` | nothing: they read the settings | ✓, on the defaults |
+| `ADC credentials` (`adc`) | the credentials the auth step writes | ✓ |
+| `Billing enabled` (`billing`) | `roles/cloudscheduler.viewer` | ✓; `skipped:` without the role; ✗ only on `BILLING_DISABLED` |
+| `BigQuery reachable` (`bq`) | `roles/bigquery.jobUser` | ✓; ✗ without it |
+| `GCS bucket` (`gcs`) | `roles/storage.objectViewer` on the bucket | ✓; ✗ without it |
+| `ibge`, `silvicultura`, `pam`, `ppm` | `servicodados.ibge.gov.br` | ✓ expected; the same host answers `geo-mesh-check.yml` on runners |
+| `bcb` | `api.bcb.gov.br` | ✓ expected; not yet seen from a runner |
+| `Foreign inflation reachable` (`foreign-inflation`) | `api.bls.gov`, keyless, and `data-api.ecb.europa.eu` | ✓, usually with ⚠: the keyless BLS endpoint ignores the requested years. ✗ if the runner's IP has used up BLS's keyless quota of 25 requests a day, which every caller on that IP shares; not yet seen |
+| `comex` | `balanca.mdic.gov.br` | ✓ expected; not yet seen from a runner |
+| `COMTRADE reachable` (`comtrade`) | `comtradeapi.un.org` | ✓ with ⚠: `COMTRADE_API_KEY` unset |
+| `Bronze tables` (`bronze`) | `roles/bigquery.metadataViewer` on the 7 `bronze_*` datasets | ✓, naming any missing table; ✗ without the grant, including on a new Bronze dataset |
+| `Serving marts` (`serving`) | `roles/bigquery.dataViewer` on `serving` and `gold` | ✓, naming any missing mart, with ⚠ on an empty one; ✗ without the grant |
+| `quality-drift` | `dataViewer` on `serving` | ✓, with ⚠ on a drift |
+| `BigQuery spend (30 days)` (`bq-spend`) | `bigquery.jobs.listAll`, deliberately not granted | `skipped:` (§ [BigQuery spend](#bigquery-spend--embrapa-doctor--bq-spend)) |
+| `catalog-parity` | `dataViewer` on `research_inputs` | ✓ always. It compares the catalog with `config.py`'s defaults, so a `DRIFT` here is not the prod Job's |
+| `curation-backup`, `history-backup` | `objectViewer` on the bucket | ✓; ✗ when the newest sealed snapshot lacks `research_inputs` or the history tables |
+| `Gold backup freshness` (`backup`) | `objectViewer` on the bucket | ✓; ⚠ past 14 days; ✗ with no snapshot, or without the grant |
+| `curation-integrity` | `dataViewer` on `research_inputs`, and the `webapi` extra the workflow installs | ✓; ✗ on a dangling agrupamento or an off-scale level |
+| `shared-code` | `dataViewer` on `gold` | ✓; ✗ on a code in both tables of a banco |
+| `orphans`, `catalog-arrival` | `dataViewer` on `research_inputs` and `gold` | ✓ always. The detail says when there is something to do, without ⚠ |
+| `source-freshness` | `dataViewer` on `gold` (the `gold_source_metadata` view) | ✓, with ⚠ on a lagging source |
+| `heartbeat` | `dataViewer` on `research_inputs` | ✓, with ⚠ on a missed run |
+
+**Reading the first run.**
+- Five checks turn red, not `skipped:`, when a grant is missing: `bq`, `gcs`, `bronze`, `serving` and `backup`.
+- `Catalog↔env product codes` reads any error as an empty catalog. If it says `vazio→.env` for every banco, the identity cannot read `research_inputs`.
+- Every other check that reads BigQuery or the bucket says `skipped:` without its grant (§ [Um ✓ verde do `doctor` que diz `skipped:`](#um--verde-do-doctor-que-diz-skipped--leia-com-atenção)).
 
 ## BigQuery spend — `embrapa doctor` § `bq-spend`
 

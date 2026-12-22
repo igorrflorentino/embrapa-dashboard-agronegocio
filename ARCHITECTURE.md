@@ -282,6 +282,7 @@ embrapa-dashboard-commodities/
 │   ├── ci.yml                        # PR gate: lint + pytest + dbt parse + Vitest + SQLFluff
 │   ├── dbt-build-prod.yml            # Prod build: push to main + Mon/Thu schedule + manual
 │   ├── dbt-source-freshness.yml      # Daily Bronze staleness check
+│   ├── doctor-weekly.yml             # Weekly `embrapa doctor` on prod (inert until its SA exists)
 │   ├── gitleaks.yml                  # Server-side secret scanning on every push/PR
 │   ├── reconcile-reminder.yml        # Monthly issue: nudge an operator-run reconcile
 │   └── release.yml                   # GitHub Release notes from the CHANGELOG on v* tags
@@ -648,6 +649,7 @@ A push to `main` that touches `dbt/**`, `config.py` or the workflow file itself 
 ### Other workflows
 
 - `dbt-source-freshness.yml` — daily Bronze staleness check against the dbt freshness thresholds.
+- `doctor-weekly.yml` — `embrapa doctor` against production every Monday, as the read-only `sa-doctor-ci`; keeps one issue open while a check fails. Inert until that identity exists ([docs/operations_runbook.md](docs/operations_runbook.md) § Weekly doctor).
 - `gitleaks.yml` — server-side secret scanning on every push/PR (full history).
 - `release.yml` — on a `v*` tag, builds a versioned image to Artifact Registry; deploy without rebuild via `WEBAPI_SKIP_BUILD=1 WEBAPI_TAG=vX deploy/webapi/deploy.sh`.
 - `reconcile-reminder.yml` — monthly reminder issue; reconcile is operator-triggered, not a scheduled run.

@@ -42,6 +42,7 @@ dedicated identity **per purpose**. There is one SA per workflow rather than a s
 | `sa-release-ci` | `release.yml` | push the release image |
 | `sa-ingest-deploy-ci` | `ingestion-job-deploy.yml` | push + update the ingestion **Job** |
 | `sa-webapi-deploy-ci` | `webapi-deploy.yml` | push + update the webapi **Service** image |
+| `sa-doctor-ci` — **NOT YET APPLIED** | `doctor-weekly.yml` | read production to run `embrapa doctor` weekly ([below](#sa-doctor-ci--not-yet-applied)) |
 
 > ✅ **`sa-dashboard-smoke-ci` — retired 2026-08-20, GCP half completed 2026-09-07.**
 > It belonged to the smoke test removed along with the Dash UI, and no workflow had
@@ -74,7 +75,9 @@ dedicated identity **per purpose**. There is one SA per workflow rather than a s
 
 **The exact `gcloud` commands for each live in the header comment of the workflow that
 uses it** — deliberately, so the grant and the thing it enables never drift apart. This
-table is the index; the workflow header is the source of truth.
+table is the index; the workflow header is the source of truth. The one exception is
+`sa-doctor-ci`, whose commands are [below](#sa-doctor-ci--not-yet-applied) while they await
+approval; its workflow's header points here.
 
 Two recurring gotchas, both already documented in those headers:
 
@@ -84,6 +87,92 @@ Two recurring gotchas, both already documented in those headers:
 - A fresh `workloadIdentityUser` binding takes **~2 minutes to propagate**. A workflow run
   started immediately fails with a 403 on `iam.serviceAccounts.getAccessToken`; just re-run
   it — no config change is needed.
+
+### `sa-doctor-ci` — NOT YET APPLIED
+
+**Status: pending the maintainer's approval.** Proposed in v1.108.81 together with
+`.github/workflows/doctor-weekly.yml`. None of the commands below has been run, and the
+service account does not exist. Until the `GCP_DOCTOR_SERVICE_ACCOUNT` variable is set, the
+workflow's gate job prints a notice and the doctor does not run. Unlike the four identities
+above, the commands live here rather than in the workflow header, so that the pending state
+shows where IAM is reviewed. Once they are applied, write the date here.
+
+**What it is for:** the whole of `embrapa doctor`, against production, once a week. It only
+reads. No role below writes anything, and none reaches a secret.
+
+| Role | Granted on | Why: the doctor checks that need it |
+|---|---|---|
+| `roles/bigquery.jobUser` | the project | Runs query jobs, for every check that reads `gold`, `serving` or `research_inputs`. Also covers `projects.getServiceAccount`, which `bq` (BigQuery reachable) calls and which needs `bigquery.jobs.create`. It grants no data. |
+| `roles/bigquery.dataViewer` | datasets `gold`, `serving`, `research_inputs` | Reads rows. `gold`: the Gold scans of catalog-arrival, orphans and shared-code, and the `gold_source_metadata` view of source-freshness (it reads only `gold` tables). `serving`: `serving_quality_history` (quality-drift) and the marts' metadata (serving). `research_inputs`: the catalog, agrupamento, level and lifecycle logs (catalog-parity, curation-integrity, orphans, catalog-arrival) and `ingestion_heartbeat` (heartbeat). |
+| `roles/bigquery.metadataViewer` | the 7 `bronze_*` datasets | `tables.get` on each Bronze table, for the bronze check: schema and row count, no rows. A new Bronze dataset needs this grant too, or that check turns red. |
+| `roles/storage.objectViewer` | bucket `gs://embrapa-dashboard-commodities-datalake` | Lists and reads objects: gcs, and the three backup checks (backup, curation-backup, history-backup), which read the `_SUCCESS` manifests under `backups/`. |
+| `roles/cloudscheduler.viewer` | the project, the lowest level this role takes | Lists Cloud Scheduler jobs, the live call of the billing check. Without it that check says `skipped:`, in green, and billing is the check this workflow exists for. |
+| `roles/iam.workloadIdentityUser` | the service account itself | Lets a GitHub Actions run of this repository act as it, through WIF, as for the four identities above. |
+
+Without the BigQuery and bucket grants, five checks turn red rather than `skipped:`: bq, gcs,
+bronze, serving and backup catch any error as a failure.
+
+**Deliberately NOT granted:**
+- **`bigquery.jobs.listAll`** (`roles/bigquery.resourceViewer`). The `bq-spend` check needs
+  it to read `INFORMATION_SCHEMA.JOBS_BY_PROJECT`, and without it the check says `skipped:`.
+  That view holds the SQL text and the principal of every job, and the check prints the
+  principals' names. In this public repository, the run log and the issue are public too.
+  The spend check only ever warns; run it by hand.
+- **Any Secret Manager role.** Without `BLS_API_KEY`, the foreign-inflation check probes the
+  keyless BLS endpoint. Without `COMTRADE_API_KEY`, the COMTRADE check warns. Neither is
+  worth putting a key within reach of every workflow in the repository.
+- **Any write role.**
+
+**Who can act as it:** any workflow run of this repository, like the four identities above,
+because the binding is on `attribute.repository`. That includes reading `research_inputs`,
+whose author columns and editor allowlists hold the curators' e-mail addresses. The doctor
+never selects them, but the identity could.
+
+```bash
+PROJECT_ID=embrapa-dashboard-commodities
+SA="sa-doctor-ci@${PROJECT_ID}.iam.gserviceaccount.com"
+
+gcloud iam service-accounts create sa-doctor-ci \
+  --project="${PROJECT_ID}" \
+  --display-name="GitHub CI — weekly embrapa doctor (read-only)"
+
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${SA}" --role="roles/bigquery.jobUser" --condition=None
+
+gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+  --member="serviceAccount:${SA}" --role="roles/cloudscheduler.viewer" --condition=None
+
+gcloud storage buckets add-iam-policy-binding "gs://${PROJECT_ID}-datalake" \
+  --member="serviceAccount:${SA}" --role="roles/storage.objectViewer"
+
+# Dataset-level grants are BigQuery statements, not gcloud commands. GRANT takes any
+# predefined role, including metadataViewer, which has no legacy READER/WRITER/OWNER form.
+# Every dataset here is in us-central1.
+for DS in gold serving research_inputs; do
+  bq query --project_id="${PROJECT_ID}" --location=us-central1 --nouse_legacy_sql \
+    "GRANT \`roles/bigquery.dataViewer\` ON SCHEMA \`${PROJECT_ID}\`.${DS} TO \"serviceAccount:${SA}\""
+done
+for DS in bronze_ibge bronze_pam bronze_ppm bronze_bcb bronze_foreign bronze_comex bronze_comtrade; do
+  bq query --project_id="${PROJECT_ID}" --location=us-central1 --nouse_legacy_sql \
+    "GRANT \`roles/bigquery.metadataViewer\` ON SCHEMA \`${PROJECT_ID}\`.${DS} TO \"serviceAccount:${SA}\""
+done
+
+PROJECT_NUMBER=$(gcloud projects describe "${PROJECT_ID}" --format='value(projectNumber)')
+gcloud iam service-accounts add-iam-policy-binding "${SA}" --project="${PROJECT_ID}" \
+  --role="roles/iam.workloadIdentityUser" \
+  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/igorrflorentino/embrapa-dashboard-agronegocio"
+
+gh variable set GCP_DOCTOR_SERVICE_ACCOUNT --body "${SA}"
+```
+
+**Then prove it,** about two minutes later, once the binding has propagated:
+`gh workflow run doctor-weekly.yml --ref main`. What each check should say there is in
+[`operations_runbook.md`](operations_runbook.md) § Weekly doctor. In short: every row ✓,
+`BigQuery spend` says `skipped:`, and `COMTRADE reachable` warns that the key is unset. The
+source checks have not yet been seen from a GitHub runner. Only the IBGE host has: the same
+`servicodados.ibge.gov.br` answers `geo-mesh-check.yml`.
+
+**Once applied, a repository rename touches six places, not five** (Step 7 below).
 
 ---
 
@@ -724,7 +813,9 @@ command in this block would have created one.
 
 - The four bindings, one member each, all on this repository's name: `sa-dbt-build-ci`,
   `sa-release-ci`, `sa-ingest-deploy-ci` and `sa-webapi-deploy-ci`. No other service
-  account holds a `workloadIdentityUser` binding.
+  account holds a `workloadIdentityUser` binding. A fifth, `sa-doctor-ci`, is proposed but
+  NOT YET APPLIED ([above](#sa-doctor-ci--not-yet-applied)). Once it is, a rename touches
+  six places.
 - The provider's attribute condition.
 - No WIF principal is granted directly anywhere else: not on the project, the two Artifact
   Registry repositories, the Cloud Run service or Job, or the datalake bucket.
