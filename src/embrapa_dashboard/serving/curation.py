@@ -444,7 +444,7 @@ _BANCOS_MULTI_TABELA = ("ppm", "pevs")
 
 
 def _tabelas_validas_por_banco(cfg: Settings) -> dict[str, set[str]]:
-    """As tabelas SIDRA que cada banco multi-tabela aceita."""
+    """The SIDRA tables each multi-table banco accepts."""
     return {
         "ppm": {cfg.ppm_herd_table_id, cfg.ppm_animal_table_id},
         "pevs": {cfg.ibge_table_id, cfg.silvicultura_table_id},
