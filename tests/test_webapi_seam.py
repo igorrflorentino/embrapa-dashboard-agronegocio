@@ -362,7 +362,8 @@ def test_snapshot_comex_names_the_months_the_convention_cannot_value(monkeypatch
     assert out["value_gap_rows"] == "meses"
     assert pedidos == {"value_column": "val_real_ipca_brl"}
 
-    # O US$ declarado nunca falta; e sem a coluna no mart mensal não há o que perguntar.
+    # The declared US$ is never missing; and without the column in the monthly mart there is nothing
+    # to ask.
     pedidos.clear()
     usd = seam.snapshot("mdic_comex", {"currency": "USD", "correction": "Nominal"})
     assert usd["value_gap_rows"] is None
@@ -388,7 +389,7 @@ def test_snapshot_ibge_names_the_years_the_convention_cannot_value(monkeypatch):
     assert out["value_gap_rows"] == "anos"
     assert pedidos == [("ibge_pevs", {"value_column": "val_real_ipca_brl"})]
 
-    # O R$ sem correção é a moeda em que o IBGE declara — nunca falta, não há o que perguntar.
+    # R$ without correction is the currency IBGE declares in — never missing, nothing to ask.
     pedidos.clear()
     assert (
         seam.snapshot("ibge_pevs", {"currency": "BRL", "correction": "Nominal"})["value_gap_rows"]
@@ -423,10 +424,10 @@ def test_snapshot_asks_the_other_corrections_only_when_there_is_a_gap(monkeypatc
     }
     assert pedidos == ["val_real_ipca_brl", "val_real_igpm_brl", "val_real_igpdi_brl"]
 
-    # Sem lacuna, nenhuma pergunta a mais.
+    # With no gap, no further question.
     sem_lacuna = lacuna.assign(rows_without_value=0, rows_with_value=9)
     assert seam._value_gap_alternatives("ibge_pevs", "val_real_ipca_brl", sem_lacuna) == {}
-    # O nominal (o euro antes de 1999, que índice nenhum preenche) e o COMEX ficam de fora.
+    # The nominal one (the euro before 1999, which no index fills) and COMEX stay out.
     assert seam._value_gap_alternatives("ibge_pevs", "val_yearfx_eur", lacuna) == {}
     assert seam._value_gap_alternatives("mdic_comex", "val_real_ipca_brl", lacuna) == {}
     assert seam._value_gap_alternatives("ibge_pevs", "val_real_ipca_brl", None) == {}
@@ -1331,8 +1332,8 @@ def test_export_coefficient_sem_ncm_recusa_com_motivo(monkeypatch):
     )
     out = seam.export_coefficient("cafe")
     assert out["incompatible"] is True
-    # O MOTIVO, não só a recusa: 'familia' diria que a razão é dimensionalmente
-    # impossível, o que seria falso — massa ÷ massa está certo, o que falta é o dado.
+    # The REASON, not just the refusal: 'familia' would say the ratio is dimensionally
+    # impossible, which would be false — mass ÷ mass is fine, what is missing is the data.
     assert out["incompatibleReason"] == "sem-ncm"
 
 
@@ -1367,13 +1368,13 @@ def test_trade_mirror_parceiros_ausentes_alem_do_teto_de_cobertura(monkeypatch):
     por_ano = {d["y"]: d for d in out["series"]}
     assert por_ano[2024]["partners"] == pytest.approx(63.7)
     assert por_ano[2025]["partners"] is None, "o ano incompleto foi desenhado como queda"
-    # As DUAS fontes completas seguem intactas no mesmo ano — o teto vale só para a
-    # linha que depende de terceiros.
+    # The two COMPLETE sources stay intact in the same year — the cap applies only to the
+    # row that depends on third parties.
     assert por_ano[2025]["mdic"] == pytest.approx(63.2)
     assert por_ano[2025]["comtrade"] == pytest.approx(63.2)
 
 
-# ── valor agregado: o nível predominante precisa de um total ───────────────────
+# ── valor agregado: the predominant level needs a total ────────────────────────
 
 
 def test_value_added_predominant_recusa_sem_valor_total():
@@ -1389,17 +1390,17 @@ def test_value_added_predominant_recusa_sem_valor_total():
     zerado = {"levels": {"bruto": {"v": 0.0}, "processado": {"v": 0.0}}, "totalV": 0.0}
     assert sae._value_added_predominant(zerado) is None
 
-    # E o caminho normal segue dando a fração de verdade.
+    # And the normal path still gives the real fraction.
     normal = {"levels": {"bruto": {"v": 30.0}, "processado": {"v": 70.0}}, "totalV": 100.0}
     out = sae._value_added_predominant(normal)
     assert out["level"] == "processado"
     assert out["shareV"] == pytest.approx(70.0)
 
-    # Sem nível algum, também não há predominante.
+    # With no level at all, there is no predominant one either.
     assert sae._value_added_predominant({"levels": {}, "totalV": 0.0}) is None
 
 
-# ── market share: a fatia mundial só compara produtos PAREADOS ─────────────────
+# ── market share: the world share only compares PAIRED produtos ────────────────
 
 
 def test_market_share_sem_filtro_usa_so_os_agrupamentos_pareados(monkeypatch):
@@ -1431,13 +1432,13 @@ def test_market_share_sem_filtro_usa_so_os_agrupamentos_pareados(monkeypatch):
     monkeypatch.setattr(_cross(), "_market_share_series", fake_series)
     monkeypatch.setattr(_cross(), "_market_share_latest", lambda *a: None)
     seam.market_share(None)
-    # O NCM só-COMEX fica de fora do numerador; e nenhum dos lados vai vazio, que
-    # significaria "sem filtro" e devolveria os totais do banco inteiro.
+    # The COMEX-only NCM stays out of the numerator; and neither side goes empty, which
+    # would mean "no filter" and return the totals of the whole banco.
     assert vistos == {"comex": ("1201",), "comtrade": ("120100",)}
     assert "20079921" not in vistos["comex"], "o agrupamento sem lado HS entrou no numerador"
 
 
-# ── price spread: o lado da PORTEIRA também precisa de códigos ─────────────────
+# ── price spread: the PORTEIRA side also needs codes ───────────────────────────
 
 
 def test_price_spread_sem_codigos_de_producao_recusa_em_vez_de_ler_o_banco_inteiro(
@@ -1524,7 +1525,7 @@ def test_price_spread_le_a_PAM_quando_o_agrupamento_e_de_lavoura(monkeypatch):
     ]
 
 
-# ── export coefficient: o denominador soma as DUAS pesquisas de produção ───────
+# ── export coefficient: the denominator sums the TWO production surveys ────────
 
 _UF_NOMES = {
     "AC": ("Acre", "N"),
@@ -1769,7 +1770,7 @@ def test_export_coefficient_agrupamento_sem_lado_pam_nao_consulta_a_pam(monkeypa
 
     out = _seam().export_coefficient("x")
     assert [c for c in chamadas if c[0] == "ibge_pam"] == [], "a PAM foi consultada — como?"
-    # 1e6 kg = 1,0 mil t sobre 10,0 mil t → 10%, idêntico ao comportamento anterior.
+    # 1e6 kg = 1,0 mil t over 10,0 mil t → 10%, identical to the previous behaviour.
     assert out["timeseries"] == [{"y": 2000, "v": pytest.approx(10.0)}]
 
 
@@ -1790,8 +1791,8 @@ def test_export_coef_by_uf_devolve_as_duas_metades_que_somam_o_total(monkeypatch
     assert ce["productionExtractive"] == pytest.approx(0.043)  # 43 t -> mil t
     assert ce["productionCrop"] == pytest.approx(409.055)
     assert ce["production"] == pytest.approx(ce["productionExtractive"] + ce["productionCrop"])
-    # E o coeficiente sai da SOMA: 200 mil t / 409,098 mil t ≈ 48,9%, não os
-    # 1.408.727,8% que a PEVS sozinha produzia no Ceará.
+    # And the coefficient comes out of the SUM: 200 mil t / 409,098 mil t ≈ 48,9%, not the
+    # 1.408.727,8% that the PEVS alone produced in Ceará.
     assert ce["coefPct"] == pytest.approx(100 * 200.0 / 409.098, rel=1e-6)
     assert ce["coefPct"] < 100.0
     assert ce["missing"] == []
@@ -4802,8 +4803,8 @@ def test_export_coefficient_narrows_BOTH_sides_of_the_ratio(monkeypatch):
 
 def test_trade_mirror_happy_path_discrepancy(monkeypatch):
     seam = _seam()
-    # O teto de cobertura consulta o Gold (e portanto get_settings): sem este patch
-    # o teste passa na máquina do dev, que tem .env, e reprova no CI, que não tem.
+    # The coverage cap queries the Gold (and therefore get_settings): without this patch
+    # the test passes on the dev's machine, which has a .env, and fails in CI, which does not.
     monkeypatch.setattr(_cross(), "_world_latest_complete_year", lambda: None)
     monkeypatch.setattr(
         _base(),
@@ -4838,8 +4839,8 @@ def test_trade_mirror_partners_none_when_no_partner_data(monkeypatch):
     """A year present in mdic & comtrade but missing partner-reported data carries
     partners=None (the front end renders a gap, not a fabricated zero)."""
     seam = _seam()
-    # O teto de cobertura consulta o Gold (e portanto get_settings): sem este patch
-    # o teste passa na máquina do dev, que tem .env, e reprova no CI, que não tem.
+    # The coverage cap queries the Gold (and therefore get_settings): without this patch
+    # the test passes on the dev's machine, which has a .env, and fails in CI, which does not.
     monkeypatch.setattr(_cross(), "_world_latest_complete_year", lambda: None)
     monkeypatch.setattr(
         _base(),
@@ -4992,7 +4993,7 @@ def test_value_added_empty_when_nothing_classified(monkeypatch):
     assert out == {
         "series": [],
         "levels": [],
-        "premium": None,  # sem dois níveis com preço, o prêmio NÃO EXISTE (v1.54.0)
+        "premium": None,  # with no two levels with a price, the premium does NOT EXIST (v1.54.0)
         "predominant": None,
         "n_codes": 0,
     }
@@ -5440,9 +5441,10 @@ def test_codes_for_levels_selects_only_the_chosen_levels_of_that_banco(monkeypat
     )
     universo = {"3435", "3405", "9999"}
     assert seam._codes_for_levels("ibge_pevs", ("commodity_pura",), universo) == {"3405"}
-    # O caso que expõe a contaminação: `manufaturado_industrial` só existe no COMEX. Se o
-    # resolvedor ignorasse a fonte, o código 3435 da PEVS herdaria o nível do código
-    # homônimo do COMEX e apareceria aqui. Pedir esse nível na PEVS tem de dar VAZIO.
+    # The case that exposes the contamination: `manufaturado_industrial` exists only in COMEX.
+    # If the resolver ignored the source, PEVS code 3435 would inherit the level of the
+    # same-named COMEX code and would show up here. Asking for that level in PEVS must give
+    # EMPTY.
     assert seam._codes_for_levels("ibge_pevs", ("manufaturado_industrial",), universo) == set()
 
 
@@ -5461,7 +5463,7 @@ def test_codes_for_levels_resolves_the_unclassified_sentinel_by_absence(monkeypa
         "3403",
         "3404",
     }
-    # Combinado com um nível real, os dois conjuntos se somam.
+    # Combined with a real level, the two sets are added together.
     assert (
         seam._codes_for_levels(
             "ibge_pevs", ("commodity_acondicionada", "sem_classificacao"), universo
@@ -5511,13 +5513,13 @@ def test_snapshot_resolves_levels_to_codes_and_intersects_with_the_basket(monkey
     )
     produtos = ["3403", "3405", "3435"]
 
-    # Só o nível: todos os códigos daquele nível.
+    # The level alone: all the codes of that level.
     assert _snapshot_codes(monkeypatch, {"niveis": ["commodity_pura"]}, niveis, produtos) == (
         "3403",
         "3405",
     )
 
-    # Nível + cesta: a interseção, não um sobrescrevendo o outro.
+    # Level + basket: the intersection, not one overwriting the other.
     assert _snapshot_codes(
         monkeypatch, {"niveis": ["commodity_pura"], "basket": ["3403", "3435"]}, niveis, produtos
     ) == ("3403",)
@@ -5530,7 +5532,7 @@ def test_snapshot_never_lets_an_empty_level_result_become_no_filter(monkeypatch)
     niveis = _levels_df([("ibge_pevs", "3403", "commodity_pura")])
     codes = _snapshot_codes(
         monkeypatch,
-        {"niveis": ["commodity_pura"], "basket": ["3435"]},  # interseção vazia
+        {"niveis": ["commodity_pura"], "basket": ["3435"]},  # empty intersection
         niveis,
         ["3403", "3435"],
     )

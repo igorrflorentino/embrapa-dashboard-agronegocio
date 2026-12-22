@@ -290,9 +290,9 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
     const rows = activeLevel === 'municipio'
       ? (muniCube || [])
       : ufYearly.filter((r) => activeUfs.includes(r.uf));
-    // addPresent, não `(r.value || 0)`: um ano que a correção escolhida não alcança (PAM
-    // de 1974 a 1979 em IPCA) tem TODAS as linhas sem valor, e a soma com `|| 0` desenhava
-    // a trajetória descendo a zero nesses anos. Ausente, o ano vira lacuna.
+    // addPresent, not `(r.value || 0)`: a year the chosen correction does not reach (PAM
+    // from 1974 to 1979 in IPCA) has ALL its rows with no value, and summing with `|| 0` drew
+    // the trajectory falling to zero in those years. Absent, the year becomes a gap.
     const byYear = new Map();
     for (const r of rows) {
       if (r.year < yearStart || r.year > yearEnd) continue;
@@ -409,13 +409,13 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
   const scaled = window.scaleSeries(
     series, Math.max(...series.map((d) => d.v), 0), conv, 'v', fx.symbol,
   );
-  // BarChart labels each row from `d.uf || d.name` — the product name is the category, e
-  // categorias homônimas o Plotly funde numa posição só. Madeira, lenha e carvão existem
-  // nas DUAS metades do PEVS com o mesmo nome: sem `labelProductRows` (dentro de
-  // tpComposition) aparecia UMA barra com os DOIS rótulos impressos por cima um do outro.
+  // BarChart labels each row from `d.uf || d.name` — the product name is the category, and
+  // homonymous categories are merged by Plotly into a single position. Madeira, lenha and carvão exist
+  // in BOTH halves of PEVS with the same name: without `labelProductRows` (inside
+  // tpComposition) ONE bar appeared with the TWO labels printed on top of each other.
   const comp = tpComposition(breakdown.products, database, window.basketProducts(filtered));
-  // scalePresent, não `(p.value || 0) * …`: o `|| 0` refazia na tela o zero que o
-  // serializer passou a recusar, e `null * fator === 0` faria o mesmo sozinho.
+  // scalePresent, not `(p.value || 0) * …`: the `|| 0` redid on screen the zero that the
+  // serializer now refuses, and `null * fator === 0` would do the same on its own.
   const prodRows = comp.barras
     .map((p) => ({ name: p.name || p.code, value: window.scalePresent(p.value, 1e6 * cvf) }));
   const nivelTerritorio = activeLevel === 'municipio' ? 'município' : 'UF';
@@ -439,8 +439,8 @@ function ViewTerritoryProfile({ summary, database, conventions }) {
         )}
         <label className="uf-scope">
           <span className="caption">UF</span>
-          {/* `.scope-select`, não `.seg-opt`: aquela é transparente e sem borda porque vive
-              DENTRO da caixa do `.seg`. Solta, virava texto com uma setinha. */}
+          {/* `.scope-select`, not `.seg-opt`: the latter is transparent and borderless because it lives
+              INSIDE the `.seg` box. Loose, it turned into text with a little arrow. */}
           <select className="scope-select" value={uf}
                   aria-label="UF do território"
                   onChange={(e) => { setUfPick(e.target.value); setCityPick(null); }}>

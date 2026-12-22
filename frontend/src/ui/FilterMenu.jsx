@@ -757,13 +757,13 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
   const [startDate,  setStartDate]  = useState(`${yearStart}-01`);
   const [endDate,    setEndDate]    = useState(`${yearEnd}-12`);
 
-  // (O filtro por faixa de valor NÃO existe: a fonte tem a coluna, mas não há caminho de
-  // filtro por trás dela. O controle saiu daqui primeiro; o resto do encanamento —
-  // valueMin/valueMax no estado, o chip `valueRange`, VALUE_PRESETS e valueShareForRange —
-  // saiu na v1.45.0, quando a auditoria mostrou que era um laço fechado: nada escrevia os
-  // campos, o contador sempre lia 1.00 deles, e só a citação ABNT ainda os declararia.
-  // A dimensão segue DOCUMENTADA em filtersSchema, com `backed: false`, que é onde dizer
-  // "a fonte tem, o dashboard não filtra" é honesto em vez de enganoso.)
+  // (The value-range filter does NOT exist: the source has the column, but there is no filter
+  // path behind it. The control left here first; the rest of the plumbing —
+  // valueMin/valueMax in the state, the `valueRange` chip, VALUE_PRESETS and valueShareForRange —
+  // left in v1.45.0, when the audit showed it was a closed loop: nothing wrote the
+  // fields, the counter always read 1.00 of them, and only the ABNT citation would still declare them.
+  // The dimension stays DOCUMENTED in filtersSchema, with `backed: false`, which is where saying
+  // "a fonte tem, o dashboard não filtra" is honest instead of misleading.)
 
   // Fluxo (export/import) — a SERVER-SIDE filter: the trade snapshot is pre-aggregated
   // over flow, so picking a direction re-fetches (the data layer's setFlow bridge).
@@ -1102,8 +1102,8 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
         // Tipo de mercado (server-side, COMTRADE): omitted when 'all' = every purpose.
         market: market !== 'all' ? market : undefined,
         tabela: origem !== 'all' ? origem : undefined,
-        // Todos selecionados = nenhum recorte: enviar a lista completa faria o BFF
-        // resolver códigos à toa e mudaria a chave de cache sem mudar o resultado.
+        // All selected = no recorte: sending the full list would make the BFF
+        // resolve codes for nothing and would change the cache key without changing the result.
         niveis:
           hasNivel && niveis.size && niveis.size < (nivelOptions || []).length
             ? [...niveis].sort()
@@ -1264,9 +1264,9 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
             )}
 
             {/* ─── PAÍSES (país reporter / parceiro) — FUNCTIONAL server-side filter, COMTRADE
-                 only. Two multi-selects over the /api/countries universe: reporter = de quem é o
-                 comércio (padrão Brasil; "Selecionar tudo" = mundo), parceiro = a contraparte
-                 (padrão todos). Picking re-fetches the snapshot like Fluxo. ─── */}
+                 only. Two multi-selects over the /api/countries universe: reporter = whose
+                 trade it is (default Brasil; "Selecionar tudo" = world), partner = the counterpart
+                 (default all). Picking re-fetches the snapshot like Fluxo. ─── */}
             {hasCountries && countries && (
             <section className="fm-section">
               <div className="fm-section-head">
@@ -1371,10 +1371,10 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
             )}
 
             {/* ─── NÍVEL DE INDUSTRIALIZAÇÃO — a CURATED per-code axis (Engenharia de
-                 Atributos). Resolvido a códigos no servidor: o nível mora numa dimensão
-                 própria, não no fato. "Sem classificação" é opção EXPLÍCITA — o eixo é
-                 curado à mão e nunca está completo, então o que não tem nível tem de
-                 poder ser visto, não sumir de todo recorte. ─── */}
+                 Atributos). Resolved to codes on the server: the level lives in its own
+                 dimension, not in the fact. "Sem classificação" is an EXPLICIT option — the axis is
+                 hand-curated and never complete, so what has no level has to
+                 be seeable, not vanish from every recorte. ─── */}
             {hasNivel && nivelOptions && (
             <section className="fm-section">
               <div className="fm-section-head">
@@ -1723,13 +1723,13 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
               </div>
 
               <div className="fm-section-inner">
-                {/* O ESCOPO desta seção, dito onde ele é decidido. Nenhum mart de serving
-                    carrega `data_quality_flag` (só o serving_quality_by_source, que é a
-                    própria contagem de flags), então não há caminho para recortar as séries
-                    por bandeira — a seleção alcança os painéis de qualidade e mais nada.
-                    Sem esta frase a seção parece um filtro do acervo como os de cima, e o
-                    rodapé ("os filtros serão aplicados sobre gold_…") reforçava a leitura
-                    errada. Dizer o alcance é honesto; deixar implícito não é. */}
+                {/* The SCOPE of this section, said where it is decided. No serving mart
+                    carries `data_quality_flag` (only serving_quality_by_source, which is the
+                    flag count itself), so there is no path to narrow the series
+                    by flag — the selection reaches the quality panels and nothing else.
+                    Without this sentence the section looks like an acervo filter like the ones above, and the
+                    footer ("os filtros serão aplicados sobre gold_…") reinforced the wrong
+                    reading. Stating the reach is honest; leaving it implicit is not. */}
                 <p className="fm-scope-note caption">
                   Esta seleção recorta só a perspectiva <strong>Qualidade dos dados</strong>, isto é,
                   a distribuição das marcas e os painéis por produto. Ela <strong>não</strong> muda as
@@ -1773,9 +1773,9 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
                 {/* Read the Gold table from the LIVE provenance (dataStore.meta →
                     /api/source-meta overlay), not the static bancoTable/registry
                     literal — so a backend rename of the served table propagates here. */}
-                {/* "Os filtros" excluía-se de dizer QUAIS: a seleção de qualidade não recorta
-                    esta tabela (nenhum mart carrega a flag), e a frase afirmava o contrário
-                    para ela junto com as demais. O qualificador é curto e verdadeiro. */}
+                {/* "Os filtros" left out saying WHICH ones: the quality selection does not narrow
+                    this table (no mart carries the flag), and the sentence claimed the opposite
+                    for it along with the others. The qualifier is short and true. */}
                 Os filtros de produto, geografia e período serão aplicados sobre <strong>{window.dataStore.meta(bancoMeta?.id || banco).table || 'gold_pevs_production'}</strong>
                 {/* The refresh date comes from /api/source-meta. With none, say nothing: the old
                     fallback, "Atualização diária às 06h00 BRT", was true of no banco (the batch is

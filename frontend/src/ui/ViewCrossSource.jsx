@@ -203,9 +203,9 @@ function ViewCrossSource({ value, onChange }) {
   // ── Per-series metrics (variação acumulada, CAGR) ─────────────────────
   const items = seriesResults.map(s => {
     const pts = s.points;
-    // `?? null`, não `|| 0`: um extremo AUSENTE virava 0, e o último ponto zerado publicava
-    // "−100%" de variação e de CAGR, uma queda que ninguém mediu. Ausente, accumPct e
-    // cagrPct recusam, e fmtV já escreve '—'.
+    // `?? null`, not `|| 0`: an ABSENT extreme became 0, and the zeroed last point published
+    // "−100%" of variation and CAGR, a drop nobody measured. Absent, accumPct and
+    // cagrPct refuse, and fmtV already writes '—'.
     // One span for both columns: a series with one year in the window has none, and both
     // refuse instead of reading "+0%" (v1.108.25).
     const p0 = pts[0], pT = pts[pts.length - 1];
@@ -224,10 +224,10 @@ function ViewCrossSource({ value, onChange }) {
   // ── Pairwise correlation on YoY growth, aligned BY YEAR (point.y), not array
   //    index — a series with an internal year gap would otherwise correlate
   //    misaligned years (shared helpers · seriesUtils.js). ─
-  // Também ANULÁVEL desde a v1.62.0 (sem dois pares comparáveis não há correlação). Ela
-  // corrigiu a célula da matriz lá embaixo, neste mesmo arquivo, e deixou o card do topo
-  // com `.toFixed` — que derrubava a perspectiva com a janela em dois anos. Corrigir um
-  // consumidor e não varrer o arquivo atrás dos outros foi o defeito, não o null.
+  // Also NULLABLE since v1.62.0 (without two comparable pairs there is no correlation). It
+  // fixed the matrix cell further down, in this same file, and left the top card
+  // with `.toFixed` — which brought the perspectiva down with the window at two years. Fixing one
+  // consumer and not sweeping the file for the others was the defect, not the null.
   const corr = items.map(a => items.map(b => window.pearsonByYear(a.points, b.points)));
   const corrColor = window.corrColor;
 
@@ -242,17 +242,17 @@ function ViewCrossSource({ value, onChange }) {
         const num = new Map(items[1].points.map(d => [d.y, d.v]));
         return items[0].points
           .filter(d => num.has(d.y))
-          // `(num || 0) / (d.v || 1)` era pior que achatar: com denominador ausente
-          // dividia por UM e fabricava um PICO do tamanho do numerador ×100 — um sinal
-          // inventado, com cara de descoberta. ratioPresent recusa e vira lacuna.
+          // `(num || 0) / (d.v || 1)` was worse than flattening: with an absent denominator
+          // it divided by ONE and fabricated a PEAK the size of the numerator ×100 — an
+          // invented signal, looking like a discovery. ratioPresent refuses and it becomes a gap.
           .map(d => ({ y: d.y, v: window.scalePresent(window.ratioPresent(num.get(d.y), d.v), 100) }));
       })()
     : null;
-  // A média da razão ignora os anos sem razão definida (null): somá-los como 0 puxaria
-  // a média para baixo com anos que ninguém mediu.
-  // ANULÁVEL, e os dois lugares que o exibem têm de saber disso: `meanPresent` devolve
-  // null quando nenhum ponto da razão existe, e `ratioMean.toFixed(1)` derrubava a
-  // perspectiva inteira. Ambos passam por pctBR/numBR, que já renderizam '—'.
+  // The mean of the ratio ignores the years with no defined ratio (null): summing them as 0 would pull
+  // the mean down with years nobody measured.
+  // NULLABLE, and the two places that display it must know that: `meanPresent` returns
+  // null when no point of the ratio exists, and `ratioMean.toFixed(1)` brought down the
+  // whole perspectiva. Both go through pctBR/numBR, which already render '—'.
   const ratioMean = ratioSeries ? window.meanPresent(ratioSeries.map(d => d.v)) : null;
 
   // ── The caveats each series' own convention calls for (v1.108.42) ──────
@@ -283,8 +283,8 @@ function ViewCrossSource({ value, onChange }) {
     .filter(({ it, conv }) => !it.loading && conv && it.valueGap && (it.valueGap.years || []).length);
 
   // ── Chart series in the shape each chart expects ──────────────────────
-  // Ano-base COMUM às séries exibidas (ver seriesUtils.commonBaseYear): indexar cada
-  // uma pelo seu próprio primeiro ponto achatava tudo em zero quando esse ponto faltava.
+  // COMMON base year of the displayed series (see seriesUtils.commonBaseYear): indexing each
+  // one by its own first point flattened everything to zero when that point was missing.
   //
   // Only the series with a year above zero in the window take part in the search (v1.108.50).
   // commonBaseYear asks a year above zero of EVERY series it is given, so a series with none
@@ -693,9 +693,9 @@ function ViewCrossSource({ value, onChange }) {
                       return (
                         <td key={colIt.key} className="tnum"
                           style={{ background: i === j ? 'var(--bg-surface-2)' : corrColor(r), color: Number.isFinite(r) && Math.abs(r) > 0.6 ? '#fff' : 'var(--fg-1)' }}>
-                          {/* `r` é null quando não há base para correlacionar (menos de dois
-                              pares comparáveis, ou variância zero num dos lados). "0,00" ali
-                              afirmava descorrelação perfeita sobre um único ponto. */}
+                          {/* `r` is null when there is no basis to correlate (fewer than two
+                              comparable pairs, or zero variance on one side). "0,00" there
+                              claimed perfect decorrelation over a single point. */}
                           {i === j ? '—'
                             : rowIt.loading || colIt.loading ? '…'
                               : !Number.isFinite(r) ? '—' : r.toFixed(2).replace('.', ',')}

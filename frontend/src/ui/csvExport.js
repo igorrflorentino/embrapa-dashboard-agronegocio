@@ -162,7 +162,7 @@ import './countUnits.js';
     // Which half of the PEVS survey the rows cover. A downloaded table has no chip and
     // no permalink beside it, so an axis that changes what a number MEANS has to ride in
     // the file — the same reason escopo_produto and recorte_geografico already do.
-    // O recorte por nível de industrialização também sai do produto com o arquivo.
+    // The recorte by industrialization level also leaves with the product, in the file.
     const nivel = (() => {
       const opts = (window.nivelOptionsFor && window.nivelOptionsFor(database)) || null;
       if (!opts) return null;
@@ -252,9 +252,9 @@ import './countUnits.js';
 
     // value/qty display transforms (same as the views use)
     const dispV = (vBi) => window.applyConv(vBi, conv);
-    // A célula de VALOR de um ano que a convenção escolhida não cobre sai VAZIA, não
-    // zero. Num CSV o zero é pior que na tela: ele é citável, entra em planilha e vira
-    // média sem que ninguém veja a lacuna. `Math.round(null * 1e9)` dava exatamente 0.
+    // The VALUE cell of a year the chosen convention does not cover comes out EMPTY, not
+    // zero. In a CSV zero is worse than on screen: it is quotable, goes into a spreadsheet and becomes an
+    // average without anyone seeing the gap. `Math.round(null * 1e9)` gave exactly 0.
     // A present value keeps four significant digits (numeroCsv, v1.108.38).
     const celulaValor = (v, escala) => {
       const abs = window.scalePresent(v, escala);
@@ -534,14 +534,14 @@ import './countUnits.js';
         return { headers, rows, subject: 'concentracao' };
       }
       case 'quality': {
-        // 'marca' (era 'flag' até a v1.93.6): o nome que a tela usa desde a v1.93.0. A coluna
-        // traz o código técnico da marca (OK, UNSCORED…), e 'descricao' o rótulo em português.
+        // 'marca' (it was 'flag' until v1.93.6): the name the screen has used since v1.93.0. The column
+        // carries the mark's technical code (OK, UNSCORED…), and 'descricao' the label in Portuguese.
         const headers = ['marca', 'descricao', 'linhas', 'participacao'];
-        // Célula VAZIA quando a participação não existe, como celulaValor já faz acima:
-        // `q.share` é anulável desde a v1.61.0 (ratioPresent recusa denominador não
-        // positivo — acontece quando o filtro seleciona só flags sem linha no recorte),
-        // e `null * 100` é 0 em JS. O CSV sai do dashboard: um "0,00%" ali vira número
-        // numa planilha de alguém.
+        // EMPTY cell when the share does not exist, as celulaValor already does above:
+        // `q.share` is nullable since v1.61.0 (ratioPresent refuses a non-positive
+        // denominator — it happens when the filter selects only flags with no row in the recorte),
+        // and `null * 100` is 0 in JS. The CSV leaves the dashboard: a "0,00%" there becomes a number
+        // in somebody's spreadsheet.
         // A present share is written as the quality screens write it since v1.108.28
         // (fmtPctPart, two decimals at least): `toFixed(2)` printed a marca under 0,005% of the
         // rows as "0,00%" and one above 99,995% as "100,00%" (v1.108.38).
@@ -556,10 +556,10 @@ import './countUnits.js';
     }
   }
 
-  // O que cada `subject` significa em português, para a janela de confirmação poder dizer
-  // ao pesquisador O QUE ele vai baixar. Fica ao lado dos `return { subject }` acima, de
-  // modo que um assunto novo sem verbete apareça como o próprio identificador — feio, mas
-  // honesto — em vez de sumir.
+  // What each `subject` means in Portuguese, so the confirmation window can tell
+  // the researcher WHAT they are about to download. It sits next to the `return { subject }` above, so
+  // that a new subject with no entry shows up as its own identifier — ugly, but
+  // honest — instead of vanishing.
   const ASSUNTO = {
     serie_agregada: 'Série anual agregada (valor e quantidade por ano)',
     series_por_produto: 'Série anual por produto',
@@ -572,25 +572,25 @@ import './countUnits.js';
   };
 
   /**
-   * O período que vai no NOME do arquivo, lido dos próprios dados.
+   * The period that goes in the file NAME, read from the data itself.
    *
-   * Antes vinha de `summary.startDate`, que é vazio enquanto ninguém mexe no filtro de
-   * período — então o arquivo saía "…_completo.csv" ao lado de um chip dizendo "1986–2024".
-   * Coerente ("completo" = sem recorte de período), mas a janela de confirmação passou a
-   * mostrar as duas coisas juntas, e juntas elas leem como contradição.
+   * It used to come from `summary.startDate`, which is empty while nobody touches the
+   * period filter — so the file came out "…_completo.csv" next to a chip saying "1986–2024".
+   * Consistent ("completo" = no period recorte), but the confirmation window started to
+   * show the two things together, and together they read as a contradiction.
    *
-   * A coluna `ano` do arquivo é a fonte certa porque é a única que NÃO pode discordar do
-   * conteúdo: qualquer outra (o filtro, o chip) descreve a intenção, não o que saiu. Em
-   * `geo` o ano vem como "2024 (parcial)", daí extrair os 4 dígitos em vez de converter a
-   * célula inteira. Um assunto sem coluna `ano` (qualidade) cai nos fallbacks abaixo.
+   * The file's `ano` column is the right source because it is the only one that CANNOT disagree with the
+   * content: any other (the filter, the chip) describes the intention, not what came out. In
+   * `geo` the year comes as "2024 (parcial)", hence extracting the 4 digits instead of converting the
+   * whole cell. A subject with no `ano` column (qualidade) falls to the fallbacks below.
    */
   function periodoDosDados(headers, rows) {
     const i = headers.indexOf('ano');
     if (i < 0) return null;
     let min = Infinity, max = -Infinity;
-    for (const r of rows) {                       // laço, não Math.min(...anos): a versão
-      const m = /\d{4}/.exec(String(r[i] ?? ''));  // espalhada estoura a pilha em arquivos
-      if (!m) continue;                            // grandes (município pode passar de 10k)
+    for (const r of rows) {                       // loop, not Math.min(...years): the
+      const m = /\d{4}/.exec(String(r[i] ?? ''));  // spread version blows the stack on
+      if (!m) continue;                            // large files (a município can exceed 10k)
       const y = Number(m[0]);
       if (y < min) min = y;
       if (y > max) max = y;
@@ -600,15 +600,15 @@ import './countUnits.js';
   }
 
   /**
-   * MONTA o arquivo e devolve um descritor — sem baixar nada.
+   * BUILDS the file and returns a descriptor — without downloading anything.
    *
-   * O `baixar()` que volta aqui escreve o CSV JÁ MONTADO, byte a byte. É de propósito: a
-   * janela de confirmação mostra estes mesmos números, e reconstruir na hora do "Baixar"
-   * abriria a porta para a tela dizer uma coisa e o arquivo trazer outra — o oposto do que
-   * a confirmação existe para garantir.
+   * The `baixar()` returned here writes the ALREADY-BUILT CSV, byte by byte. That is on purpose: the
+   * confirmation window shows these same numbers, and rebuilding at "Baixar" time
+   * would open the door to the screen saying one thing and the file bringing another — the opposite of what
+   * the confirmation exists to guarantee.
    *
-   * Devolve `null` quando não há o que baixar, com `motivo` dizendo por quê: um banco ainda
-   * não liberado não tem linhas, e uma view pode render zero linhas sob o recorte atual.
+   * Returns `null` when there is nothing to download, with `motivo` saying why: a banco not yet
+   * released has no rows, and a view may yield zero rows under the current recorte.
    */
   window.prepareTableCSV = function (ctx) {
     const banco = window.bancoById ? window.bancoById(ctx.database) : null;
@@ -626,9 +626,9 @@ import './countUnits.js';
       console.warn('[csv] nothing to export for view', ctx.view);
       return { erro: true, motivo: 'sem-linhas', banco: banco.short };
     }
-    // Ordem de preferência: o que o arquivo REALMENTE contém; depois as datas do filtro;
-    // depois o chip de período já formatado na tela (normalizando o travessão, que não é
-    // um caractere para nome de arquivo); e só então "completo".
+    // Order of preference: what the file ACTUALLY contains; then the filter's dates;
+    // then the period chip already formatted on screen (normalizing the dash, which is not
+    // a character for a file name); and only then "completo".
     const doChip = (ctx.summary && ctx.summary.period || '')
       .replace(/[–—]/g, '-').replace(/\s+/g, '');
     const period = periodoDosDados(built.headers, built.rows)
@@ -649,14 +649,14 @@ import './countUnits.js';
       // other files name theirs in the header. Never the strip's units: no file follows them.
       ...(built.unidades ? { unidades: built.unidades } : {}),
       linhas: built.rows.length,
-      // Tamanho do arquivo REAL (a string já montada), não uma estimativa por linha.
+      // Size of the REAL file (the already-built string), not a per-row estimate.
       bytes: new Blob([csv]).size,
       baixar: () => download(fname, csv),
     };
   };
 
-  // Entrada direta — monta E baixa, sem confirmação. Mantida para quem chama o export por
-  // fora da janela (e é o caminho que os testes do exportador exercitam).
+  // Direct entry — builds AND downloads, with no confirmation. Kept for whoever calls the export from
+  // outside the window (and it is the path the exporter's tests exercise).
   window.exportActiveTableCSV = function (ctx) {
     const p = window.prepareTableCSV(ctx);
     if (!p || p.erro) return;

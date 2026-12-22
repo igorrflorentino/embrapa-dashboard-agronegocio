@@ -154,10 +154,10 @@ def catalog_status() -> dict:
         return {"status": {}}
     if df is None or df.empty:
         return {"status": {}}
-    # Indexado pelo TRIO. Era `(banco, código)` nas três camadas — aqui, no `group by` do
-    # gateway e na leitura do frontend —, e o catálogo é único no trio: duas entradas
-    # legítimas (mesmo código, tabelas diferentes) colidiriam numa entrada de estado só, e
-    # as duas linhas do editor mostrariam o mesmo total somado.
+    # Indexed by the TRIO. It was `(banco, código)` in the three layers — here, in the gateway
+    # `group by` and in the frontend read —, and the catalog is unique on the trio: two legitimate
+    # entries (same code, different tables) would collide into a single state entry, and the
+    # editor's two rows would show the same summed total.
     by_banco: dict[str, set] = collections.defaultdict(set)
     for r in df.itertuples():
         by_banco[r.banco].add((str(r.codigo_produto), str(r.tabela)))

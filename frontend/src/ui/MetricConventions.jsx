@@ -25,40 +25,40 @@ import { magnitudeParts } from '../charts/magnitude.js';
 // window.COUNT_UNKNOWN — what formatCountQty calls a count nobody named.
 import './countUnits.js';
 
-// ── Qual economia cada correção mede ────────────────────────────────────────────
+// ── Which economy each correction measures ──────────────────────────────────────
 //
-// Um índice de inflação mede os preços de UMA economia, então só sabe dizer quanto uma
-// coisa valia NAQUELA moeda. Daí saem duas operações diferentes, e a faixa precisa
-// mostrar as duas em vez de fundi-las num eixo só de "correção":
+// An inflation index measures the prices of ONE economy, so it can only say how much a
+// thing was worth in THAT currency. Two different operations come out of that, and the bar must
+// show both instead of merging them into a single "correção" axis:
 //
-//   • índice da MESMA moeda exibida → converte pelo câmbio do ANO DE REGISTRO e só então
-//     deflaciona. "Dólares da época, trazidos aos preços do mês mais recente do CPI." Num
-//     banco de aduana, cujo valor de origem JÁ É US$, não entra câmbio nenhum.
-//   • índice de OUTRA economia → deflaciona na moeda do índice e converte por UM dia de
-//     PTAX, o mais recente (fx_<moeda>_base_date). O número mede poder de compra brasileiro
-//     e só está impresso com um símbolo estrangeiro — leitura legítima, e que NÃO é "o dólar
+//   • index of the SAME currency shown → converts at the exchange rate of the YEAR OF RECORD and only then
+//     deflates. "Dólares da época, trazidos aos preços do mês mais recente do CPI." In a
+//     customs banco, whose source value IS ALREADY US$, no exchange rate enters at all.
+//   • index of ANOTHER economy → deflates in the index's currency and converts at ONE PTAX day,
+//     the most recent (fx_<currency>_base_date). The number measures Brazilian purchasing power
+//     and is only printed with a foreign symbol — a legitimate reading, and one that is NOT "o dólar
 //     corrigido pela inflação".
 //
-// Nenhuma das duas está "em dinheiro de hoje": cada uma está a preços de UM mês, o mais
-// recente do índice quando a base analítica foi construída, e a frase o nomeia (v1.105.0).
+// Neither is "em dinheiro de hoje": each is at the prices of ONE month, the latest
+// of the index when the analytical base was built, and the sentence names it (v1.105.0).
 //
-// Até a v1.82.0 só a segunda existia, rotulada como se fosse a primeira: "US$ · IPCA" se
-// lê como dólares corrigidos pela inflação brasileira, que não é uma coisa que exista.
-// Espelha webapi/format.py (CORRECTION_ECONOMY / ECONOMY_CURRENCY) — os dois lados têm
-// de concordar, porque é o servidor que escolhe a coluna e esta tela que a nomeia.
+// Until v1.82.0 only the second existed, labelled as if it were the first: "US$ · IPCA" reads
+// as dollars corrected by Brazilian inflation, which is not a thing that exists.
+// Mirrors webapi/format.py (CORRECTION_ECONOMY / ECONOMY_CURRENCY) — both sides have
+// to agree, because the server chooses the column and this screen names it.
 window.CORRECTION_ECONOMY = { 'IPCA': 'BR', 'IGP-M': 'BR', 'IGP-DI': 'BR', CPI: 'US', HICP: 'EA' };
 window.ECONOMY_CURRENCY = { BR: 'BRL', US: 'USD', EA: 'EUR' };
 window.ECONOMY_LABEL = { BR: 'Brasil', US: 'EUA', EA: 'zona do euro' };
 window.ECONOMY_DA = { BR: 'do Brasil', US: 'dos EUA', EA: 'da zona do euro' };
 
-// A correção mede os preços da moeda que está sendo exibida?
+// Does the correction measure the prices of the currency being shown?
 window.deflatesOwnCurrency = (currency, correction) => {
   const eco = window.CORRECTION_ECONOMY[correction];
   return !!eco && window.ECONOMY_CURRENCY[eco] === currency;
 };
 
-// O catálogo de correções, na ordem em que a faixa as apresenta. `sub` é o publicador
-// (o que o pesquisador precisa para citar), `economy` é o que decide tudo o mais.
+// The catalog of corrections, in the order the bar presents them. `sub` is the publisher
+// (what the researcher needs in order to cite), `economy` is what decides everything else.
 window.CORRECTIONS = [
   { id: 'Nominal', sub: 'sem correção', economy: null },
   { id: 'IPCA',    sub: 'IBGE',         economy: 'BR' },
@@ -68,22 +68,22 @@ window.CORRECTIONS = [
   { id: 'HICP',    sub: 'BCE',          economy: 'EA' },
 ];
 
-// De qual economia é cada moeda — o inverso de ECONOMY_CURRENCY.
+// Which economy each currency belongs to — the inverse of ECONOMY_CURRENCY.
 window.CURRENCY_ECONOMY = { BRL: 'BR', USD: 'US', EUR: 'EA' };
 
-// As correções que o painel OFERECE para uma moeda: sem correção, ou os índices da
-// PRÓPRIA economia dela — R$ → IPCA · IGP-M · IGP-DI; US$ → CPI; € → HICP. É a regra
-// única: a faixa mostra só estas opções, clampConvention conserta qualquer outra, e o
-// decodificador de deep link passa por clampConvention.
+// The corrections the painel OFFERS for a currency: no correction, or the indices of ITS
+// OWN economy — R$ → IPCA · IGP-M · IGP-DI; US$ → CPI; € → HICP. It is the single
+// rule: the bar shows only these options, clampConvention fixes any other, and the
+// deep-link decoder goes through clampConvention.
 //
-// Até a v1.87 o painel oferecia também um índice brasileiro sob US$/€ (val_real_ipca_usd:
-// "poder de compra brasileiro, impresso em dólares"). A leitura é legítima, mas a escolha
-// confundia mais do que servia — quem pede dólares corrigidos pela inflação espera a
-// inflação do dólar — e a faixa precisava de três bandas e de uma frase de negação para
-// sustentá-la. Decisão do mantenedor (2026-09-23, v1.88.0): o índice acompanha a moeda.
-// As colunas cruzadas continuam no Gold (Looker, "Estrutura de dados") e o BFF ainda as
-// serve a quem pedir por URL; o painel só não as oferece. webapi/format.py
-// (correction_offered) espelha esta regra para as sugestões de lacuna do valueGap.
+// Until v1.87 the painel also offered a Brazilian index under US$/€ (val_real_ipca_usd:
+// "poder de compra brasileiro, impresso em dólares"). The reading is legitimate, but the choice
+// confused more than it served — whoever asks for dollars corrected by inflation expects the
+// dollar's inflation — and the bar needed three bands and a negation sentence to
+// sustain it. Maintainer's decision (2026-09-23, v1.88.0): the index follows the currency.
+// The crossed columns remain in Gold (Looker, "Estrutura de dados") and the BFF still
+// serves them to whoever asks by URL; the painel just does not offer them. webapi/format.py
+// (correction_offered) mirrors this rule for the valueGap's gap suggestions.
 window.correctionsFor = (currency) =>
   window.CORRECTIONS.filter(c => !c.economy || window.ECONOMY_CURRENCY[c.economy] === currency);
 
@@ -116,10 +116,10 @@ function Group({ label, options, active, onPick, mono }) {
   );
 }
 
-// A correção é UMA linha de opções, e as opções dependem da moeda (window.correctionsFor):
-// o painel só oferece o que faz sentido, em vez de mostrar tudo e desabilitar metade. O
-// nome da economia vai ao lado do rótulo — "inflação do Brasil", "dos EUA" — porque é ele
-// que explica por que as opções mudam quando a moeda muda.
+// The correction is ONE row of options, and the options depend on the currency (window.correctionsFor):
+// the painel only offers what makes sense, instead of showing everything and disabling half. The
+// economy's name goes beside the label — "inflação do Brasil", "dos EUA" — because it is what
+// explains why the options change when the currency changes.
 function CorrectionGroup({ currency, active, onPick }) {
   const eco = window.CURRENCY_ECONOMY[currency];
   return (
@@ -178,8 +178,8 @@ function MetricConventions({ value, onChange, families, banco, expanded, onToggl
   // omit here — moeda/correção/unit/escala always have a value.
   const chips = [
     monetary && { k: 'Moeda', v: (window.CURRENCY_FX[value.currency] || {}).symbol || value.currency },
-    // O chip recolhido carrega a ECONOMIA junto com o índice: "IPCA · Brasil" sob um
-    // símbolo de dólar já diz, sem abrir a faixa, que a correção não é americana.
+    // The collapsed chip carries the ECONOMY along with the index: "IPCA · Brasil" under a
+    // dollar symbol already says, without opening the bar, that the correction is not American.
     monetary && {
       k: 'Correção',
       v: window.correctionChip(value),
@@ -192,10 +192,10 @@ function MetricConventions({ value, onChange, families, banco, expanded, onToggl
   return (
     <div className="mc-bar">
       {!expanded ? (
-        // Mesmas duas áreas de .fm-trigger-bar (chips que quebram · ação que não quebra),
-        // para que "Editar métricas" e "Editar filtros" ancorem no MESMO ponto do bloco.
-        // As duas faixas ficam uma sobre a outra: um botão em altura diferente da outra
-        // lê como hierarquia que não existe.
+        // Same two areas as .fm-trigger-bar (chips that wrap · action that does not wrap),
+        // so that "Editar métricas" and "Editar filtros" anchor at the SAME point of the block.
+        // The two bars sit one over the other: a button at a different height from the other
+        // reads as a hierarchy that does not exist.
         <div className="mc-head mc-head-compact">
           <div className="fm-tb-chips">
             <span className="mc-overline">Convenções métricas</span>
@@ -217,8 +217,8 @@ function MetricConventions({ value, onChange, families, banco, expanded, onToggl
         </div>
       ) : (
         <>
-          {/* Expandido usa as MESMAS duas áreas do recolhido: "Recolher" ocupa o lugar exato
-              de onde "Editar métricas" estava, então abrir e fechar não move o botão. */}
+          {/* Expanded uses the SAME two areas as collapsed: "Recolher" takes the exact place
+              where "Editar métricas" was, so opening and closing does not move the button. */}
           <div className="mc-head">
             <div className="fm-tb-chips mc-head-info">
               <span className="mc-overline">Convenções métricas</span>
@@ -243,9 +243,9 @@ function MetricConventions({ value, onChange, families, banco, expanded, onToggl
             </div>
           </div>
 
-          {/* Duas áreas: VALOR MONETÁRIO (moeda + correção + o que o número é) e UNIDADES.
-              Cada uma tem a altura do próprio conteúdo — a grade única de antes deixava a
-              correção alta numa coluna e empurrava Volume para uma segunda linha vazia. */}
+          {/* Two areas: MONETARY VALUE (currency + correction + what the number is) and UNITS.
+              Each has the height of its own content — the single grid before left the
+              tall correction in one column and pushed Volume onto a second, empty row. */}
           <div className="mc-groups">
             {monetary && (
               <section className="mc-block mc-block-money" aria-label="Valor monetário">
@@ -268,7 +268,7 @@ function MetricConventions({ value, onChange, families, banco, expanded, onToggl
                     onPick={(id) => set({ correction: id })}
                   />
                 </div>
-                {/* O que o número É, em uma frase — sob os dois grupos, porque depende dos dois. */}
+                {/* What the number IS, in one sentence — under the two groups, because it depends on both. */}
                 <p className="mc-corr-explain">{window.conventionExplain(value, banco)}</p>
               </section>
             )}
@@ -297,11 +297,11 @@ function MetricConventions({ value, onChange, families, banco, expanded, onToggl
 
 // Helpers — exported on window for use by views ----------------------
 
-// O painel abre SEM correção: valores nominais, na moeda de cada ano. É o estado que não
-// presume nenhuma escolha metodológica — a correção é uma decisão do pesquisador, e a
-// frase sob a faixa diz, desde o primeiro carregamento, para que o nominal serve e para
-// que não serve. Vale também quando o estado anterior não pode ser reconhecido (link sem
-// `corr`, ou com um valor que não existe). Era IPCA até a v1.87.
+// The painel opens WITHOUT correction: nominal values, in the currency of each year. It is the state that does not
+// presume any methodological choice — the correction is a researcher's decision, and the
+// sentence under the bar says, from the first load, what nominal is good for and what
+// it is not. It also applies when the previous state cannot be recognised (a link without
+// `corr`, or with a value that does not exist). It was IPCA until v1.87.
 window.DEFAULT_CONVENTIONS = {
   currency:   'BRL',
   correction: 'Nominal',
@@ -309,20 +309,20 @@ window.DEFAULT_CONVENTIONS = {
   autoScale:  false,
 };
 
-// A fonte única das combinações oferecidas é window.correctionsFor (no topo). A faixa só
-// mostra essas, e o decodificador de deep link (urlState.readStateFromURL) e a troca de
-// banco passam por aqui — um ?cur=USD&corr=IPCA guardado nos favoritos não pode passar por
-// baixo da tela.
-// Devolve SEMPRE uma convenção oferecida, e a MESMA REFERÊNCIA quando nada muda (main.jsx
-// conta com isso para não re-renderizar as convenções à toa).
+// The single source of the offered combinations is window.correctionsFor (at the top). The bar only
+// shows those, and the deep-link decoder (urlState.readStateFromURL) and the banco
+// switch go through here — a ?cur=USD&corr=IPCA kept in the bookmarks cannot slip in
+// under the screen.
+// It ALWAYS returns an offered convention, and the SAME REFERENCE when nothing changes (main.jsx
+// relies on this so as not to re-render the conventions needlessly).
 //
-// A moeda é do usuário; é a correção que cede. Qual correção entra depende do que dá para
-// reconhecer do pedido:
-//   • um ÍNDICE conhecido que a moeda não oferece (US$ · IPCA, R$ · CPI, € · IGP-M) → o
-//     primeiro índice da própria moeda. A intenção era "corrigir pela inflação", e ela se
-//     mantém — pela inflação da economia cuja moeda está na tela.
-//   • algo que não é índice nenhum → Nominal, o padrão: sem saber o que a pessoa queria,
-//     o painel não presume uma correção.
+// The currency is the user's; it is the correction that yields. Which correction comes in depends on what can
+// be recognised in the request:
+//   • a known INDEX that the currency does not offer (US$ · IPCA, R$ · CPI, € · IGP-M) → the
+//     first index of the currency's own. The intent was "corrigir pela inflação", and it
+//     is kept — by the inflation of the economy whose currency is on the screen.
+//   • something that is no index at all → Nominal, the default: without knowing what the person wanted,
+//     the painel does not presume a correction.
 window.clampConvention = (conv) => {
   if (!conv) return conv;
   const { currency, correction } = conv;
@@ -332,16 +332,16 @@ window.clampConvention = (conv) => {
   return { ...conv, correction: pedidoDeCorrecao && propria ? propria.id : 'Nominal' };
 };
 
-// O que o número É, em uma frase — a linha que a faixa inteira existe para poder dizer.
-// `banco` (id ou o objeto do registro) é opcional: num banco cuja moeda de origem já é a
-// exibida (aduana em US$), a correção pela própria moeda não passa por câmbio NENHUM, e vale
-// dizer isso. Até a v1.105.0 a faixa passava o OBJETO e canonCurrencyFor esperava o id: o
-// COMEX em US$ · CPI dizia "convertido pelo câmbio do ano de registro" sem câmbio algum.
+// What the number IS, in one sentence — the line the whole bar exists to be able to say.
+// `banco` (id or the registry object) is optional: in a banco whose source currency is already the
+// one shown (customs in US$), the correction by its own currency goes through NO exchange rate, and it is worth
+// saying so. Until v1.105.0 the bar passed the OBJECT and canonCurrencyFor expected the id: the
+// COMEX in US$ · CPI said "convertido pelo câmbio do ano de registro" with no exchange rate at all.
 //
-// `base` é o `priceBase` do servidor (o mês a cujos preços o valor está). Omitido, a frase o
-// lê do snapshot carregado (window.priceBaseFor); null, cai no texto que não nomeia o mês.
-// A correção troca a unidade de medida — "a preços de" um mês — e não soma juros: a frase
-// nunca diz "valor presente" nem "dinheiro de hoje".
+// `base` is the server's `priceBase` (the month at whose prices the value is). Omitted, the sentence
+// reads it from the loaded snapshot (window.priceBaseFor); null, it falls to the text that does not name the month.
+// The correction changes the unit of measure — "a preços de" a month — and does not add interest: the sentence
+// never says "valor presente" nor "dinheiro de hoje".
 window.conventionExplain = (conv, banco, base) => {
   if (!conv) return '';
   const { currency, correction } = conv;
@@ -362,8 +362,8 @@ window.conventionExplain = (conv, banco, base) => {
     return `Corrigido pela inflação do Brasil (${correction}), ${precos}.`;
   }
   if (eco === 'BR') {
-    // A negativa explícita é o ponto: sem ela, o leitor completa a frase sozinho, e
-    // completa errado. Nomeia a inflação que este número NÃO é, pela moeda na tela.
+    // The explicit negation is the point: without it, the reader completes the sentence alone, and
+    // completes it wrong. It names the inflation this number is NOT, by the currency on screen.
     const outra = window.ECONOMY_DA[{ USD: 'US', EUR: 'EA' }[currency]] || 'de fora';
     const cambio = window.cambioDe ? window.cambioDe(pb) : 'ao câmbio mais recente';
     return `Corrigido pela inflação do Brasil (${correction}), ${precos}, e convertido ${cambio}. `
@@ -378,8 +378,8 @@ window.conventionExplain = (conv, banco, base) => {
       + `${window.ECONOMY_DA[eco]} (${correction}), ${precos}.`;
 };
 
-// O valor do chip recolhido: o índice mais a economia que ele mede, porque é a economia
-// que o símbolo da moeda ao lado não revela.
+// The value of the collapsed chip: the index plus the economy it measures, because it is the economy
+// that the currency symbol beside it does not reveal.
 window.correctionChip = (conv) => {
   if (!conv || conv.correction === 'Nominal') return 'Sem correção';
   const eco = window.CORRECTION_ECONOMY[conv.correction];
@@ -480,11 +480,11 @@ window.valueAxisLabel = (conv, refMagnitude) => {
 // Convert a series {y, v: value in banco base currency} to displayed currency.
 window.convertSeries = (series, conv, key = 'v') => {
   const factor = window.convFactor(conv);
-  // scalePresent, não `*`: em JS `null * factor === 0`, e estas duas funções são o
-  // último lugar por onde TODA série de valor passa antes do gráfico. Multiplicar
-  // direto aqui re-fabricava, no caminho para o Plotly, exatamente o zero que o
-  // serializer tinha acabado de eliminar — o KPI dizia '—' e a linha continuava
-  // colada no eixo, afirmando produção zero em anos que a convenção não cobre.
+  // scalePresent, not `*`: in JS `null * factor === 0`, and these two functions are the
+  // last place every value series passes through before the chart. Multiplying
+  // directly here re-fabricated, on the way to Plotly, exactly the zero that the
+  // serializer had just eliminated — the KPI said '—' and the line stayed
+  // glued to the axis, asserting zero production in years the convention does not cover.
   return series.map(d => ({ ...d, [key]: window.scalePresent(d[key], factor) }));
 };
 
@@ -543,8 +543,8 @@ window.volumeAxisLabel = (conv) => window.unitOf(conv, 'volume');
 // what is counted, and a count axis is named by its product or its total (countUnits.js).
 
 // Human label for the active monetary convention (e.g. "USD · IPCA (Brasil)").
-// A economia entra entre parênteses quando o índice NÃO é o da moeda exibida — é aí que
-// o rótulo curto engana: "USD · IPCA" se lê como dólar corrigido por inflação americana.
+// The economy goes in parentheses when the index is NOT the one of the currency shown — that is where
+// the short label misleads: "USD · IPCA" reads as dollar corrected by American inflation.
 window.conventionMonetaryLabel = (conv) => {
   if (conv.correction === 'Nominal') return conv.currency + ' · nominal';
   const eco = window.CORRECTION_ECONOMY[conv.correction];

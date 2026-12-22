@@ -89,7 +89,7 @@ _FLAG_LABEL_PT = {
     "MISSING_QUANTITY": "Sem quantidade",
     "MISSING_WEIGHT": "Sem peso",
     "INCOMPLETE": "Sem valor nem quantidade",
-    # Q1 outlier (atípico = válido) vs problemático (provável erro de digitação/inserção).
+    # Q1 outlier (atípico = valid) vs problemático (probable typing/entry error).
     "OUTLIER_QUANTITY": "Quantidade muito alta",
     "PROBLEMATIC_QUANTITY": "Quantidade provavelmente errada",
     "OUTLIER_VALUE": "Valor muito alto",
@@ -97,11 +97,12 @@ _FLAG_LABEL_PT = {
     # Reserved tier for a future auto-fill pipeline (0 today).
     "INFERRED_QUANTITY": "Quantidade estimada",
     "INFERRED_VALUE": "Valor estimado",
-    # PAM-only: área plantada < área colhida (erro de fonte do SIDRA, agronomicamente impossível).
+    # PAM-only: planted area < harvested area (a SIDRA source error, agronomically impossible).
     "AREA_INCONSISTENT": "Área plantada menor que a colhida",
-    # Valor grande num ano só, que faz a série do estado saltar (ver data.js · QUALITY_FLAGS).
+    # A large value in a single year, which makes the state series jump (see data.js ·
+    # QUALITY_FLAGS).
     "ISOLATED_SPIKE": "Pico num único ano",
-    # Sem base para avaliar — não é defeito do registro (ver data.js · QUALITY_FLAGS).
+    # No basis to evaluate — not a defect of the record (see data.js · QUALITY_FLAGS).
     "UNSCORED": "Sem base para avaliar",
 }
 
@@ -299,8 +300,8 @@ def serialize_snapshot(snap: dict) -> dict:
     if gap:
         gap["coveredBy"] = _covering(gap, snap.get("value_gap_alternatives"))
     return {
-        # Os períodos que a convenção ativa não alcança (v1.79.0/v1.80.0) — ver _snapshot_gap;
-        # e as correções que os alcançam (v1.81.0) — ver _covering.
+        # The periods the active convention does not reach (v1.79.0/v1.80.0) — see _snapshot_gap;
+        # and the corrections that do reach them (v1.81.0) — see _covering.
         "valueGap": gap,
         "products": _products(snap.get("products")),
         # The same product list: each point of a series carries its product's family.
@@ -312,13 +313,13 @@ def serialize_snapshot(snap: dict) -> dict:
         "qualityTs": _quality_ts(snap.get("quality_ts")),
         "qualityByProduct": _quality_by_product(snap.get("quality_by_product")),
         "valueLabel": snap.get("value_label", ""),
-        # O mês a cujos preços a coluna corrigida está, lido na MESMA consulta que somou a
-        # série (v1.105.0). `null` em valor nominal, ou enquanto a tabela não traz a base.
+        # The month at whose prices the corrected column is, read in the SAME query that summed the
+        # series (v1.105.0). `null` in nominal value, or while the table does not carry the base.
         "priceBase": snap.get("price_base"),
-        # Anos em que o BRL mudou de identidade, para a coluna de valor ATIVA (vazio
-        # em toda convenção que não seja nominal em R$). É o que permite à tela recusar
-        # "variação acumulada" entre 1974 e 2024 em valores nominais — a razão existe,
-        # mas compara mil cruzeiros com reais e dá +5.237.412.820.780.295%.
+        # Years in which the BRL changed identity, for the ACTIVE value column (empty in every
+        # convention that is not nominal in R$). It is what lets the screen refuse the "variação
+        # acumulada" between 1974 and 2024 in nominal values — the ratio exists, but it compares
+        # thousand cruzeiros with reais and gives +5.237.412.820.780.295%.
         "valueEraBreaks": [int(y) for y in (snap.get("value_era_breaks") or [])],
         "preview": False,
         "_synthetic": False,
@@ -856,12 +857,11 @@ def serialize_product_uf(df: pd.DataFrame | None) -> dict:
             "region": r.region_abbrev,
             # PEVS/PAM expose total_value; the COMEX-by-UF reader names it
             # total_value_usd — accept either so both geo bancos serialize.
-            # _measure, não _num: `total_value` é a coluna DEFLACIONADA que as convenções
-            # resolveram, e o índice pode não alcançar a janela. Medido em produção
-            # 2026-09-08 no PEVS com euro em 1986–1998: as 26 UFs voltavam com `value: 0`
-            # enquanto `q_mass` trazia quantidade real (0,874 mil t de açaí no Amazonas) —
-            # a barra "Onde X é produzido" afirmava zero para toda UF porque o euro ainda
-            # não existia.
+            # _measure, not _num: `total_value` is the DEFLATED column the conventions resolved, and
+            # the index may not reach the window. Measured in production 2026-09-08 on PEVS with
+            # euro in 1986–1998: the 26 UFs came back with `value: 0` while `q_mass` carried real
+            # quantity (0,874 mil t of açaí in Amazonas) — the "Onde X é produzido" bar asserted
+            # zero for every UF because the euro did not exist yet.
             "value": _measure(getattr(r, "total_value", getattr(r, "total_value_usd", None))),
             # One product has ONE family, so the other two columns are NULL by
             # construction (the reader pivots by family); `_num` sent them as 0, a mass of
@@ -872,10 +872,9 @@ def serialize_product_uf(df: pd.DataFrame | None) -> dict:
         }
         for r in df.itertuples()
     ]
-    # `value` passou a poder ser None (ver acima), e `sorted` compara None com None
-    # levantando TypeError — a rota devolvia HTTP 500 na janela que a moeda não alcança.
-    # Presentes primeiro, em ordem decrescente; ausentes no fim, sem inventar um lugar
-    # para eles na escala.
+    # `value` can now be None (see above), and `sorted` comparing None with None raises TypeError —
+    # the route returned HTTP 500 in the window the currency does not reach. Present ones first, in
+    # descending order; absent ones at the end, without inventing a place for them on the scale.
     rows.sort(key=lambda d: (d["value"] is None, -(d["value"] or 0.0)))
     return {"uf": rows, "year": year}
 
@@ -1048,8 +1047,8 @@ def serialize_productivity(payload: dict | None) -> dict | None:
     if len(series) >= 2:
         first, last = series[0]["yieldKgHa"], series[-1]["yieldKgHa"]
         span = series[-1]["y"] - series[0]["y"]
-        # `first`/`last` podem ser None desde que o rendimento preserva a ausência: sem
-        # os dois extremos não há taxa de crescimento a declarar (e `None > 0` estoura).
+        # `first`/`last` can be None since the yield preserves absence: without both ends there is
+        # no growth rate to declare (and `None > 0` blows up).
         if first and last and first > 0 and span > 0:
             base["national"]["yieldCagr"] = ((last / first) ** (1.0 / span) - 1.0) * 100.0
 
@@ -1086,9 +1085,9 @@ def _quality(df: pd.DataFrame | None) -> list[dict]:
             "label": _FLAG_LABEL_PT.get(r.data_quality_flag, r.data_quality_flag),
             "count": int(_num(r.n_rows)),
             "share": _num(r.share),
-            # A MESMA repartição, pesada por dinheiro. `_measure` e não `_num`: um banco
-            # sem valor algum não tem fração de valor, e "0%" ali afirmaria que nenhum
-            # dinheiro passou pelo detector quando o certo é "não há base para a fração".
+            # The SAME split, weighted by money. `_measure` and not `_num`: a banco with no value at
+            # all has no value fraction, and "0%" there would assert that no money went through the
+            # detector when the right answer is "there is no basis for the fraction".
             "valueShare": _measure(getattr(r, "value_share", None)),
         }
         for r in df.itertuples()
@@ -1157,9 +1156,9 @@ def serialize_export_coef(d: dict) -> dict:
     }
     if d.get("incompatible"):
         out["incompatible"] = True
-        # O MOTIVO viaja junto: a view compõe o texto em pt-BR a partir dele, para o
-        # pesquisador saber se falta a correspondência aduaneira ou se a razão é
-        # dimensionalmente impossível — duas recusas diferentes, não um "—" só.
+        # The REASON travels along: the view composes the pt-BR text from it, so the researcher
+        # knows whether the customs match is missing or the ratio is dimensionally impossible — two
+        # different refusals, not a single "—".
         out["incompatibleReason"] = d.get("incompatibleReason", "familia")
     return out
 
@@ -1373,20 +1372,20 @@ def serialize_flow(d: dict | None, max_links: int = 40) -> dict:
     return {**shell, "nodes": nodes, "links": links}
 
 
-# Piso de materialidade do ranking de PREÇO médio (US$/kg = valor ÷ peso). Aplica-se
-# só a ele: valor e volume são aditivos, e um parceiro minúsculo afunda sozinho — já uma
-# RAZÃO sobe ao topo com a base minúscula. Medido em produção 2026-09-07 sobre o COMEX:
-# o topo era o Lesoto com **1 kg** (US$ 11,00 de comércio em toda a história), depois
-# Mônaco (1.522 kg) e Nauru (600 kg).
+# Materiality floor of the average PRICE ranking (US$/kg = value ÷ weight). It applies only to it:
+# value and volume are additive, and a tiny partner sinks on its own — a RATIO, on the other hand,
+# rises to the top with a tiny base. Measured in production 2026-09-07 over COMEX: the top was
+# Lesoto with **1 kg** (US$ 11,00 of trade in all of history), then Mônaco (1.522 kg) and Nauru (600
+# kg).
 #
-# 100 t (1e5 kg) é a fronteira que o dado indica: abaixo dela os 16 parceiros excluídos
-# somam de US$ 11 a US$ 68 mil de comércio ACUMULADO; logo acima está a Estônia, com
-# 3.604 t a US$ 2,20/kg — um mercado pequeno de alto valor, que é exatamente a resposta
-# que este ranking existe para achar. Um piso relativo mais apertado (0,001% do peso) a
-# cortaria junto, e jogaria fora o achado com o artefato.
+# 100 t (1e5 kg) is the boundary the data points to: below it the 16 excluded partners add up to US$
+# 11 to US$ 68 mil of ACCUMULATED trade; just above sits Estônia, with 3.604 t at US$ 2,20/kg — a
+# small, high-value market, which is exactly the answer this ranking exists to find. A tighter
+# relative floor (0,001% of the weight) would cut it along with them, and throw out the finding
+# together with the artefact.
 #
-# A metade relativa existe para o recorte ESTREITO (um NCM, um ano, uma UF), onde 100 t
-# pode ser o comércio inteiro e o absoluto sozinho esvaziaria o ranking.
+# The relative half exists for the NARROW selection (one NCM, one year, one UF), where 100 t can be
+# the whole trade and the absolute one alone would empty the ranking.
 _PARTNER_PRICE_FLOOR = {"min_abs": 1e5, "min_share": 1e-5}
 
 
@@ -1457,11 +1456,11 @@ def serialize_partner(
             # None), and naming it lets tests/test_absence_contract_fields.py derive `price` as a
             # nullable field: the inline form was invisible to it (v1.108.40).
             "price": _measure(price),
-            # Quanto do comércio do parceiro SUSTENTA esse preço. O COMTRADE publica
-            # linhas com valor e sem peso, e o preço só pode ser calculado sobre as que
-            # têm as duas metades — então ele descreve uma PARTE do que o parceiro
-            # comercia, e a tela tem de dizer qual. `None` quando não há base (parceiro
-            # sem valor algum), nunca 0, que se leria como "nada sustenta o preço".
+            # How much of the partner's trade SUSTAINS this price. COMTRADE publishes rows with a
+            # value and no weight, and the price can only be computed over the ones that have both
+            # halves — so it describes a PART of what the partner trades, and the screen has to say
+            # which. `None` when there is no basis (a partner with no value at all), never 0, which
+            # would read as "nothing sustains the price".
             "pricedShare": measures.ratio_present(
                 getattr(r, "priced_value", None), getattr(r, "total_value", None)
             ),
@@ -1476,7 +1475,7 @@ def serialize_partner(
     return {
         **head,
         "partners": rows[:max_rows],
-        # Ordenado do maior para o menor, como a nota os enumera na tela.
+        # Sorted from largest to smallest, as the note lists them on screen.
         "belowFloor": sorted(below, key=lambda d: -(d["weight"] or 0)),
     }
 
@@ -1525,9 +1524,9 @@ def serialize_products_by_uf(
             # the window: two absences with different reasons, and the screen must give the
             # right one.
             "measure_kind": _str_or_none(getattr(r, "measure_kind", None)),
-            # Idem: valor deflacionado preserva a ausência (ver serialize_product_uf).
-            # Medido no mesmo teste: "O que o Pará produz" trazia os 10 produtos com
-            # `value: 0.0` numa janela que o euro não alcança.
+            # Idem: a deflated value preserves absence (see serialize_product_uf). Measured in the
+            # same test: "O que o Pará produz" brought the 10 produtos with `value: 0.0` in a window
+            # the euro does not reach.
             "value": _measure_scaled(r.total_value, 1e6),
             # Each family is summed apart (`sum(case when family = 'massa' then qty_base
             # end)`), so a product counted in another unit has NULL here, and that is not a

@@ -132,8 +132,8 @@ def _no_live_currency_eras(monkeypatch, request):
     file dbt loads — so the stub cannot drift from what Silver divides by. A test that wants
     a different roster still overrides it.
     """
-    # Escape para o teste que precisa exercitar o LEITOR de verdade (ele injeta o seu
-    # próprio run_query, então continua sem tocar o BigQuery).
+    # Escape hatch for the test that needs to exercise the real READER (it injects its own
+    # run_query, so it still does not touch BigQuery).
     if request.node.get_closest_marker("real_currency_eras"):
         return
 

@@ -211,8 +211,8 @@ def test_gate_price_by_year_soma_as_duas_pesquisas_de_producao(monkeypatch):
         return linha(*{"ibge_pevs": (100.0, 1.0), "ibge_pam": (900.0, 9.0)}[banco])
 
     monkeypatch.setattr(seam_cross.gateway, "fetch_product_timeseries", fake)
-    # (100 + 900) US$ ÷ ((1 + 9) t × 1000) = US$ 0,10/kg — e NÃO a média dos dois preços
-    # (0,10 e 0,10 coincidem aqui de propósito só na soma; ver o caso assimétrico abaixo).
+    # (100 + 900) US$ ÷ ((1 + 9) t × 1000) = US$ 0,10/kg — and NOT the average of the two prices
+    # (0,10 and 0,10 coincide here on purpose only in the sum; see the asymmetric case below).
     preco = seam_cross._gate_price_by_year((("3404", "289"),), ("40143",))
     assert list(preco) == [2020]
     assert preco[2020].price == pytest.approx(0.1)
@@ -221,7 +221,8 @@ def test_gate_price_by_year_soma_as_duas_pesquisas_de_producao(monkeypatch):
         return linha(*{"ibge_pevs": (100.0, 1.0), "ibge_pam": (100.0, 9.0)}[banco])
 
     monkeypatch.setattr(seam_cross.gateway, "fetch_product_timeseries", fake_assimetrico)
-    # 200 ÷ 10.000 = 0,02 — a média dos preços (0,10 e 0,011) daria 0,0556, outro número.
+    # 200 ÷ 10.000 = 0,02 — the average of the prices (0,10 and 0,011) would give 0,0556, another
+    # number.
     assert seam_cross._gate_price_by_year((("3404", "289"),), ("40143",))[
         2020
     ].price == pytest.approx(0.02)

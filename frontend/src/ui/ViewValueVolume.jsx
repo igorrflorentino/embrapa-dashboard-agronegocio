@@ -177,9 +177,9 @@ function ViewValueVolume({ families, conventions, summary, database }) {
     if (!suffix) return { layers, label: unit };
     const out = layers.map(l => ({
       ...l,
-      // ratioPresent, não `d[key] / factor`: em JS `null / factor === 0`, e a divisão
-      // desfazia o scalePresent de `separar`, acima — o ano que a moeda ou o deflator
-      // não alcança voltava como uma faixa colada no zero, dentro da área empilhada.
+      // ratioPresent, not `d[key] / factor`: in JS `null / factor === 0`, and the division
+      // undid the scalePresent of `separar`, above — the year that the currency or the deflator
+      // does not reach came back as a band stuck at zero, inside the stacked area.
       data: l.data.map(d => ({ ...d, [key]: window.ratioPresent(d[key], factor) })),
     }));
     return { layers: out, label: window.scaleLabel(unit, suffix) };  // shared grammar (DEDUP-9)
@@ -189,8 +189,8 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   const massStackScaled  = _scaleStack(massaPorProduto.camadas, 'q', massAx);
   const volStackScaled   = _scaleStack(volumePorProduto.camadas, 'q', volAx);
 
-  // Série vazia → extremos AUSENTES (v: null), não um zero inventado: deltaTitle
-  // recusa com motivo em vez de afirmar "+0%".
+  // Empty series → ABSENT extremes (v: null), not an invented zero: deltaTitle
+  // refuses with a reason instead of claiming "+0%".
   const last       = valueSeries[valueSeries.length - 1] || { v: null };
   const first      = valueSeries[0] || { v: null };
   const yearStart  = filtered.yearStart;
@@ -209,13 +209,13 @@ function ViewValueVolume({ families, conventions, summary, database }) {
   // A value-less basket (the livestock herd — a stock) has R$ 0 every year; show the
   // monetary cards only when there IS value, and explain the absence honestly.
   const hasValue = valueMax > 0;
-  // POR QUE não há valor — e essa distinção é o que separa uma recusa honesta de uma
-  // desinformação. `valueMax > 0` é falso em DOIS casos que nada têm a ver: um rebanho
-  // (estoque, sem valor monetário por natureza) e uma janela que a moeda ou o deflator
-  // não alcança (o euro só existe desde 1999, o IPCA desde 1980). Medido na tela:
-  // madeira, carvão e lenha em euro pré-1999 recebiam a nota do REBANHO, mandando o
-  // pesquisador ver "cabeças" e a perspectiva Rebanho — para produtos florestais.
-  // `hasStock` lê measure_kind, que é o sinal de verdade.
+  // WHY there is no value — and that distinction is what separates an honest refusal from
+  // misinformation. `valueMax > 0` is false in TWO cases that have nothing to do with each other: a herd
+  // (stock, no monetary value by nature) and a window that the currency or the deflator
+  // does not reach (the euro only exists since 1999, the IPCA since 1980). Measured on screen:
+  // madeira, carvão and lenha in euro before 1999 received the REBANHO note, sending the
+  // researcher to look at "cabeças" and the Rebanho perspective — for forest products.
+  // `hasStock` reads measure_kind, which is the true signal.
   //
   // A banco whose finest grain is the UF (MDIC COMEX, applyFilters' recorteSemMunicipio) has none
   // of a sub-UF recorte's municípios, so every series below is empty, and the RecorteNote above

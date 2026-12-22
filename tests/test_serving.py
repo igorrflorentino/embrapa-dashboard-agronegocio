@@ -659,7 +659,7 @@ def test_products_readers_say_which_rows_are_herd_only_when_asked(builder, table
     assert "measure_kind" not in desligada.lower(), (
         "sem o sinalizador o select não pode citar measure_kind — só a PPM tem a coluna"
     )
-    # Mexe só no select e na soma do valor: o grão continua o produto.
+    # Touches only the select and the sum of the value: the grain is still the produto.
     for q in (ligada, desligada):
         assert "group by product_code" in q.lower()
 
@@ -862,9 +862,9 @@ def test_trade_by_partner_splits_export_and_import():
     assert {p.name: p for p in params}["codes"].values == ["08012100"]
     # quantity + implied unit price always present so the view can switch metric
     assert "sum(net_weight_kg)" in query
-    # O numerador do preço CONDICIONA o valor à presença do peso: as duas metades de
-    # uma razão têm de cobrir as mesmas linhas (a fórmula anterior, com o valor inteiro
-    # sobre o peso de parte dele, punha cinco artefatos no top-10 — ver
+    # The price numerator CONDITIONS the value on the presence of the weight: the two halves of
+    # a ratio must cover the same rows (the previous formula, with the whole value over the
+    # weight of part of it, put five artefacts in the top 10 — see
     # tests/test_partner_price_same_rows.py).
     assert "sum(if(net_weight_kg is null, null, val_yearfx_usd))" in query
     assert "safe_divide(sum(val_yearfx_usd), sum(net_weight_kg))" not in query
@@ -1572,9 +1572,9 @@ def test_record_code_industrialization_inserts_parameterized_row_with_author(mon
     from embrapa_dashboard.serving import attribute_engineering as curation
 
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)  # writer self-heals
-    # A tabela SIDRA faz parte da identidade do produto e o escritor a resolve no CATÁLOGO
-    # (senão a classificação cai na sentinela). Estes testes exercitam o escritor de nível,
-    # não o catálogo — então a resolução é dublada.
+    # The SIDRA table is part of the produto's identity and the writer resolves it in the CATALOG
+    # (otherwise the classification falls into the sentinel). These tests exercise the level writer,
+    # not the catalog — so the resolution is stubbed.
     monkeypatch.setattr(
         "embrapa_dashboard.serving.curation.tabela_do_produto", lambda *a, **k: None
     )
@@ -1671,9 +1671,9 @@ def test_record_flow_market_inserts_parameterized_row_with_author(monkeypatch):
     from embrapa_dashboard.serving import attribute_engineering as curation
 
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)  # writer self-heals
-    # A tabela SIDRA faz parte da identidade do produto e o escritor a resolve no CATÁLOGO
-    # (senão a classificação cai na sentinela). Estes testes exercitam o escritor de nível,
-    # não o catálogo — então a resolução é dublada.
+    # The SIDRA table is part of the produto's identity and the writer resolves it in the CATALOG
+    # (otherwise the classification falls into the sentinel). These tests exercise the level writer,
+    # not the catalog — so the resolution is stubbed.
     monkeypatch.setattr(
         "embrapa_dashboard.serving.curation.tabela_do_produto", lambda *a, **k: None
     )
@@ -1862,7 +1862,7 @@ def test_record_code_industrialization_generates_change_id_when_absent(monkeypat
     from embrapa_dashboard.serving import attribute_engineering as curation
 
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)
-    # Ver a nota nos demais testes deste escritor: a tabela SIDRA vem do catálogo.
+    # See the note in the other tests of this writer: the SIDRA table comes from the catalog.
     monkeypatch.setattr(
         "embrapa_dashboard.serving.curation.tabela_do_produto", lambda *a, **k: None
     )
@@ -1892,9 +1892,9 @@ def test_record_code_industrialization_dedupes_on_repeated_change_id(monkeypatch
     from embrapa_dashboard.serving import attribute_engineering as curation
 
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)
-    # Ver a nota nos demais testes deste escritor: a tabela SIDRA vem do catálogo, e
-    # desde v1.39.2 ela é resolvida ANTES do guarda de idempotência (ela faz parte da
-    # chave que decide se um change_id repetido é replay do MESMO produto).
+    # See the note in the other tests of this writer: the SIDRA table comes from the catalog, and
+    # since v1.39.2 it is resolved BEFORE the idempotency guard (it is part of the
+    # key that decides whether a repeated change_id is a replay of the SAME produto).
     monkeypatch.setattr(
         "embrapa_dashboard.serving.curation.tabela_do_produto", lambda *a, **k: None
     )
@@ -1928,7 +1928,7 @@ def test_record_code_industrialization_inserts_when_change_id_is_new(monkeypatch
     from embrapa_dashboard.serving import attribute_engineering as curation
 
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)
-    # Ver a nota nos demais testes deste escritor: a tabela SIDRA vem do catálogo.
+    # See the note in the other tests of this writer: the SIDRA table comes from the catalog.
     monkeypatch.setattr(
         "embrapa_dashboard.serving.curation.tabela_do_produto", lambda *a, **k: None
     )
@@ -2488,17 +2488,18 @@ def test_partner_rankings_excluem_o_autocomercio(monkeypatch):
         cache.clear()
         gateway.fetch_comex_partners(year_start=2022, ncm_codes=("08012100",))
         comex = recorded["queries"][-1]
-        # ISO fixo, por parâmetro (nunca interpolado).
+        # Fixed ISO, as a parameter (never interpolated).
         assert "country_iso_a3" in comex and "@self_iso" in comex
         assert any(p.name == "self_iso" and p.value == "BRA" for p in recorded["params"])
 
         cache.clear()
         gateway.fetch_comtrade_partners(year_start=2022, cmd_codes=("080121",))
         comtrade = recorded["queries"][-1]
-        # Comparação entre COLUNAS, porque o declarante varia por linha.
+        # Comparison between COLUMNS, because the declarant varies by row.
         assert "partner_iso_a3 is distinct from reporter_iso_a3" in comtrade
-        # `is distinct from` (e não `!=`) preserva a linha sem ISO: sem os dois lados não
-        # dá para AFIRMAR que é autocomércio, e descartar seria inventar a afirmação.
+        # `is distinct from` (and not `!=`) keeps the row without ISO: without both sides it is not
+        # possible to ASSERT that it is self-trade, and discarding it would be inventing the
+        # assertion.
         assert "partner_iso_a3 != reporter_iso_a3" not in comtrade
 
 
@@ -2747,7 +2748,7 @@ def test_gateway_readers_build_expected_table_query(monkeypatch, call, expect_ta
 @pytest.mark.parametrize(
     ("call", "has_kind"),
     [
-        # Por UF: o leitor recebe a TABELA, não o banco — o sinalizador sai dela.
+        # By UF: the reader receives the TABLE, not the banco — the flag comes from it.
         *[
             (
                 lambda g, t=table: g.fetch_products_by_uf(
@@ -2760,7 +2761,7 @@ def test_gateway_readers_build_expected_table_query(monkeypatch, call, expect_ta
             )
             for table in ("serving_pevs_annual", "serving_pam_annual", "serving_ppm_annual")
         ],
-        # Por município: o leitor recebe o banco e lê o Gold.
+        # By município: the reader receives the banco and reads the Gold.
         *[
             (
                 lambda g, s=source: g.fetch_products_by_municipio(
@@ -2861,9 +2862,9 @@ def test_visibility_clause_matches_the_sidra_table_only_for_multi_table_bancos()
     cfg = _isolated_settings()
     for banco in ("pevs", "ppm", "pam", "comex", "comtrade"):
         clause = sql.visibility_clause(cfg, banco, "code_col")
-        # o subselect renomeia a coluna em TODO banco (o SQL é uniforme); o que varia é a
-        # CONDIÇÃO, então é ela que decide — a primeira versão deste teste procurava o
-        # rename e dava positivo para os cinco.
+        # the subselect renames the column in EVERY banco (the SQL is uniform); what varies is the
+        # CONDITION, so it is the one that decides — the first version of this test looked for the
+        # rename and came out positive for all five.
         casa_tabela = "_vis_tabela is null" in clause
         assert casa_tabela is (banco in _BANCOS_MULTI_TABELA), (
             f"{banco}: casa_tabela={casa_tabela}, mas multi-tabela={banco in _BANCOS_MULTI_TABELA}"
@@ -2930,8 +2931,8 @@ def test_the_banco_vocabulary_is_written_by_hand_exactly_once():
     for arquivo in sorted(raiz.rglob("*.py")):
         arvore = ast.parse(arquivo.read_text(encoding="utf-8"))
         for no in ast.walk(arvore):
-            # AnnAssign também: o canônico é anotado (`X: Mapping[str, str] = ...`), e a
-            # segunda versão deste extrator olhava só Assign — ZERO cópias de novo.
+            # AnnAssign too: the canonical one is annotated (`X: Mapping[str, str] = ...`), and the
+            # second version of this extractor looked only at Assign — ZERO copies again.
             if not isinstance(no, ast.Assign | ast.AnnAssign) or no.value is None:
                 continue
             literal = _dict_literal(no.value)
@@ -2984,8 +2985,8 @@ def test_the_banco_vocabulary_is_a_bijection_and_covers_every_known_banco():
         "banco multi-tabela desconhecido do vocabulário"
     )
     assert set(_tabelas_validas_por_banco(_isolated_settings())) <= set(sql.BANCO_TO_SOURCE)
-    # Toda fonte que o gateway sabe rotear precisa de token curto: sem ele o gate de
-    # visibilidade levanta KeyError no meio de uma leitura de Gold.
+    # Every source the gateway knows how to route needs a short token: without it the
+    # visibility gate raises KeyError in the middle of a Gold read.
     assert set(gateway._GOLD_TABLE) <= set(sql.SOURCE_TO_BANCO), (
         f"fonte roteável sem token curto: "
         f"{sorted(set(gateway._GOLD_TABLE) - set(sql.SOURCE_TO_BANCO))}"
@@ -3551,9 +3552,9 @@ def test_save_invalidates_code_industrialization_cache(monkeypatch):
     monkeypatch.setattr(gateway, "run_query", fake_run)
     monkeypatch.setattr(gateway, "get_settings", lambda: _isolated_settings())
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)  # writer self-heals
-    # A tabela SIDRA faz parte da identidade do produto e o escritor a resolve no CATÁLOGO
-    # (senão a classificação cai na sentinela). Estes testes exercitam o escritor de nível,
-    # não o catálogo — então a resolução é dublada.
+    # The SIDRA table is part of the produto's identity and the writer resolves it in the CATALOG
+    # (otherwise the classification falls into the sentinel). These tests exercise the level writer,
+    # not the catalog — so the resolution is stubbed.
     monkeypatch.setattr(
         "embrapa_dashboard.serving.curation.tabela_do_produto", lambda *a, **k: None
     )
@@ -3640,9 +3641,9 @@ def test_record_code_industrialization_accepts_free_text_level(monkeypatch):
     from embrapa_dashboard.serving import attribute_engineering as curation
 
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)  # writer self-heals
-    # A tabela SIDRA faz parte da identidade do produto e o escritor a resolve no CATÁLOGO
-    # (senão a classificação cai na sentinela). Estes testes exercitam o escritor de nível,
-    # não o catálogo — então a resolução é dublada.
+    # The SIDRA table is part of the produto's identity and the writer resolves it in the CATALOG
+    # (otherwise the classification falls into the sentinel). These tests exercise the level writer,
+    # not the catalog — so the resolution is stubbed.
     monkeypatch.setattr(
         "embrapa_dashboard.serving.curation.tabela_do_produto", lambda *a, **k: None
     )

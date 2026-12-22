@@ -467,7 +467,7 @@ window.bancoFilterDims = (bancoId) => {
 // flow dimension (its snapshot isn't flow-separated → no fluxo control).
 window.flowOptionsFor = (bancoId) => window.FLOW_OPTIONS[bancoId] || null;
 
-// As tabelas SIDRA de um banco, ou null quando o banco tem uma só (nada a distinguir).
+// The SIDRA tables of a banco, or null when the banco has only one (nothing to tell apart).
 // Espelha flowOptionsFor.
 window.tabelaOptionsFor = (bancoId) => window.TABELA_OPTIONS[bancoId] || null;
 
@@ -524,8 +524,8 @@ window.naUfEscolhida = (summary) =>
 // and `ibge_pam` sorts just before `ibge_pevs`, so the row that would have included it was
 // the one cut off. A capability cannot go stale that way.
 window.nivelOptionsFor = (bancoId) => {
-  // Busca DIRETA no registro, não via bancoById: aquele cai no primeiro banco quando o id
-  // é desconhecido, e o portão passaria a responder sobre outro banco em vez de dizer
+  // DIRECT lookup in the registry, not via bancoById: that one falls back to the first banco when the id
+  // is unknown, and the gate would end up answering about another banco instead of saying
   // "não se aplica".
   const banco = (window.BANCOS || []).find((b) => b.id === bancoId);
   if (!banco || !(banco.provides || []).includes('product')) return null;

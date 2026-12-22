@@ -45,18 +45,18 @@ function ViewProductivity({ summary, conventions, database }) {
   const cropName = data.crop.name || '';
   const yUnit = data.yieldUnit;
 
-  // roundPresent, não Math.round: `Math.round(null) === 0` transformava um rendimento
-  // AUSENTE (UF sem área colhida) em "0 kg/ha", uma afirmação que ninguém mediu.
+  // roundPresent, not Math.round: `Math.round(null) === 0` turned an ABSENT yield
+  // (UF with no harvested area) into "0 kg/ha", a claim nobody measured.
   const fmtY    = (v) => window.numBR(window.roundPresent(v), 0) + ' ' + yUnit;
   // Sub-1000 values get the bare unit — without this tier they'd divide by 1e3 and round,
   // so 500 ha rendered as "1 mil ha" and the empty/loading frame (0) as "0 mil ha". An absent
   // area or production is '—': `null >= 1e3` is false and `Math.round(null)` is 0, so it fell to
   // the last tier and read "0 ha" (the serializer keeps the absence since v1.108.26).
   const fmtArea = (v) => !Number.isFinite(v) ? '—' : v >= 1e6 ? window.numBR(v / 1e6, 1) + ' mi ha' : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mil ha' : window.numBR(Math.round(v), 0) + ' ha';
-  // Abacaxi e coco-da-baía são CONTADOS (mil frutos), não pesados: o payload diz a unidade da
-  // produção (`prodUnit`) e do rendimento (`yUnit`, frutos/ha). Sem isto, a tela os chamaria de
-  // "t" e "kg/ha" — o rótulo errado que a fonte traz e que a base analítica deixou de repetir.
-  // A produção chega em MIL frutos: 1 mi dela = 1 bi de frutos.
+  // Abacaxi and coco-da-baía are COUNTED (mil frutos), not weighed: the payload gives the unit of
+  // production (`prodUnit`) and of yield (`yUnit`, frutos/ha). Without this, the screen would call them
+  // "t" and "kg/ha" — the wrong label that the source carries and that the analytical base stopped repeating.
+  // Production arrives in THOUSANDS of fruits: 1 mi of it = 1 bi of fruits.
   const counted = data.prodUnit === 'mil frutos';
   const fmtProd = counted
     ? (v) => !Number.isFinite(v) ? '—' : v >= 1e6 ? window.numBR(v / 1e6, 1) + ' bi frutos' : v >= 1e3 ? window.numBR(v / 1e3, 0) + ' mi frutos' : window.numBR(Math.round(v), 0) + ' mil frutos'
@@ -75,8 +75,8 @@ function ViewProductivity({ summary, conventions, database }) {
   // The year before the last, or null with one year in the window (window.subVsAnterior).
   const prev = series.length >= 2 ? series[series.length - 2] : null;
   const first = series[0] || null;
-  // Mesma regra de toda variação no projeto (seriesUtils.deltaPctIn): base ausente ou
-  // não-positiva ⇒ null ⇒ '—', nunca um "+0%" que se lê como "não mudou"; um ano só, idem.
+  // Same rule as every change in the project (seriesUtils.deltaPctIn): absent or
+  // non-positive base ⇒ null ⇒ '—', never a "+0%" that reads as "não mudou"; a single year, likewise.
   const yDelta = window.deltaPctOf(prev, last, 'yieldKgHa');
   const aDelta = window.deltaPctOf(prev, last, 'areaHa');
   // One year has no growth rate, whatever the payload says (the serializer sends None there
@@ -91,15 +91,15 @@ function ViewProductivity({ summary, conventions, database }) {
     </p>
   );
 
-  // Piso de materialidade sobre a área colhida (window.materialityFloor). Sem ele, a UF
-  // com MENOS lavoura ganhava o ranking de produtividade: medido na PAM 2024, a cana
-  // tinha o DF no topo com 205 ha (0,002% da área nacional) e "85.000 kg/ha" redondo —
-  // o arredondamento da fonte sobre uma base minúscula, não produtividade.
+  // Materiality floor over the harvested area (window.materialityFloor). Without it, the UF
+  // with the LEAST cropland won the productivity ranking: measured on PAM 2024, cana
+  // had the DF at the top with 205 ha (0,002% of the national area) and a round "85.000 kg/ha" —
+  // the source's rounding over a tiny base, not productivity.
   const floor = window.materialityFloor(data.byUF, 'areaHa', window.AREA_FLOOR);
   const comparavel = new Set(floor.kept.map(u => u.uf));
-  // As UFs de fora CONTINUAM no mapa — saem do gradiente, não do mapa. `null` cai no
-  // índice -1 do quantil e a célula pinta neutra com '—'; zerar afirmaria rendimento
-  // zero, que é uma medida que ninguém fez.
+  // The UFs left out STAY on the map — they leave the gradient, not the map. `null` falls into
+  // index -1 of the quantile and the cell paints neutral with '—'; zeroing would claim a yield
+  // of zero, which is a measurement nobody made.
   const mapData = data.byUF.map(u => ({
     ...u,
     yieldKgHa: comparavel.has(u.uf) ? window.roundPresent(u.yieldKgHa) : null,
@@ -108,8 +108,8 @@ function ViewProductivity({ summary, conventions, database }) {
     .sort((a, b) => b.yieldKgHa - a.yieldKgHa)
     .slice(0, 12)
     .map(u => ({ uf: u.uf, name: u.name, yieldKgHa: window.roundPresent(u.yieldKgHa), areaHa: u.areaHa, yieldShare: u.yieldShare }));
-  // O piso relativo convertido em hectares DESTA lavoura, para o leitor comparar com
-  // as áreas listadas. Vira null quando a metade absoluta é a que está mordendo.
+  // The relative floor converted into hectares of THIS crop, for the reader to compare with
+  // the listed areas. It becomes null when the absolute half is the one biting.
   const floorHa = Number.isFinite(floor.total) ? floor.total * window.AREA_FLOOR.minShare : null;
 
   // How much of the production stands behind each yield (`yieldShare`, v1.108.41): the rows
@@ -191,10 +191,10 @@ function ViewProductivity({ summary, conventions, database }) {
           sparkKey="v"
           sparkColor="var(--viz-10)"
         />
-        {/* O sub-rótulo dizia "rendimento × área", uma conta que este card NÃO faz: o
-            valor é a produção somada da fonte, e é dela que o rendimento é DERIVADO
-            (rendimento = produção ÷ área), não o contrário. O rótulo descrevia a origem
-            do número invertida; "safra" espelha o card de área colhida. */}
+        {/* The sub-label said "rendimento × área", a computation this card does NOT do: the
+            value is the summed production of the source, and the yield is DERIVED from it
+            (rendimento = produção ÷ área), not the other way round. The label described the origin
+            of the number inverted; "safra" mirrors the harvested-area card. */}
         <window.KpiCardSpark
           label="Produção"
           value={semSerie ? vazio : fmtProd(last.prodT)}
@@ -278,8 +278,8 @@ function ViewProductivity({ summary, conventions, database }) {
           {/* compact=false: yield is a UNIT metric (kg/ha) — show the exact figure
               ("3.500"), not the misleading magnitude word ("3,5 mil"); matches the
               per-UF tile map above, which is also compact=false (audit CORR-1). */}
-          {/* hoverKey: a área ao lado do rendimento, para o leitor julgar a base de cada
-              barra sozinho em vez de confiar no piso no escuro. */}
+          {/* hoverKey: the area beside the yield, so the reader can judge the base of each
+              bar on their own instead of trusting the floor in the dark. */}
           {semSerie ? semSerieNota : (
             <window.BarChart data={byUFTop} valueKey="yieldKgHa" color="var(--viz-6)" height={360} compact={false}
                              hoverKey="areaHa" hoverLabel="área colhida (ha)" />

@@ -29,7 +29,7 @@ from embrapa_dashboard.config import Settings
 
 DRY = os.environ.get("APPLY") != "1"
 
-# nome do grupo → o id que ele gera (e que as entradas já apontam)
+# group name → the id it generates (and which the entries already point to)
 GRUPOS = ["Lenha", "Carvão vegetal", "Abacaxi"]
 # entradas cujo NOME guardado diverge do nome do grupo registrado
 RENOMEAR_ENTRADAS = {"lenha": "Lenha"}
@@ -65,7 +65,7 @@ with app.app_context():
             err += 1
             print(f"  ✗ grupo {gid}: {str(exc)[:110]}")
 
-    # Alinhar o NOME guardado nas entradas ao nome do grupo recém-registrado.
+    # Align the NAME stored in the entries with the name of the newly registered group.
     for gid, nome in RENOMEAR_ENTRADAS.items():
         linhas = list(
             bq.query(

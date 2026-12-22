@@ -59,10 +59,10 @@ def sem_rede(monkeypatch):
 
     def fake(banco, codes, value_column, uf_codes=(), tabela=None):
         assert codes, "o leitor não pode ser chamado com lista de códigos vazia"
-        # 1993: quantidade sim, valor NÃO (o vão do USD nominal do IBGE).
-        # 1994: as duas metades presentes.
+        # 1993: quantity yes, value NO (the gap of IBGE's nominal USD).
+        # 1994: both halves present.
         linhas = [_linha(1993, None, 100.0), _linha(1994, 500.0, 100.0)]
-        if banco == "ibge_pam":  # a lavoura é maior, e é ela que dilui se entrar sozinha
+        if banco == "ibge_pam":  # the crop is bigger, and it is what dilutes if it enters alone
             linhas = [_linha(1993, None, 900.0), _linha(1994, 4500.0, 900.0)]
         return pd.DataFrame(linhas)
 
@@ -99,10 +99,10 @@ def test_uma_pesquisa_sem_valor_nao_dilui_a_outra(monkeypatch):
 
     monkeypatch.setattr(seam_cross.gateway, "fetch_product_timeseries", fake)
     preco = seam_cross._gate_price_by_year(_PEVS, ("40124",))
-    # Só a PEVS tem as duas metades: 500 ÷ (100 × 1000) = 0,005 US$/kg.
+    # Only the PEVS has both halves: 500 ÷ (100 × 1000) = 0,005 US$/kg.
     assert preco[2000].price == pytest.approx(0.005)
-    # Se a quantidade da PAM entrasse sozinha: 500 ÷ (1000 × 1000) = 0,0005 — dez vezes
-    # menor, e indistinguível de um preço de mercado baixo.
+    # If the PAM quantity came in alone: 500 ÷ (1000 × 1000) = 0,0005 — ten times
+    # smaller, and indistinguishable from a low market price.
     assert preco[2000].price != pytest.approx(0.0005)
 
 

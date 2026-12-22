@@ -1315,8 +1315,8 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
         </div>
       )}
       {pbu && (() => {
-        // Mesma desambiguação de "O que <lugar> produz": duas metades do PEVS podem trazer
-        // o mesmo NOME, e o BarChart usa o nome como categoria (o Plotly funde homônimas).
+        // Same disambiguation as "O que <lugar> produz": two halves of PEVS can carry
+        // the same NAME, and BarChart uses the name as the category (Plotly merges homonyms).
         const labelled = window.labelProductRows(pbu.products || [], database);
         // A count metric ranks only the products of ITS group, by each one's own count
         // (`q_count`: one product counts one thing). Until v1.108.0 the eggs were ranked
