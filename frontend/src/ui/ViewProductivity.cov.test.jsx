@@ -184,7 +184,7 @@ describe('ViewProductivity — full render (PAM)', () => {
     expect(kpiLabels.some((l) => l.includes('Rendimento nacional'))).toBe(true);
     expect(kpiLabels).toContain('Área colhida');
     expect(kpiLabels).toContain('Produção');
-    expect(kpiLabels).toContain('CAGR do rendimento');
+    expect(kpiLabels).toContain('Crescimento médio do rendimento ao ano');
 
     // fmtArea/fmtProd hit the >= 1e6 branch → "mi ha" / "mi t".
     const kpiValues = [...container.querySelectorAll('.kpi-value')].map((e) => e.textContent);
@@ -425,14 +425,14 @@ describe('ViewProductivity — one year in the window, and the frame of a read (
     }));
     expect(kpi(c, 'Rendimento')).toEqual(['3147 kg/ha', '', '2024 · único ano da série na janela']);
     expect(kpi(c, 'Área colhida')).toEqual(['45,9 mi ha', '', 'safra 2024']);
-    expect(kpi(c, 'CAGR do rendimento')).toEqual(['—', '', '2024 · único ano da série na janela']);
+    expect(kpi(c, 'Crescimento médio do rendimento ao ano')).toEqual(['—', '', '2024 · único ano da série na janela']);
     expect(c.textContent).not.toContain('2024 vs. 2024');
     expect(c.textContent).not.toContain('+0');
   });
 
   it('while the read is on its way, no card shows a number, and each says it is loading', () => {
     const c = renderWith(frame({ loading: true, loadError: null }));
-    for (const label of ['Rendimento', 'Área colhida', 'Produção', 'CAGR do rendimento']) {
+    for (const label of ['Rendimento', 'Área colhida', 'Produção', 'Crescimento médio do rendimento ao ano']) {
       expect(kpi(c, label)).toEqual(['…', '', 'carregando a série…']);
     }
     // The four chart cards say it too, instead of drawing empty frames.
@@ -445,7 +445,7 @@ describe('ViewProductivity — one year in the window, and the frame of a read (
   it('a read that failed says so in each card, never with a number', () => {
     const c = renderWith(frame({ loading: false, loadError: 'HTTP 503' }));
     expect(kpi(c, 'Rendimento')).toEqual(['—', '', 'não foi possível carregar a série']);
-    expect(kpi(c, 'CAGR do rendimento')).toEqual(['—', '', 'não foi possível carregar a série']);
+    expect(kpi(c, 'Crescimento médio do rendimento ao ano')).toEqual(['—', '', 'não foi possível carregar a série']);
     expect(c.textContent.match(/Não foi possível carregar a série\./g)).toHaveLength(4);
   });
 
@@ -459,7 +459,7 @@ describe('ViewProductivity — one year in the window, and the frame of a read (
   it('control: two years compare, and the rate is the payload’s', () => {
     const c = renderWith(makeData()); // 2019 → 2020, yield 3000 → 3300, CAGR 4.2
     expect(kpi(c, 'Rendimento')).toEqual(['3300 kg/ha', '+10,0%', '2020 vs. 2019']);
-    expect(kpi(c, 'CAGR do rendimento')).toEqual(['+4,2%', '', 'ganho de produtividade · 2019–2020']);
+    expect(kpi(c, 'Crescimento médio do rendimento ao ano')).toEqual(['+4,2%', '', 'ganho de produtividade · 2019–2020']);
     expect(charts(c)).toEqual({ linhas: 2, mapa: 1, barras: 1 });
   });
 

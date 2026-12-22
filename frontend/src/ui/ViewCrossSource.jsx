@@ -547,15 +547,15 @@ function ViewCrossSource({ value, onChange }) {
               itens={semDadosNomes}
               substantivo="séries"
               regra={semDadosNomes.length === 1
-                ? 'Nenhum ano da janela selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada, do CAGR e da correlação.'
-                : 'Nenhum ano da janela selecionada tem dados dessas séries, por isso elas ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
+                ? 'Nenhum ano da janela selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada, do crescimento médio e da correlação.'
+                : 'Nenhum ano da janela selecionada tem dados dessas séries, por isso elas ficam fora do índice, da variação acumulada, do crescimento médio e da correlação.'} />
             <window.CollapsingNameList
               titulo="Nenhum ano acima de zero na janela"
               itens={zeradaNomes}
               substantivo="séries"
               regra={zeradaNomes.length === 1
-                ? 'De zero a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, do CAGR e da correlação.'
-                : 'De zero a zero não há variação a medir, por isso elas ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
+                ? 'De zero a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, do crescimento médio e da correlação.'
+                : 'De zero a zero não há variação a medir, por isso elas ficam fora do índice, da variação acumulada, do crescimento médio e da correlação.'} />
           </>
         )}
         {/* The two caveats of the other screens, for the series that need them (v1.108.42):
@@ -569,8 +569,9 @@ function ViewCrossSource({ value, onChange }) {
         {mesesParciais.length > 0 && (
           <p className="caption" style={{ padding: '8px 4px 0' }}>
             <strong>{effY1} (parcial):</strong> o ano cobre apenas {mesesParciais.join(' e ')}.
-            Os valores de {effY1}, a variação acumulada e o CAGR refletem esse ano parcial, conforme o
-            período selecionado — a comparação com os anos completos não é direta.
+            Os valores de {effY1}, a variação acumulada e o crescimento médio refletem esse ano
+            parcial, conforme o período selecionado — a comparação com os anos completos não é
+            direta.
           </p>
         )}
         {window.SeriesValueGapNote && lacunas.map(({ it, conv }) => (
@@ -607,7 +608,7 @@ function ViewCrossSource({ value, onChange }) {
                 <th className="num">{rotuloAno(effY0)}</th>
                 <th className="num">{rotuloAno(effY1)}</th>
                 <th className="num">Variação acumulada</th>
-                <th className="num">CAGR (a.a.)</th>
+                <th className="num">Crescimento médio ao ano</th>
               </tr>
             </thead>
             <tbody>
@@ -629,8 +630,8 @@ function ViewCrossSource({ value, onChange }) {
             and the table says why (v1.108.25). */}
         {effY0 === effY1 && (
           <p className="caption" style={{ margin: '8px 2px 0' }}>
-            <strong>{effY1}</strong> é o único ano da janela: a variação acumulada e o CAGR medem a
-            mudança entre dois anos, e não há um segundo ano para comparar.
+            <strong>{effY1}</strong> é o único ano da janela: a variação acumulada e o crescimento
+            médio ao ano medem a mudança entre dois anos, e não há um segundo ano para comparar.
           </p>
         )}
       </div>

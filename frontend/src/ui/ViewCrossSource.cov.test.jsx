@@ -789,8 +789,8 @@ describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
     const [, , , , accum, cagr] = firstRow(container);
     expect(accum).toBe('—');
     expect(cagr).toBe('—');
-    expect(container.textContent).toContain('2020 é o único ano da janela: a variação acumulada e o CAGR '
-      + 'medem a mudança entre dois anos, e não há um segundo ano para comparar.');
+    expect(container.textContent).toContain('2020 é o único ano da janela: a variação acumulada e o '
+      + 'crescimento médio ao ano medem a mudança entre dois anos, e não há um segundo ano para comparar.');
   });
 
   it('control: with two years the columns measure, and there is no note', () => {
@@ -799,6 +799,15 @@ describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
     expect(accum).toBe('+33%'); // IBGE: 150 → 200
     expect(cagr).toBe('+33,3%');
     expect(container.textContent).not.toContain('único ano');
+  });
+
+  // The column's name is the one Comparativo entre territórios already used, never the English
+  // acronym "CAGR (a.a.)" (v1.108.76).
+  it('the growth columns are "Variação acumulada" and "Crescimento médio ao ano"', () => {
+    const { container } = render(<ViewCrossSource value={at(2019, 2020)} onChange={vi.fn()} />);
+    const cabecalhos = [...container.querySelectorAll('.pc-table thead th')].map((th) => th.textContent);
+    expect(cabecalhos.slice(-2)).toEqual(['Variação acumulada', 'Crescimento médio ao ano']);
+    expect(container.textContent).not.toMatch(/CAGR/);
   });
 });
 
@@ -1204,7 +1213,7 @@ describe('ViewCrossSource — a série sem ano acima de zero sai da busca do ano
       + 'independentemente da unidade (US$ mil).');
     expect(container.textContent).toContain('Nenhum ano acima de zero na janela: Valor da produção · IBGE. '
       + 'De zero a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, '
-      + 'do CAGR e da correlação.');
+      + 'do crescimento médio e da correlação.');
     expect(container.textContent).not.toContain('Não há ano em que');
     expect(container.textContent).not.toContain('Sem dados na janela');
     // What the note says it costs: its row reads 0 at both ends and '—' in both growth columns,
@@ -1220,7 +1229,7 @@ describe('ViewCrossSource — a série sem ano acima de zero sai da busca do ano
     expect(multiLineProps.series[0].data[0]).toEqual({ y: 2018, v: 100 });
     expect(container.textContent).toContain('Sem dados na janela: Valor da produção · IBGE. Nenhum ano da '
       + 'janela selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada, '
-      + 'do CAGR e da correlação.');
+      + 'do crescimento médio e da correlação.');
     expect(container.textContent).not.toContain('Nenhum ano acima de zero');
     expect(linhas(container)[0]).toEqual(['Valor da produção', 'IBGE', '—', '—', '—', '—']);
   });

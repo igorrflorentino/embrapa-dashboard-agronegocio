@@ -7,6 +7,126 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.76] - 2026-12-22
+
+**O painel dava dois nomes a dois conceitos e passa a dar um só a cada um: o produto que a
+Curadoria tira das leituras é "oculto", como no Cadastro de produtos, e a taxa de crescimento
+composta é o "crescimento médio ao ano", como no Comparativo entre territórios.** O Cadastro tira um
+produto das leituras pela coluna Exibição (Visível ou Oculto) e pela ação Ocultar, e as notas que
+o pesquisador lê diziam que a Curadoria o "marcou como indisponível". A perspectiva Comparativo
+entre territórios já dizia "Crescimento médio ao ano" onde o Comparativo entre produtos, o
+Cruzamento entre fontes, a Produtividade e o glossário diziam "CAGR". O vocabulário editorial
+passa a reprovar as duas formas antigas. Muda o painel (`frontend/`), então leva tag.
+
+### Alterado
+- **"Oculto" no lugar de "indisponível"** para o produto que a Curadoria tira das leituras
+  (`core/dim_produto_visibility`), em todo texto de tela que o nomeia:
+  - a frase de uma seleção sem produto deste banco (`RecorteNote.jsx`) e a recusa da exportação
+    CSV (`CsvExportModal.jsx`): "os códigos vêm de outro banco ou de produtos que a Curadoria
+    ocultou";
+  - a nota da Sazonalidade (`ViewSeasonality.jsx`): o título "Código oculto em …", o corpo "que a
+    Curadoria ocultou" e a legenda "exceto nos anos com código oculto";
+  - as duas notas do Coeficiente de exportação (`ViewsMultiSource.jsx`): o título "Exportação só
+    em código oculto em …" e as frases "que a Curadoria ocultou".
+- **Por que "oculto":**
+  - é o termo do Cadastro de produtos, um para um: a coluna Exibição → Oculto, o status Oculto e a
+    ação Ocultar;
+  - diz o que aconteceu: o dado existe na fonte, e uma decisão da Curadoria o tirou das leituras.
+    "Indisponível" diz que a fonte não tem o dado, e as notas da Sazonalidade e do Coeficiente
+    falam justamente de operações que a fonte registrou e o painel não soma;
+  - "indisponível" já nomeia outras coisas, que ficam como estão: o que não carregou ("Malha do
+    IBGE indisponível: falha ao carregar.", "Lista de municípios indisponível"), "Fonte
+    indisponível", "indisponível sob recorte sub-UF" e "Indicador indisponível para esta
+    seleção".
+- **"Crescimento médio ao ano" no lugar de "CAGR":**
+  - a coluna "CAGR (a.a.)" das tabelas do Cruzamento entre fontes (`ViewCrossSource.jsx`) e do
+    Comparativo entre produtos (`ViewProductCompare.jsx`) passa a "Crescimento médio ao ano", e as
+    notas das duas perspectivas dizem "o crescimento médio", como as do Comparativo entre
+    territórios, inclusive a frase do ano único, igual à de lá;
+  - o indicador da Produtividade (`ViewProductivity.jsx`) passa de "CAGR do rendimento" a
+    "Crescimento médio do rendimento ao ano";
+  - a descrição do Comparativo entre produtos e as listas de blocos dele e do Cruzamento entre
+    fontes (`views.js`), e a descrição espelhada em `webapi/registries.py`;
+  - o verbete do glossário passa a "Crescimento médio ao ano" e diz a sigla uma vez, "(em inglês,
+    CAGR)", para que a busca por "CAGR" ainda o ache. O verbete Deflacionar dizia "a taxa média de
+    crescimento anual (CAGR)" e passa a "o crescimento médio ao ano".
+- **O vocabulário editorial** (`editorialVocabulary.json`) ganha duas entradas, que as duas
+  varreduras leem:
+  - "CAGR" → "crescimento médio ao ano". Casa a palavra inteira: `cagrPct` e `yieldCagr` são
+    código e ficam de fora;
+  - "marcou como indisponíveis" e "código indisponível" → "ocultou" / "oculto". Estreita de
+    propósito: "indisponível" sozinho segue livre para os outros sentidos, e não casa com o valor
+    aposentado do ciclo de vida do cadastro, "Fazer Ingestão mas deixar indisponível", que o código
+    ainda precisa ler no log.
+- **Os documentos que citam esses textos da tela** passam a citar os novos:
+  `docs/frontend_data_contract.md` (§4.3 e §5), dois comentários de `contracts.js` e a árvore do
+  `ARCHITECTURE.md`.
+
+### Corrigido
+- **"Varição acumulada e CAGR por série"**, na lista de blocos do Cruzamento entre fontes, passa a
+  "Variação acumulada e crescimento médio ao ano por série". A tela só mostra essa lista enquanto
+  a perspectiva não está pronta, então o erro de digitação não aparecia hoje.
+
+### Testes
+- **21 testes novos no vitest e 7 no pytest:**
+  - na varredura do SPA (`editorialGuard.test.js`), 7 textos antigos congelados que ela reprova e
+    12 que aprova: os textos novos e "indisponível" nos seus outros sentidos;
+  - na do backend (`test_editorial_guard.py`), 3 que reprova e 4 que aprova, entre eles o valor
+    aposentado do ciclo de vida;
+  - os cabeçalhos da tabela do Cruzamento entre fontes (`ViewCrossSource.cov.test.jsx`);
+  - a busca por "CAGR" no glossário real acha o "Crescimento médio ao ano", e só ele
+    (`Glossary.cov.test.jsx`).
+- **Os testes das telas** que fixavam os textos antigos passam a fixar os novos: Sazonalidade,
+  Coeficiente de exportação, Cruzamento entre fontes, Comparativo entre produtos, Produtividade,
+  a nota de seleção sem produto, a recusa do CSV e o glossário. Quatro deles também conferem que
+  o termo antigo não volta: "indisponível" na Sazonalidade, e "CAGR" no Cruzamento entre fontes, no
+  Comparativo entre produtos e entre os termos do glossário.
+
+### Validação
+- **Contraprova das regras, com o vocabulário do `main` e os testes deste PR:** a varredura do SPA
+  reprova 8 dos 80 testes (os 7 textos antigos congelados e a permissão do glossário, que fica sem
+  achado); a do backend, 3 dos 38.
+- **Contraprova sobre a tela real, com o vocabulário deste PR e os textos de tela do `main`:**
+  - a varredura do SPA reprova 28 textos em 9 arquivos, 20 com "CAGR" e 8 com o nome antigo da
+    trava de visibilidade, e o teste da permissão também falha;
+  - a do backend reprova a descrição do Comparativo entre produtos em `webapi/registries.py`;
+  - o backend nunca nomeou a trava. Uma frase com "marcou como indisponíveis" posta de propósito
+    em `webapi/seam_curation.py` é reprovada, e foi tirada.
+- **Suíte do vitest inteira:** 128 arquivos e 3.461 testes passaram, contra 128 e 3.440 no
+  `main` (b770b417, medido nesta árvore antes da mudança): 19 a mais em `editorialGuard.test.js`,
+  1 em `ViewCrossSource.cov.test.jsx` e 1 em `Glossary.cov.test.jsx`. O ESLint passa.
+- **Suíte Python inteira:** 3.060 testes passaram e 15 foram pulados, contra 3.053 e 15 no
+  `main`, com 243 avisos nos dois. O `ruff check` e o `ruff format --check` passam.
+
+### Notas
+- **Os títulos "Código indisponível em …" e "Exportação só em código indisponível em …"** podiam
+  parecer outro conceito, um código que não existia no ano, e não são: os dois nomeiam os anos em
+  que operou um código que a Curadoria ocultou (`guardedYears` e `hiddenCodeYears`, nas §4.3 e §5
+  do contrato de dados), e o corpo da mesma nota dizia "que a Curadoria marcou como
+  indisponíveis". Mantê-los deixaria dois nomes na mesma frase, então mudaram junto.
+- **O valor aposentado "Fazer Ingestão mas deixar indisponível"** fica como está no código que o
+  traduz para `oculto` na leitura (`serving/curation.py`, `dbt/macros/catalog_lifecycle.sql`). É
+  dado e nunca chega à tela: o log do cadastro só acrescenta linhas, e uma linha antiga com esse
+  valor só mudaria se o log fosse reescrito.
+- **Esta mudança não foi lida no navegador.** É só texto: os testes das telas renderizam os
+  componentes e conferem os textos novos. A descrição do Comparativo entre produtos (`views.js` e
+  `registries.py`) não tem teste que a confira, e as duas varreduras a leem.
+
+### Fora deste PR
+- **A permissão da varredura do SPA vale para o texto inteiro, não para o achado.** A permissão do
+  verbete Deflacionar ("não é o valor presente das finanças") escondia o "(CAGR)" do mesmo
+  verbete: na contraprova sobre os textos do `main`, ele não aparece entre os 28. Medido: com o
+  "(CAGR)" de volta no Deflacionar, a varredura passa, e é o teste novo da busca do glossário que
+  falha. Uma permissão que aceite só o seu achado fica para outro PR.
+- **O `CLAUDE.md` ainda diz** que a trava vale para os produtos "a researcher marked
+  *indisponível*". Ele não foi editado aqui.
+- **Comentários e descrições em inglês, lidos só pela equipe,** ainda dizem que a trava exclui o
+  que foi "marked indisponível", no `serving/`, no `webapi/` e no dbt. Ficam para outro PR: as
+  descrições do dbt vão para o BigQuery e entram na impressão digital do build (v1.97.0), e
+  trocá-las dispararia um build de produção sem mudar nada que o pesquisador lê.
+
+---
+
 ## [1.108.75] - 2026-12-22
 
 **O `diff-cover` sobe de 11.0.4 para 12.0.0: a atualização do Dependabot de 21/12, conferida contra
