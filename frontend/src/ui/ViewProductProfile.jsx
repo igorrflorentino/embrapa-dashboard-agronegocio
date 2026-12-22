@@ -247,8 +247,8 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   const subPar = window.subVsAnterior(prev, semAnos ? null : last);
   const lastValAbs = window.scalePresent(last.v, 1e6 * cvf);
   const prevValAbs = prev ? window.scalePresent(prev.v, 1e6 * cvf) : null;
-  // A janela que termina num ano de reforma (1994, por exemplo) compararia duas moedas no
-  // último par: a mesma recusa do Visão geral (deltaPctIn), com o motivo no subtítulo.
+  // A window that ends in a reform year (1994, for example) would compare two currencies in the
+  // last pair: the same refusal as the Visão geral (deltaPctIn), with the reason in the subtitle.
   const eraBreaks = window.valueEraBreaksFor ? window.valueEraBreaksFor(database) : [];
   const deltaV = prev
     ? window.deltaPctIn({ y: prev.y, v: prevValAbs }, { y: last.y, v: lastValAbs }, eraBreaks)
