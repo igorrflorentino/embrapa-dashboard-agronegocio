@@ -53,14 +53,16 @@ def armazem_por_uf(monkeypatch):
     exporta = [(y, _NCM, "export", "PA", 3e6, 1e6) for y in (2020, 2021, 2023, 2024)]
     exporta += [
         (2022, _NCM, "export", "PA", 3e11, 1e11),
-        (2020, _NCM, "export", "AM", 500.0, 50.0),  # 50 kg, 0,005% do Brasil: sai
-        (2021, _NCM, "export", "AM", 8e3, 2e3),  # 2 t, 0,2% do Brasil: fica pela relativa
-        (2022, _NCM, "export", "AM", 6e5, 1.5e5),  # 150 t, 0,00015%: fica pela absoluta
-        # 30 kg e um embarque de menos de meio quilo, registrado com 0 kg: o zero entra na base
-        # (e o valor no preço) como medida, não como ausência. A base é 30 kg: sai.
+        (2020, _NCM, "export", "AM", 500.0, 50.0),  # 50 kg, 0,005% of Brazil: goes out
+        (2021, _NCM, "export", "AM", 8e3, 2e3),  # 2 t, 0,2% of Brazil: kept by the relative floor
+        (2022, _NCM, "export", "AM", 6e5, 1.5e5),  # 150 t, 0,00015%: kept by the absolute floor
+        # 30 kg and a shipment of less than half a kilo, recorded with 0 kg: the zero enters the
+        # base (and the value in the price) as a measure, not as absence. The base is 30 kg: it goes
+        # out.
         (2023, _NCM, "export", "AM", 900.0, 30.0),
         (2023, _NCM, "export", "AM", 100.0, 0.0),
-        # Sem peso nenhum não há preço FOB, e o ano nunca esteve na série: não há o que nomear.
+        # With no weight at all there is no FOB price, and the year was never in the series: nothing
+        # to name.
         (2024, _NCM, "export", "AM", 700.0, None),
     ]
     con.executemany("insert into serving_comex_annual values (?, ?, ?, ?, ?, ?)", exporta)
@@ -121,8 +123,8 @@ def _anos(linhas):
 
 def test_passar_numa_das_duas_provas_basta():
     linhas = [
-        {"y": 1, "kg": 2e5, "br": 1e12},  # só a absoluta
-        {"y": 2, "kg": 2e3, "br": 1e6},  # só a relativa (0,2%)
+        {"y": 1, "kg": 2e5, "br": 1e12},  # only the absolute one
+        {"y": 2, "kg": 2e3, "br": 1e6},  # only the relative one (0,2%)
         {"y": 3, "kg": 50.0, "br": 1e6},  # nenhuma
     ]
     fica, sai = measures.materiality_floor_against_whole(

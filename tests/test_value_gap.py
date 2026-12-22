@@ -70,10 +70,11 @@ def test_os_tres_leitores_devolvem_o_par_de_cobertura(leitor):
         )
     else:
         q = _plano(sql.comex_seasonality("p.s.seas", value_column=_EUR)[0])
-    # O metro é o US$ declarado, que nunca falta: mede o que a convenção não alcança.
+    # The yardstick is the declared US$, which is never missing: it measures what the convention
+    # does not reach.
     assert "sum(val_yearfx_usd) as total_usd" in q
     assert "sum(if(val_yearfx_eur is null, val_yearfx_usd, null)) as unvalued_usd" in q
-    if leitor != "seasonality":  # na mensal, o NULL do próprio mês já diz onde
+    if leitor != "seasonality":  # in the monthly one, the month's own NULL already says where
         assert "years_without_value" in q
 
 
@@ -100,7 +101,7 @@ def test_a_lacuna_do_ranking_cobre_a_JANELA_e_nao_a_pagina():
     df = pd.DataFrame(
         [
             _parceiro("Peru", 67_750_000, 26_000_000, usd=77_650_000),
-            # A Bolívia vendeu US$ 570 mil em 1997–1998 — anos que o euro não alcança.
+            # Bolivia sold US$ 570 mil in 1997–1998 — years that the euro does not reach.
             _parceiro(
                 "Bolívia",
                 37_010_000,
@@ -112,9 +113,9 @@ def test_a_lacuna_do_ranking_cobre_a_JANELA_e_nao_a_pagina():
         ]
     )
     out = s.serialize_partner(df, max_rows=1, value_column=_EUR)
-    assert [p["name"] for p in out["partners"]] == ["Peru"]  # a Bolívia ficou fora da página
+    assert [p["name"] for p in out["partners"]] == ["Peru"]  # Bolivia stayed off the page
     assert out["unit"] == "€"
-    assert out["valueGap"]["years"] == [1997, 1998]  # …mas a lacuna dela, não
+    assert out["valueGap"]["years"] == [1997, 1998]  # …but its gap did not
     assert out["valueGap"]["share"] == pytest.approx(570_000 / (77_650_000 + 47_120_000))
 
 
@@ -180,7 +181,7 @@ def _mes(ano, mes, valor, usd):
 
 
 def test_o_mes_sem_valor_fica_vazio_e_fora_da_media():
-    # ÂNCORA: em dólar, janeiro de 1998 teve US$ 49,5 mil; em euro, não há valor.
+    # ANCHOR: in dollars, January 1998 had US$ 49,5 mil; in euros, there is no value.
     df = pd.DataFrame(
         [
             _mes(1998, 1, None, 49_500.0),
@@ -190,8 +191,8 @@ def test_o_mes_sem_valor_fica_vazio_e_fora_da_media():
     )
     out = s.serialize_monthly(df, value_column=_EUR)
     assert out["matrix"]["1998"][0] is None, "janeiro de 1998 era desenhado como 0,0"
-    assert out["matrix"]["1998"][1] == 0.0  # fevereiro sem LINHA: comércio nenhum registrado
-    # A média de janeiro é sobre 1999 e 2000 — o zero falso de 1998 a puxava para baixo.
+    assert out["matrix"]["1998"][1] == 0.0  # February with no ROW: no trade recorded
+    # The January average is over 1999 and 2000 — the false zero of 1998 was pulling it down.
     assert out["monthlyAvg"][0] == pytest.approx((0.094 + 0.046) / 2)
     assert out["valueGap"]["years"] == [1998]
     assert out["valueGap"]["share"] == pytest.approx(49_500 / (49_500 + 105_000 + 42_000))
@@ -205,11 +206,11 @@ def test_a_mensal_sem_lacuna_segue_como_antes():
     assert out["matrix"]["2020"][0] == 6.0 and out["matrix"]["2020"][1] == 0.0
 
 
-# ── o ano que falta só EM PARTE ────────────────────────────────────────────────
-# ÂNCORA EXTERNA, medida em produção 2026-09-13: em US$ · IPCA, TODAS as 2.275 linhas de
-# agosto de 2026 do COMEX estão sem valor corrigido — o Gold deflaciona mês a mês e o IPCA
-# de agosto ainda não entrou. A primeira versão da nota dizia "Esse ano fica fora da soma",
-# e saiu um mês.
+# ── the year that is missing only IN PART ──────────────────────────────────────
+# EXTERNAL ANCHOR, measured in production 2026-09-13: in US$ · IPCA, ALL 2.275 rows of
+# COMEX August 2026 have no corrected value — the Gold deflates month by month and the August
+# IPCA has not come in yet. The first version of the note said "Esse ano fica fora da soma",
+# and only one month dropped out.
 
 
 def test_os_leitores_dizem_tambem_os_anos_COM_valor():
@@ -233,15 +234,15 @@ def test_o_ranking_marca_o_ano_parcial():
     )
     gap = s.serialize_partner(df, value_column="val_real_ipca_usd")["valueGap"]
     assert gap["years"] == [1998, 2026]
-    assert gap["partial"] == [2026]  # 1998 falta inteiro; 2026 só em parte
+    assert gap["partial"] == [2026]  # 1998 is missing entirely; 2026 only in part
 
 
 def test_a_mensal_marca_o_ano_parcial_e_deixa_vazio_so_o_mes_sem_valor():
     df = pd.DataFrame(
         [
-            _mes(1998, 1, None, 49_500.0),  # o ano inteiro sem valor na convenção
+            _mes(1998, 1, None, 49_500.0),  # the whole year with no value in the convention
             _mes(2026, 7, 5_000_000.0, 5_000_000.0),
-            _mes(2026, 8, None, 1_200_000.0),  # só agosto
+            _mes(2026, 8, None, 1_200_000.0),  # August only
         ]
     )
     out = s.serialize_monthly(df, value_column="val_real_ipca_usd")
@@ -250,11 +251,11 @@ def test_a_mensal_marca_o_ano_parcial_e_deixa_vazio_so_o_mes_sem_valor():
     assert out["matrix"]["2026"][6] == 5.0 and out["matrix"]["2026"][7] is None
 
 
-# ── COMEX: a cobertura medida no grão MENSAL ───────────────────────────────────
-# O mart anual soma os meses, e a soma engole o mês sem deflator dentro de um total anual
-# não nulo. ÂNCORA EXTERNA, medida em produção 2026-09-13 (Acre × castanha, US$ · IPCA): o
-# grão anual via 0,2% do comércio sem valor, o mensal 2,05%. Parceiros e Sankey tiram o
-# total do mart anual e a cobertura do mensal.
+# ── COMEX: coverage measured at the MONTHLY grain ──────────────────────────────
+# The annual mart sums the months, and the sum swallows the month without a deflator inside a
+# non-null annual total. EXTERNAL ANCHOR, measured in production 2026-09-13 (Acre × castanha,
+# US$ · IPCA): the annual grain saw 0,2% of trade without value, the monthly one 2,05%.
+# Partners and Sankey take the total from the annual mart and the coverage from the monthly one.
 
 
 def _cobertura(*anos):
@@ -285,7 +286,7 @@ def test_a_cobertura_mensal_vence_a_do_quadro_anual():
     gap_rows = _cobertura((2025, 0, 12, None, 1.0e7), (2026, 5, 20, 3.0e6, 1.5e7))
     gap = s.serialize_partner(df, gap_rows=gap_rows)["valueGap"]
     assert gap["years"] == [2026] and gap["partial"] == [2026]
-    # Os US$ 3 mi de agosto sobre o recorte — não os US$ 30 mil que o quadro anual enxergava.
+    # The US$ 3 mi of August over the selection — not the US$ 30 mil that the annual frame saw.
     assert gap["share"] == pytest.approx(3.0e6 / 2.5e7)
 
 
@@ -333,9 +334,9 @@ def test_o_seam_mede_a_cobertura_do_comex_no_grao_mensal(monkeypatch):
     }
     pedidos.clear()
     assert seam.flow_data("mdic_comex", filtro, conv=ipca)["gap_rows"] is not None
-    assert pedidos["flow"] == "export"  # o Sankey do COMEX é só exportação
+    assert pedidos["flow"] == "export"  # the COMEX Sankey is export only
 
-    # Sem lacuna possível (o US$ declarado) ou sem a coluna no mart mensal: não consulta.
+    # With no possible gap (the declared US$) or without the column in the monthly mart: no query.
     pedidos.clear()
     assert seam.partner_data("mdic_comex", filtro)["gap_rows"] is None
     euro_ipca = {"currency": "EUR", "correction": "IPCA"}
