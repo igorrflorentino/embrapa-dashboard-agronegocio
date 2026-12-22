@@ -199,16 +199,16 @@ _MEASURE_KIND_SOURCES = {"ibge_ppm"}
 # ``table_key`` is a memoize argument, so the derived flag is part of the cache key too.
 # Defined below _PRODUCTION_MART, which it reads.
 
-# TODA fonte carrega o id da tabela desde a v1.47.0 — não existe mais o ramo "este banco
-# tem tabela / aquele não". `fetch_products` a expõe sempre porque a identidade de um
-# produto é `(banco, tabela, código)` nos cinco bancos, e duas tabelas de um mesmo banco
-# podem trazer o MESMO nome (madeira/lenha/carvão no PEVS): sem o id, a tela não tem como
-# distinguir duas entradas idênticas.
+# EVERY source carries the table id since v1.47.0 — the branch "this banco has a table / that one
+# does not" no longer exists. `fetch_products` always exposes it because a produto's identity is
+# `(banco, tabela, código)` in all five bancos, and two tables of the same banco can carry the SAME
+# name (madeira/lenha/carvão in PEVS): without the id, the screen has no way to tell two identical
+# entries apart.
 #
-# Era um conjunto de dois bancos. Ele existia porque comex/comtrade/pam não tinham a coluna
-# — e um consumidor que precisa perguntar "este banco tem tabela?" antes de ler a identidade
-# é exatamente a assimetria que a v1.47.0 removeu. Nos bancos de uma tabela o valor é
-# constante, o que não é problema: constante é mais simples que ausente.
+# It used to be a set of two bancos. It existed because comex/comtrade/pam did not have the column —
+# and a consumer that has to ask "does this banco have a table?" before reading the identity is
+# exactly the asymmetry v1.47.0 removed. In the single-table bancos the value is constant, which is
+# no problem: constant is simpler than absent.
 
 
 # Production sources whose marts are COLUMN-IDENTICAL (PEVS shape: product_code,
@@ -821,8 +821,8 @@ def fetch_comex_partners(
         table,
         partner_code_column="country_code",
         partner_name_column="country_name",
-        # O declarante do COMEX é SEMPRE o Brasil, e o MDIC tem código de país próprio
-        # para a mercadoria que volta (105, ISO BRA). Um país não é parceiro de si mesmo.
+        # The COMEX declarant is ALWAYS Brazil, and the MDIC has its own country code for returned
+        # goods (105, ISO BRA). A country is not a partner of itself.
         partner_iso_column="country_iso_a3",
         self_iso="BRA",
         code_column="ncm_code",
@@ -885,8 +885,8 @@ def fetch_comtrade_partners(
         partners=tuple(partners),
         rank_by=rank_by,
         value_column=value_column,
-        # Aqui o declarante VARIA por linha (o backfill cobre todos os reporters), então
-        # o autocomércio é a comparação entre as duas colunas, não um ISO fixo.
+        # Here the declarant VARIES per row (the backfill covers every reporter), so self-trade is
+        # the comparison between the two columns, not a fixed ISO.
         partner_iso_column="partner_iso_a3",
         reporter_iso_column="reporter_iso_a3",
         price_base=_asks_price_base(with_price_base, value_column, "bq_serving_dataset", mart),
@@ -1779,11 +1779,10 @@ _SILVER_DEFLATION: list[tuple[str, str, str, str, str]] = [
         "Cotações diárias de BRL por USD/EUR — base da conversão entre moedas.",
         "silver",
     ),
-    # A união que o Gold realmente lê. Aponta para a VIEW, não para
-    # silver_foreign_inflation: aquela tabela só existe depois da primeira ingestão dos
-    # deflatores estrangeiros (gate enable_foreign_inflation), e uma linha do explorador
-    # que leva a uma tabela ausente é um 404 na cara de quem clicou. A view existe sempre
-    # e mostra os índices que houver.
+    # The union Gold actually reads. It points to the VIEW, not to silver_foreign_inflation: that
+    # table only exists after the first ingestion of the foreign deflators (gate
+    # enable_foreign_inflation), and an explorer row that leads to a missing table is a 404 in the
+    # face of whoever clicked. The view always exists and shows whatever indices there are.
     (
         "silver_inflation",
         "bq_silver_dataset",
