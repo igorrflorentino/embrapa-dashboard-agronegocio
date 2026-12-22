@@ -17,10 +17,17 @@ ele deixa de ser peso morto e passa a ser a segunda testemunha — o mesmo papel
 e `FILTER_SCHEMAS` já cumprem (`test_banco_coverage_claims.py`, `test_pevs_scope_claims.py`).
 
 **O que é pinado, e o que não é.** Pinamos o que engana se divergir: quais perspectivas
-existem, em que grupo, se são `live`, o que exigem do banco e se exportam. NÃO pinamos a
-prosa (`desc`) nem os campos exclusivos de cada lado (`planned` no JS; `sources`/`align`
-no Python) — obrigar duas prosas idênticas transformaria o teste num empecilho, e um teste
-que atrapalha é um teste que alguém desliga.
+existem, em que grupo, se são `live`, o que exigem do banco, se exportam e de quais bancos
+leem (`sources`, na ordem declarada, que é a ordem que a citação imprime). NÃO pinamos a
+prosa (`desc`, e o rótulo `align` do cabeçalho) nem `planned`, que só o JS tem — obrigar
+duas prosas idênticas transformaria o teste num empecilho, e um teste que atrapalha é um
+teste que alguém desliga.
+
+Até a v1.108.77 este parágrafo dizia que `sources` e `align` existiam só no Python, e
+`sources` ficava fora da comparação. Os dois lados têm os dois campos, e o `sources` que a
+tela lê é o do JS: foi assim que o coeficiente de exportação passou da v1.58.0 à v1.108.77
+declarando a PAM só aqui, onde nada a lê. Que a lista diga o que o SERVIDOR lê é outra
+prova, comportamental: `test_view_sources_match_reads.py`.
 """
 
 from __future__ import annotations
@@ -74,13 +81,23 @@ def _campos_js(bloco: str) -> tuple[str | None, bool, tuple[str, ...]]:
     )
 
 
-def _views_js() -> dict[str, tuple[str | None, bool, tuple[str, ...]]]:
+def _blocos_js() -> dict[str, str]:
+    """{view_id: bloco} só das PERSPECTIVAS."""
     corpo = _corpo_do_registro()
     grupos = {g.id for g in VIEW_GROUPS}
     # Os blocos de GRUPO têm a mesma forma `{ id, label, … }`; distinguimos pelo id.
-    return {
-        vid: _campos_js(bloco) for vid, bloco in _blocos_de_view(corpo).items() if vid not in grupos
-    }
+    return {vid: bloco for vid, bloco in _blocos_de_view(corpo).items() if vid not in grupos}
+
+
+def _views_js() -> dict[str, tuple[str | None, bool, tuple[str, ...]]]:
+    return {vid: _campos_js(bloco) for vid, bloco in _blocos_js().items()}
+
+
+def _fontes_js(bloco: str) -> tuple[str, ...]:
+    """`sources` NA ORDEM declarada — sem ordenar, ao contrário de `requires`: a ordem é a
+    da citação ("fontes: IBGE PEVS · IBGE PAM · MDIC COMEX") e a do cabeçalho."""
+    m = re.search(r"sources:\s*\[([^\]]*)\]", bloco)
+    return tuple(re.findall(r"'([^']+)'", m.group(1))) if m else ()
 
 
 def test_o_extrator_encontra_as_views() -> None:
@@ -88,6 +105,10 @@ def test_o_extrator_encontra_as_views() -> None:
     js = _views_js()
     assert len(js) >= 20, f"só {len(js)} views extraídas de views.js — extrator quebrado?"
     assert "overview" in js and "geo" in js
+    # As 6 de "Análise cruzada" que declaram fontes + as 2 curadas (uma delas congelada, em
+    # comentário, que o extrator lê de propósito: o Python ainda a registra).
+    com_fontes = [vid for vid, bloco in _blocos_js().items() if _fontes_js(bloco)]
+    assert len(com_fontes) >= 8, f"só {len(com_fontes)} views com `sources` extraídas"
 
 
 def test_as_duas_listas_tem_as_mesmas_perspectivas() -> None:
@@ -118,4 +139,18 @@ def test_status_exportabilidade_e_requisitos_batem(view_id: str) -> None:
         f"  Python: status={v.status!r} exportable={v.exportable} "
         f"requires={tuple(sorted(v.requires))}\n"
         f"  SPA:    status={js[0]!r} exportable={js[1]} requires={js[2]}"
+    )
+
+
+@pytest.mark.parametrize("view_id", sorted(VIEW_BY_ID))
+def test_as_fontes_declaradas_batem(view_id: str) -> None:
+    """`sources` não é prosa. No SPA ela decide se a perspectiva pode ser usada
+    (`crossViewApplies` a desliga quando uma fonte declarada não tem dado) e é o que a barra
+    lateral, o cabeçalho e a citação imprimem. Aqui, ordem incluída."""
+    js = _fontes_js(_blocos_js()[view_id])
+    py = VIEW_BY_ID[view_id].sources
+    assert py == js, (
+        f"{view_id}: as fontes declaradas divergem entre os dois registros.\n"
+        f"  Python: {py}\n"
+        f"  SPA:    {js}"
     )

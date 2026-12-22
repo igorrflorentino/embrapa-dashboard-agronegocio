@@ -560,7 +560,8 @@ function UFsForaDoCoeficiente({ byUf, nome, janela, recorte }) {
 
 function ViewExportCoef({ pick = null, onPick }) {
   const [sel, choose] = window.useAnalysisSelection(pick, onPick);
-  // This view compares PEVS MASS to COMEX weight, so only a pure-mass commodity works.
+  // This view compares IBGE production MASS (PEVS + PAM, since v1.58.0) to COMEX weight, so
+  // only a pure-mass commodity works.
   // Offer just those and default to the first COMPUTABLE one (window.crossAnalysis.effective;
   // the mixed "Todos os agrupamentos" is always incompatible here) — the user lands on a
   // working indicator, not a fallback note.
@@ -570,8 +571,8 @@ function ViewExportCoef({ pick = null, onPick }) {
   // NOT the global state filter: the cross-banco perspectives deliberately hide the
   // filter bar (they have no single-banco filter surface), so honouring it here would
   // narrow the map for a reason invisible on this screen. Both sides of the ratio —
-  // PEVS production and COMEX exports — are scoped together server-side; narrowing
-  // only production would divide a state's output by the whole country's exports.
+  // IBGE production (PEVS + PAM) and COMEX exports — are scoped together server-side;
+  // narrowing only production would divide a state's output by the whole country's exports.
   const setUf = (v) => choose({ uf: v || '' });
   // window.exportCoefficient(agrupamento, UFs), the call the detailed reference also makes.
   const data = window.crossAnalysis.read('cross_export_coef', sel);
@@ -888,7 +889,8 @@ function ViewPriceSpread({ pick = null, onPick }) {
   // the user opens on a real spread.
   const { ag: effProduct, uf } = window.crossAnalysis.effective('cross_price_spread', sel);
   const setProduct = (code) => choose({ ag: code });
-  // Per-UF scoping ('' = Brasil). Both sides (PEVS farm-gate + COMEX FOB) honour it.
+  // Per-UF scoping ('' = Brasil). Both sides (the IBGE farm-gate, PEVS + PAM since v1.60.0,
+  // and the COMEX FOB) honour it.
   const setUf = (v) => choose({ uf: v || '' });
   // window.priceSpread(agrupamento, UFs), the call the detailed reference also makes.
   const data = window.crossAnalysis.read('cross_price_spread', sel);

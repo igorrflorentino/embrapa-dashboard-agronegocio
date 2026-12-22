@@ -1541,16 +1541,22 @@ describe('AppShell — citação do comparativo entre territórios', () => {
 // Counter-proof: against main's AppShell.jsx every test here fails.
 // ---------------------------------------------------------------------------------
 describe('the reference of the five analytical cross perspectives (v1.108.64)', () => {
+  // The `sources` of views.js, copied: this harness stubs the registry. The copy is pinned to the
+  // truth one step away: views.js ↔ registries.py by tests/test_view_registry_parity.py, and
+  // registries.py ↔ what the server reads by tests/test_view_sources_match_reads.py. Until
+  // v1.108.77 the citation named PEVS alone for the two perspectives that divide by PEVS + PAM,
+  // and COMTRADE for Valor agregado, which reads COMEX alone.
   const ANALISES = [
-    { id: 'cross_export_coef', label: 'Coeficiente de exportação', sources: ['ibge_pevs', 'mdic_comex'] },
+    { id: 'cross_export_coef', label: 'Coeficiente de exportação', sources: ['ibge_pevs', 'ibge_pam', 'mdic_comex'] },
     { id: 'cross_market_share', label: 'Brasil no mercado mundial', sources: ['mdic_comex', 'un_comtrade'] },
-    { id: 'cross_price_spread', label: 'Preço: porteira vs. FOB', sources: ['ibge_pevs', 'mdic_comex'] },
+    { id: 'cross_price_spread', label: 'Preço: porteira vs. FOB', sources: ['ibge_pevs', 'ibge_pam', 'mdic_comex'] },
     { id: 'cross_mirror', label: 'Espelho comercial', sources: ['mdic_comex', 'un_comtrade'] },
-    { id: 'curated_value_added', label: 'Valor agregado', sources: ['mdic_comex', 'un_comtrade'] },
+    { id: 'curated_value_added', label: 'Valor agregado', sources: ['mdic_comex'] },
   ];
   const IDS = ANALISES.map((v) => v.id);
   const FONTES = [
     ...BANCOS,
+    { id: 'ibge_pam', short: 'IBGE PAM', label: 'Produção · Lavouras', maturity: 'estavel', status: 'live' },
     { id: 'mdic_comex', short: 'MDIC COMEX', label: 'Comércio · Exportações', maturity: 'estavel', status: 'live' },
     { id: 'un_comtrade', short: 'UN Comtrade', label: 'Comércio · Mundo', maturity: 'estavel', status: 'live' },
   ];
@@ -1572,7 +1578,7 @@ describe('the reference of the five analytical cross perspectives (v1.108.64)', 
         timeseries: [{ y: 1997, v: 20 }, { y: 2025, v: 31 }], window: { y0: 1997, y1: 2024 },
       },
       vazio: { preview: false, unit: 'mil t', byUf: [], national: {}, timeseries: [], states: [] },
-      texto: 'Coeficiente de exportação (fontes: IBGE PEVS · MDIC COMEX). '
+      texto: 'Coeficiente de exportação (fontes: IBGE PEVS · IBGE PAM · MDIC COMEX). '
         + 'Recorte: 1997–2025 (acumulado 1997–2024). Agrupamento: Castanha-do-pará. Território: Pará (PA). '
         + 'Convenções métricas: coeficiente em % da massa produzida; produção e exportação em mil t. ',
       escopo: 'Agrupamento: Castanha-do-pará. Território: Pará (PA). ',
@@ -1594,7 +1600,7 @@ describe('the reference of the five analytical cross perspectives (v1.108.64)', 
       args: ['acai', undefined],
       dados: { incompatible: false, series: [{ y: 1997, fob: 2 }, { y: 2025, fob: 3 }] },
       vazio: { preview: false, unit: 'US$/kg', series: [] },
-      texto: 'Preço: porteira vs. FOB (fontes: IBGE PEVS · MDIC COMEX). Recorte: 1997–2025. Agrupamento: Açaí. '
+      texto: 'Preço: porteira vs. FOB (fontes: IBGE PEVS · IBGE PAM · MDIC COMEX). Recorte: 1997–2025. Agrupamento: Açaí. '
         + 'Convenções métricas: preços em US$/kg nominais; multiplicador de preço (FOB ÷ porteira). ',
       escopo: 'Agrupamento: Açaí. ',
     },
@@ -1618,7 +1624,7 @@ describe('the reference of the five analytical cross perspectives (v1.108.64)', 
         preview: false, years: [], levels: [], byLevel: {}, byLevelWeight: {}, byLevelPrice: {},
         series: [], premium: 0, predominant: null, nCodes: 0,
       },
-      texto: 'Valor agregado (fontes: MDIC COMEX · UN Comtrade). Recorte: 1997–2026 (parcial). '
+      texto: 'Valor agregado (fontes: MDIC COMEX). Recorte: 1997–2026 (parcial). '
         + 'Agrupamento: Castanha-do-pará. Território: Amazonas (AM). '
         + 'Convenções métricas: valor em US$ bi nominais; volume em mil t; preço médio em US$/kg nominais. ',
       escopo: 'Agrupamento: Castanha-do-pará. Território: Amazonas (AM). ',

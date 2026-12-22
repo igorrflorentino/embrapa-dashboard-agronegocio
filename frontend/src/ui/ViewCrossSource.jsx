@@ -5,11 +5,16 @@
 // derived analytics. Controlled via { value, onChange } so the selection
 // travels in the shared URL / citation (see src/main.jsx + AppShell).
 
-// Default landing selection — the flagship cross-source question:
-// IBGE annual production value × MDIC annual export value. The PEVS side is the
-// native-extraction half only (SIDRA 289); until v1.106.0 it silently summed the
-// planted half too, and in 2024 that sum read 7.3× the extraction value. Silviculture is
-// `silv_value`.
+// Default landing selection — the flagship cross-source question: IBGE annual production value
+// × MDIC annual export value, with BOTH halves of the PEVS as separate series, never summed: the
+// native extraction (`prod_value`, SIDRA 289) and the planted forest (`silv_value`, SIDRA 291).
+// Until v1.106.0 the PEVS series summed the two halves (in 2024 that sum read 7.3× the extraction
+// value); from then until v1.108.77 the landing showed the extraction alone, and the larger half
+// waited in the picker. The silviculture comes THIRD so that the headline pair keeps its place:
+// its colours (CS_COLORS, by index) and the "Correlação (par principal)" card, which reads the
+// first two series. The common window is per banco (crossCommonWindow), so a second PEVS series
+// cannot narrow it. Every link the panel writes carries `xs=` (urlState.js), so a link or a
+// citation made before v1.108.77 reopens its own two series; only a link without `xs` opens this.
 
 // window.PartialSupportNote — names the years whose price rests on part of the value.
 import './PartialSupportNote.jsx';
@@ -18,6 +23,7 @@ window.DEFAULT_CROSS_STATE = {
   series: [
     { b: 'ibge_pevs', m: 'prod_value' },
     { b: 'mdic_comex', m: 'exp_value' },
+    { b: 'ibge_pevs', m: 'silv_value' },
   ],
   mode: 'base100',   // one of window.CROSS_MODES
   y0: null,          // null → use the common comparable window
