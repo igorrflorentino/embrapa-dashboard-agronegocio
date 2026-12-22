@@ -53,7 +53,7 @@ def test_o_construtor_mede_por_ano_no_grao_mensal_com_os_filtros_das_telas():
 
 
 def test_o_construtor_recusa_coluna_fora_da_allowlist():
-    """Um identificador não pode ser parâmetro — a allowlist é o que o torna seguro."""
+    """An identifier cannot be a parameter — the allowlist is what makes it safe."""
     with pytest.raises(ValueError):
         sql.comex_value_gap("p.s.seas", value_column="val_yearfx_usd) --")
 
@@ -73,7 +73,7 @@ def _bind_simplecache():
 
 
 def test_o_leitor_consulta_o_mart_MENSAL(monkeypatch, settings_factory):
-    """O mart anual esconde o mês sem deflator — ler dele devolveria 0,2% onde há 2,05%."""
+    """The annual mart hides a month with no deflator: it reads 0,2% where there is 2,05%."""
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import gateway
 
@@ -110,12 +110,12 @@ def test_o_leitor_consulta_o_mart_MENSAL(monkeypatch, settings_factory):
 
 
 def test_soma_sem_nenhum_valor_e_ausente_nao_zero():
-    """pandas devolve 0.0 para a soma de um grupo todo ausente; aqui ela é ausente."""
+    """pandas returns 0.0 for the sum of an all-absent group; here it is absent."""
     assert s._present_sum(None) is None
     assert s._present_sum(pd.Series([None, math.nan])) is None
     assert s._present_sum(pd.Series([1.0, None, 2.0])) == 3.0
 
 
 def test_celula_de_anos_sem_array_e_ignorada():
-    """O BigQuery devolve NULL/NaN onde o array_agg não achou ano nenhum."""
+    """BigQuery returns NULL/NaN where the array_agg found no year at all."""
     assert s._flat_years([[1997, 1998], None, math.nan, [], [2026]]) == {1997, 1998, 2026}

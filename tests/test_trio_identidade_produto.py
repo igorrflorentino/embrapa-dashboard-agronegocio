@@ -1,14 +1,14 @@
-"""O trio `(banco, tabela, código)` identifica um produto em TODAS as camadas.
+"""The trio `(banco, tabela, código)` identifies a produto in ALL layers.
 
-Decisão de projeto (2026-08-30): o trio vale nos CINCO bancos, inclusive nos que têm uma
-tabela só — PAM usa o id SIDRA real (5457), COMEX e COMTRADE usam um nome do próprio
-projeto. A simetria é o objetivo: com o trio valendo em todos, cada função de identidade
-tem UMA forma, sem o ramo "este banco tem tabela / aquele não". Era esse ramo que fazia a
-regra deixar de se propagar — v1.46.1 (gráficos), v1.46.5 (gate de visibilidade) e os sete
-achados de `docs/audits/chave_produto_audit_2026-08-30.md`.
+Project decision (2026-08-30): the trio holds in all FIVE bancos, including those with a
+single table — PAM uses the real SIDRA id (5457), COMEX and COMTRADE use a name of the
+project's own. Symmetry is the goal: with the trio holding everywhere, each identity
+function has ONE shape, without the "this banco has a table / that one does not" branch.
+That branch is what kept the rule from propagating — v1.46.1 (charts), v1.46.5 (visibility
+gate) and the seven findings of `docs/audits/chave_produto_audit_2026-08-30.md`.
 
-As âncoras são externas a este arquivo: os `.sql` dos modelos, mantidos pelo pipeline, e as
-chaves de unicidade declaradas nos `.yml`, mantidas para impor o grão.
+The anchors are external to this file: the models' `.sql`, maintained by the pipeline, and
+the uniqueness keys declared in the `.yml`, maintained to enforce the grain.
 """
 
 from __future__ import annotations
@@ -42,8 +42,9 @@ _COD = {"codigo_produto", "product_code", "code", "ncm_code", "cmd_code"}
 
 
 def _sem_comentarios(sql: str) -> str:
-    """O SQL sem comentários de linha — a palavra `tabela` sobrevive na prosa de quase todo
-    modelo, e um grep cru passaria verde por causa dela (foi o que aconteceu na v1.46.4)."""
+    """The SQL without line comments — the word `tabela` survives in the prose of almost
+    every model, and a raw grep would pass green because of it (which is what happened in
+    v1.46.4)."""
     return re.sub(r"--.*", "", sql)
 
 
@@ -70,8 +71,8 @@ def _chaves_de_unicidade() -> list[tuple[str, list[str]]]:
 
 
 def test_o_varredor_enxerga_os_modelos_e_as_chaves() -> None:
-    """Guarda os testes abaixo: um caminho errado ou um parser quebrado devolveria vazio e
-    os faria passar para sempre — o modo de falha que este repositório já viu seis vezes."""
+    """Guards the tests below: a wrong path or a broken parser would return empty and make
+    them pass forever — the failure mode this repository has already seen six times."""
     assert all(_modelo(m) for m in _GOLD_PRODUTO + _MARTS)
     chaves = _chaves_de_unicidade()
     assert len(chaves) >= 15, f"só {len(chaves)} chaves — o parser quebrou?"
@@ -80,12 +81,13 @@ def test_o_varredor_enxerga_os_modelos_e_as_chaves() -> None:
 
 @pytest.mark.parametrize("modelo", _GOLD_PRODUTO + _MARTS)
 def test_todo_modelo_de_produto_carrega_a_tabela(modelo: str) -> None:
-    """Todo Gold de produto e toda mart PROJETAM `tabela` — inclusive os bancos de UMA
-    tabela. É o que permite ao consumidor tratar os cinco igual.
+    """Every product Gold and every mart PROJECT `tabela` — including the SINGLE-table
+    bancos. That is what lets the consumer treat all five alike.
 
-    Procura a PROJEÇÃO (uma linha que é só `tabela,` ou `<alias>.tabela,`), não a palavra:
-    a primeira versão deste teste aceitava qualquer menção, e uma injeção que apagou a
-    projeção de `gold_comex_flows` passou verde — a palavra sobrevivia no `group by`."""
+    It looks for the PROJECTION (a line that is just `tabela,` or `<alias>.tabela,`), not the
+    word: the first version of this test accepted any mention, and an injection that deleted
+    the projection from `gold_comex_flows` passed green — the word survived in the
+    `group by`."""
     projecao = re.compile(r"^\s*(?:[a-z_]{1,4}\.)?tabela,\s*$", re.M)
     assert projecao.search(_modelo(modelo)), (
         f"{modelo} não projeta `tabela` — o trio deixa de valer neste banco e todo "
@@ -94,9 +96,9 @@ def test_todo_modelo_de_produto_carrega_a_tabela(modelo: str) -> None:
 
 
 def test_toda_chave_de_unicidade_com_codigo_inclui_a_tabela() -> None:
-    """A chave declarada é o contrato do grão. Uma que traga um CÓDIGO de produto sem a
-    tabela declara um grão mais estreito que a identidade — e, nos modelos multi-tabela,
-    só passava porque os códigos das duas metades são disjuntos hoje."""
+    """The declared key is the contract of the grain. One that carries a product CODE without
+    the table declares a grain narrower than the identity — and, in the multi-table models,
+    it only passed because the codes of the two halves are disjoint today."""
     faltando = [(m, c) for m, c in _chaves_de_unicidade() if (set(c) & _COD) and "tabela" not in c]
     assert not faltando, "chave(s) de unicidade sobre código SEM a tabela:\n  " + "\n  ".join(
         f"{m}: {c}" for m, c in faltando
@@ -104,17 +106,18 @@ def test_toda_chave_de_unicidade_com_codigo_inclui_a_tabela() -> None:
 
 
 def test_o_join_do_agrupamento_casa_o_trio() -> None:
-    """`gold_produto_agrupamento` resolve o agrupamento de cada código do Gold. Com o join
-    sobre `(source, code)` contra um catálogo único no TRIO, um código nas duas tabelas de
-    um banco casaria DUAS linhas e o LEFT JOIN das marts dobraria as somas de qty_base/val_*
-    — a consequência que o cabeçalho do próprio modelo declara como load-bearing."""
+    """`gold_produto_agrupamento` resolves the agrupamento of each Gold code. With the join
+    on `(source, code)` against a catalog unique on the TRIO, a code in both tables of a
+    banco would match TWO rows and the marts' LEFT JOIN would double the sums of
+    qty_base/val_* — the consequence that the model's own header declares load-bearing."""
     sql = _modelo("gold_produto_agrupamento")
     assert "c.tabela = x.tabela" in sql, "o join não casa a tabela"
 
 
 def test_o_gate_de_visibilidade_casa_o_trio_nos_dois_lados() -> None:
-    """A macro dbt e o espelho Python compõem o MESMO predicado. Um lado casar a tabela e o
-    outro não deixaria metade do dashboard aplicando a regra nova e metade a velha."""
+    """The dbt macro and the Python mirror compose the SAME predicate. If one side matched
+    the table and the other did not, half the dashboard would apply the new rule and half
+    the old one."""
     from embrapa_dashboard.config import Settings
     from embrapa_dashboard.serving import sql as sqlbuild
 

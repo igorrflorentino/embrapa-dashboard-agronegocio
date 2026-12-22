@@ -1,16 +1,16 @@
-"""A varredura que impede a reincidência do defeito da v1.49.0 no lado PYTHON.
+"""The sweep that stops the v1.49.0 defect from recurring on the PYTHON side.
 
-A guarda de JavaScript (`frontend/src/ui/absenceGuard.test.js`, v1.51.0) cobria só o
-frontend — e a mesma forma vivia aqui, alimentando métricas que o pesquisador lê: o
-coeficiente de exportação saía `0%` para uma UF sem produção, a divergência entre fontes
-saía `0%` num ano sem dado em nenhuma das duas, preços e markup saíam `0` em vez de "sem
-preço" (corrigido na v1.54.0, ver `webapi/measures.py`).
+The JavaScript guard (`frontend/src/ui/absenceGuard.test.js`, v1.51.0) covered only the
+frontend, and the same shape lived here, feeding metrics the researcher reads: the export
+coefficient came out as `0%` for a UF with no production, the divergence between sources
+came out as `0%` in a year with no data in either, and prices and markup came out as `0`
+instead of "sem preço" (fixed in v1.54.0, see `webapi/measures.py`).
 
-Este arquivo é a metade que faltava: falha quando um call site NOVO responde ZERO a uma
-razão indefinida, e obriga quem o escreveu a ou usar `measures`, ou registrar aqui por que
-aquele caso é benigno — com razão escrita.
+This file is the missing half: it fails when a NEW call site answers ZERO to an undefined
+ratio, and forces whoever wrote it either to use `measures` or to record here why that case
+is benign, with the reason written down.
 
-Mesmo idioma de test_filter_axes_wiring.py: varrer o domínio, não somar casos.
+Same idiom as test_filter_axes_wiring.py: sweep the domain, do not add up cases.
 """
 
 from __future__ import annotations
@@ -166,7 +166,7 @@ def _fontes() -> list[Path]:
 
 
 def test_a_varredura_encontra_o_que_varrer() -> None:
-    """Guarda do próprio varredor: se o glob quebrar, os testes abaixo passam vazios."""
+    """A guard on the sweep itself: if the glob breaks, the tests below pass empty."""
     assert len(_fontes()) > 30
 
 
@@ -182,7 +182,7 @@ def test_a_varredura_encontra_o_que_varrer() -> None:
     ],
 )
 def test_a_regex_do_or_zero_pega_as_formas_conhecidas(linha: str, pega: bool) -> None:
-    """Uma regex que não casa nada deixa a varredura passar vazia, sem ninguém notar."""
+    """A regex that matches nothing lets the sweep pass empty, with nobody noticing."""
     assert bool(_ZERO_COERCION.search(linha)) is pega
 
 
@@ -234,13 +234,13 @@ def test_nenhum_call_site_responde_zero_a_uma_razao_indefinida() -> None:
 
 @pytest.mark.parametrize(("trecho", "razao"), PERMITIDOS)
 def test_cada_permissao_declara_uma_razao_de_verdade(trecho: str, razao: str) -> None:
-    """A lista de exceções não pode virar despejo."""
+    """The exception list must not become a dumping ground."""
     assert len(razao) > 60, f"sem razão: {trecho}"
     assert not re.search(r"não deu problema|por enquanto|TODO", razao, re.I), trecho
 
 
 @pytest.mark.parametrize(("trecho", "razao"), PERMITIDOS)
 def test_cada_permissao_ainda_corresponde_a_codigo(trecho: str, razao: str) -> None:
-    """A lista não pode apodrecer: uma permissão órfã esconde a próxima reincidência."""
+    """The list must not rot: an orphaned permission hides the next recurrence."""
     todo = "\n".join(p.read_text(encoding="utf-8") for p in _fontes())
     assert trecho in todo, f"permissão obsoleta, remova de PERMITIDOS: {trecho}"

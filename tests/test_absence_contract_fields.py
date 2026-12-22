@@ -1,22 +1,22 @@
-"""A lista de campos ANULÁVEIS do contrato, mantida em dois lugares — e conferida aqui.
+"""The list of NULLABLE contract fields, kept in two places and checked here.
 
-A varredura `absenceGuard.test.js` procura aritmética crua sobre os campos que o
-serializer pode emitir `None`. Ela precisa saber QUAIS são, e essa lista é uma cópia:
-o Python decide, o JS varre. Uma cópia que ninguém confere apodrece em silêncio — e o
-modo de apodrecer é o pior possível: um serializer novo emite um campo anulável, a
-varredura não o conhece, e o próximo `null * fator` passa sem ser visto.
+The `absenceGuard.test.js` sweep looks for raw arithmetic over the fields the serializer
+may emit as `None`. It has to know WHICH ones those are, and that list is a copy: Python
+decides, JS sweeps. A copy nobody checks rots in silence, and the way it rots is the worst
+possible: a new serializer emits a nullable field, the sweep does not know it, and the next
+`null * fator` goes unseen.
 
-Este arquivo deriva a lista do Python — toda chave de dicionário cujo valor sai de uma
-função que devolve ``None`` (``_measure``, ``_measure_scaled``, ``_yield``,
-``ratio_present``, ``pct_present``, ``mean_present``, ``present``, ``scale_present``) — e
-exige que o JS declare exatamente as mesmas.
+This file derives the list from Python (every dictionary key whose value comes out of a
+function that returns ``None``: ``_measure``, ``_measure_scaled``, ``_yield``,
+``ratio_present``, ``pct_present``, ``mean_present``, ``present``, ``scale_present``) and
+requires the JS to declare exactly the same ones.
 
-A derivação lê a ÁRVORE do código, não o texto (v1.108.10). Até então era uma regex sobre a
-forma ``"chave": funcao(...)``, e a série por produto escrevia ``"q": q``, com ``q`` vindo de
-``_measure_scaled`` duas linhas acima. O ``q`` era anulável desde a v1.108.8 e a varredura não
-sabia: o CSV por produto escreveu 0 num ano sem quantidade (``(d.q || 0)``), na forma exata
-que a varredura existe para reprovar. Agora uma chave também é anulável quando o seu valor é
-um NOME atribuído, na mesma função, de uma dessas chamadas.
+The derivation reads the code's TREE, not its text (v1.108.10). Until then it was a regex over
+the form ``"chave": funcao(...)``, and the per-product series wrote ``"q": q``, with ``q``
+coming from ``_measure_scaled`` two lines above. ``q`` had been nullable since v1.108.8 and the
+sweep did not know: the per-product CSV wrote 0 in a year with no quantity (``(d.q || 0)``),
+in the exact form the sweep exists to fail. Now a key is also nullable when its value is a
+NAME assigned, in the same function, from one of those calls.
 """
 
 from __future__ import annotations
@@ -48,13 +48,13 @@ _METODOS = frozenset(
 
 
 def _anulavel(expr: ast.expr | None) -> bool:
-    """O valor DA PRÓPRIA expressão pode ser None: uma chamada anulável, ou um dos ramos de
-    ``a if c else b``.
+    """The value OF THE EXPRESSION ITSELF may be None: a nullable call, or one of the branches
+    of ``a if c else b``.
 
-    Só o topo conta. Uma lista montada com uma chamada anulável DENTRO (``[{"v": _measure(x)}
-    for x in linhas]``) não é anulável: anulável é o ``"v"`` de cada item, que a derivação já
-    pega no dicionário interno. Olhar a expressão inteira fazia ``series``, ``levels`` e
-    ``products`` entrarem na lista.
+    Only the top counts. A list built with a nullable call INSIDE (``[{"v": _measure(x)}
+    for x in linhas]``) is not nullable: what is nullable is each item's ``"v"``, which the
+    derivation already catches in the inner dictionary. Looking at the whole expression made
+    ``series``, ``levels`` and ``products`` enter the list.
     """
     if isinstance(expr, ast.IfExp):
         return _anulavel(expr.body) or _anulavel(expr.orelse)
@@ -79,12 +79,12 @@ def _chaves(dicionario: ast.Dict, anulavel) -> set[str]:
 
 
 def _campos_de(texto: str) -> set[str]:
-    """As chaves de contrato que um módulo pode emitir nulas.
+    """The contract keys a module may emit as null.
 
-    Duas formas: ``"chave": funcao(...)`` em qualquer dicionário, e ``"chave": nome`` quando
-    ``nome`` recebe, na mesma função, o valor de uma chamada anulável. Uma variável local
-    sozinha nunca entra (foi assim que ``m``, o temporário de ``_measure_scaled``, entrou na
-    lista quando a regex aceitava ``nome = funcao(...)``): só a que chega a uma chave.
+    Two forms: ``"chave": funcao(...)`` in any dictionary, and ``"chave": nome`` when
+    ``nome`` receives, in the same function, the value of a nullable call. A local variable
+    alone never enters (that is how ``m``, the temporary of ``_measure_scaled``, got into the
+    list when the regex accepted ``nome = funcao(...)``): only one that reaches a key.
     """
     arvore = ast.parse(texto)
     campos: set[str] = set()
@@ -135,9 +135,9 @@ def test_a_lista_do_js_cobre_todo_campo_anulavel_do_python():
 
 
 def test_a_lista_do_js_nao_inventa_campos():
-    """O contrário também importa: um campo a mais faz a varredura sinalizar aritmética
-    legítima, e a lista de permissões cresce para calar ruído — que é como uma varredura
-    deixa de ser levada a sério."""
+    """The opposite matters too: one field too many makes the sweep flag legitimate
+    arithmetic, and the allowlist grows to silence noise, which is how a sweep stops being
+    taken seriously."""
     py, js = _campos_do_python(), _campos_do_js()
     sobrando = js - py
     assert not sobrando, (
@@ -147,8 +147,8 @@ def test_a_lista_do_js_nao_inventa_campos():
 
 
 def test_a_derivacao_encontra_algo():
-    """Guarda do próprio derivador: se a análise quebrar, os dois testes acima passam
-    comparando dois conjuntos vazios — verdes sobre nada."""
+    """Guard of the deriver itself: if the analysis breaks, the two tests above pass
+    comparing two empty sets, green over nothing."""
     py = _campos_do_python()
     assert len(py) >= 6, f"a derivação do Python achou pouca coisa: {sorted(py)}"
     # Concrete anchors: the fields that produced a measured defect.
@@ -161,7 +161,7 @@ def test_a_derivacao_encontra_algo():
 
 
 def test_a_derivacao_segue_a_variavel_local_ate_a_chamada():
-    """A forma que escapou: a chamada numa linha, a chave na outra."""
+    """The form that escaped: the call on one line, the key on the next."""
     amostra = (
         "def serie(r, trilha):\n"
         "    if trilha:\n"
@@ -175,10 +175,10 @@ def test_a_derivacao_segue_a_variavel_local_ate_a_chamada():
 
 
 def test_a_derivacao_nao_toma_o_recipiente_pelo_conteudo():
-    """Uma lista montada com chamadas anuláveis dentro não é anulável; o campo de cada item é.
+    """A list built with nullable calls inside is not nullable; each item's field is.
 
-    Sem esta distinção, ``series``, ``levels`` e ``products`` entravam na lista, e a varredura
-    do frontend passaria a reprovar aritmética sobre recipientes que nunca chegam nulos.
+    Without this distinction, ``series``, ``levels`` and ``products`` entered the list, and the
+    frontend sweep would start failing arithmetic over containers that never arrive null.
     """
     amostra = (
         "def pontos(linhas):\n"

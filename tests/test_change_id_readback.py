@@ -23,13 +23,13 @@ import pytest
 
 
 class _LinhaEspia:
-    """Uma linha de resultado que ANOTA quais colunas o código leu dela.
+    """A result row that RECORDS which columns the code read from it.
 
-    Sem isto o teste não consegue ver o defeito que ele existe para pegar: uma linha falsa
-    com as chaves certas responde bem mesmo que o SELECT peça outro nome de coluna, e um
-    `select industrializacao_level` (typo) passa verde. Anotando as leituras, dá para
-    confrontá-las com a lista de colunas do SELECT que a própria função emitiu — o
-    acoplamento real entre a consulta e o mapeamento logo abaixo dela."""
+    Without this the test cannot see the defect it exists to catch: a fake row with the right
+    keys answers fine even if the SELECT asks for another column name, and a
+    `select industrializacao_level` (typo) passes green. By recording the reads, they can be
+    checked against the SELECT's column list that the function itself emitted — the real
+    coupling between the query and the mapping right below it."""
 
     def __init__(self, valores: dict):
         self._valores = valores
@@ -48,7 +48,7 @@ def _bq(rows):
 
 
 def _colunas_do_select(sql: str) -> set[str]:
-    """Os nomes de coluna entre `select` e `from`."""
+    """The column names between `select` and `from`."""
     corpo = sql.lower().split("select", 1)[1].split("from", 1)[0]
     return {c.strip() for c in corpo.split(",") if c.strip()}
 
@@ -122,10 +122,10 @@ def _casos():
 
 @pytest.mark.parametrize("fn, guardada, esperado", _casos())
 def test_echoes_the_stored_row_marked_deduped(fn, guardada, esperado) -> None:
-    """Achou a linha → devolve os valores GUARDADOS, marcados como dedup.
+    """Found the row → returns the STORED values, flagged as dedup.
 
-    "Marcados" importa: sem `deduped=True` o chamador não distingue uma escrita nova de um
-    replay, e a resposta HTTP mentiria sobre ter gravado."""
+    "Flagged" matters: without `deduped=True` the caller cannot tell a new write from a
+    replay, and the HTTP response would lie about having written."""
     linha = _LinhaEspia(guardada)
     client = _bq([linha])
     row = fn(client, "proj.ds.tbl", "chg-1")
@@ -147,23 +147,23 @@ def test_echoes_the_stored_row_marked_deduped(fn, guardada, esperado) -> None:
 
 @pytest.mark.parametrize("fn, guardada, esperado", _casos())
 def test_returns_none_when_the_stored_row_is_gone(fn, guardada, esperado) -> None:
-    """Nenhuma linha → None, e não um KeyError num `rows[0]` que não existe.
+    """No row → None, and not a KeyError on a `rows[0]` that does not exist.
 
-    Este é o ramo que nenhum teste cobria nas quatro funções. Ele não é hipotético: os
-    chamadores tratam o None (`if stored is not None: return stored`, com um fallback logo
-    abaixo), o que só faz sentido porque ele pode acontecer."""
+    This is the branch that no test covered in the four functions. It is not hypothetical: the
+    callers handle the None (`if stored is not None: return stored`, with a fallback right
+    below), which only makes sense because it can happen."""
     assert fn(_bq([]), "proj.ds.tbl", "chg-1") is None
 
 
 @pytest.mark.parametrize("fn, guardada, esperado", _casos())
 def test_reads_the_latest_row_for_that_change_id_by_parameter(fn, guardada, esperado) -> None:
-    """A forma da consulta, que é o que faz o eco estar certo:
+    """The shape of the query, which is what makes the echo right:
 
-    * o ``change_id`` viaja como PARÂMETRO, não interpolado — é entrada de cliente;
-    * a tabela consultada é a que o chamador passou, não uma fixa no módulo;
-    * ``order by edited_at desc limit 1`` — o registro é somente-adição, então "a linha
-      daquele change_id" é a ÚLTIMA; sem a ordenação o eco poderia devolver uma versão
-      anterior da mesma linha.
+    * the ``change_id`` travels as a PARAMETER, not interpolated — it is client input;
+    * the table queried is the one the caller passed, not one fixed in the module;
+    * ``order by edited_at desc limit 1`` — the log is append-only, so "the row of that
+      change_id" is the LAST one; without the ordering the echo could return an earlier
+      version of the same row.
     """
     client = _bq([guardada])
     fn(client, "proj.ds.minha_tabela", "chg-xyz")

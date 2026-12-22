@@ -172,8 +172,8 @@ def test_gate_price_by_year_none_pts_returns_empty(monkeypatch):
 
 
 def test_gate_price_by_year_sem_codigos_nao_consulta_o_banco(monkeypatch):
-    """Uma lista de códigos vazia significa "sem filtro" no leitor, então consultar
-    assim publicaria o preço implícito do BANCO INTEIRO como se fosse o do produto."""
+    """An empty code list means "no filter" in the reader, so querying
+    like this would publish the implied price of the WHOLE BANCO as if it were the produto's."""
     seam_cross = _cross()
     chamou = []
     monkeypatch.setattr(
@@ -186,10 +186,10 @@ def test_gate_price_by_year_sem_codigos_nao_consulta_o_banco(monkeypatch):
 
 
 def test_gate_price_by_year_soma_as_duas_pesquisas_de_producao(monkeypatch):
-    """O lado FOB não distingue origem produtiva, então o lado da porteira soma as duas.
+    """The FOB side does not tell productive origin apart, so the gate side sums both.
 
-    O preço é uma RAZÃO: somar os dois preços seria errado; o que se soma são valor e
-    quantidade, e a divisão vem depois.
+    The price is a RATIO: summing the two prices would be wrong; what is summed is value and
+    quantity, and the division comes afterwards.
     """
     seam_cross = _cross()
 

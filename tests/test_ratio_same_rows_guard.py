@@ -1,41 +1,43 @@
-"""A VARREDURA da quarta regra: as duas metades de uma razão têm de cobrir as MESMAS linhas.
+"""The SWEEP of the fourth rule: the two halves of a ratio must cover the SAME rows.
 
-O defeito exige DOIS agregados. Uma divisão por linha se recusa sozinha — em SQL o NULL
-propaga, e ``a / b`` com ``b`` ausente é ausente. Já ``sum(a) / sum(b)`` não: cada soma
-pula os próprios nulos em silêncio, e as duas metades acabam sobre populações diferentes.
-O resultado é aritmeticamente correto e responde a outra pergunta.
+The defect needs TWO aggregates. A row-level division refuses on its own: in SQL the NULL
+propagates, and ``a / b`` with ``b`` absent is absent. ``sum(a) / sum(b)`` does not: each sum
+skips its own nulls silently, and the two halves end up over different populations. The
+result is arithmetically correct and answers a different question.
 
-Medido em produção 2026-09-07, antes da v1.70.0: o ranking de *Preço médio* por parceiro
-dividia TODO o valor comerciado pelo peso de PARTE das linhas (o UN Comtrade publica
-79.528 transações — 3,87% — com valor e sem peso). No agrupamento madeira, **cinco dos
-dez primeiros** eram artefato: Guam aparecia em 6º com US$ 1,251/kg e pertence ao 41º com
-US$ 0,567. O ranking pergunta "quem paga mais por quilo" e respondia "quem reporta peso
-para a menor fatia do que comercia".
+Measured in production 2026-09-07, before v1.70.0: the *Preço médio* ranking by partner
+divided ALL the traded value by the weight of PART of the rows (UN Comtrade publishes
+79.528 transactions — 3,87% — with a value and no weight). In the madeira agrupamento, **five
+of the top ten** were artefacts: Guam ranked 6th at US$ 1,251/kg and belongs 41st at
+US$ 0,567. The ranking asks "who pays most per kilo" and answered "who reports weight
+for the smallest slice of what they trade".
 
-Duas formas são coerentes POR CONSTRUÇÃO e a varredura as reconhece em vez de as
-listar como exceção — uma lista de permissões guarda o que alguém lembrou de justificar,
-uma regra estrutural guarda o que ainda não foi escrito:
+Two shapes are coherent BY CONSTRUCTION and the sweep recognises them instead of listing
+them as exceptions — an allowlist guards what someone remembered to justify, a structural
+rule guards what has not been written yet:
 
-* **Fração de participação** — o denominador é a soma do próprio numerador sobre uma
-  partição (``sum(x) / sum(sum(x)) over (…)``). As mesmas linhas dos dois lados, sempre.
-* **Numerador condicionado** — o numerador anula o que o denominador não alcança
-  (``sum(if(peso is null, null, valor)) / sum(peso)``). É a correção da v1.70.0.
+* **Share** — the denominator is the sum of the numerator itself over a partition
+  (``sum(x) / sum(sum(x)) over (…)``). The same rows on both sides, always.
+* **Conditioned numerator** — the numerator nulls out what the denominator does not reach
+  (``sum(if(peso is null, null, valor)) / sum(peso)``). It is the v1.70.0 fix.
 
-Uma terceira forma divide FORA do SQL: o leitor devolve as duas metades e o Python as divide
-(o preço por produto da v1.108.10; os preços da Análise cruzada da v1.108.13). Não há
-``safe_divide`` para ler, e a regra vira outra: as metades ``priced_value<S>`` e
-``priced_qty<S>`` vêm sob UMA condição que exige as duas medidas, e nenhuma metade de
-quantidade existe sem a de valor. A segunda metade deste arquivo confere isso no SQL que os
-construtores GERAM, não no molde da f-string: só no gerado a condição tem nome de coluna.
+A third shape divides OUTSIDE the SQL: the reader returns the two halves and Python divides
+them (the per-product price of v1.108.10; the prices of the Análise cruzada of v1.108.13).
+There is no ``safe_divide`` to read, and the rule becomes another: the ``priced_value<S>``
+and ``priced_qty<S>`` halves come under ONE condition that requires both measures, and no
+quantity half exists without the value one. The second half of this file checks that on the
+SQL the builders GENERATE, not on the f-string template: only in the generated SQL does the
+condition have a column name.
 
-O lado Python desta regra não é textual e mora em ``tests/test_gate_price_pairs_halves.py``:
-lá duas somas LENIENTES independentes (``sumPresent`` soma os presentes de propósito, e
-está certo num total) viravam as metades de uma razão.
+The Python side of this rule is not textual and lives in
+``tests/test_gate_price_pairs_halves.py``: there two independent LENIENT sums
+(``sumPresent`` sums the present ones on purpose, and is right for a total) became the
+halves of a ratio.
 
-A terceira parte deste arquivo (v1.108.40) lê o servidor: nenhuma função lê as duas metades
-de um preço como duas séries cruzadas (``<banco>:<fluxo>_value`` e ``<banco>:<fluxo>_weight``),
-cada uma somando as próprias linhas. Era assim que o Valor agregado dividia o valor exportado
-de cada nível de industrialização pelo peso até a v1.108.40.
+The third part of this file (v1.108.40) reads the server: no function reads the two halves
+of a price as two cross series (``<banco>:<fluxo>_value`` and ``<banco>:<fluxo>_weight``),
+each summing its own rows. That is how Valor agregado divided the exported value of each
+industrialization level by the weight until v1.108.40.
 """
 
 from __future__ import annotations
@@ -111,10 +113,10 @@ _PALAVRAS = frozenset(
 
 
 def _argumentos(texto: str, abre: int) -> list[str]:
-    """Os argumentos de TOPO da chamada cujo '(' está em `abre`.
+    """The TOP-level arguments of the call whose '(' is at `abre`.
 
-    Contando parênteses, não separando por vírgula: `safe_divide(f(a, b), c)` tem dois
-    argumentos, e um `split(',')` enxergaria três.
+    Counting parentheses, not splitting on commas: `safe_divide(f(a, b), c)` has two
+    arguments, and a `split(',')` would see three.
     """
     prof, atual, args = 0, [], []
     for ch in texto[abre:]:
@@ -140,7 +142,7 @@ def _colunas(expr: str) -> set[str]:
 
 
 def razoes_de(texto: str) -> list[tuple[str, str]]:
-    """Toda razão AGREGADO-sobre-AGREGADO do texto, como (numerador, denominador)."""
+    """Every AGGREGATE-over-AGGREGATE ratio in the text, as (numerator, denominator)."""
     plano = " ".join(texto.split())
     achadas = []
     for m in re.finditer(r"safe_divide\s*\(", plano):
@@ -154,7 +156,7 @@ def razoes_de(texto: str) -> list[tuple[str, str]]:
 
 
 def coerente(num: str, den: str) -> bool:
-    """A razão cobre as mesmas linhas?"""
+    """Does the ratio cover the same rows?"""
     if _colunas(num) == _colunas(den):
         return True  # mesmas colunas dos dois lados
     if num in den:
@@ -182,11 +184,10 @@ def test_toda_razao_de_agregados_cobre_as_mesmas_linhas(caminho):
 
 
 def test_a_varredura_acha_alguma_coisa():
-    """Guarda do instrumento: se o analisador quebrar, o teste acima fica verde sobre nada.
+    """Guard of the instrument: if the parser breaks, the test above goes green over nothing.
 
-    A âncora é uma lista feita à mão a partir do que EXISTE hoje, não uma contagem
-    derivada do próprio analisador — as três razões de agregados do projeto, cada uma de
-    uma forma diferente.
+    The anchor is a hand-made list of what EXISTS today, not a count derived from the
+    parser itself — the project's three aggregate ratios, each of a different shape.
     """
     achadas = _todas()
     assert len(achadas) >= 3, f"o analisador achou pouca coisa: {achadas}"
@@ -196,9 +197,9 @@ def test_a_varredura_acha_alguma_coisa():
 
 
 def test_a_varredura_REPROVA_a_forma_defeituosa():
-    """Uma varredura que não sabe reprovar não guarda nada.
+    """A sweep that cannot fail guards nothing.
 
-    Este é o texto EXATO que vigorou em produção até a v1.70.0.
+    This is the EXACT text that was in production until v1.70.0.
     """
     defeituoso = "safe_divide(sum(val_yearfx_usd), sum(net_weight_kg))"
     achadas = razoes_de(defeituoso)
@@ -207,7 +208,7 @@ def test_a_varredura_REPROVA_a_forma_defeituosa():
 
 
 def test_a_varredura_APROVA_as_duas_formas_coerentes():
-    """E uma que reprova tudo também não guarda nada — cala-se com uma lista de exceções."""
+    """And one that fails everything guards nothing either — a list of exceptions silences it."""
     corrigido = (
         "safe_divide(sum(if(net_weight_kg is null, null, val_yearfx_usd)), sum(net_weight_kg))"
     )
@@ -217,10 +218,10 @@ def test_a_varredura_APROVA_as_duas_formas_coerentes():
 
 
 def test_a_divisao_POR_LINHA_fica_de_fora():
-    """O escopo da regra: uma divisão por linha se recusa sozinha (o NULL propaga).
+    """The rule's scope: a row-level division refuses on its own (the NULL propagates).
 
-    Incluí-la encheria a varredura de ruído — as dezenas de `safe_divide(valor, indice)`
-    da deflação — e ruído é como uma varredura deixa de ser levada a sério.
+    Including it would fill the sweep with noise — the dozens of `safe_divide(valor, indice)`
+    of the deflation — and noise is how a sweep stops being taken seriously.
     """
     assert razoes_de("safe_divide(val_real_ipca_brl, brl_per_usd_current)") == []
     assert razoes_de("safe_divide(safe.ln(value), qty)") == []
@@ -232,7 +233,7 @@ _ALIAS_DO_PAR = re.compile(r"\s+as\s+(priced_(?:value|qty)\w*)", re.I)
 
 
 def _fecha(texto: str, abre: int) -> int:
-    """O índice logo depois do ')' que fecha o '(' em `abre`."""
+    """The index right after the ')' that closes the '(' at `abre`."""
     prof = 0
     for i in range(abre, len(texto)):
         if texto[i] == "(":
@@ -245,11 +246,11 @@ def _fecha(texto: str, abre: int) -> int:
 
 
 def _condicao_e_expressao(soma: str) -> tuple[str, str] | None:
-    """``sum(case when C then X end)`` → (C, X); None em qualquer outra forma.
+    """``sum(case when C then X end)`` → (C, X); None in any other shape.
 
-    O ``then`` que separa é o primeiro FORA de parênteses: a condição embrulha a expressão de
-    valor entre parênteses (``(case when … then … end) is not null``), e o ``then`` dela fica
-    num nível mais fundo.
+    The ``then`` that splits is the first one OUTSIDE parentheses: the condition wraps the value
+    expression in parentheses (``(case when … then … end) is not null``), and its ``then`` sits
+    one level deeper.
     """
     m = re.fullmatch(r"sum\(\s*case\s+when\s+(.*)\s+end\s*\)", soma, re.I | re.S)
     if not m:
@@ -266,8 +267,8 @@ def _condicao_e_expressao(soma: str) -> tuple[str, str] | None:
 
 
 def pares_de(sql_gerado: str) -> dict[str, dict[str, str]]:
-    """Sufixo → {'value': soma, 'qty': soma} de toda metade ``priced_value<S>``/``priced_qty<S>``
-    do SQL, sem os comentários ``--``."""
+    """Suffix → {'value': sum, 'qty': sum} of every ``priced_value<S>``/``priced_qty<S>`` half
+    of the SQL, without the ``--`` comments."""
     plano = " ".join(linha.split("--")[0] for linha in sql_gerado.splitlines())
     plano = " ".join(plano.split())
     pares: dict[str, dict[str, str]] = {}
@@ -286,7 +287,7 @@ def pares_de(sql_gerado: str) -> dict[str, dict[str, str]]:
 
 
 def par_coerente(soma_valor: str, soma_qtd: str) -> bool:
-    """As duas metades somam as mesmas linhas: a MESMA condição, e ela exige as duas medidas."""
+    """The two halves sum the same rows: the SAME condition, and it requires both measures."""
     valor, qtd = _condicao_e_expressao(soma_valor), _condicao_e_expressao(soma_qtd)
     if valor is None or qtd is None:
         return False  # an unconditioned sum runs over all the rows its column has
@@ -301,8 +302,8 @@ def par_coerente(soma_valor: str, soma_qtd: str) -> bool:
 
 
 def _construtores_do_par() -> set[str]:
-    """As funções PÚBLICAS do sql.py que emitem o par, direta ou indiretamente — lidas da
-    árvore do código, para que um construtor novo não escape da varredura."""
+    """The PUBLIC functions of sql.py that emit the pair, directly or indirectly — read from the
+    code tree, so that a new builder does not escape the sweep."""
     arvore = ast.parse(Path(sql.__file__).read_text(encoding="utf-8"))
     chama = {
         f.name: {
@@ -390,8 +391,8 @@ def test_todo_par_de_metades_soma_as_mesmas_linhas(construtor):
 
 
 def test_a_varredura_de_pares_cobre_todo_construtor():
-    """Guarda do instrumento: a lista de construtores sai da árvore do sql.py, e cada um tem
-    o seu SQL gerado aqui — com pelo menos um par inteiro dentro."""
+    """Guard of the instrument: the list of builders comes from the sql.py tree, and each one has
+    its generated SQL here — with at least one whole pair inside."""
     assert _construtores_do_par() == set(_GERADO), (
         "construtor que emite o par sem SQL gerado nesta varredura, ou o contrário"
     )
@@ -406,9 +407,9 @@ def test_a_varredura_de_pares_cobre_todo_construtor():
 
 
 def test_a_varredura_de_pares_REPROVA_as_formas_defeituosas():
-    """As metades soltas (a forma que dividia ``exp_value`` por ``exp_weight`` até a
-    v1.108.11, cada série somando as próprias linhas), a condição que só exige uma medida, a
-    condição que difere entre as metades, e a metade de quantidade órfã."""
+    """The loose halves (the shape that divided ``exp_value`` by ``exp_weight`` until
+    v1.108.11, each series summing its own rows), the condition that requires only one measure,
+    the condition that differs between the halves, and the orphan quantity half."""
     soltas = "sum(val_yearfx_usd) as priced_value, sum(net_weight_kg) as priced_qty"
     lados = pares_de(soltas)[""]
     assert not par_coerente(lados["value"], lados["qty"])
@@ -431,7 +432,7 @@ def test_a_varredura_de_pares_REPROVA_as_formas_defeituosas():
 
 
 def test_a_varredura_de_pares_APROVA_o_par_escrito_a_mao():
-    """E aprova a forma certa escrita sem o construtor — a regra é a forma, não a origem."""
+    """And it passes the right shape written without the builder: the rule is the shape."""
     certo = (
         "sum(case when peso is not null and (valor) is not null then valor end) as priced_value, "
         "sum(case when peso is not null and (valor) is not null then peso end) as priced_qty"
@@ -449,14 +450,14 @@ _SERIE = re.compile(r"^(?P<banco>[a-z_]+):(?P<fluxo>[a-z]+)_(?P<medida>value|wei
 
 
 def metades_lidas_como_series(fonte: str) -> dict[str, list[str]]:
-    """Função → os preços (``<banco>:<fluxo>``) cujas DUAS metades ela lê como séries.
+    """Function → the prices (``<banco>:<fluxo>``) whose TWO halves it reads as series.
 
-    Cada série cruzada soma as próprias linhas (``gateway.fetch_cross_series``), então o valor
-    e o peso lidos assim cobrem populações diferentes, e o quociente deles é o defeito desta
-    regra: um embarque com valor e sem peso entra só no numerador. A forma certa é UMA leitura
-    que devolve as duas metades sob uma condição (``seam_base._export_price_by_year``, sobre
-    ``sql.cross_price_annual``). A divisão pode morar noutra função, como morava no Valor
-    agregado: o que a varredura procura é a leitura das duas séries num lugar só.
+    Each cross series sums its own rows (``gateway.fetch_cross_series``), so the value and the
+    weight read this way cover different populations, and their quotient is this rule's defect:
+    a shipment with a value and no weight enters only the numerator. The right shape is ONE
+    read that returns the two halves under one condition (``seam_base._export_price_by_year``,
+    over ``sql.cross_price_annual``). The division may live in another function, as it did in
+    Valor agregado: what the sweep looks for is the reading of the two series in one place.
     """
     achados: dict[str, list[str]] = {}
     for no in ast.walk(ast.parse(fonte)):
@@ -484,8 +485,8 @@ def test_nenhuma_funcao_le_as_duas_metades_de_um_preco_como_series(modulo):
 
 
 def test_a_varredura_de_series_enxerga_as_leituras_do_servidor():
-    """Guarda do instrumento: a varredura acha as séries que o servidor lê de fato — o valor
-    exportado do COMEX e, sozinho, o peso exportado do coeficiente de exportação."""
+    """Guard of the instrument: the sweep finds the series the server really reads — the exported
+    value of COMEX and, alone, the exported weight of the export coefficient."""
     vistas = {
         c.value
         for modulo in _WEBAPI.glob("*.py")
@@ -496,7 +497,7 @@ def test_a_varredura_de_series_enxerga_as_leituras_do_servidor():
 
 
 def test_a_varredura_de_series_REPROVA_a_forma_do_valor_agregado():
-    """A forma de ``_value_added_accumulate`` até a v1.108.40, como estava no main."""
+    """The shape of ``_value_added_accumulate`` until v1.108.40, as it was on main."""
     antes = """
 def _value_added_accumulate(by_level, uf_codes=()):
     for lvl in CUR_LEVELS:
@@ -507,8 +508,8 @@ def _value_added_accumulate(by_level, uf_codes=()):
 
 
 def test_a_varredura_de_series_APROVA_razao_entre_bancos_e_metade_sozinha():
-    """A participação divide séries de bancos DIFERENTES de propósito (o Brasil do COMEX sobre
-    o mundo do COMTRADE), e uma série sozinha não é metade de preço nenhum."""
+    """The share divides series of DIFFERENT bancos on purpose (COMEX's Brasil over COMTRADE's
+    world), and a series alone is no half of any price."""
     fonte = """
 def _market_share(comex_codes, comtrade_codes):
     br = seam_base._xyear("mdic_comex:exp_value", comex_codes)

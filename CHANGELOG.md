@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.94] - 2026-12-22
+
+**As docstrings em português dos testes Python passam ao inglês.** Primeiro de dois PRs que
+estendem às docstrings a regra de idioma do projeto (CLAUDE.md, *Code Style → Language*); a
+rodada dos comentários (v1.108.87 a v1.108.92) as deixou de fora de propósito. Em `tests/` eram
+1.027 linhas de docstring marcadas em 51 arquivos; 236 docstrings foram reescritas em 31
+arquivos. Ficam 162 linhas marcadas: inglês que cita nomes como extração, carvão vegetal,
+município e açaí. Muda só teste; nada chega ao painel (sem tag, pela política de release).
+
+### Documentação
+- As docstrings de 31 arquivos de teste, entre eles `test_webapi_seam.py`,
+  `test_webapi_serializers.py`, `test_ratio_same_rows_guard.py` e
+  `test_monetary_conventions_guard.py`.
+- Ficam como estavam os nomes dos testes, as mensagens de `assert`, os comentários e toda outra
+  string: muitos testes comparam texto de tela, e essas strings são código. O texto de tela que
+  uma docstring cita continua em português, entre aspas ("Preço: porteira vs. FOB", "Nível
+  predominante: X · 0,0% do valor").
+
+### Validação
+- O código não mudou: em cada um dos 31 arquivos, a árvore sintática com as docstrings apagadas
+  é idêntica à do `main`; as docstrings são as mesmas, nos mesmos lugares, com as mesmas aspas;
+  e toda linha fora delas, comentários incluídos, é igual byte a byte.
+- Os fatos ficaram: em cada docstring, os números com a pontuação original, as versões, as
+  referências a PR, os URLs, os trechos entre crases e os nomes de código são os mesmos.
+- Dos 26 avisos de citação traduzida, todos são ênfase, paráfrase ou exemplo ("sem filtro",
+  "quem paga mais por quilo", "tudo bem"). Cada citação foi procurada no código fora de
+  comentário: as que aparecem lá estão em outras docstrings, em nomes de teste ou numa frase de
+  tela diferente ("sem banco e sem filtros"), e nenhuma é texto de tela.
+- A primeira lista de trabalho tinha um ponto cego, achado na conferência dos lotes. Herdada do
+  verificador de comentários do θ, ela tirava as aspas antes de procurar português, e as três
+  aspas de uma docstring de uma linha casavam entre si: a linha inteira virava citação e nunca
+  era marcada. Ficaram para trás 42 docstrings de uma linha, 4 delas num arquivo que nenhum lote
+  recebeu (`test_value_gap_readers.py`), traduzidas depois uma a uma. Uma varredura que procura
+  palavras funcionais do português, sem exigir acento, achou mais duas.
+- Depois disso, o detector de prosa (ao menos três palavras funcionais do português, e mais
+  delas que do inglês, fora de aspas e crases) lê como português 2 linhas de docstring em
+  `tests/`, contra 799 no `main`; as duas são unidades de tela ("mil t", "mi m³").
+- pytest: 3.159 aprovados e 32 pulados, cobertura de 99,41% (piso de 98%). `ruff check` e
+  `ruff format --check` limpos.
+
+### Notas
+- As docstrings de `src/` e `scripts/` vêm no PR seguinte.
+
+---
+
 ## [1.108.93] - 2026-12-22
 
 **O `sqlparse` sobe de 0.6.0 para 0.6.1, a atualização de segurança que o Dependabot abriu em

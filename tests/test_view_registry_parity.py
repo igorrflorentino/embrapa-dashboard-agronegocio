@@ -1,33 +1,34 @@
-"""As DUAS listas de perspectivas têm de contar a mesma história.
+"""The TWO lists of perspectivas must tell the same story.
 
-O registro de views existe em dois lugares: `frontend/src/ui/views.js` (o que está no ar
-— o menu, e quem decide se há botão de exportar) e `webapi/registries.py` (que nenhuma
-rota serve e nenhum código de produção lê). Uma cópia sem leitor não quebra nada quando
-diverge; ela simplesmente **mente para a próxima pessoa que a ler**.
+The views registry exists in two places: `frontend/src/ui/views.js` (what is live — the
+menu, and whoever decides whether there is an export button) and `webapi/registries.py`
+(which no route serves and no production code reads). A copy with no reader breaks nothing
+when it diverges; it simply **lies to the next person who reads it**.
 
-Era exatamente o caso. Quando este arquivo foi escrito (v1.55.0), o lado Python já havia
-apodrecido em dois pontos, sem ninguém notar:
+That was exactly the case. When this file was written (v1.55.0), the Python side had
+already rotted in two points, unnoticed:
 
-* **`territory_profile`** — perspectiva `live` no SPA, ausente aqui;
-* **`productivity`** — declarada `exportable=True` aqui e `exportable: false` no SPA, que
-  é quem decide (`canExportView` lê o registro do frontend).
+* **`territory_profile`** — a `live` perspectiva in the SPA, absent here;
+* **`productivity`** — declared `exportable=True` here and `exportable: false` in the SPA,
+  which is the one that decides (`canExportView` reads the frontend registry).
 
-A alternativa era apagar o registro Python. Preferimos **dar-lhe emprego**: com este teste
-ele deixa de ser peso morto e passa a ser a segunda testemunha — o mesmo papel que `BANCOS`
-e `FILTER_SCHEMAS` já cumprem (`test_banco_coverage_claims.py`, `test_pevs_scope_claims.py`).
+The alternative was to delete the Python registry. We preferred to **give it a job**: with
+this test it stops being dead weight and becomes the second witness — the same role that
+`BANCOS` and `FILTER_SCHEMAS` already play (`test_banco_coverage_claims.py`,
+`test_pevs_scope_claims.py`).
 
-**O que é pinado, e o que não é.** Pinamos o que engana se divergir: quais perspectivas
-existem, em que grupo, se são `live`, o que exigem do banco, se exportam e de quais bancos
-leem (`sources`, na ordem declarada, que é a ordem que a citação imprime). NÃO pinamos a
-prosa (`desc`, e o rótulo `align` do cabeçalho) nem `planned`, que só o JS tem — obrigar
-duas prosas idênticas transformaria o teste num empecilho, e um teste que atrapalha é um
-teste que alguém desliga.
+**What is pinned, and what is not.** We pin what misleads if it diverges: which perspectivas
+exist, in which group, whether they are `live`, what they require of the banco, whether they
+export and which bancos they read (`sources`, in the declared order, which is the order the
+citation prints). We do NOT pin the prose (`desc`, and the header's `align` label) nor
+`planned`, which only the JS has — forcing two identical prose texts would turn the test into
+a nuisance, and a test that gets in the way is a test somebody turns off.
 
-Até a v1.108.77 este parágrafo dizia que `sources` e `align` existiam só no Python, e
-`sources` ficava fora da comparação. Os dois lados têm os dois campos, e o `sources` que a
-tela lê é o do JS: foi assim que o coeficiente de exportação passou da v1.58.0 à v1.108.77
-declarando a PAM só aqui, onde nada a lê. Que a lista diga o que o SERVIDOR lê é outra
-prova, comportamental: `test_view_sources_match_reads.py`.
+Until v1.108.77 this paragraph said that `sources` and `align` existed only in Python, and
+`sources` was left out of the comparison. Both sides have both fields, and the `sources` the
+screen reads is the JS one: that is how the export coefficient went from v1.58.0 to
+v1.108.77 declaring PAM only here, where nothing reads it. That the list says what the
+SERVER reads is another proof, a behavioural one: `test_view_sources_match_reads.py`.
 """
 
 from __future__ import annotations
@@ -49,12 +50,12 @@ def _corpo_do_registro() -> str:
 
 
 def _blocos_de_view(src: str) -> dict[str, str]:
-    """{view_id: bloco literal}, delimitado por CONTAGEM DE CHAVES.
+    """{view_id: literal block}, delimited by BRACE COUNTING.
 
-    Regex frouxa não serve: uma view com `planned: [...]` multilinha faz um `.{0,N}?`
-    parar cedo e reportar divergência onde não há. Contar chaves é o que torna a
-    extração confiável — a primeira versão desta varredura acusou 10 falsos positivos
-    antes de o parser ser consertado.
+    A loose regex will not do: a view with a multiline `planned: [...]` makes a `.{0,N}?`
+    stop early and report a divergence where there is none. Counting braces is what makes the
+    extraction reliable — the first version of this sweep raised 10 false positives
+    before the parser was fixed.
     """
     out: dict[str, str] = {}
     for m in re.finditer(r"\{\s*id:\s*'([^']+)',\s*label:", src):
@@ -82,7 +83,7 @@ def _campos_js(bloco: str) -> tuple[str | None, bool, tuple[str, ...]]:
 
 
 def _blocos_js() -> dict[str, str]:
-    """{view_id: bloco} só das PERSPECTIVAS."""
+    """{view_id: block} of the PERSPECTIVAS only."""
     corpo = _corpo_do_registro()
     grupos = {g.id for g in VIEW_GROUPS}
     # The GROUP blocks have the same shape `{ id, label, … }`; we tell them apart by the id.
@@ -94,14 +95,14 @@ def _views_js() -> dict[str, tuple[str | None, bool, tuple[str, ...]]]:
 
 
 def _fontes_js(bloco: str) -> tuple[str, ...]:
-    """`sources` NA ORDEM declarada — sem ordenar, ao contrário de `requires`: a ordem é a
-    da citação ("fontes: IBGE PEVS · IBGE PAM · MDIC COMEX") e a do cabeçalho."""
+    """`sources` IN the declared order — unsorted, unlike `requires`: the order is that of the
+    citation ("fontes: IBGE PEVS · IBGE PAM · MDIC COMEX") and of the header."""
     m = re.search(r"sources:\s*\[([^\]]*)\]", bloco)
     return tuple(re.findall(r"'([^']+)'", m.group(1))) if m else ()
 
 
 def test_o_extrator_encontra_as_views() -> None:
-    """Guarda do próprio varredor: um extrator quebrado passaria todos os testes abaixo."""
+    """Guard of the sweeper itself: a broken extractor would pass all the tests below."""
     js = _views_js()
     assert len(js) >= 20, f"só {len(js)} views extraídas de views.js — extrator quebrado?"
     assert "overview" in js and "geo" in js
@@ -131,7 +132,7 @@ def test_os_grupos_sao_os_mesmos_e_na_mesma_ordem() -> None:
 
 @pytest.mark.parametrize("view_id", sorted(VIEW_BY_ID))
 def test_status_exportabilidade_e_requisitos_batem(view_id: str) -> None:
-    """O SPA é quem vale: ele monta o menu e decide se há botão de exportar."""
+    """The SPA is the one that counts: it builds the menu and decides on the export button."""
     js = _views_js()[view_id]
     v = VIEW_BY_ID[view_id]
     assert (v.status, v.exportable, tuple(sorted(v.requires))) == js, (
@@ -144,9 +145,9 @@ def test_status_exportabilidade_e_requisitos_batem(view_id: str) -> None:
 
 @pytest.mark.parametrize("view_id", sorted(VIEW_BY_ID))
 def test_as_fontes_declaradas_batem(view_id: str) -> None:
-    """`sources` não é prosa. No SPA ela decide se a perspectiva pode ser usada
-    (`crossViewApplies` a desliga quando uma fonte declarada não tem dado) e é o que a barra
-    lateral, o cabeçalho e a citação imprimem. Aqui, ordem incluída."""
+    """`sources` is not prose. In the SPA it decides whether the perspectiva can be used
+    (`crossViewApplies` turns it off when a declared source has no data) and it is what the
+    sidebar, the header and the citation print. Here, order included."""
     js = _fontes_js(_blocos_js()[view_id])
     py = VIEW_BY_ID[view_id].sources
     assert py == js, (

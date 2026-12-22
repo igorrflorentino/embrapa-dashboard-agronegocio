@@ -1,17 +1,17 @@
-"""Todo modelo dbt precisa aparecer no ARCHITECTURE.md.
+"""Every dbt model must appear in ARCHITECTURE.md.
 
-`tests/test_doc_file_references.py` prende a direção PARA FRENTE: um caminho citado num
-doc tem de existir. O que escapa é o INVERSO — um arquivo que existe e que nenhum doc
-menciona. Foi assim que `silver_ibge_silvicultura.sql` ficou de fora: entrou em
-2026-08-29 com um modelo Silver, uma tabela Bronze e uma coluna discriminadora no Gold, e
-a árvore de pastas do ARCHITECTURE seguiu listando três modelos IBGE onde havia quatro.
-Um leitor do doc concluiria que o PEVS tem uma metade só.
+`tests/test_doc_file_references.py` pins the FORWARD direction: a path cited in a doc must
+exist. What escapes is the INVERSE — a file that exists and that no doc mentions. That is
+how `silver_ibge_silvicultura.sql` was left out: it came in on 2026-08-29 with a Silver
+model, a Bronze table and a discriminating column in Gold, and ARCHITECTURE's folder tree
+kept listing three IBGE models where there were four. A reader of the doc would conclude
+that PEVS has only one half.
 
-Renomear ou remover um teste falha alto (o import quebra); ACRESCENTAR um modelo não falha
-em lugar nenhum — o doc só fica incompleto, em silêncio. Este teste é o alarme que faltava.
+Renaming or removing a test fails loudly (the import breaks); ADDING a model fails nowhere
+— the doc just becomes incomplete, silently. This test is the alarm that was missing.
 
-Não exige uma descrição boa, só a MENÇÃO: julgar prosa não é automatizável, mas a ausência
-do nome é inequívoca e é o que de fato acontece.
+It does not demand a good description, only the MENTION: judging prose cannot be automated,
+but the absence of the name is unambiguous and is what actually happens.
 """
 
 from __future__ import annotations
@@ -40,6 +40,6 @@ def test_todo_modelo_dbt_aparece_no_architecture(camada: str) -> None:
 
 @pytest.mark.parametrize("camada", _CAMADAS)
 def test_o_varredor_enxerga_os_modelos(camada: str) -> None:
-    """Guarda o teste acima: um caminho errado devolveria zero modelos e o faria passar
-    para sempre — cinco varreduras minhas estavam erradas antes do repositório estar."""
+    """Guards the test above: a wrong path would return zero models and make it pass
+    forever — five sweeps of mine were wrong before the repository was."""
     assert len(_modelos(camada)) >= 5, f"nenhum modelo encontrado em dbt/models/{camada}/"
