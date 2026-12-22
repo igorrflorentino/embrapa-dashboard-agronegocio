@@ -165,20 +165,20 @@ def _validate_column(column: str, allowed: frozenset[str], kind: str) -> str:
     return column
 
 
-# ── A identidade de um produto ────────────────────────────────────────────────
-# Um produto é identificado por BANCO + TABELA + CÓDIGO, não por banco + código.
-# PEVS e PPM unem DUAS tabelas SIDRA sob um token só (extração t289 × silvicultura t291;
-# rebanho 3939 × produção animal 74), então banco+código não distingue as metades: seriam
-# um agrupamento, uma visibilidade e um nível cobrindo as duas, e a ingestão dirigida pelo
-# catálogo perderia a metade não marcada em silêncio.
+# ── The identity of a produto ─────────────────────────────────────────────────
+# A produto is identified by BANCO + TABELA + CÓDIGO, not by banco + código. PEVS and PPM union TWO
+# SIDRA tables under a single token (extração t289 × silvicultura t291; rebanho 3939 × produção
+# animal 74), so banco+código does not tell the halves apart: one agrupamento, one visibility and
+# one level would cover both, and the catalog-driven ingestion would silently lose the unmarked
+# half.
 #
-# Nos bancos de UMA tabela (comex, comtrade, pam) a coluna não carrega informação, e o
-# `ifnull` a colapsa na sentinela — a chave nova é equivalente à antiga para eles, o que
-# manteve a migração neutra (234 entradas ativas com qualquer das duas chaves).
+# In the SINGLE-table bancos (comex, comtrade, pam) the column carries no information, and the
+# `ifnull` collapses it into the sentinel — the new key is equivalent to the old one for them, which
+# kept the migration neutral (234 active entries with either key).
 #
-# Estes fragmentos existem para NÃO serem redigitados: eram 16 `partition by` espalhados
-# por 5 módulos, e uma chave que muda em 15 lugares e fica no 16º é a forma exata do
-# defeito que este projeto já teve três vezes. `test_chave_produto.py` varre os call sites.
+# These fragments exist so they are NOT retyped: there were 16 `partition by` scattered over 5
+# modules, and a key that changes in 15 places and stays in the 16th is the exact shape of the
+# defect this project has had three times. `test_chave_produto.py` sweeps the call sites.
 SEM_TABELA = "-"
 
 CHAVE_CATALOGO = f"codigo_produto, banco, ifnull(tabela, '{SEM_TABELA}')"
@@ -186,25 +186,23 @@ CHAVE_CLASSIFICACAO = f"source, code, ifnull(tabela, '{SEM_TABELA}')"
 CHAVE_CICLO_DE_VIDA = f"element_kind, banco, code, ifnull(tabela, '{SEM_TABELA}')"
 
 
-# ── Vocabulário de bancos: o token CURTO ↔ o id LONGO ────────────────────────
-# São a MESMA informação em duas grafias. O token curto (`pevs`) é o que a curadoria, o
-# catálogo e o gate de visibilidade usam; o id longo (`ibge_pevs`) é o que o Gold, o
-# gateway e a UI usam.
+# ── Banco vocabulary: the SHORT token ↔ the LONG id ──────────────────────────
+# They are the SAME information in two spellings. The short token (`pevs`) is what the curation, the
+# catalog and the visibility gate use; the long id (`ibge_pevs`) is what Gold, the gateway and the
+# UI use.
 #
-# Estava escrito à mão QUATRO vezes, em três módulos e nas duas direções —
-# `curation._BANCO_TO_SOURCE`, `curation._SOURCE_PARA_BANCO`, `gateway._SHORT_SOURCE` e
-# `seam_curation._BANCO_TO_SOURCE` —, e duas delas com o MESMO NOME em módulos diferentes,
-# o que faz de um import errado um erro silencioso em vez de um ImportError. Nenhum teste
-# guardava uma contra a outra; o que segurava a consistência era um comentário pedindo que
-# se lembrasse das outras.
+# It used to be written by hand FOUR times, in three modules and in both directions —
+# `curation._BANCO_TO_SOURCE`, `curation._SOURCE_PARA_BANCO`, `gateway._SHORT_SOURCE` and
+# `seam_curation._BANCO_TO_SOURCE` —, and two of them with the SAME NAME in different modules, which
+# makes a wrong import a silent error instead of an ImportError. No test checked one against
+# another; what held the consistency was a comment asking people to remember the others.
 #
-# Concordavam quando isto foi escrito (medido 2026-08-30), então era latente. O gatilho é
-# datado, não hipotético: SEFAZ NFe está `Planejado`, e um sexto banco significa acertar
-# quatro lugares — errar um falha em silêncio, num caminho diferente daquele que a pessoa
-# está testando.
+# They agreed when this was written (measured 2026-08-30), so it was latent. The trigger is dated,
+# not hypothetical: SEFAZ NFe is `Planejado`, and a sixth banco means getting four places right —
+# getting one wrong fails silently, on a different path from the one the person is testing.
 #
-# Fonte única aqui, e as outras três DERIVAM. `MappingProxyType` porque um dict
-# compartilhado por três módulos que alguém mute em um deles muda em todos.
+# Single source here, and the other three DERIVE. `MappingProxyType` because a dict shared by three
+# modules that someone mutates in one of them changes in all.
 BANCO_TO_SOURCE: Mapping[str, str] = MappingProxyType(
     {
         "pevs": "ibge_pevs",
@@ -262,8 +260,8 @@ def tabela_com_padrao(settings, tabela_col: str = "tabela", banco_col: str = "ba
     return f"coalesce({tabela_col}, case {banco_col} {ramos} end)"
 
 
-# A inversa. Derivada, nunca redigitada: uma bijeção escrita duas vezes à mão é duas vezes
-# a chance de errar, e o erro só aparece no sentido que ninguém testou.
+# The inverse. Derived, never retyped: a bijection written twice by hand is twice the chance of
+# getting it wrong, and the error only shows in the direction nobody tested.
 SOURCE_TO_BANCO: Mapping[str, str] = MappingProxyType(
     {longo: curto for curto, longo in BANCO_TO_SOURCE.items()}
 )
@@ -314,8 +312,8 @@ ALLOWED_DIMENSION_COLUMNS = frozenset(
         "state_name",
         "country_code",
         "country_name",
-        # O ISO do parceiro no COMEX — usado para tirar do ranking o autocomércio (o
-        # MDIC classifica mercadoria retornada com país 105, ISO BRA).
+        # The partner's ISO in COMEX — used to take self-trade out of the ranking (the MDIC
+        # classifies returned goods with country 105, ISO BRA).
         "country_iso_a3",
         "reporter_code",
         "reporter_name",
@@ -1635,8 +1633,8 @@ def _exclude_self_partner(
         declarante = _validate_column(
             reporter_iso_column, ALLOWED_DIMENSION_COLUMNS, "dimension column"
         )
-        # `is distinct from` mantém a linha quando um dos lados é NULL — sem ISO não há
-        # como afirmar que é autocomércio, e descartar seria inventar a afirmação.
+        # `is distinct from` keeps the row when one side is NULL — without an ISO there is no way to
+        # assert it is self-trade, and discarding it would be inventing the assertion.
         conditions.append(f"{parceiro} is distinct from {declarante}")
     elif self_iso:
         conditions.append(f"({parceiro} is null or {parceiro} != @self_iso)")
