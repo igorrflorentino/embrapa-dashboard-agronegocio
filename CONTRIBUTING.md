@@ -209,7 +209,8 @@ uv run pytest tests/test_ibge_client.py::test_name   # specific test
 1. **Always iterate in dev**: `make dbt-build` (writes to `dbt_dev_silver`, `dbt_dev_gold`)
 2. **Validate with tests**: `make dbt-test`
 3. **Only run prod after validation**: `make dbt-build-prod-with-backup`
-4. Use `--full-refresh` after schema changes
+4. Use `--full-refresh` only for a seed whose columns changed (every model but the
+   append-only `serving_quality_history` is a table, rebuilt on every build)
 
 ---
 

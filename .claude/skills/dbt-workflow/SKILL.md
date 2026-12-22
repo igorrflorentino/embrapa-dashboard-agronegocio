@@ -34,7 +34,7 @@ The macro `dbt/macros/generate_schema_name.sql` enforces:
 | `dev` (default) | `<target.schema>_<custom_schema>` | `dbt_dev_silver`, `dbt_dev_gold` |
 | `prod` | `<custom_schema>` only | `silver`, `gold` |
 
-**Always iterate on `make dbt-build` (dev).** `make dbt-build-prod` builds against the real datasets (a plain build, not `--full-refresh`: the incremental Silver re-scans whatever Bronze years got a newer ingestion) — only run after dev validation.
+**Always iterate on `make dbt-build` (dev).** `make dbt-build-prod` builds against the real datasets (a plain build, not `--full-refresh`: every Silver model is rebuilt from the whole Bronze) — only run after dev validation.
 
 **Dev schemas auto-expire after 7 days** via the `apply_dev_ttl` macro (`on-run-end` hook in `dbt_project.yml`).
 
@@ -42,7 +42,7 @@ The macro `dbt/macros/generate_schema_name.sql` enforces:
 
 ### Silver — `dbt/models/silver/`
 
-- **Materialization:** `table` (default). Exception: `silver_ibge_pevs` is `incremental` with `insert_overwrite` partitioned by `reference_year`.
+- **Materialization:** `table`, rebuilt whole on every build. The five Silver models that were `incremental` (`insert_overwrite` by `reference_year`) became tables in v1.108.80: their year filter could not prune, so they read their whole Bronze anyway and billed more than a rebuild (header of `silver_ibge_pevs.sql`). The one incremental model left is the append-only `serving_quality_history` (`full_refresh=false`).
 - **Dedup pattern** (Bronze is append-only):
   ```sql
   select *
@@ -52,7 +52,7 @@ The macro `dbt/macros/generate_schema_name.sql` enforces:
       order by ingestion_timestamp desc
   ) = 1
   ```
-- **Incremental strategy** (silver_ibge_pevs): scan only partitions with new Bronze rows since last Silver build, then `insert_overwrite` the affected `reference_year` partitions. Use `--full-refresh` after schema changes.
+- **Before making a model incremental, prove its filter prunes:** a constant on the partition column or the leading cluster column. A filter joined from a subquery prunes nothing, and the incremental build then bills the full scan plus a merge.
 - **Naming:** `silver_<source>_<entity>` (e.g. `silver_bcb_inflation`, `silver_ibge_pevs`).
 
 ### Gold — `dbt/models/gold/`
@@ -71,7 +71,7 @@ The macro `dbt/macros/generate_schema_name.sql` enforces:
 - Land in the same dataset as Silver.
 - Key seed: `historical_currency_factors` — date-aware multiplier that absorbs the "Mil" multiplier AND cumulative Brazilian currency reforms. **Without this factor, pre-1994 values are 10⁶–10⁹× too large.**
 - Seed join is date-aware: `(unit_of_measure, reference_year BETWEEN year_from AND year_to)`.
-- **Editing a seed an INCREMENTAL model consumes** (`silver_ibge_pevs` ref()s `historical_currency_factors` / `unit_family_conversions` / `product_unit_factors`) needs `dbt build --select silver_ibge_pevs+ --full-refresh` — the incremental gate only re-scans Bronze years with new ingestions, so a seed-only change never reaches already-built partitions otherwise.
+- **Editing a seed** reaches every year on the next plain `dbt build`: every model that joins one is a table. (Until v1.108.80 the incremental Silvers needed `--full-refresh` for it.) A seed whose COLUMNS change is the one case for `--full-refresh`, which drops and recreates the seed table.
 
 ### Macros — `dbt/macros/`
 
@@ -92,8 +92,7 @@ The macro `dbt/macros/generate_schema_name.sql` enforces:
 2. Add schema tests in `_silver.yml` or `_gold.yml` (same directory).
 3. Run `make dbt-build` to test in dev.
 4. Run `make dbt-test` to validate schema tests pass.
-5. If incremental model, test with `--full-refresh` too.
-6. Only then `make dbt-build-prod`.
+5. Only then `make dbt-build-prod`.
 
 ## dbt Variables (from `dbt_project.yml`)
 

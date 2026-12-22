@@ -1023,10 +1023,9 @@ def ingest_reconcile(
     (key-gated), exactly like `ingest all`. Continue-on-failure at the source level.
 
     Bronze only — run `dbt build` afterward to propagate the refreshed Bronze to
-    Silver/Gold (`make reconcile` chains both). The incremental Silver is
-    year-agnostic (it re-scans whatever Bronze years got a newer
-    ingestion_timestamp, of any age), so a plain `dbt build` carries an old-year
-    revision all the way to Gold — no `--full-refresh` needed.
+    Silver/Gold (`make reconcile` chains both). Silver is rebuilt from the whole
+    Bronze on every build, so a plain `dbt build` carries an old-year revision all
+    the way to Gold — no `--full-refresh` needed.
     """
     settings = get_settings()
     failures: list[tuple[str, str, bool]] = []
@@ -1578,11 +1577,10 @@ def purge_orphan_cmd(
         console.print(f"    [cyan]{stmt}[/cyan]")
     console.print(
         "\n  [yellow]Note:[/yellow] Gold is rebuilt from Bronze by dbt. For the purge to be "
-        "PERMANENT you must ALSO: (1) delete the matching Bronze rows; (2) rebuild the affected "
-        "Silver models with --full-refresh (silver_ibge_pevs / silver_comtrade_flows are "
-        "incremental and otherwise retain the rows); (3) drop the product from the ingestion "
-        "scope (config.py or the catalog). Otherwise the data returns on the next dbt build, "
-        "while the lifecycle stays 'purged' — a silent divergence."
+        "PERMANENT you must ALSO: (1) delete the matching Bronze rows; (2) drop the product "
+        "from the ingestion scope (config.py or the catalog). Otherwise the data returns on "
+        "the next dbt build, while the lifecycle stays 'purged' — a silent divergence. "
+        "Silver needs nothing more: it is rebuilt from the whole Bronze on every build."
     )
     # The hint names the table whenever the banco has two, so the record lands on the half
     # the DELETE removed even if the other half is marked later.
