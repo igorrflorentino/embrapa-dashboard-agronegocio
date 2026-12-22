@@ -8,7 +8,7 @@
 // The add form autocompletes the code from the source's product list and flags whether it already exists in Gold, but a code
 // that is not (yet) listed is ACCEPTED as *pendente de ingestão* (the catalog now drives
 // ingestion), not rejected. The catalog table also shows each commodity's current STATE
-// in the dashboard (linhas na Gold, período coberto, se tem dados). Writes go through
+// in the dashboard (rows in Gold, period covered, whether it has data). Writes go through
 // /api/catalog/* (append-only, IAP-attributed; removal is a non-destructive tombstone).
 //
 // Authorization is enforced server-side (403); a 400 = bad key / invalid banco or axis /
