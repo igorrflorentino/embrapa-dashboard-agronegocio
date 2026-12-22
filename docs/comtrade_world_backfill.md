@@ -248,9 +248,9 @@ prereq table; the job currently lacks the all-reporters scope):
    the conservation test passing. Two notes, both learned after this line was written:
    - **Where.** Maturity is no longer a literal in `frontend/src/ui/bancos.js`; its single
      source of truth is `research_inputs.banco_metadata` (see
-     `docs/operations_runbook.md` § "Changing a banco's maturity / note / coverage"). Fold
-     a lasting change back into the registries at the next release and then DROP the
-     override row, so the two copies cannot drift apart.
+     `docs/operations_runbook.md` § "Changing a banco's maturity / note / coverage").
+     The promotion is one MERGE on that row, and the row stays: neither registry holds
+     a maturity to fall back to, so a deleted row leaves the banco on the "…" tag.
    - **Status.** (1) and (2) are satisfied as measured on 2026-08-28. Whether that makes
      the banco `estavel` is an operator judgement — it is a claim to the researcher about
      how much the numbers can still move — so it is deliberately NOT done here.

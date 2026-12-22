@@ -104,9 +104,11 @@ const sourceMetaInFlight = {}; // bancoId -> Promise
 // from research_inputs.banco_metadata) onto the in-memory registry banco, so the
 // the UI's MaturityTag / MaturityBanner / coverage — which read the static banco —
 // reflect a Console flip (e.g. beta→estavel) WITHOUT a rebuild+redeploy. Sparse:
-// each field is overlaid only when the backend sends a non-null value; otherwise the
-// bancos.js literal stands (the backend default IS that literal). maturityMeta(banco)
-// then resolves the live stage app-wide; notify() re-renders.
+// each field is overlaid only when the backend sends a non-null value. Only the
+// coverage has a bancos.js literal to keep; the maturity, its note and its date have
+// none (bancos.js defines no per-banco maturity), so until this lands maturityMeta
+// shows the neutral loading stage. maturityMeta(banco) then resolves the live stage
+// app-wide; notify() re-renders.
 function overlayBancoMetadata(id, m) {
   const b = window.bancoById && window.bancoById(id);
   if (!b) return;

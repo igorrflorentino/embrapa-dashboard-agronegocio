@@ -285,9 +285,10 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
   const _compat = window.viewAppliesTo ? window.viewAppliesTo(view, database) : { applies: true, missing: [] };
 
   // ---- Perspective not applicable to this banco (capability mismatch) --
-  // A permanent incompatibility outranks the temporary 'Em breve' of a
-  // soon banco — so this check runs BEFORE the isSoon block. (selfData
-  // preview views already returned above.)
+  // Runs AFTER the isSoon block above, so it only ever sees a live banco: a banco with no
+  // data has already returned its one generic "Em breve" window, for every perspective,
+  // one it cannot support included. The perspectives menu (AppShell) still tags that one
+  // "Não se aplica" before the click.
   if (_vm && !_compat.applies) {
     const supporters = window.bancosSupporting ? window.bancosSupporting(view) : [];
     return (

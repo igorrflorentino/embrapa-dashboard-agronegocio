@@ -647,6 +647,9 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 
 /* ====================================================================
    ViewComingSoon — placeholder for bancos awaiting backend
+   .cs-simple* is that window's own. ViewPerspectiveSoon and ViewNotApplicable share
+   .cs-stack, .cs-eyebrow, .cs-title, .cs-sub and .cs-note, .cs-badge is ViewPerspectiveSoon's
+   alone, and .cs-note also styles the notes in Atoms.jsx and RecorteNote.jsx.
    ==================================================================== */
 .cs-stack { display: flex; flex-direction: column; gap: 18px; }
 
@@ -660,18 +663,6 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 .cs-simple-title { margin: 0; font: 600 18px var(--font-display); color: var(--fg-1); }
 .cs-simple-msg { margin: 0; max-width: 460px; font-size: 14px; line-height: 1.6; color: var(--fg-2); }
 
-.cs-hero {
-  display: grid;
-  grid-template-columns: 1fr minmax(280px, 360px);
-  gap: 28px;
-  padding: 22px 26px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  border-left: 4px solid var(--status-warn);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-1);
-}
-.cs-hero-l { min-width: 0; }
 .cs-eyebrow {
   display: flex; align-items: center; gap: 10px;
   margin-bottom: 8px;
@@ -699,73 +690,6 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
   text-wrap: pretty;
   margin: 0;
 }
-.cs-hero-r {
-  display: flex; flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  background: var(--bg-surface-2);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm);
-  align-self: flex-start;
-}
-.cs-meta-row {
-  display: flex; justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
-}
-
-.cs-grid { gap: 16px; }
-.cs-cols {
-  display: flex; flex-direction: column;
-  gap: 2px;
-}
-.cs-col-row {
-  display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 14px;
-  align-items: baseline;
-  padding: 10px 6px;
-  border-bottom: 1px dashed var(--border-subtle);
-}
-.cs-col-row:last-child { border-bottom: none; }
-.cs-col-name {
-  font: 500 12px var(--font-mono);
-  color: var(--pres-yale-blue);
-  background: color-mix(in srgb, var(--pres-yale-blue) 8%, transparent);
-  padding: 2px 7px;
-  border-radius: 4px;
-  word-break: break-word;
-  align-self: start;
-}
-.cs-col-desc {
-  font-size: 13px;
-  color: var(--fg-2);
-  line-height: 1.5;
-  margin: 0;
-  text-wrap: pretty;
-}
-
-.cs-cov {
-  display: grid;
-  grid-template-columns: 180px 1fr;
-  row-gap: 8px;
-  column-gap: 16px;
-  padding: 4px 6px 16px;
-  margin: 0;
-}
-.cs-cov dt {
-  font: 500 11px var(--font-body);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--fg-3);
-  align-self: center;
-}
-.cs-cov dd {
-  font-size: 13px;
-  color: var(--fg-1);
-  margin: 0;
-}
-.cs-cov dd.mono { font-family: var(--font-mono); font-size: 12px; }
 
 .cs-note {
   display: flex;
@@ -787,11 +711,6 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
   border-radius: 3px;
 }
 .cs-note svg { color: var(--pres-yale-blue); margin-top: 2px; flex-shrink: 0; }
-
-@media (max-width: 980px) {
-  .cs-hero { grid-template-columns: 1fr; }
-  .cs-col-row { grid-template-columns: 1fr; }
-}
 
 /* ViewProductProfile — single-commodity deep dive */
 .pp-selector {
