@@ -13,6 +13,8 @@ each has tests here:
   break a test here, not leave the issue with nothing to quote.
 * A doctor that never ran (authentication or the install failed), or that crashed before
   its table, must still produce an issue that says so and names the cause.
+* A doctor that failed gets a second try, and only the SECOND decides. The first is only
+  reported: what failed in it, in the summary, the issue, its comment and the closing one.
 """
 
 from __future__ import annotations
@@ -85,8 +87,8 @@ def _render(monkeypatch: pytest.MonkeyPatch, results: list[CheckResult], width: 
     return done.output, done.exit_code
 
 
-def _build(output: str, exit_code: str, steps: dict[str, str] | None = None):
-    return report.build(output, exit_code, steps or ALL_RAN, RUN, NOW)
+def _build(output: str, exit_code: str, steps: dict[str, str] | None = None, **first: str):
+    return report.build(output, exit_code, steps or ALL_RAN, RUN, NOW, **first)
 
 
 # ── The parser, against the real command ─────────────────────────────────────
@@ -239,6 +241,113 @@ def test_a_passing_run_writes_the_closing_comment():
     )
 
 
+# ── A second try ─────────────────────────────────────────────────────────────
+
+FAILING_ROW = "│ ✗   │ a     │ broken │"
+PASSING_ROW = "│ ✓   │ a     │ fine   │"
+
+
+def test_the_second_try_decides_never_the_first():
+    """The workflow hands over the SECOND try as --output/--exit-code; the first try's
+    code is never read for the verdict, whichever way the two differ."""
+    assert _build(PASSING_ROW, "0", first_output=FAILING_ROW, first_exit_code="1").verdict == (
+        "pass"
+    )
+    assert _build(FAILING_ROW, "1", first_output=FAILING_ROW, first_exit_code="2").verdict == (
+        "fail"
+    )
+
+
+@pytest.mark.parametrize("first_exit_code", ["", "0"], ids=["no-code", "zero"])
+def test_a_first_code_that_is_empty_or_0_means_there_was_no_second_try(first_exit_code):
+    """The workflow only retries a doctor that did not exit 0, so neither code is a
+    first try that failed, whatever file sits beside it."""
+    built = _build(PASSING_ROW, "0", first_output=FAILING_ROW, first_exit_code=first_exit_code)
+    assert "## 🩺 Weekly doctor: passed\n" in built.summary
+    assert "First try" not in built.summary
+    assert "second try" not in built.close
+
+
+def test_a_pass_on_the_second_try_names_what_failed_in_the_first(monkeypatch):
+    first, first_code = _render(monkeypatch, FAILING_RUN, 160)
+    second, code = _render(monkeypatch, WARNING_RUN, 160)
+    built = _build(second, str(code), first_output=first, first_exit_code=str(first_code))
+    assert built.verdict == "pass"
+    assert "## 🩺 Weekly doctor: passed on the second try" in built.summary
+    assert (
+        "**First try:** it exited 1, failing Billing enabled, Shared code across SIDRA tables. "
+        "The doctor ran once more after a pause, and the rest of this summary is that second "
+        "try, which decides."
+    ) in built.summary
+    # The counts are the second try's: it is the one that decides.
+    assert "3 checks: 3 passed (1 with a warning, 1 skipped), 0 failed." in built.summary
+    first_report = built.summary.split("<summary>The first try's whole report</summary>", 1)
+    assert len(first_report) == 2
+    assert "Billing enabled" in first_report[1]
+    assert built.close == (
+        f"Every check passed in {RUN} (2026-12-28 12:41 UTC) on the second try, so this "
+        "closes. In the first, it exited 1, failing Billing enabled, Shared code across SIDRA "
+        "tables. Any warnings are in that run's summary.\n"
+    )
+
+
+def test_a_failure_on_both_tries_says_so_in_the_issue_and_the_comment(monkeypatch):
+    printed, code = _render(monkeypatch, FAILING_RUN, 160)
+    built = _build(printed, str(code), first_output=printed, first_exit_code=str(code))
+    assert built.verdict == "fail"
+    assert "## 🩺 Weekly doctor: failed on both tries" in built.summary
+    assert (
+        "- **Tries:** two, a pause apart. In the first, it exited 1, failing Billing enabled, "
+        "Shared code across SIDRA tables; what follows is the second."
+    ) in built.issue
+    assert built.comment == (
+        f"Still failing in {RUN} (2026-12-28 12:41 UTC), on both tries: "
+        "Billing enabled, Shared code across SIDRA tables.\n"
+    )
+    # The first try's whole report goes to the summary only: the issue already holds the
+    # second's, and GitHub refuses a body over 65,536 characters.
+    assert "The first try's whole report" not in built.issue
+    assert "<summary>The first try's whole report</summary>" in built.summary
+
+
+def test_a_second_try_that_did_not_finish_names_the_first_and_blames_no_step(monkeypatch):
+    """The step's timeout cut the second try: no exit code, so the run fails. What the first
+    try failed is the only report there is, and the steps before the doctor did succeed
+    (the first try ran), so the issue sends nobody to the identity."""
+    first, first_code = _render(monkeypatch, FAILING_RUN, 160)
+    steps = {**ALL_RAN, "doctor": "failure"}
+    built = _build("", "", steps, first_output=first, first_exit_code=str(first_code))
+    assert built.verdict == "fail"
+    assert "## 🩺 Weekly doctor: did not finish its second try" in built.summary
+    assert (
+        "- **Tries:** two, a pause apart. In the first, it exited 1, failing Billing enabled, "
+        "Shared code across SIDRA tables; what follows is the second."
+    ) in built.issue
+    assert "The second try did not finish. First step that did not succeed: doctor." in (
+        built.issue
+    )
+    assert "docs/iam_setup.md" not in built.issue
+    assert built.comment == (
+        f"Still failing in {RUN} (2026-12-28 12:41 UTC). In the first try, it exited 1, "
+        "failing Billing enabled, Shared code across SIDRA tables; the second did not finish.\n"
+    )
+
+
+def test_a_first_try_that_stopped_before_its_table_is_named_so():
+    built = _build(
+        PASSING_ROW, "0", first_output="Traceback (most recent call last):", first_exit_code="1"
+    )
+    assert "**First try:** it exited 1 without a failing row, before its report." in (built.summary)
+
+
+def test_the_issue_body_stays_under_githubs_limit_with_two_tries():
+    flood = "\n".join(f"log line {i} " + "x" * 200 for i in range(2000))
+    noisy = flood + "\n" + FAILING_ROW
+    built = _build(noisy, "1", first_output=noisy, first_exit_code="1")
+    assert len(built.issue) < 65_536
+    assert "✗ a" in built.issue
+
+
 # ── The command line the workflow calls ──────────────────────────────────────
 
 
@@ -291,6 +400,25 @@ def test_main_reports_a_missing_output_file_as_a_doctor_that_did_not_run(tmp_pat
     issue = (out_dir / "issue.md").read_text(encoding="utf-8")
     assert "First step that did not succeed: install." in issue
     assert "auth: not reached" in issue
+
+
+def test_main_reads_the_first_try_only_when_there_was_one(tmp_path, capsys):
+    """The workflow always passes --first-output; the file exists only after a second
+    try, and --first-exit-code is empty otherwise."""
+    second = tmp_path / "doctor.txt"
+    second.write_text(PASSING_ROW + "\n", encoding="utf-8")
+    first = tmp_path / "doctor-first.txt"
+    first.write_text(FAILING_ROW + "\n", encoding="utf-8")
+    common = ["--output", str(second), "--exit-code", "0", "--run-url", RUN]
+    retried = ["--first-output", str(first), "--first-exit-code", "1"]
+    not_retried = ["--first-output", str(tmp_path / "never-written.txt"), "--first-exit-code", ""]
+    report.main([*common, *retried, "--out-dir", str(tmp_path / "two")])
+    report.main([*common, *not_retried, "--out-dir", str(tmp_path / "one")])
+    assert capsys.readouterr().out == "pass\npass\n"
+    two = (tmp_path / "two" / "summary.md").read_text(encoding="utf-8")
+    one = (tmp_path / "one" / "summary.md").read_text(encoding="utf-8")
+    assert "**First try:** it exited 1, failing a. " in two
+    assert "First try" not in one
 
 
 def test_steps_keep_their_order_and_their_empty_outcomes():

@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.86] - 2026-12-22
+
+**O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda
+tentativa decide.** A primeira execução num runner (22/12, execução `51065499537`) reprovou uma
+linha só: o endpoint de dados do BCE não respondeu a nenhuma das duas tentativas do próprio
+`doctor`, com 2 segundos entre elas, e a execução abriu a issue #692. Rodar o job de novo, à mão,
+três minutos depois, passou e fechou a issue. Sem isso, ela ficaria aberta até a segunda-feira
+seguinte.
+
+Nada muda em `src/`, `frontend/src/`, `dbt/` ou `deploy/`, então a versão não leva tag.
+
+### Alterado
+- **O passo do `doctor` em `.github/workflows/doctor-weekly.yml`:**
+  - um `doctor` que não sai com 0 roda mais uma vez, 300 segundos depois (`SECOND_TRY_AFTER_S`),
+    e o código de saída dessa segunda tentativa é o veredito;
+  - vale para qualquer falha, não só para uma fonte que não respondeu. Uma permissão quebrada, o
+    faturamento desligado ou uma cópia de segurança velha reprovam também a segunda tentativa e
+    chegam à issue cinco minutos depois. Separar as linhas ligaria o workflow aos nomes das
+    checagens;
+  - a saída e o código de saída da primeira tentativa vão para arquivos em `$RUNNER_TEMP` antes da
+    pausa. Uma saída de passo só é gravada pela última linha do passo, que uma segunda tentativa
+    cortada pelo limite de 20 minutos nunca alcança, e o relatório não saberia que houve uma
+    primeira.
+- **O passo do relatório** lê o código da primeira tentativa desse arquivo. Uma aprovação na
+  segunda tentativa fica verde, fecha a issue aberta e deixa na execução o aviso *Weekly doctor
+  passed on its second try*: uma fonte que precise da segunda tentativa toda semana aparece ali.
+- **`scripts/doctor_weekly_report.py`:**
+  - o título diz *passed on the second try*, *failed on both tries* ou *did not finish its second
+    try*;
+  - o resumo nomeia as linhas que falharam na primeira tentativa e traz o relatório inteiro dela.
+    A issue diz que houve duas tentativas e deixa de fora o relatório inteiro da primeira, porque
+    o GitHub limita o corpo a 65.536 caracteres;
+  - o comentário numa issue aberta diz *on both tries*, e o de fechamento nomeia o que falhou na
+    primeira tentativa;
+  - uma segunda tentativa que não terminou deixa a primeira como único relatório, e os textos dizem
+    que a segunda não terminou, não que as duas falharam nem que um passo anterior falhou.
+- **`docs/operations_runbook.md` § Weekly doctor:** a issue abre pela segunda tentativa e fecha na
+  primeira execução que passa em qualquer das duas. Um parágrafo novo diz por que, o que se guarda
+  da primeira tentativa e quanto tempo cabe no passo.
+
+### Testes
+- **17 testes novos, nenhum removido:**
+  - `tests/test_doctor_weekly_workflow.py`, 8: o tempo das duas tentativas e da pausa contra o
+    limite do passo e, no bash, o `doctor` que passa e roda uma vez só, o que falha e roda de novo
+    (três casos: falha e passa, falha duas vezes, quebra antes da tabela e falha), a issue
+    atualizada pelas duas tentativas, a issue fechada pela segunda e a segunda tentativa cortada
+    pelo limite do passo. Os 7 de bash são pulados no Windows e rodam no CI;
+  - `tests/test_doctor_weekly_report.py`, 9: a segunda tentativa decide, nunca a primeira; um
+    código vazio ou 0 quer dizer que não houve segunda; a aprovação na segunda nomeia o que falhou
+    na primeira; a falha nas duas; a primeira que parou antes da tabela; a segunda que não
+    terminou; o `main` do script só lê a primeira quando ela existiu; e o corpo da issue abaixo do
+    limite do GitHub com duas tentativas.
+- **Mutações:** 30, uma regra quebrada por vez numa cópia, 14 no workflow e 16 no script, e cada uma
+  derruba ao menos um teste. Para isso os testes de bash rodaram no Git Bash, numa cópia do arquivo
+  sem o pulo do Windows, onde os 52 testes dos dois arquivos passam.
+- **Suíte Python completa:** 3.140 testes passaram e 32 foram pulados, com 250 avisos, contra 3.130,
+  25 e 250 no `main` (medido no `630d187b`). A diferença são os 17 testes novos: 10 rodam no
+  Windows, e os 7 de bash são pulados aqui.
+
+### Validação
+- **O tempo de uma tentativa, medido no runner em 22/12:** 65 s na que falhou e 38 s na que
+  passou.
+- **O pior caso, contado no código do `doctor`:** as sondas de rede fazem no máximo 11 requisições
+  (faturamento, IBGE, silvicultura, PAM, as duas tabelas da PPM, BCB, BLS, BCE, COMEX e COMTRADE),
+  e cada uma, numa rede que não responde, espera 10 s, pausa 2 s e espera mais 10 s: 242 s por
+  tentativa. Duas tentativas e a pausa somam 784 s, e o passo tem 1.200 s; sobram cerca de
+  7 minutos para as leituras do BigQuery. O teste deriva a conta das constantes do `doctor`, então
+  um tempo limite ou uma pausa que deixe de caber no passo reprova ali.
+- **O que não foi visto num runner:** a segunda tentativa. A pausa, os arquivos e os textos rodaram
+  no Git Bash desta máquina, com `uv`, `gh` e `sleep` substituídos; num runner, a primeira execução
+  que falhar vai mostrá-los.
+
+### Notas
+- **O `doctor` já tentava cada requisição duas vezes, com 2 segundos entre elas** (`_probe`). A
+  segunda tentativa do workflow é de outra escala: cobre uma queda que dura minutos, como a do BCE,
+  e os 5 minutos superam os 3 que bastaram em 22/12 sem que o pior caso deixe de caber no passo.
+
+---
+
 ## [1.108.81] - 2026-12-22
 
 **Um workflow novo roda o `embrapa doctor` contra a produção toda segunda-feira, com uma identidade

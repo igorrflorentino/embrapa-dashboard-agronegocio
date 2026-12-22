@@ -19,6 +19,14 @@ doctor's own rule for warnings: a ✓ row whose detail carries ⚠ (a stale back
 source) does not fail the doctor, so it does not fail this run and never opens the issue.
 The table is parsed only to QUOTE rows. When a non-zero exit left no ✗ row to quote (the
 doctor crashed before printing its table), the issue quotes the last lines it printed.
+
+A doctor that does not exit 0 runs a second time, a pause later (the workflow's doctor
+step says why), and --output/--exit-code are then the SECOND try's: it alone decides.
+--first-output/--first-exit-code are only REPORTED. The summary names the rows that failed
+in the first try and keeps its whole output; the issue and its comments say there were two
+tries. A first exit code that is empty or 0 means there was no second try. A second try
+that did not finish (the step's timeout cut it) leaves the first as the only report, and
+the texts say that the second did not finish, not that both failed.
 """
 
 from __future__ import annotations
@@ -116,15 +124,22 @@ def _tail(text: str, lines: int = TAIL_LINES) -> str:
     return "\n".join(kept) if kept else "(the doctor printed nothing)"
 
 
-def _whole_report(text: str) -> str:
+def _whole_report(text: str, title: str = "The whole report") -> str:
     body = text.rstrip() or "(the doctor printed nothing)"
     if len(body) > MAX_REPORT_CHARS:
         body = "[… cut from the top …]\n" + body[-MAX_REPORT_CHARS:]
-    return "<details><summary>The whole report</summary>\n\n" + _fence(body) + "\n\n</details>"
+    return f"<details><summary>{title}</summary>\n\n" + _fence(body) + "\n\n</details>"
 
 
 def _names(rows: list[Row]) -> str:
     return ", ".join(row.name for row in rows)
+
+
+def _first_failed(first_exit_code: str, first_failing: list[Row]) -> str:
+    """What the first try failed on, for a line that says there were two tries."""
+    if first_failing:
+        return f"it exited {first_exit_code}, failing {_names(first_failing)}"
+    return f"it exited {first_exit_code} without a failing row, before its report"
 
 
 def build(
@@ -133,8 +148,14 @@ def build(
     steps: dict[str, str],
     run_url: str,
     now: datetime,
+    first_output: str = "",
+    first_exit_code: str = "",
 ) -> Report:
-    """Everything the workflow writes, from the doctor's printed output and exit code."""
+    """Everything the workflow writes, from the doctor's printed output and exit code.
+
+    ``output`` and ``exit_code`` are the try that decides: the second one when there was a
+    second try, which ``first_exit_code`` (neither empty nor 0) says.
+    """
     when = f"{now:%Y-%m-%d %H:%M} UTC"
     rows = parse_rows(output)
     failing = [r for r in rows if r.mark == FAIL_MARK]
@@ -143,19 +164,28 @@ def build(
     skipped = [r for r in passed if r.detail.startswith(SKIPPED)]
     finished = exit_code != ""
     verdict = "pass" if exit_code == "0" else "fail"
+    retried = first_exit_code not in ("", "0")
+    first_failing = [r for r in parse_rows(first_output) if r.mark == FAIL_MARK] if retried else []
 
     if verdict == "pass":
-        headline = "passed"
+        headline = "passed on the second try" if retried else "passed"
     elif finished:
-        headline = "failed"
+        headline = "failed on both tries" if retried else "failed"
     else:
-        headline = "did not finish"
+        headline = "did not finish its second try" if retried else "did not finish"
 
     counts = (
         f"{len(rows)} checks: {len(passed)} passed ({len(warnings)} with a warning, "
         f"{len(skipped)} skipped), {len(failing)} failed."
     )
     summary = [f"## 🩺 Weekly doctor: {headline}", ""]
+    if retried:
+        summary += [
+            f"**First try:** {_first_failed(first_exit_code, first_failing)}. The doctor ran "
+            "once more after a pause, and the rest of this summary is that second try, "
+            "which decides.",
+            "",
+        ]
     if finished:
         summary += [counts, ""]
     else:
@@ -171,9 +201,18 @@ def build(
         ]
     if output.strip():
         summary += [_whole_report(output), ""]
+    # The summary only: the issue already holds the second try's whole report, and two
+    # of them would bring the body near GitHub's 65,536-character limit.
+    if retried and first_output.strip():
+        summary += [_whole_report(first_output, "The first try's whole report"), ""]
 
     issue = ["`embrapa doctor` did not pass against production in the weekly run.", ""]
     issue += [f"- **Run:** {run_url}", f"- **When:** {when}"]
+    if retried:
+        issue += [
+            f"- **Tries:** two, a pause apart. In the first, "
+            f"{_first_failed(first_exit_code, first_failing)}; what follows is the second."
+        ]
     if failing:
         issue += [f"- **Failing:** {_names(failing)}", "", "### Failing checks", ""]
         issue += [_fence("\n\n".join(_wrapped(r) for r in failing))]
@@ -185,6 +224,11 @@ def build(
             "",
             _fence(_tail(output)),
         ]
+    elif retried:
+        # The first try ran, so the steps before the doctor did succeed: no hint about them.
+        issue += ["", f"The second try did not finish. {_steps_line(steps)}"]
+        if output.strip():
+            issue += ["", "The last lines it printed:", "", _fence(_tail(output))]
     else:
         issue += [
             "",
@@ -221,11 +265,25 @@ def build(
         still = f"the doctor exited {exit_code} before its report"
     else:
         still = "the doctor did not finish"
-    comment = f"Still failing in {run_url} ({when}): {still}."
-    close = (
-        f"Every check passed in {run_url} ({when}), so this closes. "
-        "Any warnings are in that run's summary."
-    )
+    if retried and not finished:
+        comment = (
+            f"Still failing in {run_url} ({when}). In the first try, "
+            f"{_first_failed(first_exit_code, first_failing)}; the second did not finish."
+        )
+    else:
+        tries = ", on both tries" if retried else ""
+        comment = f"Still failing in {run_url} ({when}){tries}: {still}."
+    if retried:
+        close = (
+            f"Every check passed in {run_url} ({when}) on the second try, so this closes. "
+            f"In the first, {_first_failed(first_exit_code, first_failing)}. "
+            "Any warnings are in that run's summary."
+        )
+    else:
+        close = (
+            f"Every check passed in {run_url} ({when}), so this closes. "
+            "Any warnings are in that run's summary."
+        )
     return Report(
         verdict=verdict,
         summary="\n".join(summary).rstrip() + "\n",
@@ -252,24 +310,36 @@ def parse_steps(text: str) -> dict[str, str]:
     return steps
 
 
+def _read(path: Path | None) -> str:
+    """A file the doctor step may not have written: the step never ran, or no second try."""
+    if path is None or not path.exists():
+        return ""
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", type=Path, required=True, help="the doctor's printed output")
     parser.add_argument("--exit-code", default="", help="the doctor's exit code; empty if none")
+    parser.add_argument(
+        "--first-output", type=Path, help="the first try's output, when there was a second try"
+    )
+    parser.add_argument(
+        "--first-exit-code", default="", help="the first try's exit code; empty if no second try"
+    )
     parser.add_argument("--steps", default="", help='"name=outcome ..." for the job\'s steps')
     parser.add_argument("--run-url", required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args(argv)
 
-    output = (
-        args.output.read_text(encoding="utf-8", errors="replace") if args.output.exists() else ""
-    )
     report = build(
-        output,
+        _read(args.output),
         args.exit_code.strip(),
         parse_steps(args.steps),
         args.run_url,
         datetime.now(UTC),
+        first_output=_read(args.first_output),
+        first_exit_code=args.first_exit_code.strip(),
     )
     args.out_dir.mkdir(parents=True, exist_ok=True)
     for name in ("summary", "issue", "comment", "close"):
