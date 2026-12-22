@@ -16,8 +16,10 @@ todas as regras, qualquer que fosse o termo achado: a permissão do verbete Defl
 valor presente das finanças") escondia um "(CAGR)" escrito no mesmo verbete. É o item que a
 v1.108.76 deixou em "Fora deste PR". Agora a entrada isenta um achado só quando o trecho que a
 regra casou fica inteiro dentro de uma ocorrência do trecho permitido, no mesmo texto, e os outros
-achados desse texto continuam reprovando. As duas permissões de hoje isentam exatamente o que
-isentavam. Muda só teste; nada chega ao painel (sem tag, pela política de release).
+achados desse texto continuam reprovando. A revisão levou a mesma regra às duas varreduras da
+palavra "cesta", que tinham a mesma forma. As permissões de hoje, as duas do vocabulário e as
+três da cesta, isentam exatamente o que isentavam. Muda só teste; nada chega ao painel (sem
+tag, pela política de release).
 
 ### Corrigido
 - **A varredura do painel** (`frontend/src/ui/editorialGuard.test.js`):
@@ -45,6 +47,18 @@ isentavam. Muda só teste; nada chega ao painel (sem tag, pela política de rele
   é a mensagem de antes, idêntica no vocabulário. Na regra de camada, a mensagem passa a trazer o
   nome achado (`[Gold]`), e `violacao_de_camada` vira `violacoes_de_camada`, com um achado por
   nome, como no painel.
+- **As varreduras da palavra "cesta"** (`frontend/src/ui/cestaGuard.test.js` e
+  `tests/test_cesta_guard_backend.py`) tinham a mesma forma: uma permissão valia para o texto
+  inteiro que contivesse o trecho. Como ali há uma regra só, o que escapava era outra "cesta"
+  do mesmo texto, e a entrada `'Cesta'` do painel isentava qualquer texto do `glossary.js` que
+  tivesse a palavra com maiúscula, dissesse o que dissesse. Agora:
+  - a permissão é conferida palavra por palavra: cada "cesta" do texto leva a posição em que
+    começa, e a entrada a isenta só quando ela fica inteira dentro de uma ocorrência do trecho
+    (`cobre`, no painel; no servidor, o `_cobre` da varredura editorial, sobre um `Violacao` por
+    palavra);
+  - a checagem de entrada obsoleta pergunta se a entrada cobre alguma palavra, e não se o trecho
+    aparece no texto;
+  - o relatório de uma falha nomeia a palavra (`[cesta]`).
 
 ### Testes
 - **6 testes novos no vitest** (`editorialGuard.test.js`), sobre achados montados no próprio teste,
@@ -59,6 +73,12 @@ isentavam. Muda só teste; nada chega ao painel (sem tag, pela política de rele
 - **7 testes novos no pytest** (`test_editorial_guard.py`): os mesmos, menos o de itálico, que só
   existe no painel, e mais os dois defeitos da mensagem, o trecho lido na sugestão da regra e o
   trecho além dos 110 caracteres.
+- **4 testes novos no vitest** (`cestaGuard.test.js`) **e 4 no pytest**
+  (`test_cesta_guard_backend.py`), sobre textos montados no próprio teste: a entrada isenta as
+  palavras do seu trecho e não outra "cesta" do mesmo texto; a entrada `'Cesta'` cobre essa
+  palavra e nunca uma minúscula ao lado, o caso relatado; uma entrada de outro arquivo, ou um
+  trecho que corta a palavra, não isenta nada; e uma entrada cujo trecho não contém a palavra não
+  isenta nada e é obsoleta.
 - Os testes existentes que chamavam a regra de camada ou liam a mensagem passam a usar a forma
   nova e conferem o mesmo. O de camada da contraprova confere agora o nome achado (`['Gold']`), em
   vez de um resultado não nulo.
@@ -72,6 +92,11 @@ isentavam. Muda só teste; nada chega ao painel (sem tag, pela política de rele
     "painel" da sugestão isentando o "dashboard" (`assert [] == ['dashboard']`) e o trecho além dos
     110 caracteres sem isentar (`assert ['valor presente'] == []`). O predicado antigo foi aplicado
     à mensagem de cada achado, que é a mesma do `main` (Validação, abaixo).
+- **Contraprova da cesta**, com o predicado do `main` (o trecho em qualquer lugar do texto) de
+  volta no `cobre` do painel e no `_allowed` e no `_live` do servidor, e os testes deste ramo:
+  - no vitest, falham os 4 novos, e os outros 12 do arquivo passam. Em cada um, o predicado
+    antigo isenta também a palavra de fora (`expected [] to deeply equal [ [ 'cesta', 11 ] ]`);
+  - no pytest, falham os 4 novos, e os outros 10 do arquivo passam.
 - **A mutação da v1.108.76, de novo:** com "(CAGR)" de volta no verbete Deflacionar, a varredura
   do `main` passa (80 de 80), e a deste ramo reprova o teste de vocabulário, nomeando
   `frontend/src/ui/glossary.js:186 — CAGR → use “crescimento médio ao ano (…)” [CAGR]`. A mutação
@@ -87,6 +112,12 @@ isentavam. Muda só teste; nada chega ao painel (sem tag, pela política de rele
   da contraprova, todo o texto do servidor e os dos testes novos), as mensagens do `main` e o
   `str()` dos achados novos são idênticos nos 21 achados, e a regra de camada reprova os mesmos
   textos.
+- **As três permissões da cesta isentam exatamente o que isentavam.** A varredura do painel
+  marca 3 textos sem condição que a árvore veja, e as duas regras isentam os mesmos 3, texto por
+  texto: o nome do verbete Cesta e a definição dele (`glossary.js:138`), e o motivo
+  `carregando-cesta-por-uf` (`CsvExportModal.jsx:38`). Cada "cesta" desses textos fica dentro
+  do trecho da sua entrada, e as três entradas continuam vivas. No servidor, a lista de
+  permissões está vazia.
 - Na árvore deste ramo, sobre o `main` eed2fefa (v1.108.78):
   - vitest: 129 arquivos e 3.481 testes passam. O arquivo da varredura vai de 80 para 86 testes,
     medidos nos dois lados, e nenhum outro arquivo de teste muda;
@@ -94,13 +125,14 @@ isentavam. Muda só teste; nada chega ao painel (sem tag, pela política de rele
     `test_doc_file_references.py` entre eles. A coleta dá 3.120 testes aqui e 3.113 no `main`: os
     7 novos, e nenhum some;
   - ruff (`check` e `format --check`) e ESLint no arquivo da varredura do painel não acusam nada.
-
-### Fora deste PR (relatados)
-- **As varreduras da palavra "cesta" têm a mesma forma** (`frontend/src/ui/cestaGuard.test.js` e
-  `tests/test_cesta_guard_backend.py`): uma permissão vale para o texto inteiro que contém o
-  trecho. Ali há uma regra só, então o que escapa é outro "cesta" do mesmo texto, e a entrada
-  `'Cesta'` do painel isenta qualquer texto do `glossary.js` que tenha a palavra com maiúscula.
-  Ficam como estão.
+- **De novo, na árvore deste ramo com o `main` 630d187b (v1.108.81) mesclado e as varreduras da
+  cesta:**
+  - vitest: 129 arquivos e 3.486 testes passam (129 e 3.476 no `main`). Os nomes de teste
+    diferem só pelos 10 novos, e nenhum some. ESLint sem aviso (`src/data`, `src/charts` e
+    `src/ui`);
+  - pytest: 3.141 testes passam e 25 são pulados (3.130 e 25 no `main`), com 250 avisos nos
+    dois. A coleta dá 3.166 testes aqui e 3.155 no `main`: os 11 novos, e nenhum some;
+  - ruff (`check` e `format --check`) sem aviso na árvore inteira.
 
 ---
 
