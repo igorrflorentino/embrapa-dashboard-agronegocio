@@ -151,7 +151,11 @@ const apiRows = () => {
   const wl = get(WL_KEY);
   return (wl && wl.rows) || [];
 };
-const rowId = (r) => `${r.source}:${r.code}`;
+// A row is a produto, (banco, tabela, código): a code with entries in both tables of PEVS or
+// PPM is two rows, two drafts and two writes. Keyed by source and code alone, the two halves
+// shared one id, so one select staged a level for both and the write landed on either.
+// The table is '' when the row carries none; no token here can contain a ':'.
+const rowId = (r) => `${r.source}:${r.tabela ?? ''}:${r.code}`;
 
 function worklist() {
   ensure(WL_KEY, () => `${API}/attributes/worklist`);
@@ -165,6 +169,7 @@ function worklist() {
       id,
       group: r.commodity || '_sem_grupo',
       source: r.source,
+      tabela: r.tabela ?? null,
       code: r.code,
       desc: r.name || r.code,
       level,
@@ -353,13 +358,16 @@ window.enrichment = {
     // dropped individually (and a retry re-POSTs only the failures).
     const tasks = [
       ...[...draft.entries()].map(([id, level]) => {
-        const [source, code] = id.split(':');
+        const [source, tabela, code] = id.split(':');
         const change_id = draftCid.get(id);
         return {
           store: draft,
           cidStore: draftCid,
           key: id,
-          run: () => post('/attributes/code-level', { source, code, level, change_id }),
+          // The row's table goes with the level, so the write lands on the half the row
+          // shows; the writer refuses a code it cannot place in one table.
+          run: () =>
+            post('/attributes/code-level', { source, code, tabela: tabela || null, level, change_id }),
         };
       }),
       ...[...flowDraft.entries()].map(([k, market]) => {

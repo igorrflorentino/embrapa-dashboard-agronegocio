@@ -27,13 +27,11 @@ def _status_df(rows):
 
 
 def test_insert_lifecycle_event_builds_parameterized_dml(monkeypatch):
-    """_insert_lifecycle_event (lines 81-100): server-side timestamp + 8 scalar params."""
-    # A tabela SIDRA faz parte da identidade do produto e o funil a resolve no
-    # CATÁLOGO — senão o evento marca a sentinela em vez do produto. Este teste
-    # exercita a DML do funil, não o catálogo, então a resolução é dublada.
-    monkeypatch.setattr(
-        "embrapa_dashboard.serving.curation.tabela_do_produto", lambda *a, **k: "291"
-    )
+    """_insert_lifecycle_event: server-side timestamp + 9 scalar params.
+
+    The SIDRA table is part of the produto's identity, and since v1.108.70 the caller passes
+    it (the orphan detection that found the produto). A single-table banco's default, the
+    panel's form, is stored as NULL, the form its key has always had."""
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import catalog_lifecycle
 
@@ -44,11 +42,13 @@ def test_insert_lifecycle_event_builds_parameterized_dml(monkeypatch):
         element_kind="commodity",
         banco="comex",
         code="20079926",
+        tabela="ncm",
         status="descontinuado",
         reason="removed",
         purge_note="warning",
         edited_by="system:orphan-detector",
         change_id="descontinuado:commodity:comex:20079926:0",
+        settings=_settings(),
     )
 
     # The DML ran (query().result()).
@@ -66,6 +66,7 @@ def test_insert_lifecycle_event_builds_parameterized_dml(monkeypatch):
     assert params["purge_note"] == "warning"
     assert params["edited_by"] == "system:orphan-detector"
     assert params["change_id"] == "descontinuado:commodity:comex:20079926:0"
+    assert params["tabela"] is None
     bq.query.return_value.result.assert_called_once()
 
 
@@ -85,6 +86,7 @@ def test_current_status_maps_rows_and_normalizes_code(monkeypatch):
                     "element_kind": "commodity",
                     "banco": "comex",
                     "code": "20079926",
+                    "tabela": "ncm",
                     "status": "descontinuado",
                     "flagged_at": None,
                 }
@@ -92,7 +94,7 @@ def test_current_status_maps_rows_and_normalizes_code(monkeypatch):
         ),
     )
     out = catalog_lifecycle._current_status(_settings())
-    assert out[("commodity", "comex", "20079926")] == "descontinuado"
+    assert out[("commodity", "comex", "20079926", "ncm")] == "descontinuado"
 
     # A banco row with a genuine None code → key keeps None (own single-col frame so
     # pandas doesn't promote None to NaN via a mixed-type column).
@@ -105,6 +107,7 @@ def test_current_status_maps_rows_and_normalizes_code(monkeypatch):
                     "element_kind": "banco",
                     "banco": "comex",
                     "code": None,
+                    "tabela": None,
                     "status": "purged",
                     "flagged_at": None,
                 }
@@ -112,7 +115,7 @@ def test_current_status_maps_rows_and_normalizes_code(monkeypatch):
         ),
     )
     out2 = catalog_lifecycle._current_status(_settings())
-    assert out2[("banco", "comex", None)] == "purged"
+    assert out2[("banco", "comex", None, None)] == "purged"
 
 
 def test_current_status_notfound_returns_empty(monkeypatch):
@@ -159,6 +162,7 @@ def test_current_lifecycle_maps_status_and_flagged_at(monkeypatch):
                     "element_kind": "commodity",
                     "banco": "comex",
                     "code": "20079926",
+                    "tabela": "ncm",
                     "status": "descontinuado",
                     "flagged_at": flagged,
                 }
@@ -166,7 +170,7 @@ def test_current_lifecycle_maps_status_and_flagged_at(monkeypatch):
         ),
     )
     out = catalog_lifecycle._current_lifecycle(_settings())
-    status, at = out[("commodity", "comex", "20079926")]
+    status, at = out[("commodity", "comex", "20079926", "ncm")]
     assert status == "descontinuado" and at == flagged
 
 
@@ -245,6 +249,7 @@ def test_auto_mark_orphans_skips_already_marked_no_timestamps(monkeypatch):
                     "element_kind": "commodity",
                     "banco": "comex",
                     "code": "20079926",
+                    "tabela": "ncm",
                     "status": "descontinuado",
                     "flagged_at": None,
                 }
@@ -306,7 +311,7 @@ def test_purge_plan_backup_status_complete(monkeypatch):
     monkeypatch.setattr(
         catalog_lifecycle,
         "_current_status",
-        lambda cfg: {("commodity", "comex", "20079926"): "descontinuado"},
+        lambda cfg: {("commodity", "comex", "20079926", "ncm"): "descontinuado"},
     )
     # Stub the GCS client + credentials so _backup_status runs its real body.
     monkeypatch.setattr("embrapa_dashboard.config.get_credentials", lambda s: None)
@@ -325,11 +330,10 @@ def test_purge_plan_backup_status_complete(monkeypatch):
     assert plan["backup_ok"] is True
     assert latest.strftime("%Y-%m-%d") in plan["backup_msg"]
     assert any("gold_comex_flows" in s and "= '20079926'" in s for s in plan["statements"])
-    # A primeira linha do plano é um comentário SQL de aviso (o DELETE casa por CÓDIGO, não
-    # pela chave inteira) — ele existe para quem executa, então tem de sobreviver.
-    executaveis = [x for x in plan["statements"] if not x.strip().startswith("--")]
-    assert executaveis and all(x.strip().startswith("DELETE FROM") for x in executaveis)
-    assert any("não pela chave" in x for x in plan["statements"]), "o plano perdeu o aviso"
+    # A single-table banco's plan is only DELETEs, by code: its Gold holds one table.
+    assert plan["statements"] and all(
+        x.strip().startswith("DELETE FROM") for x in plan["statements"]
+    )
 
 
 def test_purge_plan_backup_no_runs(monkeypatch):
@@ -344,7 +348,7 @@ def test_purge_plan_backup_no_runs(monkeypatch):
     monkeypatch.setattr(
         catalog_lifecycle,
         "_current_status",
-        lambda cfg: {("commodity", "pevs", "1234"): "descontinuado"},
+        lambda cfg: {("commodity", "pevs", "1234", "289"): "descontinuado"},
     )
     monkeypatch.setattr("embrapa_dashboard.config.get_credentials", lambda s: None)
     monkeypatch.setattr(
@@ -369,7 +373,7 @@ def test_purge_plan_backup_only_partial(monkeypatch):
     monkeypatch.setattr(
         catalog_lifecycle,
         "_current_status",
-        lambda cfg: {("commodity", "comex", "20079926"): "descontinuado"},
+        lambda cfg: {("commodity", "comex", "20079926", "ncm"): "descontinuado"},
     )
     monkeypatch.setattr("embrapa_dashboard.config.get_credentials", lambda s: None)
     monkeypatch.setattr(
@@ -398,7 +402,7 @@ def test_purge_plan_backup_stale(monkeypatch):
     monkeypatch.setattr(
         catalog_lifecycle,
         "_current_status",
-        lambda cfg: {("commodity", "comex", "20079926"): "descontinuado"},
+        lambda cfg: {("commodity", "comex", "20079926", "ncm"): "descontinuado"},
     )
     monkeypatch.setattr("embrapa_dashboard.config.get_credentials", lambda s: None)
     monkeypatch.setattr(
@@ -425,7 +429,7 @@ def test_purge_plan_backup_gcs_unreachable(monkeypatch):
     monkeypatch.setattr(
         catalog_lifecycle,
         "_current_status",
-        lambda cfg: {("commodity", "comex", "20079926"): "descontinuado"},
+        lambda cfg: {("commodity", "comex", "20079926", "ncm"): "descontinuado"},
     )
     monkeypatch.setattr("embrapa_dashboard.config.get_credentials", lambda s: None)
 
@@ -476,7 +480,7 @@ def test_mark_purged_records_when_descontinuado(monkeypatch):
     monkeypatch.setattr(
         cl,
         "_current_lifecycle",
-        lambda cfg: {("commodity", "comex", "20079926"): ("descontinuado", flagged)},
+        lambda cfg: {("commodity", "comex", "20079926", "ncm"): ("descontinuado", flagged)},
     )
     monkeypatch.setattr(cl, "_refuse_if_re_added", lambda *a, **k: None)
     monkeypatch.setattr(cl, "_change_id_seen", lambda *a, **k: False)

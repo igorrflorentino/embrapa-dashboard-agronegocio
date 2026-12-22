@@ -15,8 +15,8 @@
 --
 -- Exposes (agrupamento_id, agrupamento_nome, source, codigo_produto, tabela) — the
 -- consumers (gold_produto_agrupamento + serving_{pam,ppm}_annual) join on `code =
--- codigo_produto` (equality; no LIKE-prefix expansion), together with source and tabela
--- (serving_pam_annual leaves tabela out: PAM has a single table).
+-- codigo_produto` (equality; no LIKE-prefix expansion), together with source and tabela:
+-- the whole key, in every consumer, single-table PAM included since v1.108.68.
 --
 -- Materialized as a VIEW on purpose: the log is small and a fresh admin edit is then
 -- visible to the next build / request immediately, with no rebuild.

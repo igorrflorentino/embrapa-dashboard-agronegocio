@@ -72,15 +72,16 @@ def _to_sqlite(query: str, params) -> str:
 def mart():
     """One code, two candidate units: 't' in 3 Gold rows split over 2 mart rows, 'kg' in 4
     Gold rows in 1 mart row. In 2020 the same shape on the family: 'massa' 2 Gold rows over 2
-    mart rows, 'volume' 5 Gold rows in 1."""
+    mart rows, 'volume' 5 Gold rows in 1. Every row carries the mart's one table, 'hs': the
+    product list groups by it (v1.108.69)."""
     con = sqlite3.connect(":memory:")
     con.execute(
-        "create table serving_comtrade_annual (cmd_code text, cmd_description text,"
+        "create table serving_comtrade_annual (cmd_code text, tabela text, cmd_description text,"
         " reference_year int, family text, base_unit text, unit_native text,"
         " val_yearfx_usd real, qty_native real, qty_base real, source_rows int)"
     )
     con.executemany(
-        "insert into serving_comtrade_annual values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "insert into serving_comtrade_annual values (?, 'hs', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             # 2019: the unit. A Gold group with a weight and one without it: two mart rows.
             ("X", "Produto", 2019, "massa", "t", "Toneladas", 10.0, 1.0, 1.0, 2),
@@ -126,7 +127,7 @@ def test_the_translation_keeps_the_rank_order(mart):
     mart.execute("update serving_comtrade_annual set source_rows = 1 where reference_year = 2020")
     mart.execute(
         "insert into serving_comtrade_annual values"
-        " ('X', 'Produto', 2020, 'volume', 'm3', 'Metros cúbicos', 1.0, 1.0, 1.0, 1)"
+        " ('X', 'hs', 'Produto', 2020, 'volume', 'm3', 'Metros cúbicos', 1.0, 1.0, 1.0, 1)"
     )
     series = _run(mart, sql.product_timeseries(_TABLE, code_column="cmd_code"))
     families = dict(zip(series["reference_year"], series["family"], strict=True))

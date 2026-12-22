@@ -344,7 +344,7 @@ def test_remove_catalog_entry_threads_tombstone_without_request_context(monkeypa
 
     captured = {}
 
-    def _remove(codigo_produto, banco, headers, *, change_id=None):
+    def _remove(codigo_produto, banco, headers, *, tabela=None, change_id=None):
         captured.update(codigo=codigo_produto, banco=banco, headers=headers, change_id=change_id)
         return {"active": False}
 
@@ -368,7 +368,7 @@ def test_remove_catalog_entry_captures_headers_in_request_context(monkeypatch):
 
     captured = {}
 
-    def _remove(codigo_produto, banco, headers, *, change_id=None):
+    def _remove(codigo_produto, banco, headers, *, tabela=None, change_id=None):
         captured["headers"] = headers
         return {"active": False}
 

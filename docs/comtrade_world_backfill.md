@@ -37,16 +37,28 @@ the UN API daily quota (calendar time).
 below needs to be run; this runbook is kept as the record of how it was done and the
 procedure for a future re-run (a scope change, or a rebuild from scratch).
 
-Measured on `gold.gold_comtrade_flows`, distinct `reporter_code` per `reference_year`:
+Measured on the dev build of v1.108.72 (2026-12-21), distinct `reporter_code` per
+`reference_year` in `serving_comtrade_annual`, which sums `gold_comtrade_flows` without dropping
+a reporter. Prod reads the same once that version's `--full-refresh` build has run:
 
 | Years | Reporters per year | Meaning |
 |-------|--------------------|---------|
-| **2000–2025** (26 years) | **90 – 174** | All-reporters throughout |
+| **2000–2025** (26 years) | **129 – 180** | All-reporters throughout |
 | any year | **1** (Brazil-only) | **none** |
 
-The per-year count varies (90 in 2017, 96 in 2025) because not every country reports every
-year to the UN, and the most recent years are still filling in upstream. That is source
-behaviour, not a gap in the ingest.
+The per-year count varies (180 in 2017, the best-covered year; 129 in 2025, still filling in
+upstream) because not every country reports every year to the UN.
+
+> Until v1.108.72 this table read **90 – 174**, with 2017 as the minimum, and this section
+> called the dip "source behaviour, not a gap in the ingest". It was a gap in the pipeline.
+> The API pads `mosCode` as `'0 '` in 287 reporter-years of 2004–2018, on every row of their
+> latest batch, and `silver_comtrade_flows` matched `mosCode = '0'` exactly, so it dropped
+> each of them whole: 89 reporters in 2017, China in 2015 and 2017, Germany in 9 of the 11
+> years 2008–2018 — US$ 872.9 bi of declared exports and imports. The model compares its codes
+> trimmed since. A dip in this count is a question for the pipeline first: compare the
+> distinct (`refYear`, `reporterCode`) in Bronze with the (`reference_year`, `reporter_code`)
+> in Silver. On the v1.108.72 dev build the two sets are equal, 4,361 reporter-years from 2000
+> on each, so no Bronze reporter-year fails to reach Silver.
 
 2000 is the floor by design: the v1.13.0 totals-only redesign ingests from
 `COMTRADE_START_YEAR=2000` and `silver_comtrade_flows` floors `reference_year` at

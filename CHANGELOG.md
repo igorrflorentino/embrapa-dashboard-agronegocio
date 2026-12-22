@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.74] - 2026-12-21
+## [1.108.74] - 2026-12-22
 
 **O `embrapa doctor` passa a acusar faturamento desligado no projeto GCP.** O faturamento caiu entre
 20h05 e 20h25 UTC de 19/12, e só se viu que tinha voltado às 22h10 UTC de 20/12. Nenhuma checagem
@@ -56,13 +56,16 @@ o limite é de 14 dias, e a cópia de 18/11 chegou a 33 em 21/12.
   - registrar a checagem depois do BigQuery: 2;
   - pintar de verde uma falha de rede: 1;
   - não escrever o token: 2.
-- **Suíte Python completa:** 3.010 testes passaram e 15 foram pulados, contra 3.000 e 15 no `main`.
+- **Suíte Python completa, na árvore atualizada com o `main`:** 3.053 testes passaram e 15 foram
+  pulados, contra 3.043 e 15 no `main`, com os mesmos 243 avisos.
 
 ### Validação
 - **Ao vivo contra a produção,** em 21/12 às 17h30 UTC: `Billing enabled ✓ a billed API answered
   (Cloud Scheduler, us-central1)`, em 3,4 s.
 - **De novo às 20h47 UTC,** depois do build agendado de 21/12, com o `doctor` inteiro: todas as
   checagens passaram, a de faturamento entre elas, e a da cópia do Gold com o aviso de 33 dias.
+- **E em 22/12 às 03h41 UTC,** na árvore atualizada com o `main` e depois da cópia do Gold das
+  03h25: as 34 checagens passaram, a de faturamento entre elas, e a da cópia do Gold sem aviso.
 - **Uma região sem jobs** (europe-west1) também responde, então o veredito não depende de onde ficam
   os gatilhos.
 - **As consultas do runbook rodadas em 21/12:**
@@ -72,6 +75,718 @@ o limite é de 14 dias, e a cópia de 18/11 chegou a 33 em 21/12.
     depois da queda;
   - o `TABLE_OPTIONS` da região inteira recusa uma identidade sem `bigquery.routines.list` em todos
     os datasets, e por isso o runbook lista as tabelas pelo `bq ls`, que é gratuito.
+
+---
+
+## [1.108.73] - 2026-12-22
+
+**Mercado mundial e Espelho comercial dizem por que não desenham um agrupamento sem código numa das
+duas fontes, e os dólares do Mercado mundial passam a ser chamados de nominais.** As duas
+perspectivas leem os dois lados do comércio: a exportação brasileira declarada ao MDIC e a
+registrada no UN Comtrade. O seletor oferece todos os agrupamentos do cadastro, e o servidor devolve
+a série vazia quando falta código de um lado, nunca o total de todos os produtos. A tela desenhava
+então traços, "US$ — bi" e gráficos em branco, sem dizer o que faltava. Medido na produção em 21/12:
+açaí e cupuaçu têm código no COMEX e nenhum no UN Comtrade, e os agrupamentos só do IBGE, como o
+café, não têm nenhum dos dois. Dos 35 agrupamentos do cadastro, 18 caíam nesse caso: os 2 com
+código só no COMEX e os 16 sem código em nenhuma das duas fontes. Agora as duas telas recusam com
+o motivo, como o Coeficiente de exportação já fazia.
+
+### Corrigido
+- **Mercado mundial e Espelho comercial** (`ViewsMultiSource.jsx`):
+  - com um agrupamento sem código na NCM (MDIC), no Sistema Harmonizado (UN Comtrade) ou nos dois,
+    a perspectiva mostra o cartão "Indicador indisponível para esta seleção" ("Comparação…" no
+    Espelho), que nomeia a fonte que falta e diz o que a perspectiva compara;
+  - o Mercado mundial mantém embaixo a participação por agrupamento, que não depende da escolha;
+  - só recusa a bandeira explícita: "Todos os agrupamentos" e uma entrada do cadastro ainda não
+    carregada não recusam.
+- **O cadastro da tela diz se há código no UN Comtrade** (`producers.js`, `hasComtrade`), ao lado
+  do `hasCustoms`, que já dizia o mesmo da NCM. Os dois saem do `/api/catalog`, montado do mesmo
+  cadastro de onde os leitores do servidor tiram os códigos.
+- **"Exportação BR", no Mercado mundial,** traz os únicos números em dólar da tela, e passa a dizer
+  "valores nominais", a convenção que a consulta detalhada já escrevia ("exportações em US$ bi
+  nominais"). Fecha o item "Os rótulos de Brasil no mercado mundial dizem 'US$ … bi', sem
+  'nominais'" das notas da v1.108.64.
+- **"Exportação BR" e "Exportação MDIC" sem valor escrevem só o travessão,** e não "US$ — bi":
+  passam pelo `msUnit`, que a tela já usava nos preços.
+
+### Testes
+- **9 testes novos:** 1 do cadastro (`hasComtrade` falso para um agrupamento com NCM e sem código
+  SH), 6 do Mercado mundial e 2 do Espelho. Os 3 testes do cadastro que comparam o objeto inteiro
+  ganham a bandeira nova.
+- **Contraprova:** com `ViewsMultiSource.jsx` e `producers.js` do `main`, 11 dos 189 testes dos dois
+  arquivos falham, cada um pelo motivo esperado:
+  - os 4 do cadastro, sem a bandeira;
+  - 5 do Mercado mundial e os 2 do Espelho: "US$ — bi", o sub sem "valores nominais", nenhum cartão
+    de recusa;
+  - o teste de que nada é recusado sem bandeira passa nos dois lados, porque é uma guarda.
+- Na árvore atualizada com o `main`, a suíte do vitest inteira passa (128 arquivos e 3.440 testes:
+  os 3.431 do `main` mais os 9 novos), o ESLint também, e os 196 testes Python que leem os arquivos
+  da tela, a varredura editorial entre eles.
+
+### Notas
+- **O ano parcial do COMEX não chega às outras quatro análises cruzadas,** e nenhuma delas precisa
+  da marca "(parcial)". Isso fecha o item das notas da v1.108.64, que ficou sem medir. Medido na
+  produção em 21/12, com o padrão de cada tela e os 19 agrupamentos com código no COMEX:
+  - o Coeficiente de exportação, o Preço: porteira vs. FOB e o Espelho comercial desenham até 2025;
+  - o Mercado mundial desenha até 2023;
+  - o ano aberto do COMEX é 2026.
+
+  E não é acaso dos dados. Cada série cruza o COMEX com uma fonte anual que só publica um ano depois
+  que o COMEX o fecha:
+  - o Coeficiente e o Preço exigem a produção do IBGE do ano;
+  - o Espelho exige a exportação do Brasil no UN Comtrade;
+  - o Mercado mundial para no último ano em que os declarantes chegam a 90% do ano mais coberto.
+- **A tela foi lida num Chrome sem janela** em 21/12, em quatro rodadas que terminaram entre 17h54
+  e 17h57 UTC. O build era o deste ramo (eda89625, antes da atualização com o `main`), servido pelo
+  Flask local contra os dados de produção, só leitura:
+  - o Mercado mundial com o cupuaçu mostra o cartão "Indicador indisponível para esta seleção",
+    que nomeia o Sistema Harmonizado como o lado que falta, e nenhum indicador; com o bovino, o
+    cartão nomeia os dois lados;
+  - o Espelho comercial com o cupuaçu mostra "Comparação indisponível para esta seleção";
+  - embaixo do cartão, a participação por agrupamento traz as mesmas 10 barras da tela com todos
+    os agrupamentos, da soja (48,8%) à castanha-de-caju (1,0%);
+  - sem recusa, como controle: o Mercado mundial com todos os agrupamentos (25,6% em 2023,
+    "US$ 85,5 bi" e "mundo: US$ 334 bi · valores nominais") e com a soja (48,8% em 2023), e o
+    Espelho comercial com todos (US$ 66,6 bi exportados em 2025, segundo o MDIC);
+  - "US$ — bi" não aparece em nenhuma das 10 cenas lidas, e o navegador não registrou erro nas
+    quatro rodadas;
+  - o roteiro falhou três vezes, nenhuma por defeito do PR: uma 11.ª cena procurava o botão
+    "Castanha de caju", que se chama "Castanha-de-caju", e não leu; a primeira leitura da soja
+    pegou os indicadores ainda em travessão, e a primeira do cupuaçu, o gráfico ainda vazio. As
+    rodadas seguintes esperaram o valor e as barras, e são delas os números acima.
+
+---
+
+## [1.108.72] - 2026-12-22
+
+**O Comtrade deixa de descartar 287 pares declarante-ano por causa de um espaço num código.** Em 287
+pares declarante-ano de 2004 a 2018, todas as linhas do lote mais recente trazem o código do modo de
+fornecimento como `'0 '`, com um espaço no fim. O `silver_comtrade_flows` comparava esse código com
+`'0'` exatamente e descartava cada um desses pares inteiro, sem que nada falhasse. Ficaram de fora a
+China em 2015 e 2017, a Alemanha em 9 dos 11 anos de 2008 a 2018, a Argentina de 2014 a 2017 e, só
+em 2017, 89 declarantes: US$ 872,9 bi em declarações de exportação e importação. Um país ausente de
+um ano se lia, nas telas, como um país que não comerciou. Duas perspectivas mostravam o efeito:
+- no Espelho comercial, a linha "Reportado pelos parceiros" despencava em 2015 e 2017 (US$ 15,9 e
+  10,5 bi, contra 36,1 e 39,7 bi do MDIC);
+- em Brasil no mercado mundial, o total do mundo encolhia, e a participação do Brasil subia com ele:
+  a soja aparecia com 46,4% do mundo em 2015, e são 32,2%.
+
+O achado veio da investigação de outro relato: o Espelho comercial mostrava os mesmos indicadores
+para "Todos os agrupamentos" e para Castanha-do-pará. Isso não era defeito. A divergência média é
+mesmo próxima de 0%, porque o Brasil entrega ao Comtrade os números do MDIC (0,036% em "Todos",
+exatamente 0 na Castanha-do-pará), e os "18 de 24 anos" caem em anos diferentes nos dois recortes.
+
+### Corrigido
+- **`silver_comtrade_flows`:** os dez códigos que o modelo compara, particiona ou junta passam a ser
+  aparados na primeira leitura da Bronze, num CTE `bronze` que vem antes do lote mais recente:
+  - ano, declarante, parceiro, segundo parceiro, fluxo, regime, produto, transporte, modo de
+    fornecimento e unidade;
+  - só o modo de fornecimento chega com espaço hoje. Os outros nove são aparados com ele porque o
+    próximo código com espaço sumiria do mesmo jeito: um parceiro perderia o país, um produto o
+    filtro de 6 dígitos, uma unidade a família;
+  - os números já eram aparados pela macro `safe_numeric`.
+- **`docs/comtrade_world_backfill.md`:** a tabela dizia 90–174 declarantes por ano e chamava o 90 de
+  2017 de "comportamento da fonte, não uma lacuna da ingestão". Era este defeito. A tabela passa a
+  129–180, com 2017 como o ano mais coberto (180), e o engano fica registrado.
+
+### Testes
+- **Teste unitário do dbt novo no `silver_comtrade_flows`,** com quatro linhas da Bronze:
+  - (a) a China de 2015 como a API a entrega, com `'0 '`, que precisa ficar;
+  - (b) o mesmo registro sem o espaço, o controle;
+  - (c) uma linha de detalhamento por modo de fornecimento (`'1 '`), também com espaço, que precisa
+    continuar fora;
+  - (d) uma linha com espaço nos outros códigos, que precisa sair com o parceiro, o produto e a
+    família de unidade certos.
+- Contraprova: com o modelo do `main`, o teste falha. Somem as linhas (a) e (d), e só o controle
+  passa.
+
+### Validação
+- **Alcance, medido na Bronze inteira** (lote mais recente de cada declarante e ano, 1,80 GiB):
+  - 287 pares declarante-ano, de 115 declarantes, entre 2004 e 2018;
+  - nas 789.848 linhas desses lotes o modo de fornecimento é `'0 '`, e 224.472 passam no filtro
+    depois de aparadas;
+  - nenhum outro dos dez códigos tem espaço;
+  - nas outras nove tabelas Bronze (BCB, COMEX, deflatores estrangeiros, PEVS, PAM e PPM), nenhuma
+    coluna de texto tem espaço sobrando (5,70 GiB).
+- **Build de dev das três camadas do Comtrade** (Silver, Gold e tabela pré-agregada; o resto lido
+  da produção com `--defer`): 55 aprovados, 0 erros e 1 aviso, o de sempre
+  (`assert_unconvertible_quantities_for_curation`). Os testes de conservação Silver→Gold e
+  Gold→tabela pré-agregada passam.
+- **Comparação com a produção, por declarante e ano:**
+  - Silver: 4.074 pares idênticos bit a bit e os 287 da lista novos (224.472 linhas). Nenhum par se
+    perde e nenhum muda;
+  - Bronze × Silver: os 4.361 pares declarante-ano da Bronze a partir de 2000 chegam todos à Silver,
+    e a Silver não tem nenhum que a Bronze não tenha;
+  - tabela pré-agregada, a que as telas leem: nos 4.074 pares que já existiam, contagens e colunas
+    exatas iguais, e somas de ponto flutuante iguais dentro de 1e-9 (dois builds somam as mesmas
+    parcelas em outra ordem, e os últimos bits mudam);
+  - Gold: o mesmo, exceto o selo de qualidade de 2.327 das 2.550.655 linhas que já existiam
+    (0,09%). O selo compara o preço de cada linha com a mediana do produto, e as linhas novas movem
+    a mediana;
+  - na rosca de qualidade do Comtrade, nenhum selo se move 2 p.p. (o maior movimento é a fatia de
+    valor de OUTLIER_VALUE, de 12,25% para 11,39%), nenhuma contagem triplica e nenhum selo aparece
+    ou some. O `quality-drift` do `doctor` não deve avisar.
+- **As telas, pelo servidor real:** Espelho comercial e Brasil no mercado mundial, para "Todos os
+  agrupamentos" e para os 17 agrupamentos com lado no Comtrade, com só a tabela pré-agregada do
+  Comtrade trocada pela de dev:
+  - Espelho comercial: muda só a linha dos parceiros, e só em 2004–2018. A linha do MDIC, a do
+    Brasil no Comtrade e a divergência ficam iguais. Em "Todos", 2015 passa de US$ 15,86 para 37,75
+    bi (MDIC: 36,09) e 2017, de 10,50 para 39,10 bi (MDIC: 39,67). O indicador "Maior reporte"
+    passa de "reportam mais em 18 de 24 anos" para "21 de 24";
+  - Brasil no mercado mundial: muda só o total do mundo, e com ele a participação, só em 2004–2018.
+    O lado do Brasil, a janela e as barras por produto ficam iguais. Em "Todos", 2017 passa de
+    28,22% para 16,65% (o mundo, de US$ 140,6 para 238,3 bi); a soja em 2015, de 46,38% para 32,23%;
+    a Castanha-do-pará em 2015, de 27,51% para 11,06%;
+  - o último ano completo do mundo segue 2023, com os mesmos números. 2017 passa a ser o ano com
+    mais exportadores (176), o limiar de 90% sobe de 149,4 para 158,4, e 2023 tem 161.
+- **Custo do ramo incremental:** a consulta do lote mais recente leu 2.801,4 MiB em dev, contra
+  2.799,7 MiB nos três últimos builds de produção. A diferença é a própria Silver, maior: o ramo lê
+  dela o horário de ingestão, e 224.472 linhas × 8 bytes dão 1,71 MiB.
+- Faturado na investigação e na validação: 34,8 GiB, cerca de US$ 0,21.
+
+### Operação
+- **O merge não basta.** O `silver_comtrade_flows` é incremental e só reprocessa os anos com
+  ingestão nova, e nenhum dos anos afetados (2004–2018) tem. A correção chega à produção com um
+  build de produção com `full_refresh=true`, precedido de `backup-gold`, como na v1.99.0; o
+  cabeçalho do modelo já pedia isso para toda mudança na lógica de deduplicação. Até lá, a produção
+  segue sem os 287 pares.
+- O `full_refresh=true` reconstrói do zero todos os modelos incrementais. O
+  `serving_quality_history` tem `full_refresh=false` e não é apagado.
+
+---
+
+## [1.108.71] - 2026-12-22
+
+**O registro de filtros passa a nomear colunas que existem, a conferência ganha a checagem que
+faltava, e a prévia de um banco sem dados deixa de falar inglês.** O registro de filtros do painel
+(`filtersSchema.js`) diz, para cada dimensão, a coluna que ela filtra na tabela do banco. Em 36
+dos 44 nomes das 34 dimensões estava o nome do protótipo (`ano`, `uf`, `municipio`, `uf_origem`,
+`hs6`…), que não é coluna de nenhum modelo do dbt. Outros dois eram coluna de outra tabela: o
+nível do PEVS (`industrialization_level`, da dimensão curada) e a faixa de valor do COMEX
+(`val_fob_usd`, do COMTRADE). Um banco com dados nunca mostra esse campo: só a prévia de um banco
+sem dados o mostra, e hoje esse banco é o SEFAZ. Quem lia o registro como a coluna do Gold,
+porém, era enganado. Agora cada nome dos cinco bancos com dados é uma coluna que existe,
+conferida contra o YAML do dbt por um teste e na produção uma vez.
+
+A terceira checagem da conferência (`auditFilterSchemaCoverage`) existe desde esta versão. Ela
+estava descrita no comentário desde a primeira versão da conferência, e a v1.108.66 a registrou
+como pendente. A checagem acusa o banco que oferece (`provides`) uma capacidade filtrável sem
+nenhuma dimensão com filtro para ela. "Filtrável" sai do próprio registro, não de uma lista
+escrita à mão: é a capacidade que alguma dimensão com filtro (`backed`) exige, em algum banco.
+Hoje são cinco: produto, geografia, fluxo, parceiro e qualidade. Rodada sobre o registro do
+`main`, a checagem acusa 8 casos:
+- **qualidade no COMEX e no COMTRADE**, deriva de verdade. O menu desenha a seção de qualidade
+  para todo banco que oferece a capacidade, e o registro não a declarava nos dois bancos de
+  comércio. Agora declara;
+- **os cinco do SEFAZ**, um banco sem tabela. O registro passa a dizer isso (`planned`), e a
+  checagem pula um registro planejado. Nele, acusa outra coisa: uma dimensão com filtro;
+- **parceiro no COMEX**, uma decisão em aberto, agora listada em `unfilteredCapabilities`. O Gold
+  e a tabela pré-agregada têm `country_code`, e Parceiros comerciais o lê, mas nenhum leitor aceita
+  um filtro de país no COMEX. No dia em que esse filtro existir, a checagem acusa a entrada.
+
+Ao escrever a checagem, apareceu a metade da deriva que ela não vê. O menu escolhe as seções pelas
+capacidades e pelas próprias listas de opções, e não lê o registro para isso. O nível de
+industrialização é oferecido a todo banco com produtos, e o servidor o aplica em todos, mas só o
+PEVS o declarava. A checagem olha a capacidade, e o produto já estava coberto pela lista de
+produtos, então a dimensão que faltava não aparecia. Agora o nível está nos cinco bancos com
+dados, e um teste confere cada seção do menu contra uma dimensão com filtro do registro.
+
+A cópia do servidor (`webapi/registries.py`), que só os testes leem, também divergia:
+- cobria três dos seis bancos;
+- numerava com "02" o nível e a origem do PEVS, e com "03" o período e a geografia;
+- oferecia ao COMTRADE quatro fluxos, reexportação e reimportação incluídas, que o painel não
+  oferece;
+- não tinha os dois países do COMTRADE, nem o parceiro e a via do COMEX;
+- dava a UF do COMEX como a do exportador; numa importação, ela é a de destino.
+
+Agora ela repete a estrutura do registro do painel, dimensão por dimensão, com o `num` igual à
+posição.
+
+### Corrigido
+- **As colunas, nos dois registros.** Cada nome abaixo foi conferido no YAML do dbt e, uma vez, na
+  produção:
+  - produto: `product_code` no PEVS, PAM e PPM, `ncm_code` no COMEX, `cmd_code` no COMTRADE;
+  - nível de industrialização: `dim_code_industrialization_scd2.industrialization_level`. A
+    classificação é curada por produto e não fica no Gold, por isso o nome leva o modelo à frente;
+  - período: `reference_year` em todos os bancos, também no COMEX, que é mensal mas é filtrado
+    por ano;
+  - geografia: `state_acronym · city_code` nos três bancos do IBGE, `state_acronym` na UF do
+    COMEX;
+  - países do COMTRADE: `reporter_iso_a3` e `partner_iso_a3`, as colunas que o filtro usa;
+  - dimensões sem filtro, só documentadas: `country_code` e `transport_route_code` no COMEX, e
+    `val_yearfx_usd` na faixa de valor dos dois bancos de comércio (no COMEX, o valor em dólares
+    da fonte; `val_fob_usd` só existe no COMTRADE);
+  - SEFAZ: os nomes planejados ficam, porque a tabela `gold_nfe_flows` não existe. O registro diz
+    agora que são provisórios.
+- **Dimensões que o menu desenha e o registro não declarava:** o nível de industrialização no
+  PAM, no PPM, no COMEX e no COMTRADE, e a qualidade no COMEX e no COMTRADE.
+- **O período dos três bancos do IBGE prometia um corte por valor.** O rótulo era "Período &
+  faixa de valor", com filtro, e esse corte não existe desde a v1.45.0. O período passa a ser só
+  período, e a faixa de valor vira uma dimensão sem filtro (`val_yearfx_brl`), como nos bancos de
+  comércio.
+- **A prévia de um banco sem dados (`FilterMenu.jsx`)**, a única mudança que o pesquisador vê.
+  Hoje ela aparece só no SEFAZ:
+  - o selo diz o que as outras telas dizem do banco (`bancoAvailability`, a etiqueta do
+    Cruzamento entre fontes e o aviso de perspectiva que não se aplica). Para o SEFAZ, planejado
+    e sem data, diz "Sem previsão", onde dizia sempre "Em breve";
+  - o tipo de cada dimensão aparece em português ("seleção em árvore", "cascata geográfica"…),
+    pelo novo `window.DIM_TYPE_LABEL`. Antes, o nome interno (`multi-tree`, `geo-cascade`…);
+  - "Este banco ainda não foi liberado no backend" virou "Este banco ainda não tem dados no
+    painel". Num registro planejado, a frase seguinte diz que "Os nomes da tabela e das colunas são
+    provisórios: a tabela ainda não existe.";
+  - o rodapé diz "7 dimensões previstas na tabela gold_nfe_flows", onde dizia "· scoped a".
+- **Vocabulário editorial:** `backend` e `scoped`, as duas palavras da prévia, entram na lista.
+- **Comentários:** o cabeçalho do `FilterMenu.jsx` listava uma faixa de valor entre as seções; o
+  comentário das seções dizia que o fluxo era a única dimensão específica com filtro no servidor e
+  que o parceiro somia no Silver; o do `pais` do COMEX passa a apontar para a decisão em aberto.
+
+### Adicionado
+- **A terceira checagem da conferência**, com duas regras sobre os campos novos:
+  - um registro `planned` não pode ter dimensão com filtro;
+  - uma entrada de `unfilteredCapabilities` é acusada quando o banco não oferece a capacidade,
+    quando nenhum banco filtra por ela ou quando uma dimensão com filtro já a cobre.
+
+  Como já fazia com as capacidades, a conferência espera, sem se dar por feita, enquanto a lista
+  de bancos (`window.BANCOS`) não carregou. O comentário da conferência explica a escolha do que
+  é filtrável.
+
+### Testes
+- **`tests/test_filter_schema_columns.py` (novo), 8 testes.** Um leitor estrito do literal do
+  registro em JavaScript (uma construção que ele não conhece falha o teste em vez de ser lida
+  errado, e uma chave repetida também) aplica a cada registro, o do painel e o do servidor:
+  - toda coluna de uma tabela que existe é coluna dela no YAML, ou `modelo.coluna` de outro modelo;
+  - um registro é `planned` exatamente quando a tabela não existe (nem no YAML nem como `.sql`);
+  - um registro planejado não tem dimensão com filtro.
+
+  A cópia do servidor repete a estrutura do painel: bancos, tabelas, se o registro é planejado,
+  dimensões em ordem, e de cada uma o nível, o tipo, a capacidade, o filtro, a coluna e as opções.
+  Rótulo e dica são prosa e não são presos, pelo motivo que `test_view_registry_parity.py`
+  registra. Um teste guarda os demais: o leitor acha os seis bancos.
+- **`tests/test_webapi_registries.py`:** 2 testes novos (todo banco tem registro; o `num` é a
+  posição, único em cada banco) e 1 reescrito. Esse fixava o PAM e o PPM caindo no registro do
+  PEVS; agora cada banco resolve o seu, e só um id desconhecido cai no do PEVS.
+- **`filtersSchema.cov.test.js`, 6 testes novos:** a checagem acusa a capacidade com dimensão só
+  sem filtro, deriva o "filtrável" das dimensões com filtro, acusa um banco sem registro, pula um
+  registro planejado (e acusa nele uma dimensão com filtro), isenta o que
+  `unfilteredCapabilities` lista e acusa os três tipos de entrada velha, e espera pela lista de
+  bancos. Onde um teste mostra que algo NÃO é acusado, mostra também a mesma entrada acusada
+  quando o motivo sai: uma conferência calada não prova nada sozinha. Os testes antigos do arquivo
+  passam a rodar com a lista de bancos vazia, para que cada aviso traga só a checagem do teste.
+- **`filtersSchema.test.js`, 14 testes novos e 2 reescritos:**
+  - as listas de dimensões do COMEX e do COMTRADE passam a ser exatas (`arrayContaining` não via
+    uma dimensão a menos), e PAM e PPM ganham a sua;
+  - nenhum banco oferece corte por valor;
+  - as seções do menu contra o registro: nível, fluxo, origem, os dois países, e o regime e o tipo
+    de mercado (congelados), cada um oferecido exatamente onde uma dimensão com filtro o declara;
+    produto, geografia e qualidade oferecidos exatamente onde uma dimensão com filtro os exige;
+  - `DIM_TYPE_LABEL` nomeia cada tipo usado, e só esses.
+
+  O teste que confere o registro publicado sem deriva muda só de título: o corpo é o mesmo, e
+  ele passa a cobrir a terceira checagem porque roda a conferência inteira.
+- **`FilterMenu.cov.test.jsx`:** 1 teste novo (o selo, os tipos em português, a frase dos nomes
+  provisórios, o rodapé, e nem `backend` nem `scoped`). No teste da prévia que já existia, o selo
+  passa a ser conferido no próprio elemento, e a frase dos nomes provisórios, ausente.
+- **Contraprovas:**
+  - com os fontes do `main` (`filtersSchema.js`, `FilterMenu.jsx` e `registries.py`) e o
+    vocabulário deste PR, falham 7 dos 11 testes novos ou reescritos de Python e 17 dos 23 de
+    JavaScript. A varredura editorial, que já existia, acusa exatamente "backend" e "scoped"
+    na prévia;
+  - os que passam no `main` são guardas: um registro planejado não existia, e o regime, o tipo
+    de mercado, o fluxo, a origem e os países já concordavam. Onze mutações, uma regra quebrada
+    por vez, fazem cada um falhar (a lista está nas Notas). Fica sem mutação o teste que guarda o
+    leitor do registro, que é ele mesmo a guarda dos outros.
+
+### Validação
+- **As colunas na produção:** uma leitura do `INFORMATION_SCHEMA.COLUMNS` (20 MiB faturados)
+  achou os 16 nomes do mapeamento nas cinco tabelas do Gold e em
+  `serving.dim_code_industrialization_scd2`. O modelo do nível fica no conjunto `serving`, por isso
+  o registro o qualifica pelo nome do modelo, e não pelo do conjunto.
+- **A prévia do SEFAZ, com os registros reais:** uma sonda descartável desenhou o menu com
+  `bancos.js`, `views.js` e `filtersSchema.js` de verdade e a maturidade da produção (planejado,
+  sem data, lida em 21/12, 10 MiB), antes e depois. As 7 dimensões, com nomes de coluna, rótulos
+  e dicas, são as mesmas dos dois lados; mudam o selo, os tipos, a frase e o rodapé, como listado
+  acima.
+- **A conferência, com o código deste PR:** sobre o registro do `main`, um aviso com os 8 casos;
+  sobre o deste PR, nenhum.
+- **Suíte inteira do painel:** 128 arquivos, 3.431 testes passando (os 3.410 do `main` mais os 21
+  novos). Os mesmos 70 avisos no console que no `main` (68 do React sobre a transformação de JSX,
+  `[csv] nothing to export` e `[chart] Plotly render failed`), e nenhum `[filter-schema]`.
+- **Suíte de Python:** 3.043 testes passando e 15 pulados (no `main`, 3.033 e 15), e os mesmos
+  243 avisos.
+- ESLint sem achados; build ok; ruff sem achados.
+
+### Notas
+- As 11 mutações das contraprovas: um registro planejado com dimensão com filtro, no painel e no
+  servidor; o SEFAZ do servidor sem `planned`; a origem do PEVS sem o parâmetro do servidor; o
+  fluxo do COMEX sem filtro; o país declarante com outro parâmetro; o parceiro do COMTRADE sem
+  filtro; regime e tipo de mercado descongelados sem dimensão; a geografia do PAM sem filtro; o
+  produto e o nível do COMTRADE sem filtro.
+- Os testes de produto e de geografia das seções do menu falham no `main` só pelo SEFAZ, que lá
+  não é `planned` e entra como banco com dados. Nos cinco bancos com dados, eles passam no `main`.
+- O teste de paridade não prende `serverParam`, a ligação do painel com o servidor, que a cópia
+  do servidor não traz. Trocar o parâmetro dos países ou da origem passa por ele; os testes das
+  seções do menu pegam.
+- Contados os nomes das duas dimensões congeladas e comentadas do COMTRADE (`customs_code` e
+  `market_nature`), o registro do `main` tem 46 nomes, e os 36 errados são os mesmos.
+
+### Fora deste PR (relatados)
+- **A descrição de `transport_route_code` no `_gold.yml`** diz que a coluna sustenta o filtro
+  `via` do painel, que não tem filtro. É uma descrição persistida: mudá-la muda a impressão
+  digital do build de produção, e o dbt é de outro PR desta rodada.
+- **`plannedScope` em `bancos.js`** traz nomes do protótipo (`val_fob_usd · peso_kg · qtd_est`,
+  `data_quality`), mas nenhuma tela o desenha.
+- **O SEFAZ oferece qualidade**, e a prévia não lista dimensão de qualidade para ele.
+- **Filtro de país no COMEX:** construir (a tabela pré-agregada já tem `country_code`) ou manter
+  a capacidade só para a perspectiva. A entrada em `unfilteredCapabilities` registra a decisão em
+  aberto.
+
+---
+
+## [1.108.70] - 2026-12-22
+
+**As gravações por código da curadoria e o ciclo de vida dos órfãos passam a identificar o produto
+pelo trio (banco, tabela, código), e não mais pelo par (banco, código).** Desde a v1.47.0 um
+produto é o trio nos cinco bancos, e o PEVS e o PPM juntam duas tabelas do SIDRA cada um: a
+extração vegetal (289) e a silvicultura (291); o efetivo dos rebanhos (3939) e a produção de origem
+animal (74). A v1.108.65 levou o trio aos leitores que cruzam bancos e relatou, em "Fora deste PR",
+dois pontos que ainda casavam o produto pelo par:
+
+- **as gravações por código.** Uma gravação que não dizia a tabela a tirava do catálogo por
+  (banco, código), e `curation._current_tabela` devolvia a primeira linha de uma consulta sem
+  `ORDER BY`. Com um código nas duas tabelas, o nível de industrialização, a remoção de uma entrada
+  do cadastro e os eventos do ciclo de vida cairiam em qualquer uma das duas metades, e a edição de
+  uma entrada lia pelo par a nota e os eixos guardados, que podiam ser os da outra metade;
+- **a detecção de órfãos e o `purge-orphan`**, que casavam pelo código de ponta a ponta. Removida
+  uma metade de um código que continua ativo na outra, as linhas da outra metade no Gold faziam
+  dela um órfão, e o `DELETE` que o plano imprime levaria as linhas das duas. O plano avisava, e a
+  ferramenta nunca o executa.
+
+Nenhum número e nenhuma tela mudam hoje. Medido na produção em 21/12, só leitura: nenhum código tem
+entrada em mais de uma tabela do catálogo, ativa ou removida; nenhum código tem nível de
+industrialização em mais de uma tabela; o registro do ciclo de vida tem um evento só, do COMTRADE,
+banco de uma tabela; e não há órfão, então o quadro de descontinuados do Cadastro de produtos, onde
+entra a coluna nova, nem é desenhado.
+
+### Corrigido
+- **Nível de industrialização** (Engenharia de atributos, na barra lateral):
+  - cada linha da lista de classificação traz a tabela (`seam_attribute_engineering`), e o editor
+    a põe na identidade da linha (`enrichment.js`: `fonte:tabela:código`, onde era
+    `fonte:código`). Duas metades de um código viram duas linhas, dois rascunhos e duas gravações;
+    antes dividiam uma identidade, e escolher o nível numa escolhia para as duas;
+  - a gravação (`POST /api/attributes/code-level`) leva a tabela da linha. O servidor
+    (`curation.tabela_do_produto`) a valida contra o banco; sem ela, num banco de duas tabelas, lê
+    a do catálogo e recusa com 400 um código cadastrado nas duas, com uma mensagem que pede a
+    tabela;
+  - num banco de uma tabela só o catálogo deixa de ser consultado: o registro guarda NULL em toda
+    entrada desses bancos (medido), e a consulta sempre devolvia isso.
+- **Cadastro de produtos**:
+  - **remover uma entrada** (`POST /api/catalog/entry/remove`): a tela já mandava a tabela da
+    linha, e o servidor a ignorava, pondo a remoção na tabela que `_current_tabela` achasse. Agora
+    a remoção vai para a tabela pedida; sem ela, para a da única entrada do código, e com duas
+    entradas, 400. Uma metade ativa não faz a outra contar como cadastrada;
+  - **editar uma entrada**: a gravação resolve primeiro a tabela do produto (`_tabela_alvo`) e lê
+    pela chave inteira (`_UM_PRODUTO`) se a entrada já existe, a nota e os eixos de ingestão e de
+    visibilidade guardados. Sem a tabela, um código nas duas é recusado;
+  - **renomear um agrupamento** (`agrupamentos._restamp_members`): cada membro é regravado com a
+    própria tabela. Antes, num código das duas tabelas, a nota de uma metade ia para a outra; com a
+    recusa nova, sem a tabela o renomear falharia.
+  - As mensagens de 400 das duas rotas, para um pedido sem código ou sem banco, passam a dizer que
+    a tabela, omitida, vem da entrada já cadastrada, e que um código em mais de uma tabela do banco
+    a exige.
+- **Ciclo de vida dos órfãos**:
+  - `gateway.fetch_orphan_produtos`: órfão é o produto cuja última entrada é uma remoção e que
+    ainda tem linhas da PRÓPRIA tabela no Gold. Cada linha traz a `tabela` na forma do painel (a
+    padrão de um banco de uma tabela preenchida, como no leitor do catálogo). Uma entrada de banco
+    de duas tabelas gravada sem tabela não casa com linha nenhuma: essa identidade não tem dado;
+  - as chaves e os `change_id` do ciclo de vida levam a tabela nos bancos de duas tabelas
+    (`descontinuado:commodity:pevs:291:4403:<geração>`). Nos de uma tabela, o `change_id` é o de
+    sempre, e o evento que existe na produção continua recalculado igual. A tabela do evento vem de
+    quem o achou, a detecção ou o operador, e não mais do catálogo pelo par;
+  - `embrapa purge-orphan` ganha `--tabela`. Nos bancos de duas tabelas o `DELETE` impresso filtra
+    `AND tabela = '<tabela>'`, e um cabeçalho no plano diz que as linhas da outra tabela ficam. A
+    tabela vem do ciclo de vida e só é exigida quando o código está marcado nas duas, caso em que o
+    plano recusa adivinhar. Um elemento marcado sem tabela num banco de duas tabelas também é
+    recusado: pelo código, o `DELETE` levaria as duas metades. Nos bancos de uma tabela o `DELETE`
+    segue pelo código, que ali é a chave inteira;
+  - a recusa por "voltou ao catálogo" olha só este produto: a outra metade ativa não bloqueia a
+    purga desta, cujo `DELETE` não a toca. `--mark-purged` grava na metade nomeada, e a dica
+    impressa ao fim do plano repete o `--tabela`;
+  - sai o aviso em português que o plano imprimia para todo banco ("casa por CÓDIGO, não pela
+    chave"): descrevia o defeito corrigido. As mensagens da ferramenta são do operador e seguem em
+    inglês.
+- **`embrapa doctor`**: `orphan-lifecycle` e `catalog-data-arrival` juntam o catálogo ao Gold pelo
+  trio, e o segundo nomeia a tabela (`código/tabela`) quando ela não é a padrão do banco. A
+  docstring e a mensagem de `shared-code` deixam de listar entre o que casa pelo par as gravações
+  por código, o `purge-orphan` e os leitores de produtos por banco, que a v1.108.69 corrigiu. O
+  que ainda casa pelo par é o que a v1.108.69 relatou: a seleção no seletor, a cesta e a série por
+  produto.
+- **Comentários**: os das funções mudadas passam para o inglês, e um comentário do Cadastro de
+  produtos que dizia vir do Gold "por (banco, código)" o estado de cada entrada passa a dizer o que
+  o código faz: a leitura agrupa por código e tabela, e a tela casa pelo trio.
+- `docs/operations_runbook.md`: o `purge-orphan` com `--tabela` e a terceira proteção, um produto e
+  não um código.
+
+### Testes
+- **`tests/test_curation_writes_by_trio.py` (novo), 23 testes.** Rodam o SQL dos próprios módulos,
+  traduzido para o SQLite, num BigQuery falso, com o mesmo código nas duas tabelas do PEVS (4403,
+  nota "nativa" na 289 e "plantada" na 291):
+  - o nível de industrialização: com a tabela, cai na metade pedida, e sem ela, 400; uma tabela de
+    outro banco, 400; num banco de uma tabela, nenhuma leitura do catálogo;
+  - o cadastro: a remoção cai na metade nomeada e, só pelo código, é recusada; a edição de uma
+    metade, idem, e com a tabela mantém a nota dela; o renomear de um agrupamento regrava cada
+    metade com a própria nota;
+  - a lista de classificação devolve a tabela que o editor manda de volta, e as duas rotas
+    respondem 400 com a mensagem em português;
+  - os órfãos: remover uma metade não faz dela órfã pelas linhas da outra; o órfão é a metade cujas
+    linhas próprias continuam; cada metade é marcada na sua chave; o plano apaga só a metade
+    marcada, recusa adivinhar entre duas marcadas e, num banco de uma tabela, apaga pelo código; a
+    recusa por "voltou ao catálogo" olha esta metade; a purga é registrada na metade nomeada; a
+    linha de comando recebe `--tabela`, e a dica o repete; o quadro de descontinuados mostra a
+    tabela e a situação de cada metade;
+  - o `doctor` conta o órfão só pelas linhas da própria tabela e nomeia a metade que não chega;
+  - uma varredura da árvore sintática de sete módulos: nenhuma leitura do catálogo filtra por
+    código e banco sem a tabela, exceto `curation._current_tabela`, que existe para isso.
+- Atualizados: `test_chave_produto.py` (os dois testes que liam a tabela do catálogo pelo par viram
+  testes de comportamento, com nomes novos), `test_cov_curation.py`,
+  `test_cov_catalog_lifecycle.py`, `test_cov_cli.py`, `test_cov_seam_curation.py`,
+  `test_serving.py`, `test_doctor.py`, `test_webapi_routes.py` e `test_webapi_seam.py`.
+- Painel:
+  - `enrichment.test.js`, 3 testes novos: as duas metades de um código viram duas linhas; gravar
+    uma metade manda a tabela dela; uma linha sem tabela manda `null`. Os ids e as gravações dos
+    testes que já existiam passam a levar a tabela;
+  - `ViewCadastroProdutos.test.jsx`, 1 teste novo: as duas metades de um código descontinuado em
+    duas linhas, cada uma com a sua tabela, a sua situação e o significado da tabela no `title`.
+- Contraprovas, com os arquivos do `main` no lugar dos deste PR:
+  - os 23 testes novos de Python falham todos, com os 10 arquivos de `src/` trocados;
+  - `enrichment.test.js`: 7 falham (os 3 novos e os 4 que conferem ids ou a tabela gravada) e 3
+    passam;
+  - `ViewCadastroProdutos.test.jsx`: só o teste novo falha, sem a coluna Tabela, e os outros 40
+    passam.
+
+### Validação
+- Suíte completa de Python: 3.033 testes passando e 15 pulados, os 3.010 do `main` (já com o
+  #679) mais os 23 novos. Pelos ids coletados, a diferença é exatamente o arquivo novo e os 2
+  testes renomeados de `test_chave_produto.py`.
+- Painel: os 10 arquivos de teste afetados (os que carregam `enrichment.js` ou o Cadastro de
+  produtos, a varredura editorial e `ViewCuration.cov.test.jsx`), 635 testes passando. ESLint sem
+  achados; build ok.
+- `ruff check` e `ruff format --check` sem achados.
+- **Na produção, só leitura**: as três leituras cujo SQL muda (a detecção de órfãos e as duas
+  verificações do `doctor`) rodaram com o `src/` do `main` e com o deste ramo e responderam igual:
+  nenhum órfão, "no orphans (no removal left Gold data behind)" e "every cataloged produto has data
+  in Gold".
+
+### Custo
+- As três leituras passam a ler a coluna `tabela` do Gold, e leem mais (medido por simulação, que
+  não é cobrada):
+  - a detecção de órfãos, que roda depois de cada build de produção que não é pulado
+    (`mark-orphans`) e quando o Cadastro de produtos é aberto (memoizada): de 33,9 para 53,6 MB;
+  - cada uma das duas verificações do `doctor`, que só roda à mão: de 79,5 para 137,8 MB.
+- O nível de industrialização num banco de uma tabela deixa de consultar o catálogo: uma consulta
+  faturada a menos por gravação.
+- A medição custou 588 MiB faturados: 100 MiB no levantamento do catálogo e do ciclo de vida (9
+  consultas) e 488 MiB na comparação entre o `main` e o ramo (10 consultas, 3 delas do cache).
+
+### Notas
+- O merge publica o painel (o gatilho olha `src/embrapa_dashboard/**`, `frontend/**`,
+  `pyproject.toml` e `uv.lock`) e o Job de ingestão (o mesmo, menos `frontend/**`), e não precisa
+  de build do dbt: nada em `dbt/` muda.
+
+### Fora deste PR (relatados)
+- **O editor do nível de industrialização não mostra a tabela de cada linha.** Duas metades de um
+  código apareceriam como duas linhas iguais, cada uma gravando na sua tabela. Hoje nenhum código
+  classificado está nas duas.
+- **`curation._check_code_status`**, que ao cadastrar uma entrada nova registra no log se o código
+  ainda não tem dado no Gold, compara só o código: uma metade nova de um código que já tem dado na
+  outra não é registrada como pendente de ingestão. É só uma linha de log.
+- **A resposta da gravação do nível não devolve a tabela gravada.** O editor não precisa dela, mas
+  um cliente por script não vê onde a gravação caiu.
+- **Um elemento do ciclo de vida marcado sem tabela num banco de duas tabelas não pode ser purgado
+  pela ferramenta**, que o recusa. Não há nenhum, e a detecção nova não os cria.
+
+---
+
+## [1.108.69] - 2026-12-22
+
+**Os leitores de produtos de cada banco passam a agrupar pelo produto, (banco, tabela, código), e o
+índice de família deixa de contar os produtos ocultos.** A lista de produtos do seletor
+(`sql.products`) e as duas leituras de "O que este lugar produz", por UF (`sql.products_by_uf`) e
+por município (`sql.products_by_municipio`), agrupavam pelo código e pegavam a tabela com
+`any_value`. No dia em que um código se repetisse entre as duas tabelas do PEVS ou do PPM, ele
+seria um produto só no seletor, com a tabela e a unidade de uma das metades, e uma linha só em "O
+que este lugar produz", somando as duas metades. E o índice de família
+(`seam_cross._production_family_by_agrupamento`), que decide se um agrupamento tem base em massa
+para o coeficiente de exportação e para "Preço: porteira vs. FOB", lia a ponte dos agrupamentos sem
+o filtro de ocultos: um produto oculto ainda decidia a família do seu agrupamento. A v1.108.65
+relatou os dois casos em "Fora deste PR". Nenhum número muda hoje: nenhum código se repete entre as
+tabelas, e nenhum produto está oculto (medido na produção em 21/12).
+
+### Corrigido
+- **Os três leitores agrupam pelo código e pela tabela, em todos os bancos.** Um código nas duas
+  tabelas de um banco passa a ser dois produtos na lista, cada um com a sua unidade e a sua família,
+  e duas linhas em "O que este lugar produz", cada uma com o seu valor. A tabela era pedida por dois
+  sinalizadores desligados por padrão, `with_tabela` (na lista) e `include_tabela` (nos dois
+  leitores de lugar). Lidos todos os chamadores, o que eles protegiam: a lista os ligava nos cinco
+  bancos, e os leitores de lugar, nos três do IBGE. O único caminho com o sinalizador desligado era
+  o do COMEX por UF, sob uma docstring que dizia que a tabela pré-agregada do COMEX não tinha a
+  coluna `tabela`. Tem, desde a v1.47.0, com a constante `ncm`. O sinalizador só deixava as linhas
+  do COMEX sem a tabela, e os dois saem: um formato só para todos os bancos.
+- **"O que este lugar produz" no COMEX passa a trazer `tabela: "ncm"`**, onde trazia `null`, como a
+  lista de produtos do mesmo banco já trazia. Nada muda na tela: o nome só ganha a metade quando se
+  repete e o banco tem rótulo de metade (`window.labelProductRows`, que só o PEVS tem), e a
+  comparação de produtos de `ViewGeography.jsx` aceita a tabela ausente ou igual.
+- **A família de cada ponto da série por produto** (`serializers._product_families`). A série é por
+  código (`sql.product_timeseries`), e a lista, agora, por produto. Um código listado em duas
+  tabelas com famílias diferentes não tem família única: sai do mapa, e cada ponto da série fica com
+  a família que o SQL escolheu para o seu ano, sobre as linhas que a série leu (com a tela restrita
+  a uma tabela, as daquela tabela). Tomar a família de uma das entradas poria a série da outra
+  metade na faixa de quantidade errada, e a quantidade sairia ausente.
+- **O índice de família aplica o filtro de ocultos**, fonte a fonte, com o mesmo predicado do
+  catálogo (`sql.visibility_clause`). Na ponte, o filtro fica numa subconsulta só dela, com o código
+  qualificado (`x.code`): o `tabela` sem prefixo do predicado precisa nomear a tabela da linha da
+  ponte, e ao lado da tabela do Gold da junção seria ambíguo. Na base `'*'` (a seleção sem
+  agrupamento), o filtro usa `g.product_code`. Ocultar a metade em volume de um agrupamento passa a
+  deixá-lo com base em massa.
+- **Afirmações falsas nos comentários:** as docstrings dos três leitores em `sql.py` (agora em
+  inglês), o comentário de `seam.products_by_municipio` ("Só o PEVS tem a coluna"), a docstring e a
+  mensagem do teste dos leitores em `test_serving.py`, os dois comentários de dados de teste em
+  `test_webapi_serializers.py` e as seções 3.1 e 3.6 de `docs/frontend_data_contract.md`.
+
+### Conferências
+- **`tests/test_code_in_both_tables.py`, 6 testes novos**, com o código 3433 nas duas tabelas do
+  PEVS (toneladas na extração, m³ na silvicultura): a lista de produtos, pelo SQL real num sqlite em
+  memória (com a tradução fiel da escolha ordenada de `test_unit_pick_counts_gold_rows.py`); "O que
+  este lugar produz" por UF e por município; a tabela `ncm` nas linhas do COMEX; a família da série
+  de um código nas duas tabelas; e o índice de família com uma metade oculta, com uma linha de
+  ocultos sem tabela e com um banco de tabela única oculto pelo código.
+- **Em `tests/test_serving.py`**, os dois testes que exigiam a tabela só quando pedida passam a
+  exigir o agrupamento pelo produto, com o COMEX incluído (3 e 4 casos), e outros três conferem o
+  SQL novo: a ordem total da escolha de unidade, a tabela pedida nos cinco bancos e as colunas que
+  ainda saem por `any_value`. Em `test_webapi_seam.py` e `test_geo_subregions.py`, os três testes
+  que fixavam `include_tabela` passam a conferir que o `seam` só passa ao leitor os parâmetros que o
+  leitor real aceita: o substituto aceitava qualquer um e esconderia um `TypeError` de produção. Os
+  dados de teste do COMTRADE em `test_unit_pick_counts_gold_rows.py` ganham a coluna `tabela`.
+- **Contraprova:** com os cinco arquivos de `src/` do `main` (4a9652a4), os 22 casos novos ou
+  alterados falham, todos por asserção: o SQL sem a tabela, a lista com uma entrada só para 3433, a
+  linha que soma as duas metades, a tabela nula no COMEX, a família `{massa, volume}` com a metade
+  oculta. Os outros 126 casos da seleção passam. As conferências de parâmetros passam no `main`,
+  onde o `seam` e os leitores concordam; com só o `seam.py` do `main` sobre os leitores deste ramo,
+  as quatro falham, com `{'include_tabela'}`. Os arquivos voltaram byte a byte (sha256).
+- **Suíte inteira:** 3.010 testes passando e 15 pulados, contra 3.000 e 15 no `main` (a árvore
+  do `main` extraída à parte e rodada com o mesmo ambiente). A lista de testes coletados tem 14
+  casos a mais e 4 a menos: os 6 novos, os 7 casos dos dois testes reescritos e o teste de
+  `test_webapi_serializers.py` com nome novo, contra os 3 casos que os reescritos substituem e o
+  nome antigo.
+- **Na produção, só leitura:** a API local respondeu com o `src/` do `main` e com o deste ramo, 17
+  respostas de cada lado: o catálogo; oito leituras por UF (PEVS, PAM, PPM, COMEX em duas UFs e duas
+  convenções, e PEVS e PPM restritos a uma tabela); quatro por município; e a lista de produtos de
+  quatro bancos. O COMTRADE ficou de fora da lista: são 371 MB por lado, e a tabela dele é a
+  constante `hs`. Seis respostas são idênticas. As outras onze são as mesmas dentro do que o `main`
+  difere de si mesmo, e a única mudança é a esperada: `tabela` de `null` para `"ncm"` nas 142
+  linhas do COMEX. O controle foram quatro leituras do `main` refeitas com o cache do BigQuery
+  desligado, com o mesmo SQL. Elas diferem da primeira leitura nos últimos bits das somas (até
+  4,1e-16, relativo) e na ordem de linhas empatadas no valor: as mesmas diferenças que separam o
+  `main` deste ramo.
+- `ruff check` e `ruff format --check` sem achados.
+
+### Notas
+- **Custo**, pela simulação gratuita (`dry run`), com o SQL que o gateway monta:
+  - os três leitores leem o mesmo em todos os bancos, menos o COMEX por UF, que passa a ler a coluna
+    `tabela`: de 15.708.119 para 16.371.259 bytes. Na comparação, as duas leituras foram faturadas
+    no mínimo, 10 MiB;
+  - o índice de família sobe 88.896 bytes, de 94.093.467 para 94.182.363: o log do catálogo, que a
+    view de ocultos lê. O filtro na base `'*'` não acrescenta nada, porque a junção já lia o código
+    e a tabela das duas tabelas do Gold.
+
+  As medições deste PR faturaram 822 MiB: 144 na conferência de que nenhum código se repete e de
+  que nada está oculto, e 678 na comparação na produção (243 do lado do `main`, em duas rodadas,
+  380 deste ramo e 55 do controle).
+- O merge publica o painel e o Job de ingestão e não precisa de build do dbt: nada em `dbt/` muda.
+
+### Fora deste PR (relatados)
+- **O seletor, a cesta e a série por produto continuam por código.** Um código nas duas tabelas
+  apareceria como duas linhas no seletor, que se marcam juntas, e as duas metades dividiriam uma
+  série (com a tela restrita a uma tabela, a série lê só aquela). Hoje nenhum código se repete, e o
+  `doctor` (`shared-code`) reprova no dia em que um se repetir.
+- **A checagem `shared-code` do `doctor`** ainda lista os leitores de produtos por banco entre o que
+  casa pelo par, no item 1 da docstring e na mensagem. O `doctor.py` está com o PR desta rodada que
+  corrige as gravações por código e a detecção de órfãos (os itens 3 e 4 da mesma docstring), e a
+  correção fica com ele, para os dois não entrarem em conflito.
+- **A ordem das linhas empatadas no valor** em "O que este lugar produz" (`order by total_value
+  desc`, sem desempate) muda de uma leitura para outra, no `main` também: o controle acima a viu
+  mudar entre duas leituras do mesmo SQL. Um desempate pelo código e pela tabela a fixaria.
+
+---
+
+## [1.108.68] - 2026-12-21
+
+**A tabela pré-agregada do PPM junta o agrupamento às linhas pelo trio (banco, tabela, código), e a
+do PAM passa a juntar do mesmo jeito.** Desde a v1.46.0 o `serving_ppm_annual` procura o
+agrupamento de cada produto no catálogo pela chave inteira, mas devolvia o resultado às linhas pelo
+código só. Um código do PPM cadastrado numa das duas tabelas, o efetivo dos rebanhos (3939) ou a
+produção de origem animal (74), emprestaria assim o seu agrupamento às linhas da outra. E um código
+cadastrado nas duas, com agrupamentos diferentes, juntaria duas linhas do catálogo a cada linha e
+contaria cada valor duas vezes. Nenhum número muda hoje, porque nenhum código do PPM está nas duas
+tabelas: o defeito esperava o primeiro que estivesse. O `serving_pam_annual` juntava pelo código só
+porque o PAM tem uma tabela (5457), e passa a usar a chave inteira para que todos os bancos juntem
+o catálogo do mesmo jeito. Fecha o primeiro item de "Fora deste PR (relatados)" da v1.108.65.
+
+### Corrigido
+- **`serving_ppm_annual`:** o CTE `ppm_xwalk` passa a sair com a tabela, e a junção final compara
+  código e tabela (`x.code = p.product_code and x.tabela = p.tabela`). O comentário do modelo dizia
+  que a suposição tinha acabado na v1.46.0, o que valia para a primeira junção e não para a segunda.
+- **`serving_pam_annual`:** o `pam_codes` passa a carregar a tabela, e as duas junções com o
+  catálogo a comparam. Nas duas pontas o valor vem da mesma variável, `pam_table_id`: o Silver a
+  grava em cada linha, e a macro `tabela_com_padrao` a usa para completar a entrada do catálogo
+  gravada sem tabela.
+- **Textos que descreviam a junção antiga:**
+  - a docstring e a mensagem da checagem `shared-code` do `doctor`: a junção do PPM sai da lista do
+    que ainda casa pelo par e entra na do que já usa o trio;
+  - os comentários de `assert_catalog_join_cannot_fan_out.sql`, `assert_serving_conserved_gold.sql`
+    e `dim_produto_catalog.sql`;
+  - o cabeçalho dos três modelos do IBGE listava o grão sem a tabela. O do PEVS dizia ainda que a
+    tabela não divide o grão porque o código a determina, o que vale para os dados de hoje e não é
+    regra, e chamava de `tabela` a coluna em prosa que ela substituiu, a `origem`: a troca de nome
+    da v1.46.0 pegou a própria frase que a registrava.
+
+### Testes
+- **Dois testes unitários do dbt novos no `serving_ppm_annual`,** com um código nas duas tabelas:
+  - cadastrado só na de rebanhos: o agrupamento fica nas linhas dos rebanhos, e as da produção de
+    origem animal saem sem agrupamento;
+  - cadastrado nas duas, com agrupamentos diferentes: cada metade fica com o seu, uma linha cada.
+- **`test_shared_code_fails_and_names_the_banco`** deixa de exigir `serving_ppm_annual` na mensagem
+  do `doctor` e passa a exigir que ele não esteja lá.
+- Contraprovas:
+  - com o `serving_ppm_annual.sql` do `main`, os dois testes novos falham. No primeiro, as linhas da
+    produção de origem animal recebem o agrupamento dos rebanhos; no segundo, saem quatro linhas
+    em vez de duas, cada metade com os dois agrupamentos. O teste que já existia passa;
+  - com o `doctor.py` do `main`, o teste da mensagem falha.
+
+### Validação
+- **Nenhum número muda.** As duas versões de cada modelo, a do `main` e a deste ramo, foram
+  compiladas e rodaram na mesma consulta, sobre os mesmos dados de produção, comparadas linha a
+  linha pela chave do grão:
+  - `serving_ppm_annual`: 19.628 linhas dos dois lados, nenhuma chave repetida, nenhuma linha de
+    um lado só; as 26 colunas que não são de ponto flutuante, o agrupamento entre elas, iguais, e
+    as 14 de ponto flutuante iguais bit a bit;
+  - `serving_pam_annual`: 18.158 linhas, com o mesmo resultado em 25 e 16 colunas;
+  - sem os comentários, o SQL compilado das duas versões difere só nas linhas das junções.
+- **Por que nada muda hoje** (medido na produção em 21/12):
+  - no PPM, 8 códigos no efetivo dos rebanhos e 6 na produção de origem animal, nenhum nas duas, e
+    o catálogo tem as mesmas 8 + 6 entradas, todas com agrupamento;
+  - no PEVS, 7 códigos na tabela 289 e 3 na 291, nenhum nas duas;
+  - no PAM, as 14 entradas do catálogo e as 18.158 linhas estão na tabela 5457.
+- Custo: 1,4 GiB nas duas comparações (0,64 no PPM e 0,76 no PAM: as duas versões leem as mesmas
+  colunas, cobradas uma vez por consulta) e 70 MiB nas sete contagens.
+- Os 19 testes unitários do dbt passam, com as dependências lidas da produção (`--defer`), e a
+  suíte Python inteira também: 3.000 testes, 15 pulados (nenhum entra ou sai; um muda). Ruff e
+  SQLFluff sem achados.
+
+### Notas
+- O merge dispara um `dbt build` de produção: o SQL compilado das duas tabelas muda, e com ele a
+  impressão digital do build. Elas devem sair com os mesmos números.
+- O PAM não ganhou teste novo. Com uma tabela só, a junção nova difere da antiga apenas se uma
+  entrada do catálogo trouxer outra tabela, e as duas pontas vêm da mesma variável.
 
 ---
 

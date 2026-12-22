@@ -173,11 +173,29 @@ def test_filter_schema_for_known_banco():
     assert any(d["id"] == "fluxo" for d in schema["dims"])
 
 
-def test_filter_schema_for_unknown_falls_back_to_pevs():
-    # A banco without a dedicated schema (e.g. PAM, PPM) degrades to the PEVS schema.
-    assert reg.filter_schema_for("ibge_pam") == reg.FILTER_SCHEMAS["ibge_pevs"]
-    assert reg.filter_schema_for("ibge_ppm") == reg.FILTER_SCHEMAS["ibge_pevs"]
-    assert reg.filter_schema_for("does_not_exist") == reg.FILTER_SCHEMAS["ibge_pevs"]
+def test_filter_schema_for_resolves_every_banco_and_falls_back_to_pevs():
+    # Until v1.108.71 PAM and PPM had no schema here and fell back to PEVS's, so this test
+    # pinned the fallback with them; every banco has its own now, and only an unknown id
+    # degrades to the PEVS schema.
+    for b in reg.BANCOS:
+        assert reg.filter_schema_for(b.id) is reg.FILTER_SCHEMAS[b.id]
+    assert reg.filter_schema_for("does_not_exist") is reg.FILTER_SCHEMAS["ibge_pevs"]
+
+
+def test_every_banco_has_a_filter_schema():
+    """The backend copy covered three bancos of six (no PAM, PPM or SEFAZ) until v1.108.71;
+    the SPA has a schema for each, and the copy is held to it."""
+    assert set(reg.FILTER_SCHEMAS) == {b.id for b in reg.BANCOS}
+
+
+def test_filter_schema_nums_are_positional_and_unique_per_banco():
+    """``num`` is the dim's position in its banco's list. PEVS carried "02" twice (nivel,
+    tabela) and "03" twice (periodo, geografia), and the other bancos had none; no code
+    reads the field, so nothing noticed."""
+    for banco_id, schema in reg.FILTER_SCHEMAS.items():
+        nums = [dim.get("num") for dim in schema["dims"]]
+        expected = [f"{i:02d}" for i in range(1, len(nums) + 1)]
+        assert nums == expected, f"{banco_id}: {nums}"
 
 
 # ── structural parity contracts ───────────────────────────────────────────────

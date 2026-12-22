@@ -134,29 +134,65 @@ def test_o_varredor_de_escrita_enxerga_os_inserts() -> None:
     assert total >= 2, f"o varredor achou {total} insert(s) — regex quebrado?"
 
 
-def test_o_tombstone_preserva_a_tabela_da_entrada() -> None:
-    """O caso mais traiçoeiro: um delete sem a tag marca a SENTINELA, a entrada real segue
-    ativa, e a remoção reporta sucesso. `remove_produto_catalog` tem de resolver a tag
-    guardada antes de gravar."""
-    fonte = inspect.getsource(
-        __import__("embrapa_dashboard.serving.curation", fromlist=["x"]).remove_produto_catalog
+def test_the_tombstone_lands_on_the_stored_entry_table(monkeypatch) -> None:
+    """The most treacherous case: a delete without the tag marks the SENTINEL, the real entry
+    stays active, and the removal reports success. `remove_produto_catalog` must resolve the
+    stored tag before writing.
+
+    Behavioural on purpose: this test used to look for the NAME `_current_tabela` in the
+    function's source, and since v1.108.70 the resolution lives in `_tabela_alvo`. What pins
+    the rule is the table that reaches the INSERT, and the active-check that asked about it.
+    """
+    from unittest.mock import MagicMock
+
+    from embrapa_dashboard.serving import curation, iap
+    from tests.test_serving import _isolated_settings
+
+    perguntas = []
+    monkeypatch.setattr(curation, "ensure_produto_catalog_log_table", lambda *a, **k: None)
+    monkeypatch.setattr(curation, "_current_tabela", lambda *a, **k: "291")
+
+    def _ativo(bq, table_fqn, codigo, banco, *, tabela):
+        perguntas.append(tabela)
+        return True
+
+    monkeypatch.setattr(curation, "_is_active_entry", _ativo)
+    bq = MagicMock()
+    curation.remove_produto_catalog(
+        "3457",
+        "pevs",
+        {iap.IAP_EMAIL_HEADER: "accounts.google.com:alice@embrapa.br"},
+        settings=_isolated_settings(gcp_project_id="test-project"),
+        client=bq,
+        invalidate_cache=False,
     )
-    assert "_current_tabela" in fonte, "o tombstone não preserva a tabela da entrada"
+    params = {p.name: p.value for p in bq.query.call_args.kwargs["job_config"].query_parameters}
+    assert params["tabela"] == "291", "the tombstone did not keep the entry's table"
+    assert params["active"] is False
+    assert perguntas == ["291"], f"the active check asked about another produto: {perguntas}"
 
 
-def test_o_ciclo_de_vida_grava_a_tabela_que_o_catalogo_resolveu(monkeypatch) -> None:
-    """Comportamental de propósito: a versão anterior deste teste procurava o NOME
-    `tabela_do_produto` no texto do módulo, e a linha de `import` sobrevivia — trocar a
-    chamada por `None` passava verde. O que prende é o parâmetro que chega ao BigQuery.
+def test_the_lifecycle_event_records_the_table_it_is_given(monkeypatch) -> None:
+    """Behavioural on purpose: an earlier version of this test looked for the NAME
+    `tabela_do_produto` in the module's text, and the `import` line survived — replacing the
+    call with `None` passed green. What pins it is the parameter that reaches BigQuery.
 
-    Nível e ciclo de vida não guardam a identidade; o catálogo guarda. Os dois têm de
-    perguntar a ele, senão gravam na sentinela e o evento marca outro produto.
+    Since v1.108.70 the event takes the table from its caller (the orphan detection that
+    found the produto, or the operator who named it) instead of looking it up in the catalog
+    by (banco, code), which with entries in both tables answered with either. The catalog is
+    not asked at all: a lookup here would be the old defect coming back.
     """
     from unittest.mock import MagicMock
 
     from embrapa_dashboard.serving import catalog_lifecycle, curation
+    from tests.test_serving import _isolated_settings
 
-    monkeypatch.setattr(curation, "tabela_do_produto", lambda *a, **k: "291")
+    def _nao_perguntar(*a, **k):
+        raise AssertionError("the lifecycle event looked the table up in the catalog")
+
+    monkeypatch.setattr(curation, "tabela_do_produto", _nao_perguntar)
+    monkeypatch.setattr(curation, "_current_tabela", _nao_perguntar)
+    cfg = _isolated_settings(gcp_project_id="test-project")
     bq = MagicMock()
     catalog_lifecycle._insert_lifecycle_event(
         bq,
@@ -164,14 +200,35 @@ def test_o_ciclo_de_vida_grava_a_tabela_que_o_catalogo_resolveu(monkeypatch) -> 
         element_kind="commodity",
         banco="pevs",
         code="3457",
+        tabela="291",
         status="descontinuado",
         reason=None,
         purge_note=None,
         edited_by="a@x",
         change_id="c1",
+        settings=cfg,
     )
     params = {p.name: p.value for p in bq.query.call_args.kwargs["job_config"].query_parameters}
-    assert params["tabela"] == "291", "o evento não levou a tabela resolvida"
+    assert params["tabela"] == "291", "the event did not carry the produto's table"
+
+    # A single-table banco's default (the panel's form) is stored as NULL, the form its
+    # lifecycle key has always had, so its events stay on the same element.
+    catalog_lifecycle._insert_lifecycle_event(
+        bq,
+        "proj.ds.log",
+        element_kind="commodity",
+        banco="comtrade",
+        code="140110",
+        tabela="hs",
+        status="purged",
+        reason=None,
+        purge_note=None,
+        edited_by="a@x",
+        change_id="c2",
+        settings=cfg,
+    )
+    params = {p.name: p.value for p in bq.query.call_args.kwargs["job_config"].query_parameters}
+    assert params["tabela"] is None
 
 
 # ── a documentação do grão ────────────────────────────────────────────────────
