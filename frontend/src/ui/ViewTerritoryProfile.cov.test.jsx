@@ -988,7 +988,7 @@ describe('ViewTerritoryProfile — a window of one year (v1.108.25)', () => {
 });
 
 // ── Every basket product lands in one place (v1.108.27) ──────────────────────────────────────
-// Portel + Breves, cesta açaí + carvão vegetal da silvicultura (prod, 2026-11-29): "O que 2
+// Portel + Breves, a basket of açaí + carvão vegetal da silvicultura (prod, 2026-11-29): "O que 2
 // municípios selecionados produzem" showed the açaí alone (R$ 193 mi, soma de 1986 a 2025), and
 // the charcoal nowhere. The readers return a row only for what the place records; the card now
 // names the rest of the basket, by the rule the Visão geral follows since v1.108.26.
