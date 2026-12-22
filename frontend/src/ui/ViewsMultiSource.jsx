@@ -57,8 +57,8 @@ function CrossProductPicker({ value, onChange, families }) {
 }
 
 const msNum = window.numBR, msPct = window.pctBR;
-// Número COM unidade, mas só quando o número existe: um valor ausente vira o travessão
-// puro, sem prefixo nem sufixo. Sem isto, `'US$ ' + msNum(null)` daria "US$ —/kg".
+// A number WITH a unit, but only when the number exists: an absent value becomes the bare
+// dash, with no prefix or suffix. Without this, `'US$ ' + msNum(null)` would give "US$ —/kg".
 const msUnit = (v, pre = '', suf = '', d = 1) =>
   (Number.isFinite(v) ? pre + msNum(v, d) + suf : '—');
 // A mass with `d` decimals, except that a mass above zero never reads as zero (the rule of
@@ -585,11 +585,11 @@ function ViewExportCoef({ pick = null, onPick }) {
   const nat = data.national || {};
   // The UFs of the payload's scope, which the server echoes (the selection while it has none).
   const estados = (data.states || []).length ? data.states : (uf ? [uf] : []);
-  // Piso de materialidade sobre a produção (window.materialityFloor, mesma regra do
-  // ranking de produtividade — a calibração é que difere, e o porquê está em
-  // PRODUCAO_FLOOR). "UF mais exportadora" pergunta quanto do que o estado produz sai
-  // do país, e sobre 5 t de produção essa fração não é uma medida: Minas aparecia no
-  // topo da castanha-do-pará com 786,0% e 5 t, à frente do Pará com 52,0% e 208 mil t.
+  // Materiality floor over the production (window.materialityFloor, same rule as the
+  // productivity ranking — the calibration is what differs, and the why is in
+  // PRODUCAO_FLOOR). "UF mais exportadora" asks how much of what the state produces leaves
+  // the country, and over 5 t of production that fraction is not a measure: Minas showed up at the
+  // top of castanha-do-pará with 786,0% and 5 t, ahead of Pará with 52,0% and 208 mil t.
   // The base is the COUNTRY's production over the window (v1.108.41), not the sum of the rows:
   // a UF out of the coefficient has no production in its row, and without it the base would
   // shrink (1,89% in carvão vegetal). The server sends it in every scope (`countryProduction`,
@@ -626,7 +626,7 @@ function ViewExportCoef({ pick = null, onPick }) {
   const { metades, nome } = metadesDaProducao(data.sideTables);
   const fatias = fatiasDaComposicao(metades, 'productionByTable' in nat);
   const composicao = fatias.map((f) => ({ id: f.id, label: f.label, color: f.color }));
-  // As 12 maiores produtoras, para a barra empilhada caber e ainda contar a história.
+  // The 12 largest producers, so the stacked bar fits and still tells the story.
   const composicaoRows = comProducao.slice()
     .sort((a, b) => b.production - a.production)
     .slice(0, 12)
@@ -652,10 +652,10 @@ function ViewExportCoef({ pick = null, onPick }) {
   // `noOperationYears`: a server that has it applies the country's window to every recorte.
   const paisNoRecorte = estados.length > 0 && Array.isArray(data.noOperationYears);
 
-  // O seam recusa com incompatible:true por DOIS motivos distintos, e o pesquisador
-  // precisa saber qual: 'familia' (kg ÷ m³ não é fração) e 'sem-ncm' (o agrupamento não
-  // tem correspondência aduaneira, então não existe numerador). Nota honesta em pt-BR no
-  // lugar de "—%" com gráficos em branco, que não diz se falta dado ou se algo quebrou.
+  // The seam refuses with incompatible:true for TWO distinct reasons, and the researcher
+  // needs to know which: 'familia' (kg ÷ m³ is not a fraction) and 'sem-ncm' (the agrupamento has no
+  // customs correspondence, so there is no numerator). An honest pt-BR note in
+  // place of "—%" with blank charts, which does not say whether data is missing or something broke.
   if (data.incompatible) {
     return (
       <>
@@ -711,9 +711,9 @@ function ViewExportCoef({ pick = null, onPick }) {
                 fora: data.byUf.filter((u) => (u.missing || []).length).length,
                 abaixo: floor.dropped.length,
               })} />}
-        {/* As DUAS metades do denominador. A composição é separável e é o que o
-            pesquisador quer ver; a RAZÃO não é — dividir todas as exportações por só
-            uma das metades é exatamente o defeito que esta versão corrige. */}
+        {/* The TWO halves of the denominator. The composition is separable and is what the
+            researcher wants to see; the RATIO is not — dividing all the exports by only
+            one of the halves is exactly the defect this version fixes. */}
         {/* A production the server refuses (null: a recorte with an incomplete year in the
             window, which is the country's; its UF is named below) is a dash, never "— mil t",
             and the sub says why. */}
@@ -759,9 +759,9 @@ function ViewExportCoef({ pick = null, onPick }) {
       <div className="card">
         <window.SectionHeader overline="Orientação exportadora · por UF" title="Quanto da produção de cada estado vai para fora"
           action={<span className="caption">% exportado · IBGE × MDIC</span>} />
-        {/* As UFs abaixo do piso continuam no grid, sem cor de intensidade: `null` cai
-            no índice -1 do quantil e pinta neutro. Sem isso, os 786% de uma UF com 5 t
-            dominavam a escala e achatavam todas as outras numa faixa só.
+        {/* The UFs below the floor stay in the grid, with no intensity colour: `null` falls
+            on index -1 of the quantile and paints neutral. Without that, the 786% of a UF with 5 t
+            dominated the scale and flattened all the others into a single band.
             A 0% stays, below the floor or with an incomplete production (decided 2026-12-05):
             zero over any base is zero, while the floor exists for a NON-zero ratio over a
             small base. The tile writes 0 on the same neutral fill, and "—" stays for what is
@@ -864,9 +864,9 @@ function ViewMarketShare({ pick = null, onPick }) {
       <div className="kpi-row">
         <window.KpiCardSpark label="Participação atual" value={msPct(last?.share)} sub={`${last?.y ?? '—'} · do mercado mundial`} />
         <window.KpiCardSpark label="Pico histórico" value={msPct(peak?.share)} sub={peak ? `em ${peak.y}` : peakWhy} />
-        {/* `(a || 0) - (b || 0)` fabricava a diferença contra um zero inventado quando
-            uma das pontas não tinha dado — o mesmo defeito da v1.49.0 numa forma que a
-            varredura não cobre (subtração, não razão). diffPresent recusa e vira '—'. */}
+        {/* `(a || 0) - (b || 0)` fabricated the difference against an invented zero when
+            one of the ends had no data — the same defect of v1.49.0 in a form the
+            sweep does not cover (subtraction, not ratio). diffPresent refuses and becomes '—'. */}
         <window.KpiCardSpark label="Variação na janela" value={window.fmtSigned(window.diffPresent(last?.share, first?.share), 1, ' p.p.')} deltaPositive={window.deltaUp(window.diffPresent(last?.share, first?.share))} sub={`${first?.y ?? '—'}–${last?.y ?? '—'}`} />
         {/* The only dollar figures of the screen, so they carry the convention the reference
             names ("exportações em US$ bi nominais"): the dollars each year declared. And through
@@ -959,9 +959,9 @@ function ViewPriceSpread({ pick = null, onPick }) {
       <window.LoadErrorNote error={data.loadError} />
 
       <div className="kpi-row">
-        {/* Os quatro podem chegar null desde que o backend parou de responder 0 a uma
-            razão indefinida (measures.py). Sem a guarda sairia "US$ —/kg" e "×—" — um
-            prefixo e um sufixo afirmando uma unidade sobre um valor que não existe. */}
+        {/* The four can arrive null since the backend stopped answering 0 to an
+            undefined ratio (measures.py). Without the guard it would come out "US$ —/kg" and "×—" — a
+            prefix and a suffix claiming a unit over a value that does not exist. */}
         <window.KpiCardSpark label="Preço FOB atual" value={msUnit(last?.fob, 'US$ ', '/kg', 2)}
           sub={`${last?.y ?? '—'} · no porto${last?.fob != null ? apoio(last.fobPricedShare) : ''}`} />
         <window.KpiCardSpark label="Preço na porteira" value={msUnit(last?.gate, 'US$ ', '/kg', 2)}
@@ -1022,14 +1022,14 @@ function ViewMirror({ pick = null, onPick }) {
   // window.tradeMirror(agrupamento), the call the detailed reference also makes.
   const data = window.crossAnalysis.read('cross_mirror', sel);
   const last = data.series[data.series.length - 1];
-  // meanPresent: um ano sem dado nas DUAS fontes chega com v null e não pode entrar na
-  // média como zero — puxaria a divergência média para baixo com anos que ninguém mediu.
+  // meanPresent: a year with no data in BOTH sources arrives with v null and cannot enter the
+  // mean as zero — it would pull the mean divergence down with years nobody measured.
   const avgDisc = window.meanPresent((data.discrepancy || []).map(d => d.v));
-  // "Maior reporte" era a STRING FIXA "Parceiros", com o sub "tendem a registrar mais
-  // que a origem". A tendência é real — medido em produção 2026-09-08, os parceiros
-  // reportam mais em 18 dos 26 anos —, mas o card a afirmava como se a tivesse medido
-  // NESTA seleção, e os anos recentes logo ao lado a contradiziam: em 2022, 2023 e 2024
-  // os parceiros reportaram MENOS. Agora conta os anos comparáveis do recorte ativo.
+  // "Maior reporte" was the FIXED STRING "Parceiros", with the sub "tendem a registrar mais
+  // que a origem". The tendency is real — measured in production 2026-09-08, the partners
+  // report more in 18 of the 26 years —, but the card asserted it as if it had measured it
+  // IN THIS selection, and the recent years right beside it contradicted it: in 2022, 2023 and 2024
+  // the partners reported LESS. It now counts the comparable years of the active recorte.
   const comparaveis = (data.series || []).filter(d => d.partners != null && d.mdic != null);
   const anosParceirosMaior = comparaveis.filter(d => d.partners > d.mdic).length;
   const maiorReporte = !comparaveis.length

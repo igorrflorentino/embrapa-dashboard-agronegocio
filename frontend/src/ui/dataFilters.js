@@ -1,10 +1,10 @@
 // dataFilters.js — applies the active filter selection to every dataset
 // used by the views, so charts/KPIs ONLY show rows that match.
 //
-// Import explícito (e não só a ordem em main.jsx): este módulo depende dos
-// primitivos de ausência de seriesUtils (addPresent). A ordem em main.jsx já
-// garantia isso em produção, mas os testes importam dataFilters sozinho — a
-// dependência precisa ser real, não convencional.
+// Explicit import (and not only the order in main.jsx): this module depends on the
+// absence primitives of seriesUtils (addPresent). The order in main.jsx already
+// guaranteed that in production, but the tests import dataFilters alone — the
+// dependency has to be real, not conventional.
 import './seriesUtils.js';
 // countGroups: the basket's counts, split by what they count (countUnits.js).
 import './countUnits.js';
@@ -142,18 +142,18 @@ import './productOrigin.js';
   // a sub-UF recorte), so the two cannot slice one basket two ways.
   window.compositionSlices = function compositionSlices(rows) {
     const raw = (rows || [])
-      // Uma FATIA é uma parte de um total. Um produto sem valor medido naquele ano (a
-      // convenção escolhida não alcança o ano) não é uma fatia de tamanho zero — ele
-      // não é fatia nenhuma. Deixá-lo entrar como 0 fazia o Donut listar produtos com
-      // "0%" como se tivessem sido medidos e não tivessem produzido nada.
-      // Nem o produto com valor ZERO medido (v1.108.24): ele não produziu, e zero não é
-      // produção (topPositive, v1.108.22). Açaí × RS entrava como "Açaí 0%" ao lado da
-      // soja. Ele sai das fatias e a tela o nomeia (compositionZeros, abaixo).
+      // A SLICE is a part of a total. A product with no value measured in that year (the
+      // chosen convention does not reach the year) is not a slice of size zero — it
+      // is no slice at all. Letting it in as 0 made the Donut list products with
+      // "0%" as if they had been measured and had produced nothing.
+      // Nor the product with a MEASURED ZERO value (v1.108.24): it did not produce, and zero is not
+      // production (topPositive, v1.108.22). Açaí × RS came in as "Açaí 0%" beside
+      // soja. It leaves the slices and the screen names it (compositionZeros, below).
       .filter(p => Number.isFinite(p.value) && p.value > 0)
       .sort((a, b) => b.value - a.value);
-    // Sem `|| 1`: ele fabricava o denominador. Com total não-positivo não há composição
-    // a mostrar — um donut de zeros rotula "0%" em cada fatia (Donut.jsx desenha o
-    // rótulo), afirmando participação nula onde o que existe é ausência de dado.
+    // No `|| 1`: it fabricated the denominator. With a non-positive total there is no composition
+    // to show — a donut of zeros labels "0%" on every slice (Donut.jsx draws the
+    // label), claiming null participation where what exists is an absence of data.
     const total = window.sumPresent(raw.map(p => p.value));
     const COLORS = [...window.VIZ_SCALE, 'var(--pres-gray-300)', 'var(--pres-gray-400)'];
     if (!total || total <= 0) return [];
@@ -455,8 +455,8 @@ import './productOrigin.js';
     // WHOLE grid (incl. COMEX non-state pseudo-origins) so the national total matches
     // PRODUCT_TS_T exactly (those pseudo-origins are not selectable UFs).
     const sumStates = (rows, y) => {
-      // `v` começa em null e sobe por addPresent: um ano em que NENHUMA UF tem valor
-      // (o deflator/moeda escolhido não alcança aquele ano) termina AUSENTE, não zero.
+      // `v` starts at null and rises through addPresent: a year in which NO UF has a value
+      // (the chosen deflator/currency does not reach that year) ends up ABSENT, not zero.
       // The quantities follow the same rule. A year with no row in the selected UFs is a gap,
       // as in the Comparativo entre territórios; a family no row carries is absent (the server
       // sends it null). Where the banco records every operation, the grid already carries
@@ -552,8 +552,8 @@ import './productOrigin.js';
                  q_count_stock: g.q_count_stock, q_count_flow: g.q_count_flow, rows: g.rows };
       }
       // National path (no state narrowing): per-product series, basket + year aware.
-      // Mesma regra do sumStates: o valor só existe se ALGUM produto da cesta tiver
-      // valor naquele ano; senão fica null e vira lacuna no gráfico.
+      // Same rule as sumStates: the value only exists if SOME product of the basket has a
+      // value in that year; otherwise it stays null and becomes a gap in the chart.
       // The quantities too, family by family: a family no product of the basket has a point
       // of that year is absent (PAM has no volume at all), not a measured zero; `0 + null`
       // made it one.
@@ -935,9 +935,9 @@ import './productOrigin.js';
     const compositionYear = compBasket
       .filter(({ prod }) => !isHerd(prod))
       .reduce((ano, { win }) => win.reduce((a, d) => (a == null || d.y > a ? d.y : a), ano), null);
-    // `tabela` viaja junto: madeira, lenha e carvão existem nas DUAS tabelas do PEVS com o
-    // MESMO nome, e sem ela o Donut mostra duas fatias com rótulo idêntico. Quem rotula é
-    // `labelProductRows`, no consumidor — aqui só não se perde o dado.
+    // `tabela` travels along: madeira, lenha and carvão exist in BOTH PEVS tables under the
+    // SAME name, and without it the Donut shows two slices with an identical label. Whoever labels is
+    // `labelProductRows`, in the consumer — here the data is just not lost.
     // `noRow` travels too, only where the rule wrote the point: compositionLeftOut names that
     // zero apart from the one the source registered.
     const compRow = (prod, value, ponto = null) => ({
@@ -972,25 +972,25 @@ import './productOrigin.js';
     const filteredFlags = flagSet
       ? qualityFlagsAll.filter(f => flagSet.has(f.id))
       : qualityFlagsAll;
-    // As frações NÃO são renormalizadas pelas flags marcadas — elas são do ACERVO, que é
-    // o que a tela promete: a legenda do strip diz "Distribuição no acervo completo do
-    // banco" e o subtítulo do card do Panorama diz "acervo do banco".
+    // The fractions are NOT renormalized by the ticked flags — they belong to the ACERVO, which is
+    // what the screen promises: the strip's legend says "Distribuição no acervo completo do
+    // banco" and the subtitle of the Panorama card says "acervo do banco".
     //
-    // A renormalização (que existiu até aqui) tinha dois problemas, e o segundo é o pior:
+    // The renormalization (which existed until here) had two problems, and the second is the worse:
     //
-    //  1. Ela alcançava só os cartões. A linha temporal e a área empilhada leem `qualityTs`
-    //     cru, do acervo — então com um subconjunto marcado a tela mostrava DOIS
-    //     denominadores ao mesmo tempo: os cartões somando 100% e o gráfico logo abaixo
-    //     somando 34%. Espalhar a renormalização para o `qualityTs` faria os dois baterem,
-    //     mas no denominador errado.
-    //  2. Uma fração renormalizada MUDA quando o leitor clica, sem o dado mudar. Marcar só
-    //     "Valor problemático" — 14 linhas no PEVS — fazia o cartão ler "100%". As chips de
-    //     flag escolhem O QUE OLHAR, não redefinem a população.
+    //  1. It reached only the cards. The timeline and the stacked area read `qualityTs`
+    //     raw, from the acervo — so with a subset ticked the screen showed TWO
+    //     denominators at once: the cards summing 100% and the chart right below
+    //     summing 34%. Spreading the renormalization to `qualityTs` would make the two agree,
+    //     but on the wrong denominator.
+    //  2. A renormalized fraction CHANGES when the reader clicks, without the data changing. Ticking only
+    //     "Valor problemático" — 14 rows in PEVS — made the card read "100%". The flag chips
+    //     choose WHAT TO LOOK AT, they do not redefine the population.
     //
-    // O corte por flag segue existindo: ele decide quais cartões, séries e colunas aparecem.
-    // A composição POR PRODUTO (`ViewQuality.qaByProduct`) continua renormalizando por
-    // linha, e isso é outra coisa — ali a barra empilhada precisa fechar em 100% para ser
-    // legível, o que é uma afirmação sobre o produto, não sobre o acervo.
+    // The cut by flag still exists: it decides which cards, series and columns appear.
+    // The composition PER PRODUCT (`ViewQuality.qaByProduct`) keeps renormalizing per
+    // row, and that is another thing — there the stacked bar needs to close at 100% to be
+    // legible, which is a claim about the product, not about the acervo.
     const qualityFlags = filteredFlags;
 
     // quality time series — pass-through, optionally trim to window
@@ -1117,9 +1117,9 @@ import './productOrigin.js';
       // and every basket product the donut leaves out, by reason (v1.108.25).
       topProductsLeftOut, compositionYear,
       qualityFlags,
-      // A lista SEM o corte por flag — como `ufDataFull`, e pelo mesmo motivo: um total do
-      // acervo ("X de Y linhas", "% do valor examinado") não pode encolher porque o leitor
-      // desmarcou uma chip. Quem quer o recorte usa `qualityFlags`.
+      // The list WITHOUT the cut by flag — like `ufDataFull`, and for the same reason: a total of the
+      // acervo ("X de Y linhas", "% do valor examinado") cannot shrink because the reader
+      // unticked a chip. Whoever wants the recorte uses `qualityFlags`.
       qualityFlagsFull: qualityFlagsAll,
       qualityTs, selectedProducts,
       // The basket's counts by what they count: one group per server total (the herd,
