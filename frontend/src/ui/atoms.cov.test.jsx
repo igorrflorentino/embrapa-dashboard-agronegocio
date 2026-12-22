@@ -514,15 +514,13 @@ describe('ViewComingSoon', () => {
     await import('./ViewComingSoon.jsx');
   });
 
+  // No `plannedScope` (the prototype's planned columns): the window stopped drawing it in
+  // PR #221 and the field left bancos.js in v1.108.79.
   const BANCO = {
     id: 'ibge_pam',
     label: 'IBGE PAM',
     sub: 'Produção agrícola municipal',
     maturity: 'ingestao',
-    plannedScope: [
-      { col: 'reference_year', desc: 'Ano de referência' },
-      { col: 'product', desc: 'Produto agrícola' },
-    ],
   };
 
   it('renders a generic, detail-free "Em breve" message', () => {
@@ -531,14 +529,16 @@ describe('ViewComingSoon', () => {
     expect(container.textContent).toContain('Em breve');
     expect(container.textContent).toContain('ainda não foi implementado');
     // GENERIC: no per-banco schema/coverage detail leaks (so it serves any planned banco).
+    // The bancoMeta stub carries a coverage: a window that read it again would print it.
     expect(container.querySelector('.cs-col-row, .cs-cols, .cs-cov')).toBeNull();
-    expect(container.textContent).not.toContain('reference_year');
+    expect(container.textContent).not.toContain('1986–2024');
+    expect(container.textContent).not.toContain('ano × produto');
     expect(container.textContent).not.toContain('gold_ibge_pam');
   });
 
-  it('renders the same window regardless of the banco (planejado, no plannedScope)', () => {
+  it('renders the same window regardless of the banco (planejado)', () => {
     const { container } = render(
-      h(window.ViewComingSoon, { banco: { ...BANCO, maturity: 'planejado', plannedScope: [] } })
+      h(window.ViewComingSoon, { banco: { ...BANCO, maturity: 'planejado' } })
     );
     expect(container.querySelector('.cs-simple')).toBeTruthy();
     expect(container.textContent).toContain('Em breve');

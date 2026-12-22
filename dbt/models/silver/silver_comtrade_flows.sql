@@ -1,14 +1,12 @@
 {{
     config(
-        materialized='incremental',
-        incremental_strategy='insert_overwrite',
+        materialized='table',
         partition_by={
             'field': 'reference_year',
             'data_type': 'int64',
             'range': {'start': 1960, 'end': 2050, 'interval': 1}
         },
-        cluster_by=['flow', 'cmd_code', 'reporter_code', 'partner_code'],
-        on_schema_change='append_new_columns'
+        cluster_by=['flow', 'cmd_code', 'reporter_code', 'partner_code']
     )
 }}
 
@@ -77,20 +75,14 @@
          new Bronze rows, so the previous generation keeps serving.
       2. deduplicated — row-level dedup on the natural key inside the surviving
          batch (the duplicate-qtyUnitCode collapse below).
-    NOTE: this batch-scoped dedup shipped 2026-06 (audit fix). The model is
-    incremental (below), so after any change to the dedup logic run ONE
-    `dbt build --select silver_comtrade_flows --full-refresh` to purge phantom
-    rows — a plain incremental build only reprocesses years with new Bronze.
-
-    Materialized=incremental (insert_overwrite by reference_year), mirroring
-    silver_ibge_pevs. The all-reporters historical backfill (COMTRADE_REPORTERS=
-    all) makes Bronze tens of GB, so a daily FULL rebuild would scan all of it
-    every run. Instead the build re-scans only the reference_year partitions that
-    received new Bronze ingestions (affected_years, keyed on ingestion_timestamp)
-    and insert_overwrites just those. The latest_batch dedup partitions by
-    (refYear, reporterCode), so pulling the FULL affected year — every reporter —
-    keeps the latest-batch-wins dedup exact. On --full-refresh / first build the
-    is_incremental() branch is skipped and all of Bronze is scanned.
+    A TABLE REBUILT WHOLE ON EVERY BUILD since v1.108.80 — silver_ibge_pevs's header has
+    the measurement. It was incremental (insert_overwrite by reference_year), on the
+    premise that the all-reporters backfill would make Bronze tens of GB; it is 3.17 GiB
+    (30.2M rows, 2026-12-22), and the incremental build read all of it anyway: the year
+    filter was a join, and refYear is the LAST of Bronze's four cluster columns. It billed
+    2.780 GiB per build (2.734 read + 0.046 merge) against 2.716 GiB for the full rebuild.
+    As a table, every build recomputes every year from Bronze, so a change to the dedup
+    logic needs no --full-refresh to purge phantom rows.
 -#}
 
 with bronze as (
@@ -115,46 +107,15 @@ with bronze as (
 
 ),
 
-{% if is_incremental() %}
-affected_years as (
-
-    -- Years with Bronze rows newer than the current Silver max. `>=` (not `>`):
-    -- a row appended at a clock-identical timestamp to the Silver max would be
-    -- `> max` = false and skipped forever; re-scanning the boundary year is safe
-    -- (insert_overwrite replaces the whole partition — idempotent) and bounded
-    -- to the year(s) tied at the max, not the full history.
-    select distinct refYear
-    from bronze
-    where ingestion_timestamp >= (
-        select coalesce(max(ingestion_timestamp), timestamp '1970-01-01') from {{ this }}
-    )
-
-),
-
 latest_batch as (
 
-    -- Pull EVERY Bronze row for the affected years (all reporters), so the
-    -- per-(refYear, reporterCode) latest-batch dedup below sees the full
-    -- partition; insert_overwrite then replaces only those reference_year
-    -- partitions.
-    select b.*
-    from bronze b
-    inner join affected_years ay on b.refYear = ay.refYear
-    qualify ingestion_timestamp
-        = max(ingestion_timestamp) over (partition by refYear, reporterCode)
-
-),
-{% else %}
-latest_batch as (
-
-    -- First build / --full-refresh: scan all of Bronze.
+    -- Keep only the rows of the most recent ingestion batch per (refYear, reporterCode).
     select *
     from bronze
     qualify ingestion_timestamp
         = max(ingestion_timestamp) over (partition by refYear, reporterCode)
 
 ),
-{% endif %}
 
 deduplicated as (
 

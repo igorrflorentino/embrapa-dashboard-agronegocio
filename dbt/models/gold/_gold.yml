@@ -531,7 +531,7 @@ models:
         description: "UF of the NCM (SG_UF_NCM). May be a special non-UF code (EX, ND, ZN, …)."
         tests: [not_null]
       - name: transport_route_code
-        description: "MDIC transport-mode code (CO_VIA), e.g. 01=Marítima, 04=Aérea, 07=Rodoviária. Part of the grain; backs the frontend `via` filter."
+        description: "MDIC transport-mode code (CO_VIA), e.g. 01=Marítima, 04=Aérea, 07=Rodoviária. Part of the grain. The panel's serving tables sum it away, so no perspective filters or groups by it; Looker Studio, reading this table directly, can."
         tests: [not_null]
       - name: via_name
         description: "Portuguese transport-mode label (seed comex_via, joined on CO_VIA)."

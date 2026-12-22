@@ -605,10 +605,6 @@ unit_tests:
   # present in real PEVS data, so the coverage is synthetic by design.
   - name: test_pevs_quantity_family_conversion
     model: silver_ibge_pevs
-    # silver_ibge_pevs is incremental — test the full-refresh (else) branch.
-    overrides:
-      macros:
-        is_incremental: false
     given:
       - input: source('bronze_ibge', 'sidra_raw')
         rows:
@@ -659,9 +655,6 @@ unit_tests:
   # rule, not a rounding.
   - name: test_pam_fruit_count_converted_to_weight_only_where_declared
     model: silver_ibge_pam
-    overrides:
-      macros:
-        is_incremental: false
     given:
       - input: source('bronze_pam', 'sidra_raw')
         rows:
@@ -723,9 +716,6 @@ unit_tests:
   # A produto outside the seed (soja) must come out exactly as before, YIELD included.
   - name: test_pam_count_products_keep_their_real_unit_and_leave_yield_absent
     model: silver_ibge_pam
-    overrides:
-      macros:
-        is_incremental: false
     given:
       - input: source('bronze_pam', 'sidra_raw')
         rows:
@@ -777,9 +767,6 @@ unit_tests:
   # the reform-correct value factor on variable 215.
   - name: test_ppm_family_mil_scale_and_value_conversion
     model: silver_ibge_ppm
-    overrides:
-      macros:
-        is_incremental: false
     given:
       - input: source('bronze_ppm', 'herd_raw')
         rows:
@@ -869,9 +856,6 @@ unit_tests:
   # unit join (family 'desconhecida' instead of 'massa').
   - name: test_comtrade_flows_padded_codes_are_compared_trimmed
     model: silver_comtrade_flows
-    overrides:
-      macros:
-        is_incremental: false
     given:
       - input: source('bronze_comtrade', 'comtrade_flows_raw')
         rows:

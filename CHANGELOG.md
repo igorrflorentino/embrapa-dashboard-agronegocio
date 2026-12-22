@@ -104,6 +104,348 @@ isentavam. Muda só teste; nada chega ao painel (sem tag, pela política de rele
 
 ---
 
+## [1.108.81] - 2026-12-22
+
+**Um workflow novo roda o `embrapa doctor` contra a produção toda segunda-feira, com uma identidade
+só de leitura, e mantém uma issue aberta enquanto alguma checagem falhar.** Até aqui o `doctor` só
+rodava à mão, e a v1.108.74 registrou o custo: o faturamento ficou desligado de 19/12 a 20/12 sem
+que nada visse, e a cópia de segurança do Gold chegou a 33 dias, com limite de 14.
+
+**A identidade foi criada em 22/12, antes do merge, com a aprovação do mantenedor.** O workflow
+autentica como `sa-doctor-ci`, uma conta de serviço só de leitura, com os papéis e os comandos de
+`docs/iam_setup.md`, conferidos depois um a um na política de cada recurso, e a variável
+`GCP_DOCTOR_SERVICE_ACCOUNT` também foi criada. Sem ela, cada execução avisa que pulou e termina
+verde. Nada muda em `src/`, `frontend/src/`, `dbt/`
+ou `deploy/`, então a versão não leva tag.
+
+**O que ele não pega, mesmo ligado:**
+- o que começa e termina entre duas segundas. Semanal, ele não teria visto a queda de faturamento
+  de 19/12 a 20/12, que foi de sábado à noite a domingo à noite;
+- avisos. Uma linha ✓ com ⚠ (uma cópia velha, uma fonte atrasada) não reprova o `doctor`, e por isso
+  não abre a issue; o resumo de cada execução lista essas linhas;
+- o ambiente do Job de ingestão. O runner não tem `.env`, então as checagens de configuração provam
+  os padrões do `config.py`, não o que o `deploy/ingestion/deploy.sh` pôs no Job.
+
+### Adicionado
+- **`.github/workflows/doctor-weekly.yml`:**
+  - roda às segundas, às 12h37 UTC, e sob demanda. Fica depois da ingestão semanal (08h00 UTC; em
+    21/12 ela rodou das 08h01 às 08h05) e fora da hora cheia, que a documentação do GitHub aponta
+    como o pico que atrasa execuções agendadas e pode descartá-las;
+  - um primeiro job lê `GCP_DOCTOR_SERVICE_ACCOUNT`. Vazia, ele avisa com um `::notice::`, sai com
+    0, e o job do `doctor` não começa;
+  - `BQ_LOCATION=us-central1`, onde ficam os datasets. O padrão do `config.py` é `US`, onde uma
+    consulta não os acha, e o `doctor` lê esse `NotFound` como um `skipped:` verde: toda checagem
+    que consulta o BigQuery ficaria calada;
+  - permissões mínimas: nenhuma no nível do workflow, e o job do `doctor` pede só `contents: read`,
+    `id-token: write` (para a federação de identidade) e `issues: write`;
+  - nenhum segredo. Sem chave do BLS, a checagem da inflação estrangeira consulta o endpoint sem
+    chave; sem chave do COMTRADE, a checagem avisa;
+  - instala o extra `webapi`, sem o qual a checagem `curation-integrity` não importa o que precisa e
+    fica vermelha.
+- **A issue, uma só** ("🩺 Weekly doctor: checks failing in production"), atribuída ao dono do
+  repositório:
+  - abre quando o `doctor` não sai com 0: uma linha ✗, um `doctor` que quebrou antes da tabela, ou
+    um passo anterior que falhou, como a autenticação. Uma identidade quebrada não pode silenciar;
+  - enquanto ela está aberta, cada execução que falha reescreve o corpo com as linhas que falharam,
+    inteiras, e acrescenta um comentário;
+  - a primeira execução em que o `doctor` sai com 0 a fecha, com um comentário;
+  - avisos nunca a abrem nem a mantêm aberta.
+- **`scripts/doctor_weekly_report.py`:** decide o veredito e escreve o resumo, o corpo e os
+  comentários. O veredito é o código de saída do `doctor`, nunca a leitura da tabela; a tabela só é
+  lida para citar as linhas que falharam. Usa só a biblioteca padrão e roda com o `python3` do
+  runner, para funcionar mesmo quando a instalação falhou.
+- **`docs/iam_setup.md` § `sa-doctor-ci`,** com os comandos e o motivo de cada papel, aplicados
+  em 22/12:
+  - `roles/bigquery.jobUser` no projeto;
+  - `roles/bigquery.dataViewer` em `gold`, `serving` e `research_inputs`;
+  - `roles/bigquery.metadataViewer` nos 7 datasets `bronze_*`;
+  - `roles/storage.objectViewer` no bucket;
+  - `roles/cloudscheduler.viewer` no projeto, para a checagem de faturamento;
+  - `roles/iam.workloadIdentityUser` para este repositório.
+
+  Fica de fora, de propósito, o `bigquery.jobs.listAll`, e a checagem de gasto (`bq-spend`) diz
+  `skipped:`: a view que ela lê traz o SQL e o autor de cada job, e o log de um repositório público
+  é público.
+- **`docs/operations_runbook.md` § Weekly doctor:** o que cada uma das 34 checagens precisa no
+  runner, o que deve dizer lá, e como ler a primeira execução.
+
+### Corrigido
+- **O `ARCHITECTURE.md` passa a citar os dez workflows.** A árvore de pastas e a seção de CI/CD
+  omitiam `geo-mesh-check.yml`, `ingestion-job-deploy.yml` e `webapi-deploy.yml`, e os dois
+  últimos são os que levam à produção o que entra no `main`. Nada reprovava, porque nada comparava
+  as listas com `.github/workflows/`. A lacuna apareceu ao acrescentar o `doctor-weekly.yml` a elas.
+
+### Testes
+- **37 testes novos:**
+  - `tests/test_doctor_weekly_workflow.py`, 20: o agendamento, o `BQ_LOCATION`, o job que pula sem a
+    identidade, as permissões, o comando, a ausência de segredo, e os scripts dos passos rodados no
+    bash com `gh` e `uv` substituídos: abrir a issue, atualizá-la, fechá-la, não abrir por aviso e
+    abrir quando o `doctor` nem rodou. Os 10 que rodam o bash são pulados no Windows, como os de
+    `tests/test_dbt_prod_vars.py`, e rodam no CI;
+  - `tests/test_doctor_weekly_report.py`, 15: a tabela do comando real, renderizada pelo Typer e
+    lida de volta inteira na largura do workflow e em 80 colunas, o veredito pelo código de saída e
+    o corpo abaixo do limite do GitHub;
+  - `tests/test_architecture_workflows.py`, 2: a árvore de pastas e a seção de CI/CD do
+    `ARCHITECTURE.md` contra `.github/workflows/`, nos dois sentidos. Reprovam o workflow que
+    faltar, o nome cujo arquivo não existir e o nome repetido.
+- **Mutações:** 35, uma regra quebrada por vez numa cópia, 28 no workflow e 7 no script, e cada uma
+  derruba ao menos um teste. Para isso os 10 testes de bash rodaram no Git Bash.
+- **Contraprova do teste do `ARCHITECTURE.md`:** o arquivo de antes da correção reprova os dois
+  testes, com os três nomes que faltavam. Um nome inexistente na árvore, um workflow tirado da seção
+  e um repetido nela derrubam cada um o seu teste.
+- **Suíte Python completa:** 3.080 testes passaram e 25 foram pulados, com 243 avisos, contra 3.053,
+  15 e 243 no `main` (medido no `b770b417`). A diferença são os testes novos: 27 rodam no Windows, e
+  os 10 de bash são pulados aqui.
+
+### Validação
+- **As oito checagens de configuração,** rodadas num diretório sem `.env` e só com `GCP_PROJECT_ID`
+  e `BQ_LOCATION`, como no runner: as oito passam.
+- **Uma consulta ao Gold em *dry run*,** sem custo: em `US` ela falha com "Dataset
+  embrapa-dashboard-commodities:gold was not found in location US", e em `us-central1` é validada.
+  Pelo cliente Python, a falha é um `NotFound`, que o `doctor` traduz em `skipped:`, verde.
+- **O resto não foi visto num runner:** a identidade só passou a existir em 22/12, e o workflow
+  só roda depois do merge. O IBGE é a única fonte já
+  alcançada de um runner, pelo `geo-mesh-check.yml`. O BCB, o BLS, o BCE, o MDIC e o COMTRADE nunca
+  foram consultados de lá, e o endpoint do BLS sem chave tem uma cota diária por IP, que num runner
+  compartilhado pode já ter acabado.
+- **Os atrasos de execução agendada,** medidos no lembrete de reconciliação, marcado para 12h00 UTC:
+  6h18, 5h49 e 22h33, de outubro a dezembro de 2026.
+- **O filtro do workflow,** que lê o título de `env.ISSUE_TITLE` dentro do `--jq`, rodado no `gh`
+  2.92.0 desta máquina e listando também as fechadas: achou a issue #624 pelo título dela e devolveu
+  vazio para o título desta issue, que nunca existiu.
+
+### Notas
+- **Para ligar, depois da aprovação:** rodar os comandos de `docs/iam_setup.md`, esperar uns
+  2 minutos e disparar `gh workflow run doctor-weekly.yml --ref main`.
+- **Depois disso, renomear o repositório toca seis lugares no GCP, não cinco:** a conta nova ganha
+  um vínculo `workloadIdentityUser` pelo nome do repositório, como as outras quatro.
+- **Dois comentários do `doctor.py` ainda dizem que ele só roda à mão** (linhas 101 e 1208).
+  Continuam verdadeiros até a identidade existir, e mudá-los levaria tag, então ficaram.
+
+---
+
+## [1.108.80] - 2026-12-22
+
+**As cinco tabelas do Silver que eram incrementais passam a ser reconstruídas inteiras a cada build,
+porque o incremental lia o Bronze inteiro do mesmo jeito.** `silver_ibge_pevs`, `silver_ibge_pam`,
+`silver_ibge_ppm`, `silver_ibge_silvicultura` e `silver_comtrade_flows` reprocessavam só os anos com
+ingestão nova no Bronze. O filtro de ano, porém, era uma junção com a lista desses anos, não uma
+constante, sobre uma coluna que não é a partição do Bronze (o dia da ingestão) nem a primeira do seu
+agrupamento. O BigQuery não descartava nada: cada build incremental lia o Bronze inteiro e ainda
+pagava um segundo job para mesclar as partições. Nos builds de produção de 21 e 22/12, as cinco
+custaram 8,30 GiB por build, contra 7,64 GiB da reconstrução completa do mesmo dia. Muda o `dbt/`,
+então leva tag.
+
+**Fecha a decisão da v1.33.22, por outro caminho.** A v1.33.22 mediu que o incremental
+reprocessava todos os anos, apontou a fronteira `>=` como a causa e a deixou sem correção, de
+propósito. A fronteira não era o que fazia o build ler o Bronze inteiro: em 22/12 ela
+reprocessou 2 dos 40 anos do PEVS e 2 dos 52 da PAM, e a leitura continuou sendo a tabela
+inteira. A troca também aposenta duas armadilhas:
+- uma edição de *seed* (fatores de moeda, conversões de unidade, as frutas contadas da PAM)
+  precisava de `--full-refresh` para chegar aos anos já construídos, e agora chega no build
+  seguinte;
+- uma mudança na deduplicação do COMTRADE precisava de `--full-refresh` para apagar linhas
+  fantasmas, e agora não precisa.
+
+### Alterado
+- **As cinco tabelas do Silver passam a `materialized='table'`,** com a mesma partição por ano e
+  o mesmo agrupamento. Sai o ramo `is_incremental()`, e fica o caminho que o `--full-refresh` já
+  rodava. Bytes por build, medidos nos builds de produção de 21 e 22/12:
+
+  | Tabela | Incremental (leitura + mescla) | Reconstrução completa |
+  |---|---|---|
+  | `silver_ibge_pam` | 2,877 GiB (2,674 + 0,203) | 2,513 GiB |
+  | `silver_comtrade_flows` | 2,780 GiB (2,734 + 0,046) | 2,716 GiB |
+  | `silver_ibge_pevs` | 1,392 GiB (1,337 + 0,055) | 1,314 GiB |
+  | `silver_ibge_ppm` | 0,950 GiB (0,878 + 0,072) | 0,834 GiB |
+  | `silver_ibge_silvicultura` | 0,296 GiB (0,267 + 0,029) | 0,261 GiB |
+  | **Total** | **8,295 GiB** | **7,638 GiB** |
+
+- **O `--full-refresh` da execução manual do build de produção passa a servir só para uma *seed*
+  cujas colunas mudaram:** recria as tabelas das *seeds*. Todo modelo já é tabela, e o
+  `serving_quality_history` segue protegido por `full_refresh=false`.
+- **A descrição de `transport_route_code` no Gold do COMEX** dizia que a coluna alimentava um
+  filtro `via` do painel, que nunca existiu. Agora diz que as tabelas pré-agregadas do painel a
+  somam e que o Looker Studio, que lê o Gold direto, pode usá-la. Era um seguimento registrado na
+  v1.108.71.
+- **Documentação e mensagens que mandavam rodar `--full-refresh` ou descreviam o incremental:**
+  - o runbook: a edição de *seed*, o aviso de permanência do expurgo e a seção de gasto do
+    BigQuery, com a medição de 22/12 e o que ainda reduziria a leitura;
+  - `ARCHITECTURE.md`, o *skill* `dbt-workflow` e `CONTRIBUTING.md`;
+  - o README da ingestão e o agendador do `reconcile`;
+  - o registro do preenchimento mundial do COMTRADE;
+  - o `docs/cost_safety.md`, que dava um `--full-refresh` acidental em produção como exemplo de
+    conta inesperada: agora ele custa o mesmo que um build comum;
+  - os comentários dos workflows de build e de CI;
+  - a ajuda do `embrapa ingest reconcile` e a mensagem que o `embrapa purge-orphan` imprime depois
+    do plano.
+  - o `CLAUDE.md`, que descrevia o `silver_ibge_pevs` como incremental e mandava rodar
+    `--full-refresh` depois de editar uma *seed* da PAM, num commit separado, aprovado pelo
+    mantenedor em 22/12.
+- **O `ARCHITECTURE.md` dizia que o `silver_comtrade_flows` guarda 4 regimes** (exportação,
+  importação, reexportação e reimportação). O modelo guarda só os dois totais, exportação e
+  importação: a reexportação e a reimportação são partes deles, e nem são ingeridas.
+
+### Testes
+- **`tests/test_dbt_incremental_models.py`, novo, com 2 testes:** só o `serving_quality_history`
+  pode ser incremental, e o `dbt_project.yml` não torna uma pasta inteira incremental por padrão.
+  Um modelo só volta a ser incremental com a medição de que o filtro dele descarta partições.
+  Contraprovas: na árvore do `main`, o primeiro teste falha e lista as cinco tabelas; o segundo
+  passa no `main` e falha quando a pasta `silver` do `dbt_project.yml` vira `incremental`.
+- **Suíte Python completa:** 3.055 testes passaram e 15 foram pulados, contra 3.053 e 15 no `main`.
+
+### Validação
+- **O SQL compilado é o mesmo.** As cinco tabelas, compiladas no ramo, foram comparadas com o que
+  o `main` compila em `--full-refresh`, depois de passar os dois pelo normalizador da impressão
+  digital do build (`normalize_sql`, que descarta comentários e espaços): iguais nas cinco. Cru, o
+  texto só difere em linhas em branco e em comentários: o da normalização da unidade, que no PEVS
+  e na silvicultura passou do ramo incremental para o único caminho que restou, e o do COMTRADE,
+  reescrito. Contraprova: trocar `desc` por `asc` na ordenação da deduplicação do PEVS faz a
+  comparação falhar.
+- **O SQLFluff passa nos sete modelos alterados,** com a configuração do CI (`dbt/.sqlfluff`).
+- **A troca de incremental para tabela funciona no BigQuery.** Em desenvolvimento, a versão do
+  `main` construiu a `silver_ibge_silvicultura` incremental (892.458 linhas, as da produção), e
+  a do ramo a substituiu por uma tabela com a mesma partição, o mesmo agrupamento e o mesmo
+  conteúdo: o MD5 de todas as linhas é igual nos dois lados. Cada build leu 266,1 MiB.
+- **A troca não muda o conteúdo da produção.** O build das 03h27 UTC de 22/12 já rodou as cinco
+  com `--full-refresh`, ou seja, exatamente o SQL que passa a rodar sempre.
+- **Os 5 testes unitários do dbt dessas tabelas passam** em desenvolvimento, sem a sobreposição
+  `is_incremental: false` que cada um carregava. As tabelas de entrada, que o dbt consulta só para
+  saber as colunas, vieram da produção (`--defer`).
+- **Os anos reprocessados em 22/12,** numa consulta de leitura ao Bronze e ao Silver de produção:
+  PEVS 2 de 40 e PAM 2 de 52, com 225.204 e 778.960 linhas do Bronze na fronteira.
+- **O gasto do projeto nos 30 dias até 22/12:** 0,647 TiB, 65% da faixa gratuita. O build de
+  produção respondeu por 433,6 GiB, e a PAM, o PEVS e a PPM no Silver, por 116,0 GiB, cerca de
+  18% do projeto.
+
+### Notas
+- **Por que não um incremental de verdade.** O que reduziria a leitura é ler só as partições da
+  ingestão mais nova, com um filtro constante que a partição por dia descarta, e mesclar pela chave
+  natural. Isso precisa reproduzir a deduplicação completa, manter a constante fora do SQL que a
+  impressão digital do build compara e traria de volta a armadilha das *seeds*. Com o projeto em
+  65% da faixa gratuita, não vale o risco: o gatilho fica no aviso de 80% do `doctor` (`bq-spend`),
+  e o runbook registra o caminho.
+
+---
+
+## [1.108.79] - 2026-12-22
+
+**O SEFAZ NFe deixa de oferecer "Qualidade dos dados", e o registro de bancos perde a lista de
+colunas do protótipo que nenhuma tela desenhava.** Fecha três itens que a v1.108.71 deixou em "Fora
+deste PR (relatados)". Com o SEFAZ escolhido, o menu de perspectivas mostrava "Qualidade dos dados"
+como qualquer perspectiva disponível, para um banco em que nada do que está planejado tem marca de
+qualidade. Agora mostra "Não se aplica", como já mostrava em Rebanho e Produtividade. E o filtro de
+país no COMEX fica decidido: não será construído, e o país parceiro fica com a perspectiva
+Parceiros comerciais. Muda `frontend/` e `src/embrapa_dashboard/`, então leva tag.
+
+### Corrigido
+- **O SEFAZ NFe deixa de declarar a capacidade `quality`** (`bancos.js`, e a cópia de referência
+  em `registries.py`). Com ele escolhido, "Qualidade dos dados" passa a "Não se aplica" no menu de
+  perspectivas, com "disponível em IBGE PEVS · IBGE PAM · IBGE PPM · MDIC COMEX · UN COMTRADE" e a
+  dica "Requer dimensão de qualidade — não disponível em SEFAZ NFe".
+- **A direção veio das evidências: nada do que está planejado para o SEFAZ tem marca de
+  qualidade.** Por isso a declaração saiu, em vez de a prévia ganhar uma dimensão de qualidade com
+  nome provisório, que inventaria uma coluna que nenhum plano nomeia:
+  - o `PLANS/` não tem plano do SEFAZ. A única menção, em `react_migration_contract_map.md`, o põe
+    entre as fontes que faltam às análises ainda sem dado, como o balanço da cadeia;
+  - as 7 dimensões da prévia do filtro (`filtersSchema.js`) não incluem qualidade;
+  - os 8 termos do glossário do SEFAZ não incluem `data_quality_flag`, que está no glossário de
+    cada um dos 5 bancos com dados;
+  - as 6 entradas que o `plannedScope` do SEFAZ listava não incluíam qualidade, e a lista do UN
+    Comtrade tinha uma (`data_quality`);
+  - as 3 métricas declaradas (valor das operações, peso movimentado, ICMS recolhido) também não, nem
+    o grão que o glossário descreve para `gold_nfe_flows` (ano-mês × par UF/município × CFOP × NCM).
+
+  A declaração veio do protótipo adotado no PR #74 (2026-06-10), que já a trazia sem dimensão nem
+  coluna planejada para ela.
+
+### Alterado
+- **A conferência do registro de filtros** (`auditFilterSchemaCoverage`, em `filtersSchema.js`)
+  passa a cobrar do esquema planejado o que a prévia mostra: uma dimensão para cada capacidade
+  filtrável que o banco declara. Até aqui ela pulava o esquema planejado inteiro, e foi assim que a
+  declaração do SEFAZ passou. "Filtrável" continua derivado das dimensões que filtram de verdade em
+  algum banco, então `monthly`, que só habilita perspectivas, nunca é cobrado.
+- **`plannedScope` sai de `bancos.js`.** Eram 27 entradas em 5 bancos, a lista de colunas do
+  protótipo, com nomes que nenhum modelo dbt usa (`peso_kg`, `qtd_est`, `data_quality`). Nenhuma
+  tela a desenha desde o PR #221 (2026-07-05, v1.12.0), que tornou genérica a janela "Em breve".
+  O comentário que dizia que `cobertura` descreve só o banco ainda não construído passa a dizer o
+  que ela é: declarada para todo banco, e substituível por `research_inputs.banco_metadata`.
+- **Filtro de país no COMEX: decidido, não será construído.** O comentário "OPEN DECISION" de
+  `filtersSchema.js` vira a decisão, e `partner` continua em `unfilteredCapabilities`. As razões,
+  conferidas nos modelos dbt e nos leitores do servidor:
+  - das tabelas pré-agregadas do COMEX, só `serving_comex_annual` tem `country_code` no grão, e é
+    dela que vêm também as leituras por UF. `serving_comex_seasonality` (ano × mês × fluxo × NCM ×
+    UF) não tem. Ela sustenta a perspectiva Sazonalidade e tendências e a cobertura (`valueGap`) de
+    Parceiros comerciais, de Fluxos territoriais e do `/api/snapshot`. Honrar o filtro ali poria o
+    país no grão: uma linha por país parceiro onde hoje há uma por fluxo × NCM × UF × mês, em toda
+    leitura e em todo build. Quanto a tabela cresceria não foi medido;
+  - um filtro respeitado por umas perspectivas do COMEX e ignorado por outras contradiria o próprio
+    chip, que a barra de filtros escolhe pelo banco, e não pela perspectiva;
+  - a pergunta do parceiro já tem perspectiva: Parceiros comerciais classifica os países a partir
+    de `serving_comex_annual`.
+
+  A conferência acusa a entrada de obsoleta no dia em que uma dimensão com filtro exigir `partner`.
+
+### Testes
+- **1 teste novo no vitest** (`filtersSchema.cov.test.js`): o esquema planejado cobrado pela
+  prévia, com controle positivo e negativo, e o caso em que nenhum banco filtra pela capacidade.
+  Dois testes mudam de nome sem mudar o que conferem, um em cada arquivo
+  (`filtersSchema.cov.test.js`, `atoms.cov.test.jsx`). Em `atoms.cov.test.jsx`, o teste de que a
+  janela "Em breve" é genérica deixa o `plannedScope` e passa a conferir que ela não imprime a
+  cobertura que o teste entrega a `bancoMeta`.
+- **3 testes novos no pytest** (`tests/test_filter_schema_columns.py`): a mesma regra nos dois
+  registros, o do painel e a cópia de referência do servidor (2 casos), e uma guarda de que o
+  leitor encontra o `provides` de cada banco em `window.BANCOS`.
+- **Contraprovas**, uma mudança por vez, desfeita em seguida:
+  - com `quality` de volta no SEFAZ em `bancos.js`, falham o teste do registro entregue ("does not
+    warn…", em `filtersSchema.test.js`: 1 dos 44 testes dos dois arquivos do registro de filtros)
+    e o caso `[spa]` do pytest (1 de 11);
+  - de volta só em `registries.py`, falha o caso `[backend]` (1 de 11);
+  - com o `filtersSchema.js` do `main`, falha só o teste novo do vitest (1 de 44): é a regra nova
+    que pega a declaração.
+- **Suítes completas:** o vitest passa com 128 arquivos e 3.441 testes (3.440 no `main`), e o
+  ESLint sem aviso. O pytest passa com 3.056 testes e 15 pulados (3.053 e 15 no `main`), e o ruff
+  sem aviso.
+
+### Validação
+- **O menu foi lido** com o `AppShell` de verdade sobre os registros de verdade, num teste
+  descartável fora do commit, com o SEFAZ escolhido:
+  - na v1.108.75, "Qualidade dos dados" aparecia como perspectiva disponível, sem etiqueta e com a
+    dica que descreve a perspectiva;
+  - neste ramo, "Não se aplica", com a linha "disponível em …" e a dica citadas acima;
+  - Rebanho e Produtividade dizem o mesmo nos dois lados ("disponível em IBGE PPM", "disponível em
+    IBGE PAM").
+- **A conferência nova sobre os registros da v1.108.75** acusa uma única coisa: `sefaz_nf: provides
+  'quality' but its planned schema previews no dim for it`. Sobre os deste ramo, nada; a do `main`
+  sobre os do `main`, também nada.
+- **Ninguém lê `plannedScope`:** a busca por `planned.?scope` (sem distinguir maiúsculas) no
+  repositório inteiro, fora `node_modules` e `.git`, só o achou em `bancos.js`,
+  `atoms.cov.test.jsx` e neste arquivo. No pacote construído (`npm run build`), as 5 ocorrências do
+  `main` eram todas chaves de objeto (`plannedScope:[`), nenhuma leitura; neste ramo são 0.
+
+### Notas
+- **Clicada, "Qualidade dos dados" ainda abre a janela "Em breve"**, a mesma de antes. Para um
+  banco sem dados, ela vem antes da checagem de capacidade (`MainScreen.jsx`, linha 257), e é o
+  que já acontecia com Rebanho e Produtividade. O que muda é o menu avisar antes do clique.
+- **A cópia do servidor não muda resposta nenhuma.** O servidor lê o `provides` só para `geo`,
+  `yield`, `flow`, `partner` e `monthly`, nunca para `quality`, e só nos 5 bancos com dados
+  (`_LIVE_SOURCES`, em `seam_base.py`).
+
+### Fora deste PR
+- **Classes CSS mortas:** 9 classes da janela "Em breve" antiga em
+  `frontend/public/assets/dashboard.css` (`.cs-hero`, `.cs-hero-r`, `.cs-meta-row`, `.cs-grid`,
+  `.cs-cols`, `.cs-col-row`, `.cs-col-name`, `.cs-col-desc`, `.cs-cov`), que nenhum arquivo de
+  `frontend/src/` usa.
+- **Comentário desatualizado em `MainScreen.jsx`** (linhas 288–290): diz que a checagem de
+  capacidade roda antes do bloco "Em breve", e o código a roda depois (linha 291, contra 257).
+- **A cópia de referência (`registries.py`) não tem `unfilteredCapabilities`**, e o teste de
+  paridade (`_structure`) não o compara.
+- **Nenhum teste compara o `provides` do painel com o do servidor:** cada registro é conferido só
+  contra os próprios esquemas.
+- Segue em aberto o item da v1.108.71 sobre a descrição de `transport_route_code` no `_gold.yml`.
+
+---
+
 ## [1.108.78] - 2026-12-22
 
 **O editor do nível de industrialização mostra a tabela de cada linha, o cadastro de um produto

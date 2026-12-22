@@ -161,10 +161,9 @@ gcloud run jobs execute embrapa-ingest-all --region <INGEST_JOB_REGION> \
 
 > **Reaches the dashboard via the scheduled dbt build.** `reconcile` refreshes
 > only **Bronze**. Silver/Gold update on the next run of the scheduled
-> `dbt build` (`.github/workflows/dbt-build-prod.yml`). Because the incremental
-> `silver_ibge_pevs` keys its re-scan off `ingestion_timestamp` (not year), a
-> plain build carries an old-year revision all the way to Gold — no
-> `--full-refresh` needed. Locally, `make reconcile` chains both (but re-ingests
+> `dbt build` (`.github/workflows/dbt-build-prod.yml`). Because Silver is
+> rebuilt from the whole Bronze on every build, a plain build carries an
+> old-year revision all the way to Gold — no `--full-refresh` needed. Locally, `make reconcile` chains both (but re-ingests
 > via your **local** `.env` — verify it matches prod first).
 
 ## Alert on failure
