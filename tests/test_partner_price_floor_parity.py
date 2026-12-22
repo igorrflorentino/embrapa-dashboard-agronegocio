@@ -55,8 +55,8 @@ def test_o_piso_absoluto_e_o_mesmo_nas_duas_unidades():
 
 
 def test_o_piso_relativo_e_o_mesmo_dos_dois_lados():
-    # Uma fração não tem unidade, então aqui a igualdade é direta — e é justamente por
-    # ser direta que ela some quando alguém ajusta só um lado.
+    # A fraction has no unit, so here the equality is direct — and it is precisely because it is
+    # direct that it disappears when someone adjusts only one side.
     assert _js_floor()["minShare"] == pytest.approx(serializers._PARTNER_PRICE_FLOOR["min_share"])
 
 

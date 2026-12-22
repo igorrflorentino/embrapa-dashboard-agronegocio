@@ -39,10 +39,10 @@ def test_o_construtor_mede_por_ano_no_grao_mensal_com_os_filtros_das_telas():
     plano = _plano(q)
     assert "from `p.serving.serving_comex_seasonality`" in plano
     assert "group by reference_year" in plano
-    # Contagens da COLUNA da convenção: é o que distingue o ano inteiro do ano parcial.
+    # Counts of the convention's COLUMN: this is what tells the whole year from the partial year.
     assert "countif(val_real_ipca_usd is null) as rows_without_value" in plano
     assert "countif(val_real_ipca_usd is not null) as rows_with_value" in plano
-    # O metro é o US$ declarado, que nunca falta.
+    # The yardstick is the declared US$, which is never missing.
     assert "sum(if(val_real_ipca_usd is null, val_yearfx_usd, null)) as unvalued_usd" in plano
     assert "sum(val_yearfx_usd) as total_usd" in plano
     por_nome = {p.name: p for p in params}

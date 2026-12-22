@@ -35,15 +35,16 @@ PACOTES = [
     REPO / "src" / "embrapa_dashboard" / "serving",
 ]
 
-# ── O que é aceito, e POR QUÊ ──────────────────────────────────────────────────
-# (arquivo relativo ao repo, trecho literal, razão). "Sempre foi assim" não é razão.
+# ── What is accepted, and WHY ──────────────────────────────────────────────────
+# (repo-relative file, literal snippet, reason). "It has always been this way" is not a reason.
 # An entry exempts a finding only when the finding's own match lies inside an occurrence of the
 # trecho in the line's text (`_cobre`); every other finding in that line still fails.
 PERMITIDOS: list[tuple[str, str, str]] = []
 
 
 def _palavra(padrao: str) -> re.Pattern[str]:
-    # `\w` do re é Unicode: "top" não casa em "Topázio", "gold" não casa em "gold_pevs".
+    # `\w` in re is Unicode: "top" does not match in "Topázio", "gold" does not match in
+    # "gold_pevs".
     return re.compile(rf"(?<!\w)(?:{padrao})(?!\w)", re.IGNORECASE)
 
 
@@ -174,7 +175,7 @@ TEXTO = _texto_do_backend()
 
 
 def test_a_extracao_enxerga_o_texto_de_tela() -> None:
-    # Sem esta âncora, uma extração quebrada faria toda varredura passar vazia.
+    # Without this anchor, a broken extraction would make every sweep pass empty.
     assert len(TEXTO) > 100
     assert any(t == "rota da API não encontrada" for _, _, t in TEXTO)
 
@@ -212,23 +213,24 @@ def test_permitidos_tem_razao_e_nao_estao_obsoletos() -> None:
         ("Veja o dashboard com os filtros aplicados", "dashboard"),
         ("da fonte oficial ao recorte que o painel consome", "recorte (tabela)"),
         ("Precisamos taguear os produtos antes de startar a carga", "verbo inventado"),
-        # O rótulo de `convention_value_label` até a v1.104, congelado: um "hoje" sem data
-        # para um dia de PTAX que anda a cada atualização da base (v1.105.0).
+        # The label of `convention_value_label` up to v1.104, frozen: a "hoje" with no date
+        # for a PTAX day that moves with every update of the base (v1.105.0).
         ("Valor real (IPCA · inflação do Brasil, ao câmbio de hoje) — US$", "câmbio de hoje"),
         ("Valor real (IPCA), em reais de hoje", "de hoje (moeda)"),
         ("Valores trazidos a valor presente pela inflação", "valor presente"),
-        # As descrições da "Estrutura de dados" até a v1.108.51, congeladas: o jargão da cópia
-        # bruta e o "grão" do modelo de dados, que neste painel é palavra de produto.
+        # The "Estrutura de dados" descriptions up to v1.108.51, frozen: the jargon of the raw copy
+        # and the "grão" of the data model, which in this panel is a product word.
         (
             "Cópia fiel do IBGE/SIDRA (PAM), append-only, todas as colunas como texto.",
             "append-only",
         ),
         ("Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva", "grão (dados)"),
-        # E o país do UN COMTRADE, que até a v1.108.51 tinha dois nomes na tela.
+        # And the UN COMTRADE country, which until v1.108.51 had two names on screen.
         ("Dimensão de área M49 da ONU → ISO-3 + nome (reporter e parceiro).", "reporter"),
         ("Total mundial do produto (todos reporters)", "reporter"),
-        # A descrição do Comparativo entre produtos até a v1.108.75, congelada, e o produto que a
-        # Curadoria tira das leituras com o nome que o Cadastro de produtos não usa.
+        # The description of Comparativo entre produtos up to v1.108.75, frozen, and the produto
+        # that Curadoria takes out of the reads, under the name that Cadastro de produtos does not
+        # use.
         (
             "Selecione 2 a 4 produtos e compare: séries base 100, variação acumulada, CAGR e "
             "correlação cruzada.",
@@ -257,17 +259,18 @@ def test_reprova(texto: str, termo: str) -> None:
         "Anual, de 1989 ao presente.",
         "Valor real (IPCA · inflação do Brasil, ao câmbio de 14/11/2026) — US$",
         "Valor real (IPCA) — R$ · a preços de outubro de 2026",
-        # "Grão" de produto passa, e o texto que substituiu os dois acima também.
+        # "Grão" of a product passes, and so does the text that replaced the two above.
         "Soja (em grão) e Milho (em grão), de 1974 a 2024",
         "Cada extração só acrescenta linhas, com a data de coleta; um valor que a fonte revisa "
         "entra ao lado do anterior.",
         "Derivada — agregado mensal (ano × mês × NCM × UF × fluxo) da perspectiva",
         "Dimensão de área M49 da ONU → ISO-3 + nome (país declarante e parceiro).",
-        # O nome de coluna é dado: a fronteira de palavra deixa reporter_iso de fora.
+        # The column name is data: the word boundary leaves reporter_iso out.
         "As colunas reporter_iso e partner_iso da base analítica dizem o país de cada lado",
-        # O texto que substituiu os de cima (v1.108.76), e "indisponível" nos sentidos que o
-        # backend ainda escreve: a lista que não carregou, a moeda que o dado não traz e o valor
-        # do ciclo de vida aposentado do cadastro, que o código ainda precisa ler.
+        # The text that replaced the ones above (v1.108.76), and "indisponível" in the senses that
+        # the backend still writes: the list that did not load, the currency the data does not carry
+        # and the value of the retired lifecycle of the registry, which the code still needs to
+        # read.
         "Selecione 2 a 4 produtos e compare: séries base 100, variação acumulada, crescimento "
         "médio ao ano e correlação cruzada.",
         "Lista de editores indisponível no momento. Tente novamente.",

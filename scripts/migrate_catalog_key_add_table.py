@@ -34,8 +34,8 @@ s = get_settings()
 bq = resolve_bq_client(s)
 LOG = sqlbuild.table_ref(s, "bq_research_inputs_dataset", s.bq_produto_catalog_log_table)
 
-# O alvo de cada entrada: a linha mais recente que TEM tag (o `is null` primeiro no order
-# by empurra as sem tag para o fim, então rn=1 é sempre uma linha com valor, se houver).
+# The target of each entry: the most recent row that HAS a tag (the `is null` first in the order
+# by pushes the untagged ones to the end, so rn=1 is always a row with a value, if any).
 ALVOS = f"""
     select codigo_produto, banco, sidra_tabela
     from (

@@ -129,12 +129,11 @@ def test_serialize_snapshot_shapes_and_scales():
     # no q_mass/q_vol columns in this fixture → absent (None), never a measured 0.0
     # (real values are asserted in test_uf_data_emits_per_family_quantities).
     assert uf["q_mass"] is None and uf["q_vol"] is None
-    # _quality emits a pt-BR label so the donut stays Portuguese even for flags the
-    # frontend taxonomy lacks (INCOMPLETE/MISSING_WEIGHT). The healthy row is labeled
-    # "Sem ressalva" (not the English "OK" token), the words the Qualidade KPI uses.
-    # valueShare None porque a fixture não traz a coluna: a mart antiga não tinha, e o
-    # serializer degrada para ausência em vez de inventar 0% — que afirmaria que nenhum
-    # dinheiro passou pelo detector.
+    # _quality emits a pt-BR label so the donut stays Portuguese even for flags the frontend
+    # taxonomy lacks (INCOMPLETE/MISSING_WEIGHT). The healthy row is labeled "Sem ressalva" (not the
+    # English "OK" token), the words the Qualidade KPI uses. valueShare None because the fixture
+    # does not carry the column: the old mart did not have it, and the serializer degrades to
+    # absence instead of inventing 0% — which would assert that no money went through the detector.
     assert out["quality"][0] == {
         "id": "OK",
         "label": "Sem ressalva",
@@ -458,7 +457,7 @@ def test_products_emit_the_sidra_table_only_when_present():
         "value_label": "",
     }
     prods = {p["code"]: p for p in s.serialize_snapshot(snap)["products"]}
-    # Dois códigos, o MESMO nome, tabelas diferentes: é isso que a tela precisa receber.
+    # Two codes, the SAME name, different tables: this is what the screen needs to receive.
     assert prods["3457"]["name"] == prods["3435"]["name"] == "Madeira em tora"
     assert prods["3457"]["tabela"] == "291"
     assert prods["3435"]["tabela"] == "289"
@@ -755,8 +754,8 @@ def test_quality_ts_pivots_to_per_year_shares():
         "inferred_value",
         "area_inconsistent",  # PAM-only (planted < harvested area)
         "isolated_spike",  # IBGE: a one-year value that makes the state's series jump
-        # "não avaliada": o detector não pôde rodar na linha — distinta de "ok", que
-        # passa a significar examinada E aprovada.
+        # "não avaliada": the detector could not run on the row — distinct from "ok", which
+        # now means examined AND approved.
         "unscored",
     }
     assert out[1]["ok"] == 0.5 and out[1]["incomplete"] == 0.3 and out[1]["missing_weight"] == 0.2
@@ -787,8 +786,8 @@ def test_quality_flag_taxonomy_complete_and_ptbr():
     assert s._FLAG_KEY["INFERRED_VALUE"] == "inferred_value"
     assert s._FLAG_LABEL_PT["INFERRED_QUANTITY"] == "Quantidade estimada"
     assert s._FLAG_LABEL_PT["INFERRED_VALUE"] == "Valor estimado"
-    # UNSCORED: a linha que o detector não pôde examinar tem marca PRÓPRIA — sem ela,
-    # "examinada e aprovada" e "nunca examinada" saíam com a mesma palavra.
+    # UNSCORED: the row the detector could not examine has its OWN mark — without it,
+    # "examined and approved" and "never examined" came out with the same word.
     assert s._FLAG_KEY["UNSCORED"] == "unscored"
     assert s._FLAG_LABEL_PT["UNSCORED"] == "Sem base para avaliar"
 
@@ -1043,7 +1042,7 @@ def test_serialize_productivity_handles_zero_area_and_empty():
         "yieldCagr": None,
         "yieldShare": None,
     }
-    # Área colhida zero: o rendimento é INDEFINIDO, não zero (ver o teste dedicado abaixo).
+    # Harvested area zero: the yield is UNDEFINED, not zero (see the dedicated test below).
     zero = s.serialize_productivity(
         {
             "crops": [{"code": "1", "name": "X"}],
@@ -1094,7 +1093,7 @@ def test_serialize_productivity_area_zero_e_rendimento_AUSENTE_nao_zero():
                 "area_planted_ha": area,
                 "area_harvested_ha": area,
             }
-            # CE planta; RS não planta caju e chega com área e produção zeradas.
+            # CE plants; RS does not plant cashew and arrives with area and production zeroed.
             for uf, prod, area in (("CE", 100.0, 50.0), ("RS", 0.0, 0.0))
         ]
     )
@@ -1109,8 +1108,8 @@ def test_serialize_productivity_area_zero_e_rendimento_AUSENTE_nao_zero():
     por_uf = {u["uf"]: u["yieldKgHa"] for u in out["byUF"]}
     assert por_uf["CE"] == pytest.approx(2000.0)  # 100 t × 1000 ÷ 50 ha
     assert por_uf["RS"] is None, "sem área, o rendimento foi AFIRMADO como zero"
-    # A área e a produção seguem 0.0, e isso está certo: o cubo do SIDRA publica "-" para
-    # a combinação sem produção, que é um zero MEDIDO. É a RAZÃO que não existe.
+    # Area and production remain 0.0, and that is right: the SIDRA cube publishes "-" for the
+    # combination with no production, which is a MEASURED zero. It is the RATIO that does not exist.
     rs = next(u for u in out["byUF"] if u["uf"] == "RS")
     assert rs["areaHa"] == 0.0 and rs["prodT"] == 0.0
 
@@ -1141,8 +1140,8 @@ def test_serialize_productivity_cagr_nao_estoura_com_rendimento_ausente():
         }
     )
     assert out["series"][0]["yieldKgHa"] is None
-    # Sem os dois extremos não há taxa a declarar: None, não o 0.0 que o default dava até a
-    # v1.108.24 e que a tela lia como "CAGR +0,0%".
+    # Without both endpoints there is no rate to declare: None, not the 0.0 the default gave until
+    # v1.108.24 and that the screen read as "CAGR +0,0%".
     assert out["national"]["yieldCagr"] is None
 
 
@@ -1334,7 +1333,7 @@ def test_uf_data_never_adds_the_herd_to_the_eggs():
         "value_label": "",
     }
     uf = s.serialize_snapshot(snap)["ufData"][0]
-    assert uf["q_count_stock"] == pytest.approx(31.6)  # mi cabeças
+    assert uf["q_count_stock"] == pytest.approx(31.6)  # mi heads
     assert uf["q_count_flow"] == pytest.approx(3740.0)  # mi ovos
     assert "q_count" not in uf
 
@@ -1922,7 +1921,7 @@ def test_serialize_product_uf_valor_deflacionado_ausente_nao_e_zero():
                 "state_acronym": "AM",
                 "state_name": "Amazonas",
                 "region_abbrev": "N",
-                "total_value": None,  # o euro não alcança 1986-1998
+                "total_value": None,  # the euro does not reach 1986-1998
                 "q_mass": 874.0,
                 "q_vol": None,
                 "q_count_stock": None,
@@ -1932,8 +1931,8 @@ def test_serialize_product_uf_valor_deflacionado_ausente_nao_e_zero():
     )
     (linha,) = s.serialize_product_uf(df)["uf"]
     assert linha["value"] is None, "o valor ausente foi AFIRMADO como zero"
-    assert linha["q_mass"] == pytest.approx(0.874)  # a quantidade existe e é real
-    # A família que o produto não tem chega ausente, não como um zero medido.
+    assert linha["q_mass"] == pytest.approx(0.874)  # the quantity exists and is real
+    # The family that the produto does not have arrives absent, not as a measured zero.
     assert linha["q_count"] is None and linha["q_vol"] is None
 
 
@@ -1984,7 +1983,7 @@ def test_serialize_products_by_uf_valor_deflacionado_ausente_nao_e_zero():
     (prod,) = s.serialize_products_by_uf(df)["products"]
     assert prod["value"] is None, "o valor ausente foi AFIRMADO como zero"
     assert prod["q_mass"] == pytest.approx(168.53)
-    # E o caminho normal segue dividindo por 1e6 (valor em milhões da moeda).
+    # And the normal path still divides by 1e6 (value in millions of the currency).
     df2 = df.assign(total_value=[2_000_000.0])
     assert s.serialize_products_by_uf(df2)["products"][0]["value"] == pytest.approx(2.0)
 
@@ -2001,8 +2000,8 @@ def test_serialize_partner_populated_path_scales_and_truncates():
                 "imp_value": 1_000_000,
                 "total_value": 6_000_000,
                 "total_weight_kg": 2_000_000,
-                # Só 4,5 dos 6 milhões de dólares têm peso por trás: o preço divide
-                # essa parte, e `pricedShare` diz ao leitor que parte é.
+                # Only 4,5 of the 6 million dollars have weight behind them: the price divides
+                # that part, and `pricedShare` tells the reader which part it is.
                 "priced_value": 4_500_000,
                 "price_per_kg": 3.0,
             },
@@ -2027,7 +2026,7 @@ def test_serialize_partner_populated_path_scales_and_truncates():
         "value": 6.0,
         "weight": 2.0,  # 2_000_000 kg ÷1e6 → mil t
         "price": 3.0,  # US$/kg, passthrough
-        "pricedShare": 0.75,  # 4,5 mi de 6 mi — o preço descreve três quartos
+        "pricedShare": 0.75,  # 4,5 mi of 6 mi — the price describes three quarters
     }
 
 
@@ -2043,9 +2042,9 @@ def _parceiro(nome, valor_usd, peso_kg):
     }
 
 
-# ÂNCORA EXTERNA: o topo real de "Preço médio" no COMEX, medido em 2026-09-07, na ordem
-# em que o servidor o devolvia. Um quilo não é um preço — o Lesoto movimentou US$ 11,00
-# em toda a história da série e encabeçava o ranking.
+# EXTERNAL ANCHOR: the real top of "Preço médio" in COMEX, measured on 2026-09-07, in the order
+# in which the server returned it. One kilo is not a price — Lesotho moved US$ 11,00
+# in the whole history of the series and headed the ranking.
 _TOPO_REAL_DO_PRECO = [
     _parceiro("Lesoto", 11, 1),
     _parceiro("Mônaco", 12_512, 1_522),
@@ -2058,13 +2057,13 @@ _TOPO_REAL_DO_PRECO = [
 def test_serialize_partner_preco_tira_do_topo_quem_nao_tem_comercio():
     out = s.serialize_partner(pd.DataFrame(_TOPO_REAL_DO_PRECO), rank_by="price")
     nomes = [p["name"] for p in out["partners"]]
-    # A Estônia é o topo REAL: 3.604 t a US$ 2,20/kg, um mercado pequeno de alto valor —
-    # exatamente a resposta que este ranking existe para achar. Ela SOBREVIVE ao piso;
-    # um corte relativo mais apertado a levaria junto com os artefatos.
+    # Estonia is the REAL top: 3.604 t at US$ 2,20/kg, a small high-value market —
+    # exactly the answer this ranking exists to find. It SURVIVES the floor;
+    # a tighter relative cut would take it out along with the artefacts.
     assert nomes[0] == "Estônia"
     assert "Lesoto" not in nomes and "Mônaco" not in nomes and "Nauru" not in nomes
-    # E nada some em silêncio: quem saiu volta em belowFloor, do maior para o menor,
-    # para a nota da tela poder nomeá-los.
+    # And nothing disappears silently: whoever went out comes back in belowFloor, from largest to
+    # smallest, so that the screen's note can name them.
     assert [p["name"] for p in out["belowFloor"]] == ["Mônaco", "Nauru", "Lesoto"]
 
 
@@ -2177,7 +2176,7 @@ def test_serialize_products_by_uf_carries_the_sidra_table_of_each_row() -> None:
         ]
     )
     out = s.serialize_products_by_uf(df)
-    # Duas linhas com o MESMO nome e códigos/metades diferentes — é isso que a tela precisa.
+    # Two rows with the SAME name and different codes/halves — this is what the screen needs.
     assert [p["name"] for p in out["products"]] == ["Carvão vegetal", "Carvão vegetal"]
     assert [p["tabela"] for p in out["products"]] == ["291", "289"]
     assert [p["code"] for p in out["products"]] == ["3455", "3433"]
@@ -2497,10 +2496,10 @@ def test_serialize_table_page_bq_nullable_na_serializes_to_json_null():
     assert reparsed["rows"][0][2] == "a"
 
 
-# ── Ausência de medida ≠ zero (v1.49.0) ──────────────────────────────────────
+# ── Absence of a measure ≠ zero (v1.49.0) ────────────────────────────────────
 #
-# Medido em produção 2026-09-06: as colunas deflacionadas/convertidas não cobrem toda
-# a janela do banco, e o serializer mapeava NULL → 0.0 nos dois casos.
+# Measured in production 2026-09-06: the deflated/converted columns do not cover the whole
+# window of the banco, and the serializer mapped NULL → 0.0 in both cases.
 #
 #   banco      janela    IPCA   IGP-DI   IGP-M   USD    EUR
 #   PAM/PPM    1974–     1980   1980     1989    1994   1999
@@ -2513,8 +2512,8 @@ def test_measure_preserva_ausencia_enquanto_num_zera():
 
     from embrapa_dashboard.webapi import serializers as ser
 
-    assert ser._num(None) == 0.0 and ser._num(np.nan) == 0.0  # contagem: 0 linhas é 0
-    assert ser._measure(None) is None  # medida: ausente é ausente
+    assert ser._num(None) == 0.0 and ser._num(np.nan) == 0.0  # count: 0 rows is 0
+    assert ser._measure(None) is None  # measure: absent is absent
     assert ser._measure(np.nan) is None
     assert ser._measure(0) == 0.0  # um zero MEDIDO continua zero
     assert ser._measure_scaled(None, 1e6) is None
@@ -2572,7 +2571,7 @@ def test_series_de_valor_emitem_null_no_ano_sem_deflator():
     serie = ser._product_ts(df)["72"]
     assert serie[0]["v"] is None, "1974 não tem valor em IPCA — não pode virar zero"
     assert serie[1]["v"] == 474.5  # R$ mi
-    # A quantidade do MESMO ano existe e continua existindo: a lacuna é só do valor.
+    # The quantity of the SAME year exists and keeps existing: the gap is only in the value.
     assert serie[0]["q"] == 329.0
 
     ov = ser._overview_ts(
@@ -2629,7 +2628,7 @@ def test_value_era_breaks_so_existe_para_o_nominal_em_reais(monkeypatch):
     monkeypatch.setattr(gateway, "fetch_currency_eras", lambda: eras)
 
     assert seam.value_era_breaks("val_yearfx_brl") == [1967, 1970, 1986, 1989, 1990, 1993, 1994]
-    # 1942 NÃO é um corte: nada o precede.
+    # 1942 is NOT a cut: nothing precedes it.
     assert 1942 not in seam.value_era_breaks("val_yearfx_brl")
     for coluna in ("val_real_ipca_brl", "val_real_igpm_brl", "val_yearfx_usd", "val_yearfx_eur"):
         assert seam.value_era_breaks(coluna) == [], coluna
@@ -2696,9 +2695,9 @@ def test_fetch_currency_eras_consulta_o_seed_no_dataset_silver(monkeypatch):
         capturado["params"] = params
         return pd.DataFrame([{"unit_of_measure": "Mil Reais", "year_from": 1994, "year_to": 2099}])
 
-    # Settings HERMÉTICO (_env_file=None): sem isto o teste lê o .env do desenvolvedor —
-    # que existe aqui e não no CI, e foi exatamente essa assimetria que fez a máquina
-    # local e o CI discordarem sobre o mesmo código na primeira tentativa.
+    # HERMETIC settings (_env_file=None): without it the test reads the developer's .env —
+    # which exists here and not in CI, and it was exactly this asymmetry that made the local
+    # machine and CI disagree about the same code on the first attempt.
     from embrapa_dashboard.config import Settings
 
     monkeypatch.setattr(
@@ -2707,15 +2706,15 @@ def test_fetch_currency_eras_consulta_o_seed_no_dataset_silver(monkeypatch):
         lambda: Settings(_env_file=None, gcp_project_id="p", bq_silver_dataset="silver"),
     )
     monkeypatch.setattr(gateway, "run_query", fake_run_query)
-    # `fetch_currency_eras` é memoizada; chamamos a função por baixo do cache para que o
-    # teste exercite o CORPO, não uma entrada guardada de outro teste.
+    # `fetch_currency_eras` is memoized; we call the function underneath the cache so that the
+    # test exercises the BODY, not an entry stored by another test.
     gateway.fetch_currency_eras.uncached()
 
     assert "p.silver.historical_currency_factors" in capturado["sql"]
     assert capturado["params"] == []
 
 
-# ── measures: ausência vs. zero no backend (v1.54.0) ─────────────────────────
+# ── measures: absence vs. zero in the backend (v1.54.0) ──────────────────────
 
 
 def test_measures_recusam_a_razao_indefinida_em_vez_de_responder_zero():
@@ -2724,13 +2723,13 @@ def test_measures_recusam_a_razao_indefinida_em_vez_de_responder_zero():
 
     assert m.ratio_present(10, 4) == 2.5
     assert m.pct_present(1, 4) == 25.0
-    # Denominador zero/ausente/negativo: a razão NÃO EXISTE.
+    # Zero/absent/negative denominator: the ratio DOES NOT EXIST.
     for den in (0, None, -3, float("nan")):
         assert m.ratio_present(10, den) is None, den
         assert m.pct_present(10, den) is None, den
-    # Numerador ausente também.
+    # Absent numerator too.
     assert m.ratio_present(None, 4) is None
-    # Um numerador ZERO com denominador válido é uma razão MEDIDA de zero.
+    # A ZERO numerator with a valid denominator is a MEASURED ratio of zero.
     assert m.ratio_present(0, 4) == 0.0
     assert m.pct_present(0, 4) == 0.0
 
@@ -2752,10 +2751,10 @@ def test_present_e_scale_present_preservam_a_ausencia():
 def test_mean_present_ignora_os_ausentes_em_vez_de_conta_los_como_zero():
     from embrapa_dashboard.webapi import measures as m
 
-    assert m.mean_present([2, None, 4]) == 3.0  # o None não entra no denominador
+    assert m.mean_present([2, None, 4]) == 3.0  # the None does not enter the denominator
     assert m.mean_present([]) is None
     assert m.mean_present([None, None]) is None
-    assert m.mean_present([0, 0]) == 0.0  # zeros MEDIDOS continuam média zero
+    assert m.mean_present([0, 0]) == 0.0  # MEASURED zeros still average zero
 
 
 def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
@@ -2801,12 +2800,12 @@ def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
         2020,
         2020,
     )
-    # O nacional soma as duas pontas e só então divide — aí o coeficiente existe.
+    # The national sums the two ends and only then divides — there the coefficient exists.
     assert linhas["production"] == 100.0
     assert linhas["exportV"] == 141.5
     assert linhas["coefPct"] == pytest.approx(141.5)
-    # A INVARIANTE das duas metades: a composição tem de fechar com o total, senão a
-    # tela mostraria uma barra empilhada que não soma o número ao lado dela.
+    # The INVARIANT of the two halves: the composition must close with the total, otherwise the
+    # screen would show a stacked bar that does not add up to the number beside it.
     assert linhas["productionExtractive"] == 90.0
     assert linhas["productionCrop"] == 10.0
     assert linhas["productionExtractive"] + linhas["productionCrop"] == linhas["production"]
@@ -2815,7 +2814,7 @@ def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
     assert sum(linhas["productionByTable"].values()) == linhas["production"]
     assert linhas["ufs"] == 1
 
-    # E sem produção alguma, o nacional também recusa.
+    # And with no production at all, the national refuses too.
     vazio = seam_cross._export_coef_national(
         [
             {
@@ -2860,5 +2859,5 @@ def test_quality_carrega_a_cobertura_em_VALOR_ao_lado_da_de_linhas():
     assert [r["id"] for r in out] == ["OK", "UNSCORED"]
     assert out[0]["share"] == pytest.approx(0.182) and out[0]["valueShare"] == pytest.approx(0.993)
     assert out[1]["share"] == pytest.approx(0.816) and out[1]["valueShare"] == pytest.approx(0.007)
-    # As duas frações medem coisas diferentes e não podem ser confundidas.
+    # The two fractions measure different things and must not be confused.
     assert out[1]["share"] > out[1]["valueShare"] * 100

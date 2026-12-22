@@ -22,7 +22,7 @@ import yaml
 _RAIZ = pathlib.Path(__file__).resolve().parents[1]
 _DBT = _RAIZ / "dbt" / "models"
 
-# Os modelos de FATO por banco. Um sexto banco entra aqui e nos ids de `config.py`.
+# The FACT models per banco. A sixth banco goes in here and in the ids of `config.py`.
 _GOLD_PRODUTO = [
     "gold_pevs_production",
     "gold_pam_production",
@@ -122,9 +122,9 @@ def test_o_gate_de_visibilidade_casa_o_trio_nos_dois_lados() -> None:
         (_RAIZ / "dbt" / "macros" / "hidden_code_predicate.sql").read_text(encoding="utf-8")
     )
     assert "_vis_tabela" in macro
-    # `_env_file=None`: o CI não tem `.env`, e `get_settings()` levantaria ValidationError —
-    # o teste mediria a ausência do arquivo, não o predicado. Mesmo padrão do
-    # `_isolated_settings` em test_serving.py.
+    # `_env_file=None`: CI has no `.env`, and `get_settings()` would raise ValidationError —
+    # the test would measure the absence of the file, not the predicate. Same pattern as
+    # `_isolated_settings` in test_serving.py.
     cfg = Settings(_env_file=None, gcp_project_id="p")  # type: ignore[call-arg]
     clause = sqlbuild.visibility_clause(cfg, "pevs", "product_code")
     assert "_vis_tabela" in clause
@@ -159,7 +159,7 @@ def test_o_padrao_por_banco_concorda_entre_dbt_e_python() -> None:
         f"bancos com padrão divergem.\n  dbt:    {sorted(do_dbt)}\n  python: {sorted(do_python)}"
     )
 
-    # E nenhum banco MULTI-tabela pode ter padrão: adivinhar a metade seria inventar dado.
+    # And no MULTI-table banco may have a default: guessing the half would be inventing data.
     from embrapa_dashboard.serving.curation import _BANCOS_MULTI_TABELA
 
     com_padrao = do_python

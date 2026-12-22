@@ -2086,7 +2086,7 @@ def test_curation_backup_degrades_to_skipped_on_any_fault(monkeypatch, settings)
     assert r.ok is True and "skipped" in r.detail
 
 
-# ── código compartilhado entre as tabelas de um banco multi-tabela ────────────
+# ── code shared between the tables of a multi-table banco ─────────────────────
 class _Cod:
     def __init__(self, product_code: str, n: int = 2) -> None:
         self.product_code = product_code
@@ -2153,8 +2153,8 @@ def test_the_discriminator_column_is_one_the_gold_models_actually_produce() -> N
     for _banco, tabela in doctor._BANCOS_MULTI_TABELA:
         modelo = _RAIZ / "dbt" / "models" / "gold" / f"{tabela}.sql"
         fonte = modelo.read_text(encoding="utf-8")
-        # comentários fora: a coluna `origem` sobrevive na PROSA de vários modelos, contando
-        # o que mudou, e um grep cru passaria verde por causa dela.
+        # comments out: the `origem` column survives in the PROSE of several models, telling
+        # what changed, and a raw grep would pass green because of it.
         codigo = comentario_de_linha.sub("", fonte)
         assert doctor._COLUNA_DISCRIMINADORA in codigo, (
             f"{tabela}.sql não produz a coluna {doctor._COLUNA_DISCRIMINADORA!r} que o "
@@ -2223,9 +2223,9 @@ def test_the_multi_table_registry_matches_the_curation_validator() -> None:
     """
     from embrapa_dashboard.serving import curation
 
-    # A âncora é `_tabelas_validas_por_banco` — o vocabulário de tabelas por banco, mantido
-    # por outro motivo (validar a tag). Ela saiu de dentro de `_validate_tabela` em
-    # v1.40.1 e este teste acusou a mudança, que é o que se espera dele.
+    # The anchor is `_tabelas_validas_por_banco` — the vocabulary of tables per banco, kept
+    # for another reason (validating the tag). It left `_validate_tabela` in
+    # v1.40.1 and this test flagged the change, which is what is expected of it.
     fonte = inspect.getsource(curation._tabelas_validas_por_banco)
     do_validador = {b for b in ("ppm", "pevs", "pam", "comex", "comtrade") if f'"{b}":' in fonte}
     do_doctor = {b.removeprefix("ibge_") for b, _t in doctor._BANCOS_MULTI_TABELA}
@@ -2235,7 +2235,7 @@ def test_the_multi_table_registry_matches_the_curation_validator() -> None:
     )
 
 
-# ── a política de degradação, depois da v1.46.4 ───────────────────────────────
+# ── the degradation policy, after v1.46.4 ─────────────────────────────────────
 @pytest.mark.parametrize(
     "exc",
     [
@@ -2300,7 +2300,7 @@ def test_no_check_returns_a_literal_green_from_a_broad_except() -> None:
     arvore = ast.parse(fonte)
 
     def _e_amplo(h: ast.ExceptHandler) -> bool:
-        # `except:` nu ou `except Exception`/`BaseException` — largo demais para julgar.
+        # bare `except:` or `except Exception`/`BaseException` — too broad to judge.
         if h.type is None:
             return True
         nomes = (
@@ -2495,11 +2495,11 @@ def test_quality_drift_is_registered() -> None:
     assert ("quality-drift", doctor._check_quality_drift) in doctor.CHECKS
 
 
-# ── Uma nova tentativa para o que passa sozinho (v1.95.2) ──────────────────────────
-# Medido em 2026-09-25: o teste de alcance do BCB estourou os 10 s em 2 de 4 rodadas
-# locais, enquanto a ingestão (que tenta de novo por até 120 s por série) nunca falhou por
-# isso. Um `doctor` que reprova por um segundo ruim da fonte ensina a ler "1 check(s)
-# failed" como ruído. `_probe` tenta de novo UMA vez, e só o que pode passar sozinho.
+# ── A retry for what passes by itself (v1.95.2) ────────────────────────────────────
+# Measured on 2026-09-25: the BCB reach test blew past 10 s in 2 of 4 local
+# runs, while the ingestion (which retries for up to 120 s per series) never failed because of
+# it. A `doctor` that fails over one bad second of the source teaches people to read "1 check(s)
+# failed" as noise. `_probe` retries ONCE, and only what can pass by itself.
 
 
 def _ok() -> MagicMock:
