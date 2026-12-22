@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.82] - 2026-12-22
+
+**O `CLAUDE.md` passa a chamar de "oculto" o produto que a Curadoria tira das leituras, registra a
+troca de CAGR por "crescimento médio ao ano" e conta seis lugares num renome do repositório.** São
+as duas edições que a v1.108.76 deixou para depois do merge, aprovadas pelo mantenedor em 22/12, e
+a contagem que a conta do doctor semanal, criada no mesmo dia, mudou. Só o `CLAUDE.md` muda, então
+a versão não leva tag.
+
+### Alterado
+- **A trava de visibilidade (item F7)** dizia que o pesquisador "marcou como indisponível" o
+  produto. Passa a dizer que a Curadoria o ocultou: *Oculto* na coluna Exibição do Cadastro de
+  produtos, pela ação *Ocultar*. O valor aposentado de `ciclo_de_vida` "Fazer Ingestão mas deixar
+  indisponível" segue lido como oculto.
+- **As decisões de vocabulário** ganham as duas da v1.108.76: *CAGR* vira "crescimento médio ao
+  ano", e o produto que a Curadoria tirou das leituras é "oculto", nunca "indisponível", que diz
+  que a fonte não tem o dado.
+- **Renomear o repositório toca seis lugares no GCP, não cinco.** A `sa-doctor-ci`, criada em
+  22/12 para o doctor semanal, tem o mesmo vínculo do WIF das outras quatro contas de CI. Medido no
+  mesmo dia, só com leituras: uma busca do Cloud Asset em todas as políticas do projeto achou
+  principais do WIF exatamente nas cinco contas, e a condição do provedor fixa o nome do
+  repositório.
+
+### Validação
+- Os 11 arquivos de teste que leem o `CLAUDE.md` passam, com as conferências de versão e de
+  referências a arquivos: 342, e 1 pulado (precisa do make do Linux).
+
+---
+
 ## [1.108.81] - 2026-12-22
 
 **Um workflow novo roda o `embrapa doctor` contra a produção toda segunda-feira, com uma identidade
