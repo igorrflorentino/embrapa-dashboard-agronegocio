@@ -34,7 +34,7 @@ _DBT = [
     "dbt/models/core/dim_produto_visibility.sql",
     "dbt/models/core/dim_code_industrialization_scd2.sql",
 ]
-# As chaves ANTIGAS, que ignoravam a tabela. Nenhuma pode sobreviver fora do sql.py.
+# The OLD keys, which ignored the table. None may survive outside sql.py.
 _ANTIGAS = (
     r"partition by codigo_produto, banco\b(?!,)",
     r"partition by source, code\b(?!,)",
@@ -54,10 +54,10 @@ def test_call_sites_python_derivam_da_constante(arquivo: str) -> None:
     """Cada `partition by` sobre um log de curadoria tem de vir de `sql.CHAVE_*`."""
     texto = (_RAIZ / arquivo).read_text(encoding="utf-8")
     partitions = re.findall(r"partition by ([^\n]*)", texto)
-    # Só os logs de PRODUTO. O log de agrupamentos particiona por `group_id`: um grupo não
-    # é um produto e não tem tabela SIDRA — exigir a chave lá seria exigir uma coluna que
-    # não existe. Excluir por nome (e não por arquivo) mantém a varredura honesta se um
-    # log novo aparecer no mesmo módulo.
+    # Only the PRODUTO logs. The agrupamentos log partitions by `group_id`: a group is not
+    # a product and has no SIDRA table — demanding the key there would demand a column that
+    # does not exist. Excluding by name (not by file) keeps the sweep honest if a
+    # new log shows up in the same module.
     dos_logs = [
         p for p in partitions if ("edited_at" in p or "change_id" in p) and "group_id" not in p
     ]
@@ -90,12 +90,13 @@ def test_python_e_dbt_concordam_na_sentinela() -> None:
     assert f"'{sqlbuild.SEM_TABELA}'" in macro, "macro do dbt usa outra sentinela"
 
 
-# ── o lado da ESCRITA ─────────────────────────────────────────────────────────
-# A varredura acima cobre só os `partition by` — as LEITURAS. Trocar a chave e varrer
-# apenas um dos lados foi o defeito real: cinco caminhos de escrita ficaram gravando sem a
-# tabela, e cada um deles cairia na sentinela — o delete não deletaria, a classificação
-# abriria uma linhagem SCD2 paralela, o evento de ciclo de vida marcaria outro produto.
-# Nenhum daria erro. Estes testes varrem o outro lado.
+# ── the WRITE side ────────────────────────────────────────────────────────────
+# The sweep above covers only the `partition by` — the READS. Swapping the key and sweeping
+# only one of the sides was the real defect: five write paths kept writing without the
+# table, and each of them would fall into the sentinel — the delete would not delete, the
+# classification would open a parallel SCD2 lineage, the lifecycle event would mark another
+# product.
+# None would raise an error. These tests sweep the other side.
 _ESCRITORES = [
     "src/embrapa_dashboard/serving/curation.py",
     "src/embrapa_dashboard/serving/attribute_engineering.py",
@@ -231,7 +232,7 @@ def test_the_lifecycle_event_records_the_table_it_is_given(monkeypatch) -> None:
     assert params["tabela"] is None
 
 
-# ── a documentação do grão ────────────────────────────────────────────────────
+# ── the documentation of the grain ────────────────────────────────────────────
 _DOCS_DE_GRAO = [
     "dbt/models/core/dim_produto_catalog.sql",
     "dbt/models/core/dim_produto_visibility.sql",
@@ -250,9 +251,9 @@ def test_nenhum_doc_descreve_a_chave_sem_a_tabela(arquivo: str) -> None:
     mecanicamente; é pouco, e é exatamente o que apodreceu."""
     texto = (_RAIZ / arquivo).read_text(encoding="utf-8")
     for padrao in (
-        # Sem lookahead: a forma CORRETA é `(codigo_produto, banco, tabela)`, que não
-        # contém `(codigo_produto, banco)` — o parêntese de fechar é o que separa as duas.
-        # A versão anterior punha um `(?!,)` DEPOIS do parêntese e não pegava a injeção.
+        # No lookahead: the CORRECT form is `(codigo_produto, banco, tabela)`, which does not
+        # contain `(codigo_produto, banco)` — the closing parenthesis is what separates the two.
+        # The previous version put a `(?!,)` AFTER the parenthesis and did not catch the injection.
         r"per \(codigo_produto, banco\)",
         r"per \(source, code\)",
         r"key `\(codigo_produto, banco\)`",
@@ -261,10 +262,10 @@ def test_nenhum_doc_descreve_a_chave_sem_a_tabela(arquivo: str) -> None:
         assert not re.search(padrao, texto), f"{arquivo}: descreve a chave sem a tabela — {padrao}"
 
 
-# ── idempotência: o change_id só é replay do MESMO produto ────────────────────
-# Um `change_id` reusado entre as DUAS metades de um código compartilhado passaria por
-# replay e a segunda edição sumiria — sem erro, sem log, sem nada. As guardas comparam a
-# chave INTEIRA, e as chaves do frontend a compõem inteira.
+# ── idempotency: the change_id is only a replay of the SAME produto ───────────
+# A `change_id` reused between the TWO halves of a shared code would pass as a
+# replay and the second edit would vanish — no error, no log, nothing. The guards compare the
+# WHOLE key, and the frontend keys compose it whole.
 _GUARDAS = [
     "src/embrapa_dashboard/serving/curation.py",
     "src/embrapa_dashboard/serving/attribute_engineering.py",
@@ -275,9 +276,9 @@ _GUARDAS = [
 def test_as_guardas_de_idempotencia_comparam_a_chave_inteira(arquivo: str) -> None:
     texto = (_RAIZ / arquivo).read_text(encoding="utf-8")
     tuplas = re.findall(r"ensure_no_change_id_conflict\(.*?\n\s*\(([^)]*)\)", texto, re.S)
-    # Só as que identificam um PRODUTO. Fica de fora, corretamente, a do eixo
-    # (aduana × fluxo): ela não fala de produto e não tem tabela SIDRA. O escopo é por
-    # CONTEÚDO da tupla, não por arquivo, para que um guarda novo entre sozinho.
+    # Only those that identify a PRODUTO. Correctly left out is the one of the axis
+    # (customs × flow): it does not speak of a product and has no SIDRA table. The scope is by
+    # the tuple's CONTENT, not by file, so that a new guard enters on its own.
     de_produto = [t for t in tuplas if "codigo_produto" in t or '"code"' in t]
     assert de_produto, f"{arquivo}: o varredor não achou guarda de produto"
     for t in de_produto:
@@ -301,7 +302,7 @@ def test_o_delete_envia_a_tabela_da_entrada() -> None:
     assert "tabela" in linha, "o delete não envia a tabela"
 
 
-# ── a regra da tag vale para TODO banco multi-tabela ──────────────────────────
+# ── the tag rule holds for EVERY multi-table banco ────────────────────────────
 def test_a_regra_da_tag_nao_nomeia_um_banco() -> None:
     """`if banco == "ppm":` fechava as DUAS metades da regra no ppm, e o pevs escapava:
     entrada nova sem tag era aceita (uma sonda HTTP registrou `9999999` na sentinela para
@@ -375,10 +376,10 @@ def test_update_sem_a_tag_e_legitimo_porque_o_chamador_preserva(
     extraída na v1.45.0 — a preservação continuava lá, só tinha mudado de casa."""
     from embrapa_dashboard.serving import curation
 
-    # A permissão: sem tag, num update, o validador não recusa.
+    # The permission: with no tag, on an update, the validator does not refuse.
     curation._validate_tabela(banco, None, _cfg_falsa(), require_for_ppm=False)
 
-    # E a contrapartida que a torna segura: a tag guardada é recuperada quando omitida.
+    # And the counterpart that makes it safe: the stored tag is recovered when omitted.
     guardada = "3939" if banco == "ppm" else "291"
     monkeypatch.setattr(curation, "_current_tabela", lambda *a, **k: guardada)
     monkeypatch.setattr(curation, "_current_descricao", lambda *a, **k: None)
@@ -388,17 +389,17 @@ def test_update_sem_a_tag_e_legitimo_porque_o_chamador_preserva(
         "t",
         "4403",
         banco,
-        is_active=True,  # UPDATE de uma entrada existente
-        tabela=None,  # que NÃO reenvia a tag
+        is_active=True,  # UPDATE of an existing entry
+        tabela=None,  # that does NOT resend the tag
         descricao_produto=None,
         ingestao=None,
         visibilidade=None,
     )
     assert tag == guardada, "o update deixou de preservar a tag guardada"
 
-    # E numa entrada NOVA não há o que preservar — a tag continua ausente, e é o portão
-    # (require_for_ppm=True) que recusa. Sem esta metade, "preservou" e "inventou" ficam
-    # indistinguíveis.
+    # And on a NEW entry there is nothing to preserve — the tag stays absent, and it is the gate
+    # (require_for_ppm=True) that refuses. Without this half, "preserved" and "invented" are
+    # indistinguishable.
     tag_nova, _d, _i, _v = curation._preserve_omitted_fields(
         object(),
         "t",

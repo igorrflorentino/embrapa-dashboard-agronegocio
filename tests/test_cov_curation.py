@@ -513,9 +513,9 @@ def test_remove_produto_catalog_dedupes_on_seen_change_id(monkeypatch):
 def test_remove_produto_catalog_change_id_conflict_active_flip(monkeypatch):
     """A record's change_id (its stored row is active=True) reused for a REMOVE → 409, not a
     silent replay that echoes the active row as if it were a tombstone."""
-    # Desde v1.39.2 o tombstone resolve a tabela SIDRA da entrada (ela faz parte da
-    # chave que decide se um change_id repetido é replay do MESMO produto). Este teste
-    # exercita o conflito, não a resolução — então ela é dublada.
+    # Since v1.39.2 the tombstone resolves the entry's SIDRA table (it is part of the
+    # key that decides whether a repeated change_id is a replay of the SAME product). This test
+    # exercises the conflict, not the resolution — so the resolution is stubbed.
     monkeypatch.setattr("embrapa_dashboard.serving.curation._current_tabela", lambda *a, **k: "289")
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import curation
@@ -999,7 +999,7 @@ def test_record_produto_catalog_rejects_an_unregistered_agrupamento(monkeypatch)
             "3455",
             "pevs",
             _HEADERS,
-            agrupamento="Carvão vegetal",  # id `carvao_vegetal` — não registrado
+            agrupamento="Carvão vegetal",  # id `carvao_vegetal` — not registered
             settings=_settings(),
             client=mock.Mock(),
             invalidate_cache=False,
@@ -1021,8 +1021,8 @@ def test_record_produto_catalog_accepts_a_registered_agrupamento(monkeypatch):
         "pevs",
         _HEADERS,
         agrupamento="Madeira",
-        # Entrada NOVA em banco multi-tabela exige a tag desde v1.40.1 — sem ela a entrada
-        # não pertence a metade nenhuma. Estes testes exercitam o registro de agrupamentos.
+        # A NEW entry in a multi-table banco requires the tag since v1.40.1 — without it the entry
+        # belongs to neither half. These tests exercise the agrupamentos registry.
         tabela="291",
         settings=_settings(),
         client=client,
@@ -1056,7 +1056,7 @@ def test_an_absent_group_registry_does_not_block_the_first_product(monkeypatch):
     client.query.assert_called()
 
 
-# ── tabela_do_produto: o catálogo é a fonte de verdade da identidade ──────────
+# ── tabela_do_produto: the catalog is the source of truth for identity ────────
 def test_tabela_do_produto_aceita_token_de_banco_e_de_fonte(monkeypatch):
     """Os registros por-código falam `ibge_pevs` (fonte); o catálogo fala `pevs` (banco).
     Sem a normalização a busca não acha nada, devolve None e a escrita cai na sentinela —

@@ -39,7 +39,7 @@ def _js_floor() -> dict[str, float]:
 
 
 def test_o_piso_absoluto_e_o_mesmo_dos_dois_lados():
-    # Os dois em kg: o JS enuncia `belowFloor[].weightKg`, que é a unidade do servidor.
+    # Both in kg: the JS states `belowFloor[].weightKg`, which is the server's unit.
     assert _js_floor()["minAbs"] == pytest.approx(seam_cross._FOB_PRICE_FLOOR["min_abs"])
 
 

@@ -42,12 +42,12 @@ _GATEWAY_PY = _RAIZ / "src" / "embrapa_dashboard" / "serving" / "gateway.py"
 _ROUTES_PY = _WEBAPI / "routes.py"
 _SEAMS = sorted(_WEBAPI.glob("seam*.py"))
 
-# Os deflatores estrangeiros (CPI-U, HICP — v1.82.0) também são moeda: até a v1.108.44 a
-# varredura não os conhecia, e uma coluna corrigida por eles passava escrita sem motivo.
+# The foreign deflators (CPI-U, HICP — v1.82.0) are currency too: until v1.108.44 the
+# sweep did not know them, and a column corrected by them passed written with no reason.
 _MONETARIA = re.compile(r"\bval_(?:yearfx|real_(?:ipca|igpm|igpdi|cpi|hicp))_(?:brl|usd|eur)\b")
 _COBERTURA = frozenset({"total_usd", "unvalued_usd"})
 
-# Leitores cujo SQL soma uma coluna monetária FIXA de propósito. Cada um diz por quê.
+# Readers whose SQL sums a FIXED monetary column on purpose. Each one says why.
 _SQL_NOMINAL_POR_DESENHO = {
     "flow_market_values": (
         "Engenharia de atributos · tipo de mercado (congelada): o editor mostra o peso de "
@@ -58,7 +58,7 @@ _SQL_NOMINAL_POR_DESENHO = {
     ),
 }
 
-# Chamadas do seam com coluna MONETÁRIA literal. (arquivo, função que chama, leitor) → motivo.
+# Seam calls with a literal MONETARY column. (file, calling function, reader) → reason.
 _LITERAL_POR_DESENHO = {
     ("seam_cross.py", "_gate_value_qty_by_year", "fetch_product_timeseries"): (
         "Preço na porteira contra o FOB do MESMO ano: a comparação é dentro do ano, onde a "
@@ -87,7 +87,7 @@ _LITERAL_POR_DESENHO = {
     ),
 }
 
-# Chamadas SEM coluna, de propósito: o leitor devolve valor, mas quem chama não o lê.
+# Calls with NO column, on purpose: the reader returns value, but the caller does not read it.
 _SEM_COLUNA_POR_DESENHO = {
     ("seam_cross.py", "_exportacao_por_uf", "fetch_comex_by_uf"): (
         "Só lê `total_weight_kg`: o coeficiente de exportação é peso ÷ massa, sem moeda."
@@ -118,8 +118,8 @@ def sql_por_funcao(fonte: str) -> dict[str, str]:
         if not isinstance(f, ast.FunctionDef):
             continue
         docstring = ast.get_docstring(f, clean=False)
-        # Os pedaços literais de uma f-string também são nós Constant: contados à parte,
-        # o mesmo SQL entraria duas vezes.
+        # The literal pieces of an f-string are Constant nodes too: counted separately,
+        # the same SQL would enter twice.
         dentro_de_fstring = {
             id(v) for no in ast.walk(f) if isinstance(no, ast.JoinedStr) for v in no.values
         }
@@ -307,7 +307,7 @@ def chamadas_sem_coluna(
                     achadas.append(f"{arquivo}:{f.name} → {modulo}.{no.func.attr} sem value_column")
             elif (
                 isinstance(coluna, ast.Constant)
-                and _MONETARIA.fullmatch(str(coluna.value))  # `qty_base` é quantidade
+                and _MONETARIA.fullmatch(str(coluna.value))  # `qty_base` is a quantity
                 and chave not in _LITERAL_POR_DESENHO
             ):
                 achadas.append(
@@ -357,8 +357,8 @@ def test_a_varredura_do_seam_acha_os_leitores():
     ("funcao", "coluna"),
     [
         ("_export_price_halves", "val_yearfx_usd"),
-        # O caminho corrigido do Cruzamento (v1.108.44): sem `cpi` na regex, a varredura
-        # não o via — esta linha reprovava antes de a regex conhecer o CPI-U.
+        # The corrected path of the Cruzamento (v1.108.44): without `cpi` in the regex, the sweep
+        # did not see it — this line failed before the regex knew the CPI-U.
         ("_export_price_halves_cpi", "val_real_cpi_usd"),
     ],
 )

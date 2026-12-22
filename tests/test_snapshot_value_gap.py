@@ -37,7 +37,7 @@ def test_o_construtor_lista_os_meses_sem_filtro():
     assert "group by reference_year, reference_month" in plano
     assert "countif(val_real_ipca_brl is null) as rows_without_value" in plano
     assert "countif(val_real_ipca_brl is not null) as rows_with_value" in plano
-    # Global de propósito: o índice falta por MÊS, para toda linha daquele mês.
+    # Global on purpose: the index is missing per MONTH, for every row of that month.
     assert " where " not in f" {plano.lower()} "
     assert params == []
 
@@ -100,8 +100,8 @@ def _meses(*linhas):
 
 
 def test_o_ano_parcial_nomeia_o_mes_e_os_anos_inteiros_nao():
-    # ÂNCORA EXTERNA, medida em produção 2026-09-13 (as contagens de 1997–1998 são as de €
-    # sem correção; as de 2026 as de IPCA — aqui juntas só para exercitar os dois casos).
+    # EXTERNAL ANCHOR, measured in production 2026-09-13 (the 1997–1998 counts are those of € with
+    # no correction; those of 2026 are the IPCA ones — here together only to exercise both cases).
     df = _meses(
         (1997, 1, 396, 0),
         (1998, 12, 618, 0),
@@ -114,7 +114,7 @@ def test_o_ano_parcial_nomeia_o_mes_e_os_anos_inteiros_nao():
         "partial": [2026],
         "months": {"2026": [8]},
         "valuedRange": [2025, 2026],
-        "share": None,  # a fração depende do recorte, que vive no navegador
+        "share": None,  # the fraction depends on the selection, which lives in the browser
     }
 
 
@@ -148,7 +148,7 @@ def test_o_construtor_anual_so_conta_a_linha_que_tem_valor_na_moeda_do_banco():
     plano = _plano(q)
     assert "from `p.serving.serving_pam_annual`" in plano
     assert "group by reference_year" in plano and "reference_month" not in plano
-    # O rebanho do PPM não tem preço em convenção nenhuma — isso não é lacuna DESTA.
+    # The PPM herd has no price in any convention — that is not a gap of THIS one.
     assert (
         "countif(val_real_ipca_brl is null and val_yearfx_brl is not null) as rows_without_value"
         in plano
@@ -176,11 +176,12 @@ def _anual(*linhas):
 
 
 def test_o_ano_anual_so_e_lacuna_quando_nenhuma_linha_tem_valor():
-    # ÂNCORA EXTERNA: PAM em R$ · IPCA, medida em produção 2026-09-13 (1974–1979 sem valor).
+    # EXTERNAL ANCHOR: PAM in R$ · IPCA, measured in production 2026-09-13 (1974–1979 with no
+    # value).
     df = _anual(
         *[(a, 900, 0) for a in range(1974, 1980)],
         (1980, 0, 950),
-        (2000, 3, 1000),  # linha a linha: ausência de dado, não o alcance da convenção
+        (2000, 3, 1000),  # row by row: absence of data, not the reach of the convention
         (2024, 0, 1100),
     )
     assert s._snapshot_gap(df) == {
@@ -196,21 +197,21 @@ def test_a_correcao_que_alcanca_os_anos_da_lacuna_e_nomeada():
     """v1.81.0: PAM em R$ · IPCA não tem 1974–1979; o IGP-DI, ingerido desde 1974, tem."""
     lacuna = s._snapshot_gap(_anual(*[(a, 900, 0) for a in range(1974, 1980)], (1980, 0, 950)))
     igpdi = _anual(*[(a, 0, 900) for a in range(1974, 1981)])
-    igpm = _anual(*[(a, 900, 0) for a in range(1974, 1981)])  # IGP-M só existe desde 1989
+    igpm = _anual(*[(a, 900, 0) for a in range(1974, 1981)])  # IGP-M only exists since 1989
     assert s._covering(lacuna, {"IGP-M": igpm, "IGP-DI": igpdi}) == ["IGP-DI"]
 
 
 def test_uma_correcao_que_falta_um_ano_ou_nao_respondeu_nao_alcanca():
     lacuna = s._snapshot_gap(_anual((1978, 9, 0), (1979, 9, 0), (1980, 0, 9)))
-    # Antes do backfill do IGP-DI: a mesma lacuna — nada é oferecido.
+    # Before the IGP-DI backfill: the same gap — nothing is offered.
     assert s._covering(lacuna, {"IGP-DI": _anual((1978, 9, 0), (1979, 0, 9))}) == []
-    # Um ano com linhas sem valor não conta como alcançado.
+    # A year with rows without value does not count as reached.
     assert s._covering(lacuna, {"IGP-DI": _anual((1978, 1, 8), (1979, 0, 9))}) == []
-    # Quadro vazio é falta de informação, nunca "alcança".
+    # An empty frame is a lack of information, never "reaches".
     assert s._covering(lacuna, {"IGP-DI": pd.DataFrame()}) == []
     assert s._covering(lacuna, None) == []
     assert s._covering(None, {"IGP-DI": _anual((1978, 0, 9))}) == []
-    # Só anos parciais (o mês do COMEX): não há ano inteiro a alcançar.
+    # Only partial years (the COMEX month): there is no whole year to reach.
     parcial = {"years": [2026], "partial": [2026], "months": {"2026": [8]}}
     assert s._covering(parcial, {"IGP-M": _anual((2026, 0, 9))}) == []
 

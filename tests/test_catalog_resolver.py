@@ -59,11 +59,11 @@ def test_catalog_codes_returned_when_flag_on(settings_factory):
     out = catalog_resolver.resolve_product_codes(settings, "pevs", env_fallback=ENV, bq_client=fake)
     assert out == ["3405", "3450"]
     sql, _job_config = fake.calls[0]
-    # A coluna FAZ parte da chave desde que a identidade virou (banco, tabela, código), e
-    # o esquema do log a declara — então referenciá-la é correto e seguro. A asserção
-    # anterior ("not in sql") protegia contra uma instalação onde a coluna não existisse;
-    # essa garantia migrou para o ESQUEMA, e foi este teste que expôs o furo quando a
-    # coluna foi adicionada às tabelas vivas mas não às constantes de criação.
+    # The column IS part of the key since the identity became (banco, tabela, código), and
+    # the log schema declares it — so referencing it is correct and safe. The previous
+    # assertion ("not in sql") guarded against an installation where the column did not exist;
+    # that guarantee migrated to the SCHEMA, and it was this test that exposed the hole when the
+    # column was added to the live tables but not to the creation constants.
     assert "ifnull(tabela" in sql
 
 

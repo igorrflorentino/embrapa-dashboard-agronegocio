@@ -29,9 +29,9 @@ _spec.loader.exec_module(_mod)
     "texto",
     [
         'Painéis de particul."waferboard", etc.em bruto',  # aspas + ponto colado
-        "Outs.painéis de fibras de madeira",  # abreviação clássica do MDIC
+        "Outs.painéis de fibras de madeira",  # classic MDIC abbreviation
         "n/trab.mecan.d>0.8g/cm3",
-        "Lenha",  # curto demais para identificar um produto
+        "Lenha",  # too short to identify a product
     ],
 )
 def test_detecta_texto_degradado(texto: str) -> None:
@@ -44,7 +44,7 @@ def test_detecta_texto_degradado(texto: str) -> None:
         "Madeira de coníferas, em bruto",
         "Purês e pastas, cozidos, de açaí (Euterpe oleracea)",
         "Dormentes de madeira, para vias férreas ou semelhantes, não impregnados",
-        "Óleo de soja, refinado",  # ponto ausente; curto mas plausível
+        "Óleo de soja, refinado",  # missing period; short but plausible
     ],
 )
 def test_nao_acusa_texto_bom(texto: str) -> None:
@@ -74,15 +74,16 @@ def test_registro_committado_tem_as_quatro_classes_e_os_dois_seeds() -> None:
     )
     assert "comex_ncm" in doc and "comtrade_hs" in doc
     assert "oficial abreviado" in doc and "nosso mais pleno" in doc
-    # O caso que motivou a política: o MDIC dá ao código "outros" a descrição do irmão.
+    # The case that motivated the policy: the MDIC gives the code "outros" the description of its
+    # sibling.
     assert "15079019" in doc
 
 
-# ── a garantia do prefixo da SIDRA ────────────────────────────────────────────
-# O teste dbt assert_sidra_prefix_strip_is_lossless verifica a propriedade nos DADOS, e por
-# isso passa com qualquer padrão enquanto todo valor da SIDRA for um ordinal numérico —
-# uma injeção provou isso. Ele acusa a SIDRA mudar de forma; não acusa AFROUXAREM o padrão.
-# Esta é a outra metade: prende o padrão em si.
+# ── the guarantee of the SIDRA prefix ─────────────────────────────────────────
+# The dbt test assert_sidra_prefix_strip_is_lossless checks the property in the DATA, and so
+# it passes with any pattern as long as every SIDRA value is a numeric ordinal —
+# an injection proved it. It flags SIDRA changing shape; it does not flag the pattern
+# being LOOSENED. This is the other half: it pins the pattern itself.
 _SILVERS = [
     "dbt/models/silver/silver_ibge_pevs.sql",
     "dbt/models/silver/silver_ibge_silvicultura.sql",

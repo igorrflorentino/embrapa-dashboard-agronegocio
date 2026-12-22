@@ -62,7 +62,7 @@ def _params_emitidos(client):
     return {p.name: p.value for p in cfg.query_parameters}
 
 
-# (módulo, função, linha guardada, o que a função deve devolver dela)
+# (module, function, guarded row, what the function must return from it)
 def _casos():
     from embrapa_dashboard.serving import agrupamentos, attribute_engineering, curation
 
@@ -135,9 +135,9 @@ def test_echoes_the_stored_row_marked_deduped(fn, guardada, esperado) -> None:
     assert row["change_id"] == "chg-1"
     assert row["deduped"] is True
 
-    # E o acoplamento que dá sentido ao resto: toda coluna que o código LEU da linha tem de
-    # estar no SELECT que ele mesmo emitiu. É isto que pega um nome de coluna errado — o
-    # defeito que só apareceria em produção, no caminho de retry, onde ninguém está olhando.
+    # And the coupling that gives sense to the rest: every column the code READ from the row must
+    # be in the SELECT it emitted itself. This is what catches a wrong column name — the
+    # defect that would only show up in production, on the retry path, where nobody is looking.
     selecionadas = _colunas_do_select(_sql_emitido(client))
     faltando = linha.lidas - selecionadas
     assert not faltando, (

@@ -41,7 +41,7 @@ def _campos_emitidos() -> tuple[set[str], set[str]]:
                 "exp_value": 1.0,
                 "imp_value": 1.0,
                 "total_value": 2.0,
-                "total_weight_kg": 1e9,  # acima do piso, para não cair em belowFloor
+                "total_weight_kg": 1e9,  # above the floor, so as not to fall into belowFloor
                 "priced_value": 2.0,
                 "price_per_kg": 1.0,
             }
