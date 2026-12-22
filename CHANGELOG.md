@@ -183,6 +183,174 @@ então leva tag.
 
 ---
 
+## [1.108.83] - 2026-12-22
+
+**Uma permissão das varreduras editoriais passa a isentar só o próprio achado, e não o texto
+inteiro em que ele aparece.** Cada entrada de `PERMITIDOS` nomeia um arquivo e um trecho literal
+do texto, com a razão. Até aqui, um texto daquele arquivo que contivesse o trecho ficava livre de
+todas as regras, qualquer que fosse o termo achado: a permissão do verbete Deflacionar ("não é o
+valor presente das finanças") escondia um "(CAGR)" escrito no mesmo verbete. É o item que a
+v1.108.76 deixou em "Fora deste PR". Agora a entrada isenta um achado só quando o trecho que a
+regra casou fica inteiro dentro de uma ocorrência do trecho permitido, no mesmo texto, e os outros
+achados desse texto continuam reprovando. A revisão levou a mesma regra às duas varreduras da
+palavra "cesta", que tinham a mesma forma. As permissões de hoje, as duas do vocabulário e as
+três da cesta, isentam exatamente o que isentavam. Muda só teste; nada chega ao painel (sem
+tag, pela política de release).
+
+### Corrigido
+- **A varredura do painel** (`frontend/src/ui/editorialGuard.test.js`):
+  - cada achado das três regras (vocabulário, nome de camada e itálico) leva o trecho casado
+    (`achado`) e a posição em que ele começa no texto (`inicio`);
+  - `cobre(p, v)` decide se a entrada `p` isenta o achado `v`: o mesmo arquivo, e o trecho casado
+    inteiro dentro de uma ocorrência do trecho da entrada. Um trecho que só aparece no texto, ou
+    que corta o trecho casado, não isenta nada;
+  - a regra de nome de camada passa a dar um achado por nome (`violacoesDeCamada`, no lugar de
+    `violacaoDeCamada`): com um achado por texto, uma permissão para um dos nomes esconderia os
+    outros. O `layerNames.allowedIn` do vocabulário continua valendo para o texto inteiro, de
+    propósito: ele nomeia um texto que é explicação de arquitetura, e isso vale para todo nome de
+    camada dele;
+  - a checagem de entrada obsoleta usa a mesma regra: a entrada é obsoleta quando nenhum achado
+    fica dentro do seu trecho, mesmo que o texto ainda tenha outros.
+- **A varredura do servidor** (`tests/test_editorial_guard.py`), do mesmo jeito. Lá a permissão era
+  conferida na mensagem do relatório, o que somava dois defeitos, latentes porque a lista está
+  vazia:
+  - a mensagem repete a regra, e um trecho que só aparecesse na sugestão dela isentaria todo
+    achado daquela regra no arquivo: "painel", de "use “painel”", isentaria todo "dashboard";
+  - a mensagem corta o texto em 110 caracteres, e uma permissão para um trecho além deles nunca
+    valeria.
+
+  Cada achado vira um `Violacao` (arquivo, linha, texto, `inicio`, `achado` e regra), cujo `str()`
+  é a mensagem de antes, idêntica no vocabulário. Na regra de camada, a mensagem passa a trazer o
+  nome achado (`[Gold]`), e `violacao_de_camada` vira `violacoes_de_camada`, com um achado por
+  nome, como no painel.
+- **As varreduras da palavra "cesta"** (`frontend/src/ui/cestaGuard.test.js` e
+  `tests/test_cesta_guard_backend.py`) tinham a mesma forma: uma permissão valia para o texto
+  inteiro que contivesse o trecho. Como ali há uma regra só, o que escapava era outra "cesta"
+  do mesmo texto, e a entrada `'Cesta'` do painel isentava qualquer texto do `glossary.js` que
+  tivesse a palavra com maiúscula, dissesse o que dissesse. Agora:
+  - a permissão é conferida palavra por palavra: cada "cesta" do texto leva a posição em que
+    começa, e a entrada a isenta só quando ela fica inteira dentro de uma ocorrência do trecho
+    (`cobre`, no painel; no servidor, o `_cobre` da varredura editorial, sobre um `Violacao` por
+    palavra);
+  - a checagem de entrada obsoleta pergunta se a entrada cobre alguma palavra, e não se o trecho
+    aparece no texto;
+  - o relatório de uma falha nomeia a palavra (`[cesta]`).
+
+### Testes
+- **6 testes novos no vitest** (`editorialGuard.test.js`), sobre achados montados no próprio teste,
+  sem mexer em texto de tela:
+  - a entrada isenta o seu achado e não outro termo do mesmo texto: "valor presente" e "(CAGR)",
+    o caso medido;
+  - com o mesmo termo dentro e fora do trecho, só a ocorrência de dentro fica isenta;
+  - um nome de camada fora do trecho continua reprovando quando o de dentro é permitido;
+  - o mesmo com dois termos da regra de itálico;
+  - uma entrada de outro arquivo, ou um trecho que corta o achado, não isenta nada;
+  - uma entrada cujo trecho não contém achado não isenta nada, e a checagem a chama de obsoleta.
+- **7 testes novos no pytest** (`test_editorial_guard.py`): os mesmos, menos o de itálico, que só
+  existe no painel, e mais os dois defeitos da mensagem, o trecho lido na sugestão da regra e o
+  trecho além dos 110 caracteres.
+- **4 testes novos no vitest** (`cestaGuard.test.js`) **e 4 no pytest**
+  (`test_cesta_guard_backend.py`), sobre textos montados no próprio teste: a entrada isenta as
+  palavras do seu trecho e não outra "cesta" do mesmo texto; a entrada `'Cesta'` cobre essa
+  palavra e nunca uma minúscula ao lado, o caso relatado; uma entrada de outro arquivo, ou um
+  trecho que corta a palavra, não isenta nada; e uma entrada cujo trecho não contém a palavra não
+  isenta nada e é obsoleta.
+- Os testes existentes que chamavam a regra de camada ou liam a mensagem passam a usar a forma
+  nova e conferem o mesmo. O de camada da contraprova confere agora o nome achado (`['Gold']`), em
+  vez de um resultado não nulo.
+- **Contraprova**, com o predicado do `main` de volta em `cobre` e em `_cobre` e os testes deste
+  ramo:
+  - no vitest, falham os 6 testes novos, e os outros 80 do arquivo passam. O predicado antigo
+    isenta também o outro achado (`expected [] to deeply equal [ 'CAGR' ]`, e o mesmo com `[ 2 ]`,
+    `[ 'Silver' ]` e `[ 'commodity' ]`), isenta pelo trecho que corta o achado (`[ 'valor
+    presente' ]`) e conta como viva a entrada sem achado no trecho (`expected true to be false`);
+  - no pytest, falham os 7 novos, e os outros 38 do arquivo passam: os mesmos cinco motivos, o
+    "painel" da sugestão isentando o "dashboard" (`assert [] == ['dashboard']`) e o trecho além dos
+    110 caracteres sem isentar (`assert ['valor presente'] == []`). O predicado antigo foi aplicado
+    à mensagem de cada achado, que é a mesma do `main` (Validação, abaixo).
+- **Contraprova da cesta**, com o predicado do `main` (o trecho em qualquer lugar do texto) de
+  volta no `cobre` do painel e no `_allowed` e no `_live` do servidor, e os testes deste ramo:
+  - no vitest, falham os 4 novos, e os outros 12 do arquivo passam. Em cada um, o predicado
+    antigo isenta também a palavra de fora (`expected [] to deeply equal [ [ 'cesta', 11 ] ]`);
+  - no pytest, falham os 4 novos, e os outros 10 do arquivo passam.
+- **A mutação da v1.108.76, de novo:** com "(CAGR)" de volta no verbete Deflacionar, a varredura
+  do `main` passa (80 de 80), e a deste ramo reprova o teste de vocabulário, nomeando
+  `frontend/src/ui/glossary.js:186 — CAGR → use “crescimento médio ao ano (…)” [CAGR]`. A mutação
+  foi desfeita, e `git diff --quiet` confirma o `glossary.js` intacto.
+
+### Validação
+- **As duas permissões de hoje isentam exatamente o que isentavam.** Na árvore do `main`, a
+  varredura do painel acha 2 trechos em todo o texto de tela, os dois de vocabulário, e cada
+  entrada isenta um: a do Deflacionar, o "valor presente" de `glossary.js:186`, e a de "(em
+  inglês, CAGR)", o "CAGR" de `glossary.js:182`. Com a regra nova, a lista é a mesma, achado por
+  achado.
+- **A mensagem do servidor é a mesma no vocabulário:** em 440 textos (os reprovados e os aprovados
+  da contraprova, todo o texto do servidor e os dos testes novos), as mensagens do `main` e o
+  `str()` dos achados novos são idênticos nos 21 achados, e a regra de camada reprova os mesmos
+  textos.
+- **As três permissões da cesta isentam exatamente o que isentavam.** A varredura do painel
+  marca 3 textos sem condição que a árvore veja, e as duas regras isentam os mesmos 3, texto por
+  texto: o nome do verbete Cesta e a definição dele (`glossary.js:138`), e o motivo
+  `carregando-cesta-por-uf` (`CsvExportModal.jsx:38`). Cada "cesta" desses textos fica dentro
+  do trecho da sua entrada, e as três entradas continuam vivas. No servidor, a lista de
+  permissões está vazia.
+- Na árvore deste ramo, sobre o `main` eed2fefa (v1.108.78):
+  - vitest: 129 arquivos e 3.481 testes passam. O arquivo da varredura vai de 80 para 86 testes,
+    medidos nos dois lados, e nenhum outro arquivo de teste muda;
+  - pytest: 3.105 testes passam e 15 são pulados, com `test_release.py` e
+    `test_doc_file_references.py` entre eles. A coleta dá 3.120 testes aqui e 3.113 no `main`: os
+    7 novos, e nenhum some;
+  - ruff (`check` e `format --check`) e ESLint no arquivo da varredura do painel não acusam nada.
+- **De novo, na árvore deste ramo com o `main` 630d187b (v1.108.81) mesclado e as varreduras da
+  cesta:**
+  - vitest: 129 arquivos e 3.486 testes passam (129 e 3.476 no `main`). Os nomes de teste
+    diferem só pelos 10 novos, e nenhum some. ESLint sem aviso (`src/data`, `src/charts` e
+    `src/ui`);
+  - pytest: 3.141 testes passam e 25 são pulados (3.130 e 25 no `main`), com 250 avisos nos
+    dois. A coleta dá 3.166 testes aqui e 3.155 no `main`: os 11 novos, e nenhum some;
+  - ruff (`check` e `format --check`) sem aviso na árvore inteira.
+
+---
+
+## [1.108.82] - 2026-12-22
+
+**O `CLAUDE.md` passa a chamar de "oculto" o produto que a Curadoria tira das leituras, registra a
+troca de CAGR por "crescimento médio ao ano" e conta seis lugares num renome do repositório, e o
+runbook registra a primeira execução do doctor semanal num runner.** As duas primeiras edições são
+as que a v1.108.76 deixou para depois do merge, aprovadas pelo mantenedor em 22/12. A contagem
+mudou com a conta do doctor semanal, criada no mesmo dia, e a primeira execução é a prova que o
+`docs/iam_setup.md` pede. Só a documentação muda, então a versão não leva tag.
+
+### Alterado
+- **A trava de visibilidade (item F7)** dizia que o pesquisador "marcou como indisponível" o
+  produto. Passa a dizer que a Curadoria o ocultou: *Oculto* na coluna Exibição do Cadastro de
+  produtos, pela ação *Ocultar*. O valor aposentado de `ciclo_de_vida` "Fazer Ingestão mas deixar
+  indisponível" segue lido como oculto.
+- **As decisões de vocabulário** ganham as duas da v1.108.76: *CAGR* vira "crescimento médio ao
+  ano", e o produto que a Curadoria tirou das leituras é "oculto", nunca "indisponível", que diz
+  que a fonte não tem o dado.
+- **Renomear o repositório toca seis lugares no GCP, não cinco.** A `sa-doctor-ci`, criada em
+  22/12 para o doctor semanal, tem o mesmo vínculo do WIF das outras quatro contas de CI. Medido no
+  mesmo dia, só com leituras: uma busca do Cloud Asset em todas as políticas do projeto achou
+  principais do WIF exatamente nas cinco contas, e a condição do provedor fixa o nome do
+  repositório.
+
+- **A primeira execução do doctor semanal num runner**, em 22/12, deu o que a tabela do runbook
+  prevê em 33 das 34 linhas. A exceção foi `Foreign inflation reachable`: o endpoint de dados do
+  BCE não respondeu em 10 segundos, nem na primeira tentativa nem na repetição, e a execução abriu
+  a issue #692. A nova execução da tarefa que falhou, três minutos depois, deu 34 ✓ e fechou a
+  issue. A falha foi do BCE, não do runner: o endpoint de metadados dele respondeu o tempo todo, e
+  a mesma consulta, feita de fora do GitHub às 13h19 UTC, recebeu um 504. O runbook passa a dizer
+  que um ✗ só numa linha de alcance de fonte pede uma nova execução antes de qualquer
+  investigação: sem ela, a issue aberta numa segunda-feira fica aberta até a segunda seguinte.
+
+### Validação
+- Os 13 arquivos de teste que leem o `CLAUDE.md`, o runbook ou o `docs/iam_setup.md` passam, com
+  as conferências de versão e de referências a arquivos: 367, e 11 pulados (10 rodam o bash, que o
+  Windows pula, e 1 precisa do make do Linux).
+
+---
+
 ## [1.108.81] - 2026-12-22
 
 **Um workflow novo roda o `embrapa doctor` contra a produção toda segunda-feira, com uma identidade

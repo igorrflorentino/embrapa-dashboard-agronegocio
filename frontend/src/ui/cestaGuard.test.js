@@ -31,7 +31,8 @@
 //
 // A new finding? Put the text under the basket's condition, with a version for no basket that
 // says what it is about (the banco's products, the recorte). If "cesta" is right there with no
-// condition the tree can see, register it in PERMITIDOS with the reason.
+// condition the tree can see, register it in PERMITIDOS with the reason. An entry exempts only
+// the words inside its snippet: another "cesta" in the same text still fails.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -57,7 +58,10 @@ export const PROPS_DE_CESTA = new Set(['comCesta', 'cesta']);
 
 // ── What is accepted, and WHY ────────────────────────────────────────────────
 // Each entry: the file, a literal snippet of the text and the reason. "It has always been like
-// that" is NOT a reason; "the tree cannot see the condition, and here it is" is.
+// that" is NOT a reason; "the tree cannot see the condition, and here it is" is. The snippet
+// covers the words "cesta" inside it and no other (`cobre`, below), as in the editorial sweep:
+// until v1.108.83 an entry exempted the whole text that contained it, so the 'Cesta' entry let
+// through any glossary.js text with the capitalised word, whatever else it said.
 const PERMITIDOS = [
   { arquivo: 'frontend/src/ui/glossary.js', trecho: 'Cesta',
     razao: 'The glossary entry that DEFINES the term: its name, shown in the glossary whatever the '
@@ -424,8 +428,32 @@ const ARQUIVOS = [join(SRC, 'ui'), join(SRC, 'charts'), join(SRC, 'data')]
   .map((f) => analisar(readFileSync(f, 'utf-8'), relative(REPO, f).replace(/\\/g, '/')));
 indexar(ARQUIVOS);
 
-const permitido = (a) => PERMITIDOS.some((p) => p.arquivo === a.arquivo && a.texto.includes(p.trecho));
-const relatorio = (as) => as.map((a) => `${a.arquivo}:${a.linha} — “${(a.texto || a.motivo).slice(0, 110)}”`);
+// ── The permissions: one word at a time ──────────────────────────────────────
+// Each "cesta" of a flagged text, with where it starts (`inicio`): the span an entry is matched
+// against, so that an entry for one word leaves the others standing.
+const CESTA_TODAS = new RegExp(CESTA.source, 'giu');
+const palavras = (a) => [...a.texto.matchAll(CESTA_TODAS)]
+  .map((m) => ({ ...a, achado: m[0], inicio: m.index }));
+
+// Every offset at which `trecho` starts in `texto`, overlapping occurrences included.
+function ocorrencias(texto, trecho) {
+  const out = [];
+  if (!trecho) return out;
+  for (let i = texto.indexOf(trecho); i !== -1; i = texto.indexOf(trecho, i + 1)) out.push(i);
+  return out;
+}
+
+// Whether entry `p` exempts word `v`: same file, and the word inside one occurrence of the
+// trecho. A trecho that merely occurs in the text, or cuts the word, covers nothing.
+const cobre = (p, v) => p.arquivo === v.arquivo && ocorrencias(v.texto, p.trecho)
+  .some((i) => i <= v.inicio && v.inicio + v.achado.length <= i + p.trecho.length);
+// The words of the flagged texts that no entry covers. A text passes when none of its is here.
+const naoCobertas = (entradas, as) => as.flatMap(palavras)
+  .filter((v) => !entradas.some((p) => cobre(p, v)));
+// An entry is live while it covers a word of a flagged text, not while its trecho merely occurs.
+const viva = (p, as) => as.flatMap(palavras).some((v) => cobre(p, v));
+const relatorio = (as) => as.map((a) => `${a.arquivo}:${a.linha} — ${a.achado ? `[${a.achado}] ` : ''}`
+  + `“${(a.texto || a.motivo).slice(0, 110)}”`);
 
 describe('"cesta" only where there is a basket — the SPA', () => {
   it('the sweep sees the texts with the word (sanity: without them every check passes empty)', () => {
@@ -437,8 +465,7 @@ describe('"cesta" only where there is a basket — the SPA', () => {
   });
 
   it('every text with "cesta" sits under a condition that holds only with a basket', () => {
-    const as = ARQUIVOS.flatMap(achados).filter((a) => !permitido(a));
-    expect(relatorio(as)).toEqual([]);
+    expect(relatorio(naoCobertas(PERMITIDOS, ARQUIVOS.flatMap(achados)))).toEqual([]);
   });
 
   it('every prop that carries the basket is passed a basket test, and defaults to none', () => {
@@ -449,8 +476,8 @@ describe('"cesta" only where there is a basket — the SPA', () => {
     const todos = ARQUIVOS.flatMap(achados);
     for (const p of PERMITIDOS) {
       expect(p.razao.length, `reason too short for ${p.trecho}`).toBeGreaterThanOrEqual(60);
-      expect(todos.some((a) => a.arquivo === p.arquivo && a.texto.includes(p.trecho)),
-        `stale PERMITIDO (nothing matches any more): ${p.arquivo} — ${p.trecho}`).toBe(true);
+      expect(viva(p, todos),
+        `stale PERMITIDO (no word inside the trecho any more): ${p.arquivo} — ${p.trecho}`).toBe(true);
     }
   });
 });
@@ -529,5 +556,40 @@ describe('"cesta" only where there is a basket — the rules', () => {
     expect(um("const m = { 'carregando-cesta-uf': 'Texto sem a palavra.' };").achados).toEqual([]);
     expect(um("const m = 'falha-cesta-uf';").achados).toEqual([]);
     expect(um("const g = { hint: 'cesta' };").achados).toHaveLength(1);
+  });
+});
+
+describe('"cesta" only where there is a basket — the permissions', () => {
+  const texto = (t) => ({ arquivo: 'x.jsx', linha: 1, texto: t });
+  const fora = (entradas, t) => naoCobertas(entradas, [texto(t)]).map((v) => [v.achado, v.inicio]);
+
+  it('an entry exempts the words inside its snippet, not another "cesta" of the same text', () => {
+    const t = 'Cesta: o que soma essa cesta, e não outra cesta';
+    const [a, b, c] = [0, t.indexOf('cesta'), t.lastIndexOf('cesta')];
+    expect(fora([], t)).toEqual([['Cesta', a], ['cesta', b], ['cesta', c]]);
+    expect(fora([{ arquivo: 'x.jsx', trecho: 'soma essa cesta' }], t)).toEqual([['Cesta', a], ['cesta', c]]);
+  });
+
+  it("the measured case: an entry 'Cesta' covers that word, never a lowercase one beside it", () => {
+    // Until v1.108.83 the glossary's 'Cesta' entry exempted every glossary.js text that had it.
+    const t = 'Cesta mista: a cesta não soma quantidades';
+    expect(fora([{ arquivo: 'x.jsx', trecho: 'Cesta' }], t)).toEqual([['cesta', t.indexOf('cesta')]]);
+    expect(fora([{ arquivo: 'x.jsx', trecho: 'Cesta' }], 'Cesta')).toEqual([]);
+  });
+
+  it('an entry for another file, or a trecho that cuts the word, covers nothing', () => {
+    const t = 'o valor da cesta';
+    const w = [['cesta', t.indexOf('cesta')]];
+    expect(fora([{ arquivo: 'y.jsx', trecho: 'o valor da cesta' }], t)).toEqual(w);
+    expect(fora([{ arquivo: 'x.jsx', trecho: 'o valor da ces' }], t)).toEqual(w);
+    expect(fora([{ arquivo: 'x.jsx', trecho: 'da cesta' }], t)).toEqual([]);
+  });
+
+  it('an entry whose trecho holds no word covers nothing, and the stale check calls it stale', () => {
+    const t = 'Todos os produtos da cesta';
+    const p = { arquivo: 'x.jsx', trecho: 'Todos os produtos' };
+    expect(fora([p], t)).toEqual([['cesta', t.indexOf('cesta')]]);
+    expect(viva(p, [texto(t)])).toBe(false);
+    expect(viva({ arquivo: 'x.jsx', trecho: 'da cesta' }, [texto(t)])).toBe(true);
   });
 });
