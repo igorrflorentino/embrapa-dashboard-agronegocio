@@ -17,14 +17,14 @@ let postBody;
 let postUrl;
 
 /**
-  * Waits for the catalog to load and OPENS every agrupamento.
+ * Waits for the catalog to load and OPENS every agrupamento.
  *
-  * Since v1.42.0 each agrupamento is born COLLAPSED — with 31 cards open the screen came up with
-  * ~234 rows. Almost every test here is about the table's content, so instead of repeating the
-  * click in 20 places, this helper replaces the old `waitFor(.dt-table)`: it waits for the
-  * header of the first agrupamento (the sign that the data arrived), clicks "Expandir
-  * todos" and only then waits for the table. A test that wants to check the COLLAPSED state does not use
-  * the helper — it calls `render` directly.
+ * Since v1.42.0 each agrupamento is born COLLAPSED — with 31 cards open the screen came up with
+ * ~234 rows. Almost every test here is about the table's content, so instead of repeating the
+ * click in 20 places, this helper replaces the old `waitFor(.dt-table)`: it waits for the
+ * header of the first agrupamento (the sign that the data arrived), clicks "Expandir
+ * todos" and only then waits for the table. A test that wants to check the COLLAPSED state does not use
+ * the helper — it calls `render` directly.
  */
 async function abrirAgrupamentos(container) {
   await waitFor(() => expect(container.querySelector('.cc-group-toggle')).toBeTruthy());
@@ -273,10 +273,10 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
 
   it('PEVS offers the two SIDRA halves, and the tag is REQUIRED there', async () => {
     // PEVS spans t289 (extração vegetal) + t291 (silvicultura), so it gets the same
-        // sub-select PPM has — and with the same requirement. The tag became mandatory when the
-        // identity of a product became (banco, tabela, código): without it the entry falls in
-        // neither of the two halves, it falls in a THIRD identity that matches
-        // no data at all. It was optional while the key ignored it.
+    // sub-select PPM has — and with the same requirement. The tag became mandatory when the
+    // identity of a product became (banco, tabela, código): without it the entry falls in
+    // neither of the two halves, it falls in a THIRD identity that matches
+    // no data at all. It was optional while the key ignored it.
     const { container, getByText } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const codeInput = await openAddForm(container, getByText);
@@ -288,7 +288,7 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     expect([...meia.options].map((o) => o.value)).toEqual(['', '289', '291']);
     fireEvent.change(codeInput, { target: { value: '3457' } });
     fireEvent.change(container.querySelector('.cc-add-card .cc-group-select'), { target: { value: 'castanha' } });
-        // With no half chosen, Salvar is BLOCKED — same as PPM.
+    // With no half chosen, Salvar is BLOCKED — same as PPM.
     expect(getByText('Salvar produto').disabled).toBe(true);
     fireEvent.change(meia, { target: { value: '291' } });
     await waitFor(() => expect(getByText('Salvar produto').disabled).toBe(false));
@@ -338,8 +338,8 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     const { container } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const celula = container.querySelector('td[data-label="Tabela"]');
-        // The SIDRA table CODE, not the full name; the name goes in the title, and it is the one from
-        // the table-names registry (sidraTables.js), which the "Origem da produção" filter reads.
+    // The SIDRA table CODE, not the full name; the name goes in the title, and it is the one from
+    // the table-names registry (sidraTables.js), which the "Origem da produção" filter reads.
     expect(celula.textContent.trim()).toBe('291');
     expect(celula.getAttribute('title')).toBe(window.sidraTable('ibge_pevs', '291').label);
   });
@@ -530,10 +530,10 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('mostra a tabela SIDRA em COLUNA própria, não escondida na célula do banco', async () => {
-        // A product's identity is banco + tabela + código, so the trio reads left to
-        // right in columns of its own. The badge once sat under the researcher's note (where it
-        // read as part of it) and then inside the banco cell — which hid a third of the
-        // key inside another third.
+    // A product's identity is banco + tabela + código, so the trio reads left to
+    // right in columns of its own. The badge once sat under the researcher's note (where it
+    // read as part of it) and then inside the banco cell — which hid a third of the
+    // key inside another third.
     mockFetch({
       entries: {
         entries: [{
@@ -549,24 +549,24 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     const celula = container.querySelector('td[data-label="Tabela"]');
     expect(celula.textContent.trim()).toBe('3939');
     expect(celula.getAttribute('title')).toBe(window.sidraTable('ibge_ppm', '3939').label);
-        // Own column — the code did not go back into the banco cell or the Descrição.
+    // Own column — the code did not go back into the banco cell or the Descrição.
     expect(container.querySelector('td.cc-cell-title').textContent).not.toContain('3939');
     expect(container.querySelector('td[data-label="Descrição"]').textContent).not.toContain('3939');
-        // The column uses the same numeric class as the rest of the table, not a badge of its own.
+    // The column uses the same numeric class as the rest of the table, not a badge of its own.
     expect(celula.className).toContain('tnum');
   });
 
   it('mostra a tabela em TODOS os bancos, inclusive nos de tabela única', async () => {
-        // History: until v1.47.6 this cell branched — `_CC_TABELAS[banco] ? valor : '—'` —
-        // and drew a dash WITHOUT LOOKING at the data, because comex/comtrade/pam had no table.
-        // Since v1.47.0 they do, and the backend sends it: the 234 prod entries arrive with the column
-        // filled. The screen was erasing a value it received. The dash stays only for
-        // real absence.
+    // History: until v1.47.6 this cell branched — `_CC_TABELAS[banco] ? valor : '—'` —
+    // and drew a dash WITHOUT LOOKING at the data, because comex/comtrade/pam had no table.
+    // Since v1.47.0 they do, and the backend sends it: the 234 prod entries arrive with the column
+    // filled. The screen was erasing a value it received. The dash stays only for
+    // real absence.
     const { container } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const celulas = [...container.querySelectorAll('td[data-label="Tabela"]')];
     expect(celulas.length).toBeGreaterThan(0);
-        // The fixture has comex (`ncm`) and comtrade (`hs`) — single-table bancos.
+    // The fixture has comex (`ncm`) and comtrade (`hs`) — single-table bancos.
     const textos = celulas.map((c) => c.textContent.trim());
     expect(textos).toContain('ncm');
     expect(textos).toContain('hs');
@@ -574,8 +574,8 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('explica no title que o id dos bancos sem SIDRA é convenção do projeto', async () => {
-        // `ncm` does not exist as a table on IBGE's site. Without that note, showing the value would trade one
-        // problem (erasing the data) for another (sending the reader looking for an id that does not exist there).
+    // `ncm` does not exist as a table on IBGE's site. Without that note, showing the value would trade one
+    // problem (erasing the data) for another (sending the reader looking for an id that does not exist there).
     const { container } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const comex = [...container.querySelectorAll('td[data-label="Tabela"]')]
@@ -764,11 +764,11 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('a coluna Tabela existe, é documentada e as larguras somam 100%', async () => {
-        // Three things that only break together. The table's widths are POSITIONAL
-        // (`nth-child`), so inserting a column shifts all the following ones: when "Tabela" was
-        // added, "Código" inherited the 16% of "Descrição" and "Exibição" dropped to 42px, with the
-        // header breaking into "Ex/ib/iç/ão". CSS is not exercised by jsdom, so what
-        // can be pinned here is the sum — which is exactly what gives the shift away.
+    // Three things that only break together. The table's widths are POSITIONAL
+    // (`nth-child`), so inserting a column shifts all the following ones: when "Tabela" was
+    // added, "Código" inherited the 16% of "Descrição" and "Exibição" dropped to 42px, with the
+    // header breaking into "Ex/ib/iç/ão". CSS is not exercised by jsdom, so what
+    // can be pinned here is the sum — which is exactly what gives the shift away.
     const { container, getByText } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
 
@@ -776,15 +776,15 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
       .map((th) => th.textContent.trim()).filter(Boolean);
     expect(cabecalhos.slice(0, 3)).toEqual(['Banco', 'Tabela', 'Código']);
 
-        // The legend is the in-product reference: a column with no entry becomes an unexplained header.
+    // The legend is the in-product reference: a column with no entry becomes an unexplained header.
     expect(getByText('Tabela', { selector: '.cc-help-k, dt, strong, b' })).toBeTruthy();
   });
 
-    // ── Collapsible agrupamentos + search ─────────────────────────────────────────────────
+  // ── Collapsible agrupamentos + search ─────────────────────────────────────────────────
 
   it('abre com TODOS os agrupamentos recolhidos — nenhuma tabela na tela', async () => {
-        // The screen used to open with ~234 rows at once. What is pinned here is not "a button exists",
-        // it is that the TABLE is not mounted: a card that only hides by CSS solves nothing.
+    // The screen used to open with ~234 rows at once. What is pinned here is not "a button exists",
+    // it is that the TABLE is not mounted: a card that only hides by CSS solves nothing.
     const { container } = render(<ViewCadastroProdutos />);
     await waitFor(() => expect(container.querySelector('.cc-group-toggle')).toBeTruthy());
     expect(container.querySelector('.cc-table')).toBeNull();
@@ -801,7 +801,7 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
 
     fireEvent.click(madeira);
     await waitFor(() => expect(container.querySelector('.cc-table')).toBeTruthy());
-        // Only ONE card opened: the other agrupamento still has no table.
+    // Only ONE card opened: the other agrupamento still has no table.
     expect(container.querySelectorAll('.cc-table').length).toBe(1);
     expect(madeira.getAttribute('aria-expanded')).toBe('true');
 
@@ -814,13 +814,13 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     await waitFor(() => expect(container.querySelector('.cc-group-toggle')).toBeTruthy());
     fireEvent.change(container.querySelector('.cc-busca-input'), { target: { value: '4403' } });
 
-        // The result shows up WITHOUT having to expand: a hidden hit is the same as none.
+    // The result shows up WITHOUT having to expand: a hidden hit is the same as none.
     await waitFor(() => expect(container.querySelector('.cc-table')).toBeTruthy());
     const codigos = [...container.querySelectorAll('.cc-table td[data-label="Código"]')]
       .map((td) => td.textContent.trim());
     expect(codigos).toEqual(['4403']);              // the 4407 of the same agrupamento is gone
-        // ONE card is left. (Looking at `textContent` will not do: "Castanha" also shows up in the
-        // <option> of the agrupamento selector and in the placeholder of the create field.)
+    // ONE card is left. (Looking at `textContent` will not do: "Castanha" also shows up in the
+    // <option> of the agrupamento selector and in the placeholder of the create field.)
     const cartoes = [...container.querySelectorAll('.cc-group-toggle')];
     expect(cartoes.length).toBe(1);
     expect(cartoes[0].textContent).toContain('Madeira');
@@ -828,20 +828,20 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('a busca acha pela DESCRIÇÃO ignorando acento, caixa e hífen', async () => {
-        // This is how the researcher types when they only want to know whether the product is already registered:
-        // no accent, no hyphen, in whatever case. The fixture MUST have an accent and a hyphen, otherwise the
-        // test passes even with the normalization removed — which is what happened in the first version
-        // of this test, which searched "MADEIRA em TORAS" against "Madeira em toras" and only exercised the
-        // case. Each term below isolates one of the three folds.
+    // This is how the researcher types when they only want to know whether the product is already registered:
+    // no accent, no hyphen, in whatever case. The fixture MUST have an accent and a hyphen, otherwise the
+    // test passes even with the normalization removed — which is what happened in the first version
+    // of this test, which searched "MADEIRA em TORAS" against "Madeira em toras" and only exercised the
+    // case. Each term below isolates one of the three folds.
     mockFetch({
       entries: {
         entries: [{
           codigo_produto: '0801', banco: 'comex', agrupamento: 'Castanha',
           agrupamento_id: 'castanha', ingestao: 'ativa', visibilidade: 'visivel',
-                    // WITHOUT a hyphen on purpose: the case that requires folding punctuation is the user typing
-                    // "castanha-do-pará" when the source wrote it with spaces. In the opposite direction the
-                    // search would find it on its own, because terms are matched by substring — which is why
-                    // the first version of this test passed with the hyphen normalization removed.
+          // WITHOUT a hyphen on purpose: the case that requires folding punctuation is the user typing
+          // "castanha-do-pará" when the source wrote it with spaces. In the opposite direction the
+          // search would find it on its own, because terms are matched by substring — which is why
+          // the first version of this test passed with the hyphen normalization removed.
           descricao_fonte: 'Castanha do Pará com casca',
         }],
         total: 1,
@@ -861,8 +861,8 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('busca sem resultado DIZ que não achou — é a resposta à pergunta', async () => {
-        // "0 produtos" answers "no, it is not registered". A blank area answers nothing,
-        // and is indistinguishable from a load failure.
+    // "0 produtos" answers "no, it is not registered". A blank area answers nothing,
+    // and is indistinguishable from a load failure.
     const { container } = render(<ViewCadastroProdutos />);
     await waitFor(() => expect(container.querySelector('.cc-group-toggle')).toBeTruthy());
     fireEvent.change(container.querySelector('.cc-busca-input'), { target: { value: 'zzz-nao-existe' } });
@@ -873,9 +873,9 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
 
 describe('rolagem horizontal sincronizada entre cartões', () => {
   /**
-      * jsdom does no layout: `scrollLeft` is always 0 and the setter stores nothing. Without this
-      * prosthesis the test would pass green with an empty handler — it would measure jsdom's limitation, not
-      * the code. Each element gets a real `scrollLeft`.
+   * jsdom does no layout: `scrollLeft` is always 0 and the setter stores nothing. Without this
+   * prosthesis the test would pass green with an empty handler — it would measure jsdom's limitation, not
+   * the code. Each element gets a real `scrollLeft`.
    */
   function comScrollLeftReal(elementos) {
     for (const el of elementos) {
@@ -889,9 +889,9 @@ describe('rolagem horizontal sincronizada entre cartões', () => {
   }
 
   /**
-      * The default fixture has TWO agrupamentos, but the second is empty — and an empty group does not
-      * render a table, so only one `.cc-dt-wrap` is left and there is nothing to synchronize. Here both
-      * must have a member.
+   * The default fixture has TWO agrupamentos, but the second is empty — and an empty group does not
+   * render a table, so only one `.cc-dt-wrap` is left and there is nothing to synchronize. Here both
+   * must have a member.
    */
   function doisCartoesPovoados() {
     return {
@@ -928,22 +928,22 @@ describe('rolagem horizontal sincronizada entre cartões', () => {
     wraps[0].scrollLeft = 137;
     fireEvent.scroll(wraps[0]);
 
-        // All the others follow — that is what preserves the shared column grid, the
-        // reason the widths are fixed in the first place.
+    // All the others follow — that is what preserves the shared column grid, the
+    // reason the widths are fixed in the first place.
     for (const el of wraps.slice(1)) expect(el.scrollLeft).toBe(137);
   });
 
   /**
-      * ⚠ What this test does NOT pin, stated plainly: the handler's `sincronizandoRef` guard. It
-      * exists because in a real browser assigning `scrollLeft` FIRES `scroll` on the
-      * other cards, and without the flag each would react to its neighbour. jsdom does not emit `scroll`
-      * on programmatic assignment, so that loop is not reproducible here — I removed the flag
-      * in an injection and the suite stayed green. Recording this is worth more than a test that seems to
-      * cover and does not.
+   * ⚠ What this test does NOT pin, stated plainly: the handler's `sincronizandoRef` guard. It
+   * exists because in a real browser assigning `scrollLeft` FIRES `scroll` on the
+   * other cards, and without the flag each would react to its neighbour. jsdom does not emit `scroll`
+   * on programmatic assignment, so that loop is not reproducible here — I removed the flag
+   * in an injection and the suite stayed green. Recording this is worth more than a test that seems to
+   * cover and does not.
    *
-      * What it does pin: the origin is not rewritten. Today what guarantees that is the
-      * `el.scrollLeft !== x` comparison (the target is already at `x`), not the flag — and that is
-      * precisely the property that would survive someone "simplifying" the condition.
+   * What it does pin: the origin is not rewritten. Today what guarantees that is the
+   * `el.scrollLeft !== x` comparison (the target is already at `x`), not the flag — and that is
+   * precisely the property that would survive someone "simplifying" the condition.
    */
   it('a origem da rolagem não é reescrita', async () => {
     mockFetch(doisCartoesPovoados());
@@ -963,8 +963,8 @@ describe('rolagem horizontal sincronizada entre cartões', () => {
     wraps[0].scrollLeft = 90;   // the user's scroll
     fireEvent.scroll(wraps[0]);
 
-        // Only the user's own write. Propagating back to the origin would feed the
-        // loop that the `sincronizando` guard exists to cut.
+    // Only the user's own write. Propagating back to the origin would feed the
+    // loop that the `sincronizando` guard exists to cut.
     expect(escritas).toBe(1);
   });
 });

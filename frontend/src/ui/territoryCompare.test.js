@@ -12,8 +12,8 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import './data.js';          // REGIONS / UF_DATA reais: a região de cada UF vem daqui
-import './seriesUtils.js';   // addPresent real: a regra "ausência não é zero"
+import './data.js';          // the real REGIONS / UF_DATA: each UF's região comes from here
+import './seriesUtils.js';   // the real addPresent: the "absence is not zero" rule
 import './countUnits.js';    // the real count groups, as applyFilters builds them
 import './territoryCompare.js';
 

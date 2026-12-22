@@ -264,7 +264,7 @@ describe('ViewTerritoryCompare — the numbers', () => {
   });
 });
 
-// ── Carregando, falhou ou vazio: três respostas diferentes (v1.108.1) ────────────────────
+// ── Loading, failed or empty: three different answers (v1.108.1) ────────────────────
 // Until v1.108.1 a failed município read came back null like a pending one: its legend
 // said "carregando…" for good, and a failed mesh left the search silently empty.
 describe('ViewTerritoryCompare — a município read loading, failed or empty', () => {

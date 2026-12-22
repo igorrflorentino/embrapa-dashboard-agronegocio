@@ -189,9 +189,9 @@ describe('ViewHarvestLag', () => {
 
 describe('ViewsChain — a fonte bloqueada mostra AUSÊNCIA, não zero', () => {
   it('o balanço sem fonte não afirma "0 mil t" nem "0,0%"', () => {
-    // Os produtores bloqueados devolviam 0 em toda medida. O banner já diz que a
-    // perspectiva é demonstração, mas "Produção = 0 mil t" e "Exportado = 0,0%" se leem
-    // como MEDIDA — e aqui não há nem fonte para medir. Com null, numBR/pctBR rendem '—'.
+    // The blocked producers returned 0 on every measure. The banner already says that the
+    // perspectiva is a demonstration, but "Produção = 0 mil t" and "Exportado = 0,0%" read
+    // as a MEASUREMENT — and here there is not even a source to measure. With null, numBR/pctBR render '—'.
     window.chainBalance = () => ({
       preview: true, unit: 'mil t', year: 2024,
       produced: null, exported: null, internal: null, domestic: null,
@@ -206,8 +206,8 @@ describe('ViewsChain — a fonte bloqueada mostra AUSÊNCIA, não zero', () => {
   });
 
   it('a defasagem sem fonte não afirma "+0 meses" nem "0,00" de correlação', () => {
-    // `data.corrAtLag.toFixed(2)` era ainda um CRASH esperando o dia em que o produtor
-    // devolvesse null — o mesmo formato que derrubou a Comparação entre fontes.
+    // `data.corrAtLag.toFixed(2)` was also a CRASH waiting for the day the producer
+    // returned null — the same shape that took down the Comparação entre fontes.
     window.harvestShipmentLag = () => ({
       preview: true, months: [], production: [], shipments: [],
       peakHarvest: null, peakShip: null, lagMonths: null, corrAtLag: null, lagProfile: [],
