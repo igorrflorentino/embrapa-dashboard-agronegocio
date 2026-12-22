@@ -774,7 +774,7 @@ The verdict is the doctor's exit code, never a reading of its table. The table i
 - **The prod Job's environment.** The runner has no `.env`, so the configuration checks prove `config.py`'s defaults, not what `deploy/ingestion/deploy.sh` put on the Job.
 - **A quiet repository.** GitHub disables the scheduled workflows of a public repository after 60 days without activity, and this one would stop with them.
 
-**Each check on the runner.** Measured on 2026-12-22: the eight configuration checks pass with no `.env` and only `GCP_PROJECT_ID` and `BQ_LOCATION` set. The rest is read from the code and has not been seen from a runner, because the identity does not exist yet. Every check that queries BigQuery also needs `roles/bigquery.jobUser`, granted once on the project.
+**Each check on the runner.** Measured on 2026-12-22: the eight configuration checks pass with no `.env` and only `GCP_PROJECT_ID` and `BQ_LOCATION` set. The first run on a runner, the same day, gave every row what this table expects, apart from one source that did not answer (*The first run*, below). Every check that queries BigQuery also needs `roles/bigquery.jobUser`, granted once on the project.
 
 | Check (key) | Needs on the runner | Expected |
 |---|---|---|
@@ -784,10 +784,10 @@ The verdict is the doctor's exit code, never a reading of its table. The table i
 | `Billing enabled` (`billing`) | `roles/cloudscheduler.viewer` | ✓; `skipped:` without the role; ✗ only on `BILLING_DISABLED` |
 | `BigQuery reachable` (`bq`) | `roles/bigquery.jobUser` | ✓; ✗ without it |
 | `GCS bucket` (`gcs`) | `roles/storage.objectViewer` on the bucket | ✓; ✗ without it |
-| `ibge`, `silvicultura`, `pam`, `ppm` | `servicodados.ibge.gov.br` | ✓ expected; the same host answers `geo-mesh-check.yml` on runners |
-| `bcb` | `api.bcb.gov.br` | ✓ expected; not yet seen from a runner |
-| `Foreign inflation reachable` (`foreign-inflation`) | `api.bls.gov`, keyless, and `data-api.ecb.europa.eu` | ✓, usually with ⚠: the keyless BLS endpoint ignores the requested years. ✗ if the runner's IP has used up BLS's keyless quota of 25 requests a day, which every caller on that IP shares; not yet seen |
-| `comex` | `balanca.mdic.gov.br` | ✓ expected; not yet seen from a runner |
+| `ibge`, `silvicultura`, `pam`, `ppm` | `servicodados.ibge.gov.br` | ✓, seen on 2026-12-22 |
+| `bcb` | `api.bcb.gov.br` | ✓, seen on 2026-12-22 |
+| `Foreign inflation reachable` (`foreign-inflation`) | `api.bls.gov`, keyless, and `data-api.ecb.europa.eu` | ✓, usually with ⚠: the keyless BLS endpoint ignores the requested years. ✗ if the runner's IP has used up BLS's keyless quota of 25 requests a day, which every caller on that IP shares (not yet seen), or when the ECB's data endpoint does not answer (seen on 2026-12-22, below) |
+| `comex` | `balanca.mdic.gov.br` | ✓, seen on 2026-12-22 |
 | `COMTRADE reachable` (`comtrade`) | `comtradeapi.un.org` | ✓ with ⚠: `COMTRADE_API_KEY` unset |
 | `Bronze tables` (`bronze`) | `roles/bigquery.metadataViewer` on the 7 `bronze_*` datasets | ✓, naming any missing table; ✗ without the grant, including on a new Bronze dataset |
 | `Serving marts` (`serving`) | `roles/bigquery.dataViewer` on `serving` and `gold` | ✓, naming any missing mart, with ⚠ on an empty one; ✗ without the grant |
@@ -806,6 +806,12 @@ The verdict is the doctor's exit code, never a reading of its table. The table i
 - Five checks turn red, not `skipped:`, when a grant is missing: `bq`, `gcs`, `bronze`, `serving` and `backup`.
 - `Catalog↔env product codes` reads any error as an empty catalog. If it says `vazio→.env` for every banco, the identity cannot read `research_inputs`.
 - Every other check that reads BigQuery or the bucket says `skipped:` without its grant (§ [Um ✓ verde do `doctor` que diz `skipped:`](#um--verde-do-doctor-que-diz-skipped--leia-com-atenção)).
+
+**The first run, 2026-12-22** (dispatched by hand after the merge, run `51065499537`).
+- Every row matched the table above but one: 33 ✓, `bq-spend` among them as `skipped:`, and `Foreign inflation reachable` ✗. The BLS half answered. The ECB's data endpoint did not answer within 10 seconds, on the first attempt or on the retry, and the run opened the issue (#692).
+- Re-running the failed job three minutes later gave 34 ✓ and closed the issue with a comment, as designed.
+- The fault was the ECB's, not the runner's. Its metadata endpoint answered throughout, and the same data query, sent from outside GitHub at 13:19 UTC, got a 504 after 11 seconds.
+- **So a ✗ on a `reachable` row alone is worth one re-run of the failed job, `gh run rerun <id> --failed`, before it is investigated.** Otherwise an issue opened on a Monday stays open until the next Monday's run.
 
 ## BigQuery spend — `embrapa doctor` § `bq-spend`
 
