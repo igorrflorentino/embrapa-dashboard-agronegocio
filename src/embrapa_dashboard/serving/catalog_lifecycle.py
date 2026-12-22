@@ -12,9 +12,17 @@ leaves Gold data behind counts — not every uncataloged Gold code (the catalog 
 cross-source bridge, not a full registry; that diff would false-flag legitimate products).
 
 Append-only log ``research_inputs.catalog_lifecycle_log`` (latest-wins per
-(element_kind, banco, code)); the auto-mark is idempotent (a deterministic change_id per
-element), so re-running it is a no-op. The author is a reserved SYSTEM identity, so the
+(element_kind, banco, code, tabela)); the auto-mark is idempotent (a deterministic change_id
+per element), so re-running it is a no-op. The author is a reserved SYSTEM identity, so the
 audit row is honest about being machine-generated.
+
+The element is a produto, ``(banco, tabela, código)``, from detection to the printed DELETE.
+Since v1.108.70 the table travels the whole way: orphan detection joins Gold on it, the
+lifecycle keys and change_ids carry it, and the purge plan of a multi-table banco deletes
+only the half that was marked. Until then everything here matched by (banco, code), and a
+code in both tables of PEVS or PPM would have been purged in full. In memory the table is in
+the panel's form, a single-table banco's default filled in (``sql.tabela_com_padrao``, as the
+catalog reader does); the log stores that default as NULL, the form its key always had.
 """
 
 from __future__ import annotations
@@ -80,19 +88,48 @@ def ensure_catalog_lifecycle_log_table(
     return table_fqn
 
 
+def _produto_id(banco: str, tabela: str | None, code: str) -> str:
+    """The produto segment of a lifecycle change_id.
+
+    A multi-table banco's carries the table, so the two halves of one code are two elements
+    with two idempotency keys. A single-table banco's keeps the ``banco:code`` it always had,
+    so every change_id already in the log is still the one a re-run computes."""
+    from embrapa_dashboard.serving.curation import _BANCOS_MULTI_TABELA
+
+    return f"{banco}:{tabela}:{code}" if banco in _BANCOS_MULTI_TABELA else f"{banco}:{code}"
+
+
 def _insert_lifecycle_event(
-    bq, table_fqn, *, element_kind, banco, code, status, reason, purge_note, edited_by, change_id
+    bq,
+    table_fqn,
+    *,
+    element_kind,
+    banco,
+    code,
+    tabela,
+    status,
+    reason,
+    purge_note,
+    edited_by,
+    change_id,
+    settings: Settings | None = None,
 ) -> None:
     """Append one lifecycle event (parameterized DML, server-side timestamp).
 
-    Funil único dos três escritores (auto_mark_orphans, mark_purged, o manual), então a
-    tabela SIDRA entra aqui uma vez só. Ela faz parte da CHAVE de um produto: sem ela o
-    evento cai na sentinela `sql.SEM_TABELA` — uma identidade à parte — e o produto real
-    ficaria sem o evento, com a marcação reportando sucesso.
-    """
-    from embrapa_dashboard.serving.curation import tabela_do_produto
+    The one funnel of both writers (``auto_mark_orphans``, ``mark_purged``), so the SIDRA
+    table enters here once. It is part of a produto's KEY: without it the event lands on the
+    ``sql.SEM_TABELA`` sentinel, an identity of its own, and the real produto would go
+    without the event while the marking reported success.
 
-    tabela = tabela_do_produto(banco, code, client=bq)
+    ``tabela`` comes from the caller, who knows which produto the event is about: the orphan
+    detection that found it, or the operator who named it. It used to be looked up in the
+    catalog by (banco, code), which with entries in both tables of a banco answered with
+    either. It arrives in the panel's form and is stored in the log's: a single-table banco's
+    default becomes NULL.
+    """
+    from embrapa_dashboard.serving.curation import _sem_tabela_padrao
+
+    tabela = _sem_tabela_padrao(banco, tabela, settings or get_settings())
     sql = f"""
         insert into `{table_fqn}`
             (element_kind, banco, code, status, reason, scheduled_purge_note,
@@ -116,22 +153,38 @@ def _insert_lifecycle_event(
     bq.query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params)).result()
 
 
+def _texto(valor) -> str | None:
+    """A key component as text, and None for an absent one however the reader spelled it:
+    None, the float NaN a NULL STRING cell becomes in a DataFrame, or pandas' NA. Without
+    this a NULL table read as NaN keyed as ``'nan'``, and missed the same element read as
+    None."""
+    # NA first: ``pd.NA != pd.NA`` is NA itself, whose truth value raises.
+    if valor is None or type(valor).__name__ == "NAType":
+        return None
+    if isinstance(valor, float) and valor != valor:
+        return None
+    return str(valor)
+
+
+def _chave(element_kind, banco, code, tabela) -> tuple:
+    """A lifecycle element's key: ``(element_kind, banco, code, tabela)``, the table in the
+    panel's form. Built in one place so the readers and the writers cannot disagree on it."""
+    return (element_kind, banco, _texto(code), _texto(tabela))
+
+
 def _current_status(settings: Settings) -> dict:
-    """{(element_kind, banco, code): status} from the lifecycle log; {} when absent."""
+    """{(element_kind, banco, code, tabela): status} from the lifecycle log; {} when absent."""
     try:
         df = gateway.fetch_lifecycle_status()
     except NotFound:
         return {}
     if df is None or df.empty:
         return {}
-    return {
-        (r.element_kind, r.banco, None if r.code is None else str(r.code)): r.status
-        for r in df.itertuples()
-    }
+    return {_chave(r.element_kind, r.banco, r.code, r.tabela): r.status for r in df.itertuples()}
 
 
 def _current_lifecycle(settings: Settings) -> dict:
-    """{(element_kind, banco, code): (status, flagged_at)} from the lifecycle log
+    """{(element_kind, banco, code, tabela): (status, flagged_at)} from the lifecycle log
     (latest-wins); {} when absent. Carries ``flagged_at`` so the auto-marker can tell a
     FRESH removal (an entry re-added then re-removed AFTER a prior descontinuado/purge)
     from one already covered — status alone can't, because the log is immutable and the
@@ -143,7 +196,7 @@ def _current_lifecycle(settings: Settings) -> dict:
     if df is None or df.empty:
         return {}
     return {
-        (r.element_kind, r.banco, None if r.code is None else str(r.code)): (r.status, r.flagged_at)
+        _chave(r.element_kind, r.banco, r.code, r.tabela): (r.status, r.flagged_at)
         for r in df.itertuples()
     }
 
@@ -172,8 +225,11 @@ def auto_mark_orphans(
     for o in orphans.itertuples():
         code = str(o.codigo_produto)
         banco = o.banco
+        # The half the tombstone removed: each half of a code is its own element, with its
+        # own event and its own change_id.
+        tabela = o.tabela
         removed_at = getattr(o, "removed_at", None)
-        prev = already.get(("commodity", banco, code))
+        prev = already.get(_chave("commodity", banco, code, tabela))
         if prev is not None:
             prev_status, prev_at = prev
             # Skip only when the latest lifecycle event already covers THIS removal —
@@ -189,7 +245,7 @@ def auto_mark_orphans(
         # change_id is generation-aware (carries the removal time) so a genuine re-removal
         # is not collapsed by the idempotency check, while a re-run within one generation is.
         gen = removed_at.isoformat() if removed_at is not None else "0"
-        change_id = f"descontinuado:commodity:{banco}:{code}:{gen}"
+        change_id = f"descontinuado:commodity:{_produto_id(banco, tabela, code)}:{gen}"
         if _change_id_seen(bq, table_fqn, change_id):
             continue
         reason = (
@@ -202,14 +258,16 @@ def auto_mark_orphans(
             element_kind="commodity",
             banco=banco,
             code=code,
+            tabela=tabela,
             status="descontinuado",
             reason=reason,
             purge_note=PURGE_WARNING,
             edited_by=ORPHAN_DETECTOR_AUTHOR,
             change_id=change_id,
+            settings=cfg,
         )
         newly += 1
-        logger.info("Lifecycle: %s:%s -> descontinuado (orphan)", banco, code)
+        logger.info("Lifecycle: %s:%s:%s -> descontinuado (orphan)", banco, tabela, code)
 
     if newly:
         invalidate_lifecycle_cache()
@@ -230,9 +288,10 @@ def invalidate_lifecycle_cache() -> None:
 
 
 # ── Human-gated purge (the LAST destructive step — never automatic) ───────────
-# The Gold fact table(s) whose rows an orphan's purge would delete (matched by the
-# exact code). Gold is rebuilt from Bronze by dbt, so a true purge also needs the
-# Bronze rows gone + the ingestion scope updated — the plan spells that out.
+# The Gold fact table(s) whose rows an orphan's purge would delete (matched by the exact
+# code, and on a multi-table banco by the table too). Gold is rebuilt from Bronze by dbt, so
+# a true purge also needs the Bronze rows gone + the ingestion scope updated — the plan
+# spells that out.
 _PURGE_TARGETS = {
     "pevs": [("bq_gold_dataset", "gold_pevs_production", "product_code")],
     "pam": [("bq_gold_dataset", "gold_pam_production", "product_code")],
@@ -285,42 +344,94 @@ def _backup_status(settings: Settings) -> tuple[bool, str]:
         return False, f"could not verify the backup: {exc}"
 
 
-def _refuse_if_re_added(cfg: Settings, banco: str, code: str) -> None:
-    """Refuse the purge when the code was RE-ADDED to the catalog after being marked
+def _nome(banco: str, code: str, tabela: str | None) -> str:
+    """How an operator message names the produto: the table appears on a multi-table banco,
+    where it tells the two produtos of a code apart."""
+    from embrapa_dashboard.serving.curation import _BANCOS_MULTI_TABELA
+
+    if banco in _BANCOS_MULTI_TABELA and tabela:
+        return f"{banco}:{code} (table {tabela})"
+    return f"{banco}:{code}"
+
+
+def _tabela_do_orfao(
+    cfg: Settings, chaves, banco: str, code: str, tabela: str | None
+) -> str | None:
+    """The table of the orphan an operator names, in the panel's form.
+
+    ``tabela`` is the operator's ``--tabela``, checked against the banco: a table of a
+    multi-table banco must be one of its own, and a single-table banco takes only its default
+    (or nothing). Omitted, it is read from the lifecycle elements in ``chaves`` that carry
+    this (banco, code): one → its table; more → refused, since each table is a different
+    produto and a destructive plan must not guess between them; none → the single-table
+    default (the gate then refuses an unmarked element on its own). English messages: only
+    an operator reads them."""
+    from embrapa_dashboard.serving.curation import _tabelas_validas_por_banco
+
+    validas = _tabelas_validas_por_banco(cfg).get(banco)
+    padrao = sqlbuild.tabela_padrao_por_banco(cfg).get(banco)
+    tabela = (tabela or "").strip() or None
+    if tabela is not None:
+        if validas is None and tabela != padrao:
+            raise ValueError(
+                f"{banco} has a single table ({padrao}); drop --tabela or pass {padrao}."
+            )
+        if validas is not None and tabela not in validas:
+            raise ValueError(
+                f"--tabela {tabela!r} is not a table of {banco} (use one of {sorted(validas)})."
+            )
+        return tabela
+    marcadas = sorted({k[3] for k in chaves if k[:3] == ("commodity", banco, code)}, key=str)
+    if len(marcadas) > 1:
+        raise ValueError(
+            f"{banco}:{code} is marked in more than one table ({', '.join(map(str, marcadas))})"
+            " — each is a different produto; pass --tabela to name the one to purge."
+        )
+    return marcadas[0] if marcadas else padrao
+
+
+def _refuse_if_re_added(cfg: Settings, banco: str, code: str, tabela: str | None) -> None:
+    """Refuse the purge when the produto was RE-ADDED to the catalog after being marked
     Descontinuado. The lifecycle log is append-only and record_produto_catalog writes NO
     reactivation event, so ``_current_status`` still reads 'descontinuado' for a re-added
-    (currently active) code — the gate's blind spot. Cross-check the catalog's live state
+    (currently active) produto — the gate's blind spot. Cross-check the catalog's live state
     (latest-wins active) and reject an in-use product, so the operator can never purge the
-    Gold data of a commodity that is back in the dashboard."""
+    Gold data of a commodity that is back in the dashboard.
+
+    The produto is the whole key: the OTHER table of the same code being active (a
+    different produto) does not block the purge of this one, whose DELETE leaves it alone."""
     from embrapa_dashboard.serving import curation
 
     bq = _bq_client(cfg)
-    if curation._is_active_entry(bq, curation._catalog_log_ref(cfg), code, banco):
+    no_log = curation._sem_tabela_padrao(banco, tabela, cfg)
+    if curation._is_active_entry(bq, curation._catalog_log_ref(cfg), code, banco, tabela=no_log):
         raise ValueError(
-            f"{banco}:{code} was re-added to the catalog (active) — no longer an orphan; "
-            "refuse to purge (remove it from the catalog again first if you truly intend to)."
+            f"{_nome(banco, code, tabela)} was re-added to the catalog (active) — no longer an "
+            "orphan; refuse to purge (remove it from the catalog again first if you truly "
+            "intend to)."
         )
 
 
-def purge_plan(banco: str, code: str, settings: Settings | None = None) -> dict:
+def purge_plan(
+    banco: str, code: str, tabela: str | None = None, settings: Settings | None = None
+) -> dict:
     """Build the human-runnable PURGE PLAN for a Descontinuado orphan: the scoped DELETE
-    for each Gold table whose rows carry the EXACT code, the backup status, and the
+    for each Gold table whose rows carry the produto, the backup status, and the
     re-ingestion caveat. Does NOT delete anything — the operator runs the printed
     statements (the project hands destructive deletes to a human). Raises ValueError if
-    the element is not currently Descontinuado, or the banco/code is malformed.
+    the element is not currently Descontinuado, or the banco/code/table is malformed or
+    ambiguous.
 
     ``code`` is the codigo_produto — the orphan worklist identity AND the exact Gold
     code (commodities are registered by exact code now; no prefixes), so the DELETE is a
     plain equality that matches exactly what orphan detection flagged.
 
-    ⚠ The DELETE matches by CODE, not by the whole key. Since v1.39.0 a produto's identity is
-    (banco, SIDRA table, code), and every Gold table this plan purges carries the table id
-    (`tabela`, since v1.47.0), but the plan takes only (banco, code) and `_PURGE_TARGETS`
-    names only the code column — so a code present in BOTH halves of a multi-table banco
-    would be purged in full, including the half that was NOT marked orphan. No case on
-    2026-12-18 (`embrapa doctor` → `shared-code` watches), and the plan is printed for human
-    review before any execution — but whoever reviews it needs to know, so the warning goes
-    in the plan."""
+    The DELETE matches the whole key on a multi-table banco: ``AND tabela = '<table>'``, so
+    the half that was NOT marked orphan keeps its rows. ``tabela`` is required there only
+    when the code is marked in both tables (``_tabela_do_orfao``); otherwise it is read from
+    the lifecycle, and the plan names it. A single-table banco's DELETE is by code, as it
+    always was: its Gold table holds one table only. Until v1.108.70 the plan took only
+    (banco, code), and a code in both halves of a banco would have been purged in full."""
     cfg = settings or get_settings()
     banco = (banco or "").strip()
     code = (code or "").strip()
@@ -331,18 +442,39 @@ def purge_plan(banco: str, code: str, settings: Settings | None = None) -> dict:
     # dot/hyphen code into a DELETE. Keep the two validators in lockstep.
     if not banco or not code or not re.fullmatch(r"[0-9]+", code):
         raise ValueError("banco and a digits-only product code are required.")
-    if _current_status(cfg).get(("commodity", banco, code)) != "descontinuado":
+    status = _current_status(cfg)
+    tabela = _tabela_do_orfao(cfg, status, banco, code, tabela)
+    if status.get(_chave("commodity", banco, code, tabela)) != "descontinuado":
         raise ValueError(
-            f"{banco}:{code} is not marked Descontinuado — refuse to plan a purge "
+            f"{_nome(banco, code, tabela)} is not marked Descontinuado — refuse to plan a purge "
             "(only orphans that were detected + marked may be purged)."
         )
-    _refuse_if_re_added(cfg, banco, code)
-    # O aviso vai NO PLANO, não só no docstring: quem executa lê isto, não o código.
+    _refuse_if_re_added(cfg, banco, code, tabela)
+    from embrapa_dashboard.serving.curation import _BANCOS_MULTI_TABELA, _tabelas_validas_por_banco
+
+    if banco in _BANCOS_MULTI_TABELA:
+        # The table goes into a printed DELETE too, so it must be one of the banco's own
+        # (a value read back from the log is checked like the operator's). An element marked
+        # with NO table (the sentinel, from before the table was part of the key) cannot be
+        # planned: by code alone the DELETE would take both tables' rows.
+        if tabela not in _tabelas_validas_por_banco(cfg)[banco]:
+            raise ValueError(
+                f"{banco}:{code} is marked with table {tabela!r}, not one of {banco}'s; a "
+                "DELETE by code alone would take both tables' rows — refuse."
+            )
+        filtro = f" AND tabela = '{tabela}'"
+        # The note goes IN THE PLAN, not only in the docstring: whoever runs it reads this.
+        cabecalho = [
+            f"-- only table {tabela} of {banco}: the DELETE matches the whole key "
+            "(banco, SIDRA table, code), so the other table's rows of this code stay."
+        ]
+    else:
+        filtro, cabecalho = "", []
     statements = [
-        "-- ⚠ casa por CÓDIGO, não pela chave (banco, tabela SIDRA, código). Se este código "
-        "existir nas DUAS tabelas do banco, o DELETE leva as duas metades.",
+        *cabecalho,
         *(
-            f"DELETE FROM `{sqlbuild.table_ref(cfg, dataset_attr, table)}` WHERE {col} = '{code}';"
+            f"DELETE FROM `{sqlbuild.table_ref(cfg, dataset_attr, table)}` "
+            f"WHERE {col} = '{code}'{filtro};"
             for dataset_attr, table, col in _PURGE_TARGETS.get(banco, [])
         ),
     ]
@@ -350,6 +482,7 @@ def purge_plan(banco: str, code: str, settings: Settings | None = None) -> dict:
     return {
         "banco": banco,
         "code": code,
+        "tabela": tabela,
         "statements": statements,
         "backup_ok": backup_ok,
         "backup_msg": backup_msg,
@@ -361,6 +494,7 @@ def mark_purged(
     code: str,
     *,
     edited_by: str,
+    tabela: str | None = None,
     settings: Settings | None = None,
     client: bigquery.Client | None = None,
 ) -> dict:
@@ -373,46 +507,55 @@ def mark_purged(
     instead of being silently collapsed onto the first purge's audit row. An element whose
     CURRENT status is already ``purged`` (no fresh removal) is a no-op; one that is NOT currently
     Descontinuado raises ValueError (mirrors purge_plan's gate) rather than recording a premature
-    terminal event that would lock the purge plan out while Gold data still lingers."""
+    terminal event that would lock the purge plan out while Gold data still lingers.
+
+    ``tabela`` names the half, as in ``purge_plan``: required only when the code is marked in
+    both tables of the banco, read from the lifecycle otherwise."""
     cfg = settings or get_settings()
     bq = client or _bq_client(cfg)
     table_fqn = _lifecycle_log_ref(cfg)
     ensure_catalog_lifecycle_log_table(cfg, bq)
-    status, flagged_at = _current_lifecycle(cfg).get(("commodity", banco, str(code)), (None, None))
+    code = str(code)
+    lifecycle = _current_lifecycle(cfg)
+    tabela = _tabela_do_orfao(cfg, lifecycle, banco, code, tabela)
+    status, flagged_at = lifecycle.get(_chave("commodity", banco, code, tabela), (None, None))
+    resposta = {"banco": banco, "code": code, "tabela": tabela, "status": "purged"}
     if status == "purged":
         # Already purged for the current generation — nothing fresh to record.
-        return {"banco": banco, "code": code, "status": "purged", "deduped": True}
+        return {**resposta, "deduped": True}
     if status != "descontinuado":
         # Mirror purge_plan's gate: a terminal 'purged' event may only be recorded for an
         # element the lifecycle currently marks Descontinuado. Recording it for anything else
         # (never-marked → gen falls back to '0') would falsely lock the purge plan out while
         # Gold data still lingers, and auto_mark_orphans would not re-mark it.
         raise ValueError(
-            f"{banco}:{code} is not marked Descontinuado — refuse to record the purge "
-            "(only orphans that were detected + marked may be purged)."
+            f"{_nome(banco, code, tabela)} is not marked Descontinuado — refuse to record the "
+            "purge (only orphans that were detected + marked may be purged)."
         )
     # Marked Descontinuado — but the code may have been RE-ADDED (active) to the catalog (the
     # append-only lifecycle log still reads 'descontinuado'). Refuse to stamp a terminal
     # 'purged' event on an in-use product (checked last: it hits BQ for the live catalog state).
-    _refuse_if_re_added(cfg, banco, str(code))
+    _refuse_if_re_added(cfg, banco, code, tabela)
     # Generation = the descontinuado event's flagged_at (stable for the whole purge window), so a
     # later re-removal (a new descontinuado, new flagged_at) is NOT collapsed onto this change_id.
     gen = flagged_at.isoformat() if (status == "descontinuado" and flagged_at is not None) else "0"
-    change_id = f"purged:commodity:{banco}:{code}:{gen}"
+    change_id = f"purged:commodity:{_produto_id(banco, tabela, code)}:{gen}"
     if _change_id_seen(bq, table_fqn, change_id):
-        return {"banco": banco, "code": code, "status": "purged", "deduped": True}
+        return {**resposta, "deduped": True}
     _insert_lifecycle_event(
         bq,
         table_fqn,
         element_kind="commodity",
         banco=banco,
-        code=str(code),
+        code=code,
+        tabela=tabela,
         status="purged",
         reason="Purga manual executada pelo operador.",
         purge_note=None,
         edited_by=edited_by,
         change_id=change_id,
+        settings=cfg,
     )
     invalidate_lifecycle_cache()
-    logger.info("Lifecycle: %s:%s -> purged by %s", banco, code, edited_by)
-    return {"banco": banco, "code": code, "status": "purged", "deduped": False}
+    logger.info("Lifecycle: %s -> purged by %s", _nome(banco, code, tabela), edited_by)
+    return {**resposta, "deduped": False}

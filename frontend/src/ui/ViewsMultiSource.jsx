@@ -68,6 +68,53 @@ const msMassa = (v, d = 1) => {
   if (!Number.isFinite(v) || v === 0 || /[1-9]/.test(txt)) return txt;
   return msNum(v, Math.min(20, Math.ceil(-Math.log10(Math.abs(v)))));
 };
+
+// The trade sides an agrupamento LACKS, for the two perspectives that read both sides of the
+// trade (Mercado mundial: MDIC ÷ UN Comtrade; Espelho comercial: MDIC × UN Comtrade), or null
+// when nothing is known to be missing. Read from the catalog the chips come from (/api/catalog),
+// which the server builds from the same catalog its readers take the codes from: with no code
+// on one side the server answers an empty series (never the total of every produto, seam_cross),
+// and until v1.108.73 the screen drew "—" and blank charts without saying what was missing
+// (açaí and cupuaçu have NCM codes and no HS code). Only a flag that is explicitly false
+// refuses: an entry not loaded yet, or the "Todos os agrupamentos" chip (`code` null), never.
+function ladosAusentes(code) {
+  if (!code) return null;
+  const p = (window.agrupamentoCatalog() || []).find((o) => o.code === code);
+  if (!p) return null;
+  const falta = { mdic: p.hasCustoms === false, comtrade: p.hasComtrade === false };
+  return falta.mdic || falta.comtrade ? falta : null;
+}
+
+// The refusal of those two perspectives, as the Coeficiente de exportação's: it names the side
+// that is missing. `compara` is the perspective's sentence on what it compares, `ver` what the
+// researcher gets back by choosing an agrupamento with codes in both sources.
+function SemLadoComercial({ overline, titulo, falta, compara, ver }) {
+  return (
+    <div className="card subtle sem-lado-comercial">
+      <window.SectionHeader overline={overline} title={titulo} />
+      <p className="caption" style={{ padding: '16px 4px' }}>
+        {falta.mdic && falta.comtrade ? (
+          <>
+            Este agrupamento não tem código de comércio exterior no cadastro de produtos: nenhum
+            da <strong>NCM</strong> (MDIC) nem do <strong>Sistema Harmonizado</strong> (UN
+            Comtrade).
+          </>
+        ) : falta.comtrade ? (
+          <>
+            Este agrupamento não tem código do <strong>Sistema Harmonizado</strong> (UN Comtrade)
+            no cadastro de produtos, só da NCM (MDIC).
+          </>
+        ) : (
+          <>
+            Este agrupamento não tem código da <strong>NCM</strong> (MDIC) no cadastro de
+            produtos, só do Sistema Harmonizado (UN Comtrade).
+          </>
+        )}{' '}
+        {compara} Escolha um agrupamento com códigos nas duas fontes para ver {ver}.
+      </p>
+    </div>
+  );
+}
 // An export coefficient (`coefPct`, already a percentage: pctBR's unit) with `d` decimals, through
 // window.fmtPctPart (v1.108.53): one above zero never reads as zero, since below 1% it keeps the
 // first significant digit (window.fmtPctSig's rule), and one short of 100% never reads as the
@@ -782,6 +829,26 @@ function ViewMarketShare({ pick = null, onPick }) {
   // 2026-11-28, so here the rule guards by construction what the data happens to spare.
   const { peak, why: peakWhy } = window.peakOf(data.series, (d) => d.share);
   const shareTs = data.series.map(d => ({ y: d.y, v: d.share }));
+  // The ranking of every agrupamento, which does not depend on the one chosen: it stays under
+  // the refusal too.
+  const porAgrupamento = (
+    <div className="card">
+      <window.SectionHeader overline="Participação por agrupamento · último ano" title="Onde o Brasil pesa mais no mundo" />
+      <window.BarChart data={data.byProduct.slice(0, 10).map(p => ({ name: p.name, value: p.share }))} valueKey="value" color="var(--viz-1)" label="% do mundo" height={300} />
+    </div>
+  );
+  const falta = ladosAusentes(product);
+  if (falta) {
+    return (
+      <>
+        <CrossProductPicker value={product} onChange={setProduct} />
+        <SemLadoComercial overline="Participação no mercado mundial" titulo="Indicador indisponível para esta seleção"
+          falta={falta} ver="a participação"
+          compara="A participação divide a exportação brasileira, declarada ao MDIC, pela exportação mundial, registrada no UN Comtrade, e precisa dos dois lados." />
+        {porAgrupamento}
+      </>
+    );
+  }
 
   return (
     <>
@@ -795,7 +862,11 @@ function ViewMarketShare({ pick = null, onPick }) {
             uma das pontas não tinha dado — o mesmo defeito da v1.49.0 numa forma que a
             varredura não cobre (subtração, não razão). diffPresent recusa e vira '—'. */}
         <window.KpiCardSpark label="Variação na janela" value={window.fmtSigned(window.diffPresent(last?.share, first?.share), 1, ' p.p.')} deltaPositive={window.deltaUp(window.diffPresent(last?.share, first?.share))} sub={`${first?.y ?? '—'}–${last?.y ?? '—'}`} />
-        <window.KpiCardSpark label="Exportação BR" value={'US$ ' + msNum(last?.br, 1) + ' bi'} sub={`mundo: US$ ${msNum(last?.world)} bi`} />
+        {/* The only dollar figures of the screen, so they carry the convention the reference
+            names ("exportações em US$ bi nominais"): the dollars each year declared. And through
+            msUnit, which writes "—" alone for an absent value, never "US$ — bi". */}
+        <window.KpiCardSpark label="Exportação BR" value={msUnit(last?.br, 'US$ ', ' bi', 1)}
+          sub={`mundo: ${msUnit(last?.world, 'US$ ', ' bi', 0)} · valores nominais`} />
       </div>
 
       <div className="card">
@@ -804,10 +875,7 @@ function ViewMarketShare({ pick = null, onPick }) {
         <window.LineChart data={shareTs} valueKey="v" label="% do mundo" color="var(--viz-1)" height={280} />
       </div>
 
-      <div className="card">
-        <window.SectionHeader overline="Participação por agrupamento · último ano" title="Onde o Brasil pesa mais no mundo" />
-        <window.BarChart data={data.byProduct.slice(0, 10).map(p => ({ name: p.name, value: p.share }))} valueKey="value" color="var(--viz-1)" label="% do mundo" height={300} />
-      </div>
+      {porAgrupamento}
     </>
   );
 }
@@ -974,6 +1042,17 @@ function ViewMirror({ pick = null, onPick }) {
     { name: 'UN Comtrade (Brasil)', color: 'var(--viz-3)', data: data.series.map(d => ({ y: d.y, v: d.comtrade })) },
     { name: 'Reportado pelos parceiros', color: 'var(--viz-9)', data: data.series.map(d => ({ y: d.y, v: d.partners })) },
   ];
+  const falta = ladosAusentes(product);
+  if (falta) {
+    return (
+      <>
+        <CrossProductPicker value={product} onChange={setProduct} />
+        <SemLadoComercial overline="A mesma exportação, três fontes" titulo="Comparação indisponível para esta seleção"
+          falta={falta} ver="o espelho"
+          compara="O espelho compara a exportação brasileira declarada ao MDIC com a registrada no UN Comtrade, e precisa dos dois lados." />
+      </>
+    );
+  }
 
   return (
     <>
@@ -983,7 +1062,7 @@ function ViewMirror({ pick = null, onPick }) {
       <div className="kpi-row">
         <window.KpiCardSpark label="Divergência média" value={msPct(avgDisc)} sub="entre MDIC e Comtrade" />
         <window.KpiCardSpark label="Maior reporte" value={maiorReporte.valor} sub={maiorReporte.sub} />
-        <window.KpiCardSpark label="Exportação MDIC" value={'US$ ' + msNum(last?.mdic, 1) + ' bi'} sub={`${last?.y ?? '—'}`} />
+        <window.KpiCardSpark label="Exportação MDIC" value={msUnit(last?.mdic, 'US$ ', ' bi', 1)} sub={`${last?.y ?? '—'}`} />
         <window.KpiCardSpark label="Janela" value={mirrorWindow} sub="cobertura comparável" />
       </div>
 

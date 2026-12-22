@@ -481,7 +481,9 @@ models:
       dimension — customs_code = C00 ("todos os regimes / total"), flow in {export, import}
       (the two direction totals; the RX/RM/… sub-flows are subsets and are dropped), and the
       transport/second-partner/mode-of-supply aggregates (motCode=0, partner2Code=0,
-      mosCode=0). This makes the base homogeneous across reporters and structurally free of
+      mosCode=0). Every code is compared TRIMMED (v1.108.72): the API pads mosCode = '0 ' in
+      287 reporter-years of 2004–2018, and the exact match dropped each of them whole.
+      This makes the base homogeneous across reporters and structurally free of
       the customs/flow/mode double-counts. reference_year is floored at var('comtrade_min_year',
       2000). primary/cif/fob values are nominal US$. Products are HS6. The World partner (0) is
       dropped. (customs_code is now a constant C00 — the per-regime detail the frozen "tipo de
@@ -855,3 +857,40 @@ unit_tests:
         - {reference_date: "2025-09-01", index_value: 100,  is_interpolated: false}
         - {reference_date: "2025-10-01", index_value: 110,  is_interpolated: true}
         - {reference_date: "2025-11-01", index_value: 121,  is_interpolated: false}
+
+  # UN Comtrade pads some codes with whitespace. In 287 reporter-years of 2004–2018 EVERY row
+  # of the latest batch carries mosCode = '0 ' (measured 2026-12-21), and the exact match on
+  # '0' dropped each of those reporter-years whole — China 2015 and 2017 among them. (a) is
+  # that case, as the API serves it, and must survive. (b) is the same record unpadded, the
+  # control. (c) is a real breakdown row (mode of supply 1), padded too: it must stay out, so
+  # the trim cannot be letting everything through. (d) pads the OTHER codes the model trims —
+  # none is padded today, and the test pins that they are trimmed anyway: a padded partner
+  # would miss the country join, a padded cmdCode the HS6 filter, a padded qtyUnitCode the
+  # unit join (family 'desconhecida' instead of 'massa').
+  - name: test_comtrade_flows_padded_codes_are_compared_trimmed
+    model: silver_comtrade_flows
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: source('bronze_comtrade', 'comtrade_flows_raw')
+        rows:
+          - {refYear: "2015", reporterCode: "156", partnerCode: "76", partner2Code: "0", flowCode: "M", customsCode: "C00", cmdCode: "120190", motCode: "0", mosCode: "0 ", qtyUnitCode: "8", qty: "1000", netWgt: "1000", primaryValue: "500", ingestion_timestamp: "2026-11-15 07:52:30"}
+          - {refYear: "2016", reporterCode: "156", partnerCode: "76", partner2Code: "0", flowCode: "M", customsCode: "C00", cmdCode: "120190", motCode: "0", mosCode: "0",  qtyUnitCode: "8", qty: "1000", netWgt: "1000", primaryValue: "600", ingestion_timestamp: "2026-11-15 07:56:57"}
+          - {refYear: "2015", reporterCode: "156", partnerCode: "76", partner2Code: "0", flowCode: "M", customsCode: "C00", cmdCode: "120190", motCode: "0", mosCode: "1 ", qtyUnitCode: "8", qty: "400",  netWgt: "400",  primaryValue: "200", ingestion_timestamp: "2026-11-15 07:52:30"}
+          - {refYear: "2015", reporterCode: "156", partnerCode: " 32 ", partner2Code: "0 ", flowCode: "M ", customsCode: "C00 ", cmdCode: "120190 ", motCode: " 0", mosCode: "0 ", qtyUnitCode: "8 ", qty: "2000", netWgt: "2000", primaryValue: "900", ingestion_timestamp: "2026-11-15 07:52:30"}
+      - input: ref('comtrade_unit')
+        rows:
+          - {qty_unit_code: "8", unit_name: "Peso em quilogramas", unit_symbol: "kg", unit_raw: "kg"}
+      - input: ref('unit_family_conversions')
+        rows:
+          - {unit_raw: "kg", family: "massa", base_unit: "t", to_base: 0.001}
+      - input: ref('comtrade_hs_succession')
+        # One non-matching row just so the empty-join CTE has a known schema.
+        rows:
+          - {reported_code: "080300", current_code: "080390", note: "not this code"}
+    expect:
+      rows:
+        - {reference_year: 2015, partner_code: "76", cmd_code: "120190", mode_of_supply_code: "0", flow: "import", family: "massa", primary_value_usd: 500}
+        - {reference_year: 2016, partner_code: "76", cmd_code: "120190", mode_of_supply_code: "0", flow: "import", family: "massa", primary_value_usd: 600}
+        - {reference_year: 2015, partner_code: "32", cmd_code: "120190", mode_of_supply_code: "0", flow: "import", family: "massa", primary_value_usd: 900}

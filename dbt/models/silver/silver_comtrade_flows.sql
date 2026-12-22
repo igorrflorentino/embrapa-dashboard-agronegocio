@@ -47,6 +47,16 @@
       • reference_year is floored at var('comtrade_min_year', 2000): the base is
         anchored at the year-2000 boundary (config.comtrade_start_year), so a stale
         pre-2000 Bronze row the ingest no longer refreshes never reaches Silver.
+      • every CODE is compared TRIMMED, from the first read on (the `bronze` CTE).
+        The API pads some: in 287 reporter-years of 2004–2018 EVERY row of the
+        latest batch carries mosCode = '0 ' (measured 2026-12-21), and the exact
+        match on '0' dropped each of those reporter-years whole, with nothing
+        failing — China in 2015 and 2017, Germany in 9 of the 11 years 2008–2018,
+        89 reporters in 2017 alone: US$ 872.9 bi of declared exports and imports
+        that the base read as trade that never happened. mosCode is the only
+        padded field today; the nine other codes this model compares, partitions
+        or joins on are trimmed with it, because the next padded one would vanish
+        the same way. Numbers need nothing here: safe_numeric already trims.
 
     Quantity sentinels: chapter-44 rows routinely report qty = netWgt = '0.0'
     (quantity not collected). 0 is mapped to NULL so it reads as "no reading"
@@ -83,8 +93,30 @@
     is_incremental() branch is skipped and all of Bronze is scanned.
 -#}
 
+with bronze as (
+
+    -- The verbatim Bronze with its codes TRIMMED (see the header): every column still
+    -- passes through, so nothing below changes but the comparisons it makes. The trim is
+    -- HERE, before latest_batch, so the batch partition and the dedup key compare the
+    -- same trimmed codes the filter does.
+    select * replace (
+        trim(refYear) as refYear,
+        trim(reporterCode) as reporterCode,
+        trim(partnerCode) as partnerCode,
+        trim(partner2Code) as partner2Code,
+        trim(flowCode) as flowCode,
+        trim(customsCode) as customsCode,
+        trim(cmdCode) as cmdCode,
+        trim(motCode) as motCode,
+        trim(mosCode) as mosCode,
+        trim(qtyUnitCode) as qtyUnitCode
+    )
+    from {{ source('bronze_comtrade', 'comtrade_flows_raw') }}
+
+),
+
 {% if is_incremental() %}
-with affected_years as (
+affected_years as (
 
     -- Years with Bronze rows newer than the current Silver max. `>=` (not `>`):
     -- a row appended at a clock-identical timestamp to the Silver max would be
@@ -92,7 +124,7 @@ with affected_years as (
     -- (insert_overwrite replaces the whole partition — idempotent) and bounded
     -- to the year(s) tied at the max, not the full history.
     select distinct refYear
-    from {{ source('bronze_comtrade', 'comtrade_flows_raw') }}
+    from bronze
     where ingestion_timestamp >= (
         select coalesce(max(ingestion_timestamp), timestamp '1970-01-01') from {{ this }}
     )
@@ -106,18 +138,18 @@ latest_batch as (
     -- partition; insert_overwrite then replaces only those reference_year
     -- partitions.
     select b.*
-    from {{ source('bronze_comtrade', 'comtrade_flows_raw') }} b
+    from bronze b
     inner join affected_years ay on b.refYear = ay.refYear
     qualify ingestion_timestamp
         = max(ingestion_timestamp) over (partition by refYear, reporterCode)
 
 ),
 {% else %}
-with latest_batch as (
+latest_batch as (
 
     -- First build / --full-refresh: scan all of Bronze.
     select *
-    from {{ source('bronze_comtrade', 'comtrade_flows_raw') }}
+    from bronze
     qualify ingestion_timestamp
         = max(ingestion_timestamp) over (partition by refYear, reporterCode)
 

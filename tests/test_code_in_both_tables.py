@@ -15,6 +15,10 @@ halves in silence:
 - the industrialization levels were keyed by (source, code), so the row read last decided
   the level of both halves, and the reverse index kept one agrupamento per code.
 
+Until v1.108.69 the per-banco product readers (the picker's list, and what a UF or a município
+produces) grouped by the code and lifted the table with ``any_value``, and the family index
+read the bridge without the visibility gate.
+
 Each test builds the case prod cannot show: the same code in both tables, registered or
 classified differently. The readers run on fakes, or on their real SQL in sqlite (the
 ``_para_sqlite`` shim of ``test_cross_prices_same_rows.py``); nothing here reaches BigQuery.
@@ -44,8 +48,10 @@ from embrapa_dashboard.webapi import (  # noqa: E402
     seam_base,
     seam_cross,
     seam_curation,
+    serializers,
 )
 from tests.test_cross_prices_same_rows import _para_sqlite  # noqa: E402
+from tests.test_unit_pick_counts_gold_rows import _to_sqlite  # noqa: E402
 from tests.test_webapi_seam import _gold_exportacao, _gold_producao  # noqa: E402
 
 # The catalog's per-code table registry, written as a literal so these catalogs also run
@@ -340,6 +346,59 @@ def test_family_index_takes_the_family_of_the_registered_table_only(warehouse):
     assert seam_cross._is_mass_basis("carvao") is True
 
 
+def _gold_families(con, pevs=(), pam=()):
+    """The two Gold tables the family index joins, as (code, tabela, family) rows."""
+    con.executescript(
+        """
+        create table gold_pevs_production (product_code text, tabela text, family text);
+        create table gold_pam_production (product_code text, tabela text, family text);
+        """
+    )
+    con.executemany("insert into gold_pevs_production values (?, ?, ?)", pevs)
+    con.executemany("insert into gold_pam_production values (?, ?, ?)", pam)
+
+
+def test_family_index_leaves_out_a_hidden_half(warehouse):
+    """3433 is registered in BOTH tables for the carvão agrupamento, in tonnes in the extração
+    and in m³ in the silvicultura. A researcher hides the silvicultura half: what is left is
+    pure mass. Read without the gate, the hidden half still counted, and the agrupamento stayed
+    out of every mass view."""
+    _bridge(
+        warehouse,
+        [("carvao", "Carvão", "pevs", "3433", "289"), ("carvao", "Carvão", "pevs", "3433", "291")],
+        hidden=[("pevs", "3433", "291")],
+    )
+    _gold_families(warehouse, pevs=[("3433", "289", "massa"), ("3433", "291", "volume")])
+    assert seam_cross._production_family_by_agrupamento()["carvao"] == {"massa"}
+    assert seam_cross._is_mass_basis("carvao") is True
+
+
+def test_family_index_keeps_only_what_the_gate_leaves_in(warehouse):
+    """A gate row with no table hides both halves of a PEVS code, and a single-table banco is
+    hidden by its code: an agrupamento with nothing left has no family, so no mass basis. The
+    ``'*'`` basis keeps the families of what stays visible (9001 has no agrupamento)."""
+    _bridge(
+        warehouse,
+        [
+            ("carvao", "Carvão", "pevs", "3433", "289"),
+            ("carvao", "Carvão", "pevs", "3433", "291"),
+            ("castanha", "Castanha-do-pará", "pevs", "3404", "289"),
+            ("soja", "Soja", "pam", "40124", "5457"),
+        ],
+        hidden=[("pevs", "3433", None), ("pam", "40124", "5457")],
+    )
+    _gold_families(
+        warehouse,
+        pevs=[("3433", "289", "massa"), ("3433", "291", "volume"), ("3404", "289", "massa")],
+        pam=[("40124", "5457", "massa"), ("9001", "5457", "contagem")],
+    )
+    idx = seam_cross._production_family_by_agrupamento()
+    assert "carvao" not in idx and "soja" not in idx
+    assert idx["castanha"] == {"massa"}
+    assert idx["*"] == {"massa", "contagem"}
+    assert seam_cross._is_mass_basis("soja") is False
+
+
 # ── the industrialization levels: one per produto ────────────────────────────────────
 
 
@@ -406,3 +465,129 @@ def test_reverse_index_keeps_both_agrupamentos_of_a_shared_code(monkeypatch, app
     assert set(idx.values()) == {"carvao_nativo", "carvao_plantado"}
     assert idx[("ibge_pevs", "289", "3433")] == "carvao_nativo"
     assert idx[("ibge_pevs", "291", "3433")] == "carvao_plantado"
+
+
+# ── the per-banco product readers: one entry per produto ───────────────────────────────
+
+_PRODUCTION_COLUMNS = (
+    "product_code text, tabela text, product_description text, reference_year int,"
+    " state_acronym text, city_code text, family text, base_unit text, unit_native text,"
+    " qty_base real, val_yearfx_brl real, source_rows int"
+)
+# 3433 in both tables of PEVS: tonnes in the extração, m³ in the silvicultura, in one município
+# of Pará (Breves) in one year. 3404 is an ordinary extração code.
+_PLACE = (2020, "PA", "1501808")
+_PRODUCTION_ROWS = [
+    ("3433", "289", "Carvão vegetal", *_PLACE, "massa", "t", "Toneladas", 10.0, 2.0e6, 1),
+    ("3433", "291", "Carvão vegetal", *_PLACE, "volume", "m³", "Metros cúbicos", 50.0, 9.0e6, 1),
+    ("3404", "289", "Castanha-do-pará", *_PLACE, "massa", "t", "Toneladas", 5.0, 1.0e6, 1),
+]
+_NOMINAL_BRL = {"currency": "BRL", "correction": "Nominal"}
+
+
+@pytest.fixture
+def marts(monkeypatch, app_cache):
+    """A sqlite warehouse behind ``gateway.run_query`` with what the readers read: the PEVS
+    pre-aggregated table and Gold table, the COMEX one and the visibility view (empty). The
+    product list's ordered unit pick runs through the faithful translation of
+    ``test_unit_pick_counts_gold_rows``; the place readers need ``_para_sqlite``'s arrays."""
+    con = sqlite3.connect(":memory:")
+
+    def run_query(sql, params, **_kw):
+        if "struct(family, base_unit, unit_native)" in sql:
+            return pd.read_sql_query(_to_sqlite(sql, params), con)
+        return pd.read_sql_query(_para_sqlite(sql, params), con)
+
+    monkeypatch.setattr(gateway, "run_query", run_query)
+    monkeypatch.setattr(gateway, "get_settings", _settings)
+    con.executescript(
+        f"""
+        create table serving_pevs_annual ({_PRODUCTION_COLUMNS});
+        create table gold_pevs_production ({_PRODUCTION_COLUMNS});
+        create table serving_comex_annual (ncm_code text, tabela text, ncm_description text,
+            reference_year int, flow text, state_acronym text, family text, base_unit text,
+            unit_native text, qty_base real, val_yearfx_usd real, source_rows int);
+        create table dim_produto_visibility (source text, code text, tabela text);
+        """
+    )
+    for table in ("serving_pevs_annual", "gold_pevs_production"):
+        con.executemany(f"insert into {table} values ({', '.join('?' * 12)})", _PRODUCTION_ROWS)
+    con.execute(
+        "insert into serving_comex_annual values ('44029000', 'ncm', 'Carvão vegetal', 2020,"
+        " 'export', 'PA', 'massa', 't', 'Quilograma líquido', 3.0, 4.0e6, 1)"
+    )
+    yield con
+    con.close()
+
+
+def test_the_product_list_has_one_entry_per_table_of_a_shared_code(marts):
+    """The picker's list: 3433 in both tables is TWO produtos, each with its own unit. Grouped
+    by the code it was one entry, under either half's table and one half's unit, and the
+    origin filter (``productsInOrigin``) left it out of the other half."""
+    prods = gateway.fetch_products("ibge_pevs")
+    assert sorted((r.code, r.tabela, r.family, r.unit) for r in prods.itertuples()) == [
+        ("3404", "289", "massa", "t"),
+        ("3433", "289", "massa", "t"),
+        ("3433", "291", "volume", "m³"),
+    ]
+    payload = serializers._products(prods)
+    assert sorted((p["code"], p["tabela"], p["family"]) for p in payload) == [
+        ("3404", "289", "mass"),
+        ("3433", "289", "mass"),
+        ("3433", "291", "volume"),
+    ]
+
+
+def test_what_a_place_produces_is_one_row_per_produto(marts):
+    """What a place produces ("O que este lugar produz"), by UF and by município: 3433 is two
+    rows, each with its own value and its quantity in its own family. Grouped by the code, one
+    row summed both halves (R$ 11 mi) under either half's table, the tonnes and the m³ side by
+    side."""
+    by_uf = seam.products_by_uf("ibge_pevs", {"states": ["PA"]}, _NOMINAL_BRL)
+    by_city = seam.products_by_municipio("ibge_pevs", _NOMINAL_BRL, {"cityCodes": ["1501808"]})
+    for df in (by_uf, by_city):
+        rows = {(r.product_code, r.tabela): r for r in df.itertuples()}
+        assert set(rows) == {("3433", "289"), ("3433", "291"), ("3404", "289")}
+        assert rows[("3433", "289")].total_value == pytest.approx(2.0e6)
+        assert rows[("3433", "291")].total_value == pytest.approx(9.0e6)
+        assert rows[("3433", "289")].q_mass == pytest.approx(10.0)
+        assert rows[("3433", "291")].q_vol == pytest.approx(50.0)
+        assert pd.isna(rows[("3433", "291")].q_mass)
+        payload = serializers.serialize_products_by_uf(df)["products"]
+        assert sorted((p["code"], p["tabela"]) for p in payload) == [
+            ("3404", "289"),
+            ("3433", "289"),
+            ("3433", "291"),
+        ]
+
+
+def test_a_comex_row_carries_its_table_like_every_banco(marts):
+    """One shape for every banco: COMEX's export side carries its one table, ``ncm``. Until
+    v1.108.69 its reader was the one called without the table, on the grounds that the
+    pre-aggregated table had no such column, and the payload said ``tabela: null``."""
+    df = seam.products_by_uf(
+        "mdic_comex", {"states": ["PA"]}, {"currency": "USD", "correction": "Nominal"}
+    )
+    (row,) = serializers.serialize_products_by_uf(df)["products"]
+    assert (row["code"], row["tabela"]) == ("44029000", "ncm")
+
+
+def test_a_shared_codes_series_keeps_the_family_of_the_rows_it_read(marts):
+    """The per-product series is keyed by the code (``sql.product_timeseries``), the list by
+    the produto. Under a table filter the series reads one half, ranked into that half's family
+    by the SQL. A code listed in two tables with two families has no single product family, so
+    each point keeps its own. Taken from one entry of the list (or, before v1.108.69, from the
+    one entry the list had), the other half's series went on the wrong quantity track and its
+    quantity read as absent."""
+    products = gateway.fetch_products("ibge_pevs")
+    for family, column, value, shown in (
+        ("massa", "q_mass", 10.0, 10.0 / 1e3),
+        ("volume", "q_vol", 50.0, 50.0 / 1e6),
+    ):
+        series = pd.DataFrame(
+            [{"code": "3433", "reference_year": 2020, "family": family, "total_value": 1.0e6}]
+        ).assign(**{column: value})
+        (point,) = serializers._product_ts(series, products)["3433"]
+        assert (point["family"], point["q"]) == (serializers._fam(family), pytest.approx(shown))
+    # A code with one family keeps the list's, whatever its year's rows say.
+    assert serializers._product_families(products) == {"3404": "massa"}

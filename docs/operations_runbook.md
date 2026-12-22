@@ -107,20 +107,29 @@ same boundary the catalog diff is computed.
 # 1. Print the scoped DELETE plan (backup-gated; nothing is deleted):
 uv run --extra webapi embrapa purge-orphan --banco pevs --code 3405
 
-# 2. After you have run the printed DELETEs yourself, record the terminal event:
-uv run --extra webapi embrapa purge-orphan --banco pevs --code 3405 --mark-purged
+# 2. After you have run the printed DELETEs yourself, record the terminal event (the plan
+#    prints this line; on PEVS and PPM it names the table, here 289, the extração):
+uv run --extra webapi embrapa purge-orphan --banco pevs --code 3405 --tabela 289 --mark-purged
 ```
 
 `purge-orphan` **never deletes anything itself** — by default it only **prints** the
 scoped `DELETE` statements for you to run manually (the repo's destructive-command hooks
 block `bq rm` / `DROP` for automation anyway; see *Destructive-command safety hooks*
-below). Two guards:
+below). Three guards:
 
 - **Backup-first hard gate.** Without a fresh Gold snapshot the DELETEs are **not even
   printed** — run `make dbt-build-prod-with-backup` first. `--force` overrides the gate
   and prints them anyway with a warning (NOT recommended: no restore point).
-- **Descontinuado-only.** Only a code currently marked Descontinuado (by `mark-orphans`)
-  can be purged; a re-added or never-marked code is refused.
+- **Descontinuado-only.** Only a produto currently marked Descontinuado (by `mark-orphans`)
+  can be purged; one re-added to the catalog or never marked is refused.
+- **One produto, not one code** (since v1.108.70). An orphan is a produto, (banco, tabela,
+  código). On the two banks that hold two SIDRA tables, PEVS (289 extração / 291
+  silvicultura) and PPM (3939 rebanho / 74 produção animal), the printed DELETE also
+  filters `AND tabela = '<table>'`, so the other table's rows of the same code stay, and
+  the other table being back in the catalog does not block the purge. The table is read
+  from the lifecycle; `--tabela` is required only when the code is marked in both tables,
+  where the plan refuses to guess. A single-table banco's DELETE is by code, as before:
+  its Gold table holds one table.
 
 `--mark-purged` appends the terminal `purged` audit event **after** you have run the
 DELETEs (who/when — it does not delete data). It is idempotent per descontinuado
@@ -722,6 +731,33 @@ WHERE EXISTS (
 - Within 48 h, time travel works: these datasets keep 48 h, not the default 7 days. Copy from the table as it was before the DELETE, e.g. `bq cp 'bronze_ibge.sidra_t289_raw@<epoch_ms_before>' bronze_ibge.sidra_t289_raw_restore`.
 - After 48 h, load the Parquet backup into a NEW table.
 - Either way, check count + fingerprint against the numbers above before swapping anything.
+
+## Billing disabled
+
+**What `doctor` shows.** `Billing enabled ✗ BILLING DISABLED on <project>` (key `billing`, since v1.108.74). The check lists one Cloud Scheduler job, a free read-only call to an API that requires billing. It turns red only when the refusal carries the reason `BILLING_DISABLED`. A 403 with any other reason means the identity lacks the role, so the row says `skipped:` instead.
+
+**It only sees what a manual run sees.** No workflow or Job calls `embrapa doctor`: the ingestion Job runs `embrapa ingest`, and the prod build runs `embrapa mark-orphans`. So the check reports an outage at the next time someone runs `doctor`, never on its own. Every other `doctor` warning has the same limit: the Gold backup threshold is 14 days, and the snapshot of 2026-11-18 had reached 33 days when `doctor` ran on 2026-12-21.
+
+**Why there is a check: the one outage so far went unnoticed.** Billing went off between 20:05 and 20:25Z on 2026-12-19 and was found back on at 22:10Z on 2026-12-20. What each part of the project did meanwhile:
+- **BigQuery fell back to *sandbox mode*, and reads kept answering:** a 10 MiB query returned its row mid-outage. So every `doctor` check that reads Gold would have stayed green, and the panel stayed up.
+- **Writes did not.** The CI's dbt unit tests failed: 32 jobs refused with `billingNotEnabled` between 20:25 and 20:29Z, reading *"Billing has not been enabled for this project … while in sandbox mode"*. That is how the outage was found, by chance.
+- **The 2026-12-20 08:00Z ingestion never started.** It failed with `ContainerPermissionDenied`, "Cloud Run Service Agent must have permission to read the image". That reads like an IAM fault and was not one: the image existed, and the agent held the role it holds today. An execution that never starts has no completion time and lists like one still running; its verdict is in `status.conditions` (`Completed`, `False`, with the reason).
+- **Cloud Asset Inventory still showed `billingEnabled: true`**, a delayed snapshot. A live call shows the real state, which is why the check makes one.
+
+**What to do.**
+1. **Re-enable billing** in the Cloud console (Billing → link the project to an open billing account). It takes a billing administrator; no CI identity can do it. Re-run `embrapa doctor` until the row is green.
+2. **Check that no expiration reached production.** Sandbox mode requires dataset expirations below 60 days. After the 2026-12-19 outage none had reached production: the 11 production datasets had no default expiration, and none of their 74 tables had one (re-measured 2026-12-21: the same 74, none). Only the four development datasets carry their usual 7 days. The datasets are in `us-central1`, so query `region-us-central1`; `region-us` answers empty without an error:
+   ```sql
+   SELECT schema_name, option_name, option_value
+   FROM `embrapa-dashboard-commodities`.`region-us-central1`.INFORMATION_SCHEMA.SCHEMATA_OPTIONS
+   WHERE option_name LIKE '%expiration%'
+   ORDER BY schema_name, option_name
+   ```
+   For the tables, list each production dataset with `bq ls --format=json --max_results=10000 embrapa-dashboard-commodities:<dataset>` and look for `expirationTime`; the listing is free. The region-wide `INFORMATION_SCHEMA.TABLE_OPTIONS` refuses an identity without `bigquery.routines.list` on every dataset.
+3. **Re-run what failed in the window:**
+   - a CI job: `gh run rerun <run-id> --failed`;
+   - an ingestion execution that never started: usually nothing, because the next scheduled run is delta and covers the missed days (BCB rewinds the whole year, and weekends have no PTAX). Start the Job by hand only if a source must catch up before its next trigger;
+   - a dbt build that ran in the window: its table writes are jobs like the 32 CI ones that failed, so dispatch it again with `gh workflow run dbt-build-prod.yml --ref main`.
 
 ## BigQuery spend — `embrapa doctor` § `bq-spend`
 

@@ -68,8 +68,8 @@ describe('agrupamentoCatalog', () => {
     // hasCustoms diz se existe lado aduaneiro: sem ele não há numerador para o
     // coeficiente de exportação, e a view precisa saber para não ABRIR numa recusa.
     expect(opts).toEqual([
-      { code: 'acai', name: 'Açaí', family: 'volume', hasCustoms: true },
-      { code: 'castanha_caju', name: 'Castanha de caju', family: 'mass', hasCustoms: true },
+      { code: 'acai', name: 'Açaí', family: 'volume', hasCustoms: true, hasComtrade: true },
+      { code: 'castanha_caju', name: 'Castanha de caju', family: 'mass', hasCustoms: true, hasComtrade: true },
     ]);
   });
 
@@ -83,7 +83,7 @@ describe('agrupamentoCatalog', () => {
     agrupamentoCatalog();
     await tick();
     expect(agrupamentoCatalog()).toEqual([
-      { code: 'soja', name: 'Soja', family: null, hasCustoms: true },
+      { code: 'soja', name: 'Soja', family: null, hasCustoms: true, hasComtrade: true },
     ]);
   });
 
@@ -100,7 +100,23 @@ describe('agrupamentoCatalog', () => {
     agrupamentoCatalog();
     await tick();
     expect(agrupamentoCatalog()).toEqual([
-      { code: 'cafe', name: 'Café', family: 'mass', hasCustoms: false },
+      { code: 'cafe', name: 'Café', family: 'mass', hasCustoms: false, hasComtrade: false },
+    ]);
+  });
+
+  it('hasComtrade é false quando o agrupamento tem NCM e nenhum código SH', async () => {
+    // Açaí e cupuaçu, medido na produção em 2026-12-21: têm código no COMEX e nenhum no
+    // UN Comtrade. Mercado mundial e Espelho comercial precisam dos dois lados, e o servidor
+    // devolve a série vazia quando falta um; a bandeira deixa a tela dizer qual falta.
+    const f = vi.fn(() => jsonRes({
+      cupuacu: { id: 'cupuacu', name: 'Cupuaçu', family: 'massa', pevs: [], pam: [],
+                 comex: ['08109090'], comtrade: [] },
+    }));
+    const agrupamentoCatalog = await loadProducers(f);
+    agrupamentoCatalog();
+    await tick();
+    expect(agrupamentoCatalog()).toEqual([
+      { code: 'cupuacu', name: 'Cupuaçu', family: 'mass', hasCustoms: true, hasComtrade: false },
     ]);
   });
 });
