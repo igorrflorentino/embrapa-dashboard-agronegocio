@@ -7,6 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.93] - 2026-12-22
+
+**O `sqlparse` sobe de 0.6.0 para 0.6.1, a atualização de segurança que o Dependabot abriu em
+22/12 (#704), conferida contra o `main`.** A 0.6.1 corrige duas falhas do `format()` do `sqlparse`:
+o trecho de PHP que ele gera a partir de um SQL não escapava o `$`, o que permitia injetar código
+PHP (alerta 108, gravidade média), e um texto com muitas aspas sem fechamento consumia tempo
+quadrático. Nem o nosso código nem o `dbt` chamam o `format()`. O pacote é uma dependência do
+`dbt-core`, e no nosso código só o `scripts/dbt_build_fingerprint.py` o importa. Nenhum módulo de
+`src/` o carrega, então nem o painel nem o Job o executam, e a versão não leva tag. O #704 se
+fecha sozinho quando o `main` tiver a 0.6.1.
+
+### Alterado
+- `uv.lock`: `sqlparse` 0.6.0 → 0.6.1, em 3 linhas. Nenhum outro pacote sobe, desce, entra ou
+  sai.
+
+### Validação
+- **Quem usa o pacote.** Pela árvore de dependências (`uv tree --invert`), o `sqlparse` só entra
+  como dependência do `dbt-core`. As duas imagens instalam as dependências principais e por isso o
+  levam, mas nada do que elas executam o importa.
+- **O que o `dbt` faz com ele.** O `dbt-core` 1.12.8 chama `sqlparse.parse` num lugar só, ao
+  injetar as CTEs de modelos efêmeros, e devolve o SQL intacto quando não há CTE a injetar. O
+  projeto não tem modelo efêmero. Fora isso, o `dbt` só inicializa o analisador léxico e ajusta os
+  limites de agrupamento pela opção `--sqlparse`.
+- **A impressão digital do build não muda.** Ela normaliza o SQL compilado com o analisador léxico
+  do `sqlparse` (`lexer.tokenize`) e registra as versões do `dbt-core` e do `dbt-bigquery`, não a
+  do `sqlparse`. Na comparação das duas versões no repositório do `sqlparse`, a 0.6.1 não toca em
+  `lexer.py`, `keywords.py` nem `tokens.py`, e em `utils.py` só reescreve a
+  `split_unquoted_newlines` e as expressões regulares dela. Com as duas versões instaladas em
+  ambientes limpos, cada uma com os artefatos exatos do seu `uv.lock` (*hashes* exigidos):
+  - os três arquivos do analisador são idênticos byte a byte, e a `consume()`, a única função de
+    `utils.py` que ele usa, tem o mesmo código nas duas;
+  - sobre os 83 arquivos `.sql` versionados em `dbt/` (modelos, macros e testes; 79.500 *tokens*),
+    a sequência de *tokens* e a saída de `normalize_sql()` são idênticas.
+- **No CI do #704,** as cinco checagens passaram com a 0.6.1, os testes unitários do dbt
+  incluídos.
+- **A mesclagem** dispara de novo as duas implantações, porque o `uv.lock` está nos filtros delas,
+  sem mudança visível. O build de produção do dbt não é disparado.
+
+### Notas
+- **A 0.6.1 é a última versão do `sqlparse`.** O mantenedor encerrou o projeto nela e não planeja
+  novas versões, nem de segurança. Um alerta futuro sobre o pacote não terá atualização que o
+  feche, e o caminho será o desta versão: conferir se o trecho afetado é alcançável aqui. O
+  `dbt-core` 1.12.8 continua dependendo dele.
+
+---
+
 ## [1.108.92] - 2026-12-22
 
 **Os comentários em português dos testes do painel passam ao inglês.** Último dos seis PRs que
