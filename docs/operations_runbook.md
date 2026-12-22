@@ -772,13 +772,20 @@ WHERE EXISTS (
 - A scheduled run starts late, never early: the reconcile reminder, due at 12:00 UTC, started 6h18, 5h49 and 22h33 late from 2026-10 to 2026-12.
 
 **The issue: one at a time, titled "🩺 Weekly doctor: checks failing in production" and assigned to the repository owner.**
-- A run opens it when the doctor did not exit 0: a ✗ row, a doctor that crashed before its table, or an earlier step that failed, such as the install or the authentication. A broken identity must not go quiet.
+- A run opens it when the doctor's second try did not exit 0 (a ✗ row, or a crash before its table), or when an earlier step failed, such as the install or the authentication. A broken identity must not go quiet.
 - While it is open, each failing run rewrites its body with the failing rows, whole, and adds a comment naming the run.
-- The first run in which the doctor exits 0 closes it, with a comment.
+- The first run in which the doctor exits 0, on either try, closes it, with a comment.
 - Warnings never open it and never keep it open. A ✓ row carrying ⚠ is the doctor saying "look", not "broken". Every run's summary lists the rows marked ⚠ and carries the whole report, so read the summary, not only the issue. Some advisories carry no ⚠ and show only in the whole report: an orphan left unmarked, a cataloged produto with no Gold rows, a catalog that drifted from the defaults, a missing Bronze table or mart.
 - A run cancelled by hand changes nothing. A failing scheduled run is also red, and GitHub notifies the user who last changed its cron line.
 
 The verdict is the doctor's exit code, never a reading of its table. The table is parsed only to quote the failing rows (`scripts/doctor_weekly_report.py`).
+
+**A doctor that does not exit 0 gets one second try, 5 minutes later, and only the second decides** (v1.108.86, `SECOND_TRY_AFTER_S` in the doctor step).
+- **Why.** The first run on a runner (2026-12-22, run `51065499537`) failed on one row: the ECB's data endpoint did not answer either of the doctor's own two attempts, 2 seconds apart. Re-running the job 3 minutes later passed. Without that re-run the issue would have stayed open until the next Monday.
+- **It follows any failure**, not only a source row. A broken grant, billing off or a stale backup fail the second try too, and are reported 5 minutes later. Telling the rows apart would tie the workflow to the doctor's check names.
+- **The first try is kept and reported,** from files the step writes before the pause, so a second try cut by the step's 20-minute timeout does not erase it: the run then says that the second try did not finish. The summary names the first try's failing rows and carries its whole report. The issue says there were two tries, a comment on an open issue says *on both tries*, and the closing comment names what failed in the first. The first try's whole report stays out of the issue, whose body GitHub caps at 65,536 characters.
+- **A pass on the second try is green and closes an open issue,** and it leaves the warning annotation *Weekly doctor passed on its second try* on the run. A source that needs the second try every week shows there.
+- **Time.** Measured on the runner: 65 s for the try that failed, 38 s for the one that passed. A network that answers nothing costs a try about 242 s in the source probes (at most 11 requests, each timing out at 10 s, pausing 2 s and timing out again), and two of them plus the pause fit the step's 20 minutes (`tests/test_doctor_weekly_workflow.py` holds that sum, from the doctor's own timeout and pause).
 
 **What it still does not catch.**
 - **Anything that starts and ends between two Mondays.** It would not have seen the 2026-12-19/20 billing outage (§ [Billing disabled](#billing-disabled)), which ran from Saturday evening to Sunday night.
@@ -822,7 +829,7 @@ The verdict is the doctor's exit code, never a reading of its table. The table i
 - Every row matched the table above but one: 33 ✓, `bq-spend` among them as `skipped:`, and `Foreign inflation reachable` ✗. The BLS half answered. The ECB's data endpoint did not answer within 10 seconds, on the first attempt or on the retry, and the run opened the issue (#692).
 - Re-running the failed job three minutes later gave 34 ✓ and closed the issue with a comment, as designed.
 - The fault was the ECB's, not the runner's. Its metadata endpoint answered throughout, and the same data query, sent from outside GitHub at 13:19 UTC, got a 504 after 11 seconds.
-- **So a ✗ on a `reachable` row alone is worth one re-run of the failed job, `gh run rerun <id> --failed`, before it is investigated.** Otherwise an issue opened on a Monday stays open until the next Monday's run.
+- **The workflow now makes that re-run itself** (v1.108.86, the second try above): a doctor that does not exit 0 runs once more 5 minutes later, and only the second try's exit code decides. When the only ✗ is on a source's `reachable` row and it failed both tries, one re-run of the failed job, `gh run rerun <id> --failed`, is still worth it before the row is investigated: an outage can last past the second try, and otherwise an issue opened on a Monday stays open until the next Monday's run.
 
 ## BigQuery spend — `embrapa doctor` § `bq-spend`
 

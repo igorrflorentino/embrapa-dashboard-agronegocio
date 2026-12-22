@@ -11,12 +11,17 @@ a 14-day limit. Each property pinned here fails silently when wrong:
   where a query cannot find them, and the doctor reads that NotFound as a green
   `skipped:`, so every check that queries would go quiet. No secret, and least-privilege
   permissions;
-* the command is `embrapa doctor`, with the `webapi` extra its curation check imports.
+* the command is `embrapa doctor`, with the `webapi` extra its curation check imports;
+* a doctor that does not exit 0 gets ONE second try, minutes later, and only the second
+  try decides. The first run on a runner (2026-12-22) failed on a transient ECB outage
+  and opened the issue, which the next Monday's run would have been the first to close.
+  The first try reaches the report through files written before the pause, so a second
+  try cut by the step's timeout does not erase it.
 
-The gate, the doctor step and the report step are also RUN under bash, with `gh`, `uv`
-and `python3` replaced by stubs, so what is checked is the script the workflow executes,
-not a reading of its text (the pattern of tests/test_dbt_build_skip_workflow.py). The
-report step runs the real scripts/doctor_weekly_report.py.
+The gate, the doctor step and the report step are also RUN under bash, with `gh`, `uv`,
+`sleep` and `python3` replaced by stubs, so what is checked is the script the workflow
+executes, not a reading of its text (the pattern of tests/test_dbt_build_skip_workflow.py).
+The report step runs the real scripts/doctor_weekly_report.py.
 """
 
 from __future__ import annotations
@@ -29,6 +34,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+
+from embrapa_dashboard import doctor
 
 REPO = Path(__file__).resolve().parents[1]
 WORKFLOW = REPO / ".github" / "workflows" / "doctor-weekly.yml"
@@ -43,6 +50,13 @@ REPORT = "Summarize, and open, update or close the issue"
 FAIL = "Fail the run unless the doctor passed"
 
 IDENTITY_VAR = "GCP_DOCTOR_SERVICE_ACCOUNT"
+SECOND_TRY = "SECOND_TRY_AFTER_S"
+# The doctor's worst case per try in its source probes, on a network that answers nothing:
+# at most 11 requests (billing, IBGE, silvicultura, PAM, the two PPM tables, BCB, BLS, ECB,
+# COMEX, COMTRADE), each timing out, pausing and timing out again (`doctor._probe`). The
+# BigQuery reads come on top; a whole try took 38 and 65 s on the runner (2026-12-22).
+PROBE_REQUESTS = 11
+WORST_TRY_S = PROBE_REQUESTS * (2 * doctor.PROBE_TIMEOUT_S + doctor.PROBE_RETRY_DELAY_S)
 
 
 def _workflow() -> dict:
@@ -128,6 +142,24 @@ def test_the_doctor_command_is_the_one_run():
     report_run = _step("doctor", REPORT)["run"]
     assert "python3 scripts/doctor_weekly_report.py" in report_run
     assert '--output "$RUNNER_TEMP/doctor.txt"' in report_run
+    assert '--first-output "$RUNNER_TEMP/doctor-first.txt"' in report_run
+    assert 'first="$(cat "$RUNNER_TEMP/doctor-first-exit-code.txt" 2>/dev/null || true)"' in (
+        report_run
+    )
+    assert '--first-exit-code "$first"' in report_run
+
+
+def test_the_second_try_waits_minutes_and_both_tries_fit_the_step():
+    """The pause is what lets a source come back: on 2026-12-22 the ECB's data endpoint
+    failed both of the doctor's own attempts, 2 s apart, and answered a re-run 3 minutes
+    later. Seconds would not have been enough. Two worst-case tries plus the pause must
+    still fit the step's timeout, or the second try would be killed before it decides.
+    The worst case comes from the doctor's own timeout and pause, so a change to either
+    that no longer fits fails here."""
+    step = _step("doctor", DOCTOR)
+    pause = int(step["env"][SECOND_TRY])
+    assert pause >= 120, "a pause of seconds is the doctor's own retry, which already failed"
+    assert 2 * WORST_TRY_S + pause <= step["timeout-minutes"] * 60
 
 
 def test_no_secret_and_no_impersonation_reach_the_doctor():
@@ -253,17 +285,93 @@ def test_the_gate_skips_with_a_notice_only_when_the_identity_is_unset(
     assert ("::notice" in done.stdout) is notice
 
 
+FIRST_FILES = ("doctor-first-exit-code.txt", "doctor-first.txt")
+
+
+def _doctor_tries(
+    tmp_path: Path, codes: list[int]
+) -> tuple[int, list[str], dict[str, str], str | None]:
+    """Run the doctor step with a fake `uv` that exits with each of ``codes`` in turn and a
+    fake `sleep` that only records what it was asked to wait.
+
+    Returns (how many times the doctor ran, the waits, the step's outputs, what the first
+    try's files held DURING the pause). The last is what the report finds when the step's
+    timeout cuts the second try: everything the step writes after the pause is lost then.
+    The counter is a FILE because each element of a pipeline runs in a subshell, where a
+    variable set by the function would be lost.
+    """
+    runner = tmp_path / "runner"
+    runner.mkdir()
+    count, slept, at_pause = tmp_path / "uv-count", tmp_path / "slept", tmp_path / "at-pause"
+    first_files = " ".join(f'"{(runner / name).as_posix()}"' for name in FIRST_FILES)
+    step = _step("doctor", DOCTOR)
+    stubs = f"""
+uv() {{
+  local n=$(( $(cat "{count.as_posix()}" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > "{count.as_posix()}"
+  local codes=({" ".join(str(code) for code in codes)})
+  echo "try $n"
+  return "${{codes[$((n - 1))]}}"
+}}
+sleep() {{
+  printf '%s\\n' "$*" >> "{slept.as_posix()}"
+  cat {first_files} > "{at_pause.as_posix()}" 2>/dev/null || true
+}}
+"""
+    env = _bash_env(tmp_path, **{SECOND_TRY: step["env"][SECOND_TRY]})
+    done = _run(stubs + step["run"], env)
+    assert done.returncode == 0, done.stderr
+    tries = int(count.read_text(encoding="utf-8")) if count.exists() else 0
+    waits = slept.read_text(encoding="utf-8").split() if slept.exists() else []
+    held = at_pause.read_text(encoding="utf-8") if at_pause.exists() else None
+    return tries, waits, _outputs(tmp_path), held
+
+
+def _runner_file(tmp_path: Path, name: str) -> str | None:
+    path = tmp_path / "runner" / name
+    return path.read_text(encoding="utf-8") if path.exists() else None
+
+
 @_bash
 @pytest.mark.parametrize("code", [0, 1, 2])
 def test_the_doctor_step_records_the_doctors_own_exit_code(tmp_path, code):
     """`tee` exits 0 whatever the doctor did, so the code must come from PIPESTATUS, and
-    the step itself must succeed so the report runs with the code in hand."""
-    (tmp_path / "runner").mkdir()
-    stub = f"uv() {{ echo 'the table'; return {code}; }}\n"
-    done = _run(stub + _step("doctor", DOCTOR)["run"], _bash_env(tmp_path))
-    assert done.returncode == 0, done.stderr
-    assert _outputs(tmp_path) == {"exit_code": str(code)}
-    assert (tmp_path / "runner" / "doctor.txt").read_text(encoding="utf-8") == "the table\n"
+    the step itself must succeed so the report runs with the code in hand. A code that is
+    not 0 comes back on the second try here too."""
+    codes = [code] if code == 0 else [code, code]
+    _, _, outputs, _ = _doctor_tries(tmp_path, codes)
+    assert outputs["exit_code"] == str(code)
+    assert _runner_file(tmp_path, "doctor.txt") == f"try {len(codes)}\n"
+
+
+@_bash
+def test_a_doctor_that_passes_runs_once_and_never_waits(tmp_path):
+    tries, waits, outputs, _ = _doctor_tries(tmp_path, [0])
+    assert (tries, waits) == (1, [])
+    assert outputs == {"exit_code": "0"}
+    assert [_runner_file(tmp_path, name) for name in FIRST_FILES] == [None, None]
+
+
+@_bash
+@pytest.mark.parametrize(
+    ("codes", "decides"),
+    [([1, 0], "0"), ([1, 1], "1"), ([2, 1], "1")],
+    ids=["fails-then-passes", "fails-twice", "crashes-then-fails"],
+)
+def test_a_doctor_that_fails_runs_once_more_after_the_pause_and_the_second_try_decides(
+    tmp_path, codes, decides
+):
+    """Exactly one more try, after the step's pause, whatever failed. The first try's
+    output and code are kept apart for the report, in files that already hold them during
+    the pause, and no step output carries them: the step's timeout could cut that line."""
+    tries, waits, outputs, held = _doctor_tries(tmp_path, codes)
+    assert tries == 2
+    assert waits == [_step("doctor", DOCTOR)["env"][SECOND_TRY]]
+    assert outputs == {"exit_code": decides}
+    assert held == f"{codes[0]}\ntry 1\n"
+    assert _runner_file(tmp_path, "doctor.txt") == "try 2\n"
+    assert _runner_file(tmp_path, "doctor-first.txt") == "try 1\n"
+    assert _runner_file(tmp_path, "doctor-first-exit-code.txt") == f"{codes[0]}\n"
 
 
 ALL_RAN = "checkout=success python=success uv=success install=success auth=success doctor=success"
@@ -276,12 +384,19 @@ def _report(
     exit_code: str,
     open_issue: str = "",
     steps: str = ALL_RAN,
-) -> tuple[list[str], dict[str, str], str]:
-    """Run the report step. Returns (gh calls, body files by subcommand, summary)."""
+    first_output: str | None = None,
+    first_exit: str = "",
+) -> tuple[list[str], dict[str, str], str, str]:
+    """Run the report step. Returns (gh calls, body files by subcommand, summary, stdout)."""
     runner = tmp_path / "runner"
     runner.mkdir()
     if output is not None:
         (runner / "doctor.txt").write_text(output, encoding="utf-8")
+    if first_output is not None:
+        (runner / "doctor-first.txt").write_text(first_output, encoding="utf-8")
+    if first_exit:
+        # As the doctor step writes it, with `echo`.
+        (runner / "doctor-first-exit-code.txt").write_text(f"{first_exit}\n", encoding="utf-8")
     calls, bodies = tmp_path / "gh-calls.log", tmp_path / "bodies"
     bodies.mkdir()
     # Bash FUNCTIONS, not executables on PATH: a function always wins over a real `gh`.
@@ -316,7 +431,7 @@ python3() {{ "{Path(sys.executable).as_posix()}" "$@"; }}
     assert logged and logged[0].startswith("issue list"), "the fake gh was never called"
     kept = {p.stem: p.read_text(encoding="utf-8") for p in bodies.iterdir()}
     summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
-    return logged[1:], kept, summary
+    return logged[1:], kept, summary, done.stdout
 
 
 def _verbs(calls: list[str]) -> list[str]:
@@ -325,7 +440,7 @@ def _verbs(calls: list[str]) -> list[str]:
 
 @_bash
 def test_a_failing_run_with_no_open_issue_opens_one(tmp_path):
-    calls, bodies, summary = _report(tmp_path, output=FAILING_TABLE, exit_code="1")
+    calls, bodies, summary, _ = _report(tmp_path, output=FAILING_TABLE, exit_code="1")
     assert _verbs(calls) == ["issue create"]
     title = _step("doctor", REPORT)["env"]["ISSUE_TITLE"]
     assert f"--title {title} --assignee owner --body-file" in calls[0]
@@ -336,7 +451,7 @@ def test_a_failing_run_with_no_open_issue_opens_one(tmp_path):
 
 @_bash
 def test_a_failing_run_updates_the_open_issue_instead_of_opening_another(tmp_path):
-    calls, bodies, _ = _report(tmp_path, output=FAILING_TABLE, exit_code="1", open_issue="7")
+    calls, bodies, _, _ = _report(tmp_path, output=FAILING_TABLE, exit_code="1", open_issue="7")
     assert _verbs(calls) == ["issue edit", "issue comment"]
     assert all(call.split()[2] == "7" for call in calls)
     assert "✗ Billing enabled" in bodies["edit"]
@@ -345,16 +460,19 @@ def test_a_failing_run_updates_the_open_issue_instead_of_opening_another(tmp_pat
 
 @_bash
 def test_a_passing_run_closes_the_open_issue(tmp_path):
-    calls, _, summary = _report(tmp_path, output=WARNING_TABLE, exit_code="0", open_issue="7")
+    calls, _, summary, stdout = _report(
+        tmp_path, output=WARNING_TABLE, exit_code="0", open_issue="7"
+    )
     assert _verbs(calls) == ["issue close"]
     assert calls[0].startswith("issue close 7 --repo o/r --comment Every check passed in ")
-    assert "## 🩺 Weekly doctor: passed" in summary
+    assert "## 🩺 Weekly doctor: passed\n" in summary
+    assert "::warning" not in stdout, "a pass on the first try has nothing to warn about"
 
 
 @_bash
 def test_a_warning_only_run_opens_nothing(tmp_path):
     """The doctor's ⚠ is a prompt to look, not a failure; it never opens the issue."""
-    calls, _, summary = _report(tmp_path, output=WARNING_TABLE, exit_code="0")
+    calls, _, summary, _ = _report(tmp_path, output=WARNING_TABLE, exit_code="0")
     assert calls == []
     assert "**Warnings (they never fail the run):** Gold backup" in summary
 
@@ -364,8 +482,80 @@ def test_a_doctor_that_never_ran_still_opens_the_issue(tmp_path):
     """Authentication failed, so there is no output and no exit code. A monitor that
     breaks must not go quiet."""
     steps = "checkout=success python=success uv=success install=success auth=failure doctor="
-    calls, bodies, summary = _report(tmp_path, output=None, exit_code="", steps=steps)
+    calls, bodies, summary, _ = _report(tmp_path, output=None, exit_code="", steps=steps)
     assert _verbs(calls) == ["issue create"]
     assert "The doctor did not finish" in bodies["create"]
     assert "First step that did not succeed: auth." in bodies["create"]
     assert "## 🩺 Weekly doctor: did not finish" in summary
+
+
+@_bash
+def test_a_pass_on_the_second_try_closes_the_issue_and_leaves_a_warning(tmp_path):
+    """Green, because the doctor that decides passed, and closing, because the issue
+    would otherwise wait a week for the next run. The warning is the trace of a source
+    that needed the second try: nobody opens the summary of a green run."""
+    calls, _, summary, stdout = _report(
+        tmp_path,
+        first_output=FAILING_TABLE,
+        first_exit="1",
+        output=WARNING_TABLE,
+        exit_code="0",
+        open_issue="7",
+    )
+    assert _verbs(calls) == ["issue close"]
+    assert (
+        " on the second try, so this closes. In the first, it exited 1, failing Billing "
+        in (calls[0])
+    )
+    assert "::warning title=Weekly doctor passed on its second try::" in stdout
+    assert "## 🩺 Weekly doctor: passed on the second try" in summary
+    assert "<summary>The first try's whole report</summary>" in summary
+
+
+@_bash
+def test_a_failure_on_both_tries_updates_the_issue_and_says_so(tmp_path):
+    calls, bodies, _, stdout = _report(
+        tmp_path,
+        first_output=FAILING_TABLE,
+        first_exit="1",
+        output=FAILING_TABLE,
+        exit_code="1",
+        open_issue="7",
+    )
+    assert _verbs(calls) == ["issue edit", "issue comment"]
+    assert (
+        "- **Tries:** two, a pause apart. In the first, it exited 1, failing Billing"
+        in (bodies["edit"])
+    )
+    assert ", on both tries: Billing enabled." in bodies["comment"]
+    assert "::warning" not in stdout
+
+
+@_bash
+def test_a_second_try_cut_by_the_timeout_still_reports_the_first(tmp_path):
+    """The step's timeout cut the second try: no exit code, its output cut short, and only
+    what the step wrote before the pause. The issue still names what the first try failed,
+    and blames no step before the doctor, which the first try got past."""
+    calls, bodies, summary, _ = _report(
+        tmp_path,
+        first_output=FAILING_TABLE,
+        first_exit="1",
+        output="try 2, cut short\n",
+        exit_code="",
+        steps=ALL_RAN.replace("doctor=success", "doctor=failure"),
+        open_issue="7",
+    )
+    assert _verbs(calls) == ["issue edit", "issue comment"]
+    assert "## 🩺 Weekly doctor: did not finish its second try" in summary
+    assert (
+        "- **Tries:** two, a pause apart. In the first, it exited 1, failing Billing enabled; "
+        "what follows is the second."
+    ) in bodies["edit"]
+    assert (
+        "The second try did not finish. First step that did not succeed: doctor."
+        in (bodies["edit"])
+    )
+    assert "An authentication failure" not in bodies["edit"]
+    assert bodies["comment"].endswith(
+        "In the first try, it exited 1, failing Billing enabled; the second did not finish.\n"
+    )

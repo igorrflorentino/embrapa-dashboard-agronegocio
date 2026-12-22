@@ -32,6 +32,8 @@
 #   - Monday morning in Brasília, so a new issue is waiting at the start of the week.
 #
 # THE ISSUE — exactly one, titled ISSUE_TITLE below and assigned to the repo owner:
+#   - a doctor that does not exit 0 runs ONE more time, 5 minutes later, and only that
+#     second try decides (why: the doctor step). Its report names what failed in the first;
 #   - a failing run opens it, or, when it is already open, rewrites its body and adds a
 #     comment. Failing means a ✗ row, a doctor that crashed before its table, or a step
 #     before the doctor that failed (a broken identity must not go quiet either);
@@ -141,10 +143,30 @@ jobs:
       # foreign-inflation check probes the keyless endpoint, and without COMTRADE_API_KEY
       # the COMTRADE check warns. GCS_BUCKET is left to its default, <project>-datalake,
       # which is the prod bucket.
+      #
+      # A doctor that does not exit 0 gets ONE second try, SECOND_TRY_AFTER_S later, and
+      # the second try's exit code is the verdict. Why: the first run on a runner
+      # (2026-12-22, run 51065499537) failed on one row only, the ECB's data endpoint
+      # timing out on both of the doctor's own attempts, 2 s apart. Re-running the job
+      # 3 minutes later passed, and the issue it had opened would otherwise have stayed
+      # open until the next Monday. The second try runs whatever failed: a broken grant,
+      # billing or a stale backup fails it too, so it is still reported, 5 minutes later,
+      # which costs nothing on a weekly check. Telling a source row from the rest would
+      # tie this script to the doctor's check names. The report names what failed in the
+      # first try, whose output and exit code are kept in FILES written before the pause,
+      # as the doctor's output always was. A step output is written by the step's last
+      # line, which a second try cut by the step's timeout never reaches, and the report
+      # would then not know there had been a first.
+      # Measured on the runner: 65 s for the try that failed, 38 s for the one that
+      # passed. A network that answers nothing costs a try about 242 s in the source
+      # probes, 11 requests each timing out at 10 s, pausing 2 s and timing out again
+      # (doctor.py's `_probe`), so two such tries and the pause fit the step's 20 minutes
+      # with ~7 minutes to spare for the BigQuery reads.
       - name: Run embrapa doctor against production
         id: doctor
         timeout-minutes: 20
         env:
+          SECOND_TRY_AFTER_S: "300"
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           # Where the datasets live. config.py defaults to the "US" multi-region, and a query
           # sent there fails with "Dataset ...:gold was not found in location US" (dry run,
@@ -159,6 +181,14 @@ jobs:
           set +e
           uv run --frozen --extra webapi embrapa doctor 2>&1 | tee "$RUNNER_TEMP/doctor.txt"
           code=${PIPESTATUS[0]}
+          if [ "$code" != "0" ]; then
+            mv "$RUNNER_TEMP/doctor.txt" "$RUNNER_TEMP/doctor-first.txt"
+            echo "$code" > "$RUNNER_TEMP/doctor-first-exit-code.txt"
+            echo "The doctor exited $code. One second try in ${SECOND_TRY_AFTER_S}s; its exit code decides."
+            sleep "$SECOND_TRY_AFTER_S"
+            uv run --frozen --extra webapi embrapa doctor 2>&1 | tee "$RUNNER_TEMP/doctor.txt"
+            code=${PIPESTATUS[0]}
+          fi
           set -e
           echo "exit_code=$code" >> "$GITHUB_OUTPUT"
 
@@ -185,8 +215,11 @@ jobs:
         run: |
           set -euo pipefail
           report="$RUNNER_TEMP/doctor-report"
+          # The doctor step writes this file only before a second try.
+          first="$(cat "$RUNNER_TEMP/doctor-first-exit-code.txt" 2>/dev/null || true)"
           verdict="$(python3 scripts/doctor_weekly_report.py \
             --output "$RUNNER_TEMP/doctor.txt" --exit-code "$DOCTOR_EXIT" \
+            --first-output "$RUNNER_TEMP/doctor-first.txt" --first-exit-code "$first" \
             --steps "$STEPS" --run-url "$RUN_URL" --out-dir "$report")"
           cat "$report/summary.md" >> "$GITHUB_STEP_SUMMARY"
           open_issue="$(gh issue list --repo "$REPO" --state open --limit 200 \
@@ -194,6 +227,11 @@ jobs:
             --jq 'map(select(.title == env.ISSUE_TITLE)) | first | .number // empty')"
           case "$verdict" in
             pass)
+              # Green, but not silent: a source that needs the second try every week
+              # would otherwise never show anywhere but in summaries nobody opens.
+              if [ -n "$first" ]; then
+                echo "::warning title=Weekly doctor passed on its second try::The first try exited ${first}. The run's summary names what failed in it."
+              fi
               if [ -n "$open_issue" ]; then
                 gh issue close "$open_issue" --repo "$REPO" --comment "$(cat "$report/close.md")"
                 echo "::notice::Every check passed; closed issue #$open_issue."
