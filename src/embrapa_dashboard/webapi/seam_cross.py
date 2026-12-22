@@ -789,8 +789,8 @@ def _market_share_series(comex_codes: tuple, comtrade_codes: tuple) -> list[dict
             "y": y,
             "br": br[y] / 1e9,
             "world": world[y] / 1e9,
-            # Sem exportação mundial no ano não há fatia a declarar. 0 diria "o Brasil
-            # tem 0% do mercado", que é uma AFIRMAÇÃO sobre um ano que ninguém mediu.
+            # With no world export in the year there is no share to declare. 0 would say "Brazil has
+            # 0% of the market", which is an ASSERTION about a year nobody measured.
             "share": measures.pct_present(br[y], world[y]),
         }
         for y in years
@@ -823,13 +823,13 @@ def market_share(agrupamento_id: str | None) -> dict:
         if comex_codes and comtrade_codes:
             series = _market_share_series(comex_codes, comtrade_codes)
     else:
-        # SEM filtro, a mesma regra que o laço de `by_product` já aplica por
-        # agrupamento, logo abaixo: só entram os PAREADOS. Passar tupla vazia dos dois
-        # lados dividia TODO o COMEX por TODO o COMTRADE, e açaí e cupuaçu têm NCM sem
-        # correspondência HS — as exportações deles iam ao numerador sem nada no
-        # denominador. Medido em produção 2026-09-08: 0,0015% do numerador em 2021 e
-        # menos depois, ou seja IMATERIAL hoje; a regra vale porque um agrupamento
-        # futuro com lado COMEX grande e sem HS inflaria a fatia de verdade.
+        # WITHOUT a filter, the same rule the `by_product` loop already applies per agrupamento,
+        # just below: only the PAIRED ones enter. Passing an empty tuple on both sides divided ALL
+        # of COMEX by ALL of COMTRADE, and açaí and cupuaçu have NCM with no HS match — their
+        # exports went into the numerator with nothing in the denominator. Measured in production
+        # 2026-09-08: 0,0015% of the numerator in 2021 and less afterwards, so IMMATERIAL today; the
+        # rule stands because a future agrupamento with a large COMEX side and no HS would really
+        # inflate the share.
         series = _market_share_series(*_paired_trade_codes())
     by_product = []
     for cid, c in seam_base.produto_catalog().items():
@@ -915,16 +915,14 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
         # Codes for the customs side but none for production: empty payload, never the
         # unscoped ALL-commodities totals (empty codes mean "no filter").
         return _empty_export_coef(uf_codes)
-    # O DENOMINADOR SOMA AS DUAS PESQUISAS DE PRODUÇÃO. Lia só a PEVS (extração
-    # nativa), enquanto o numerador — o peso que saiu pela alfândega — não sabe
-    # distinguir origem: o NCM da castanha de caju é "com casca"/"sem casca", uma
-    # distinção de BENEFICIAMENTO, não de origem produtiva. Dividir todas as
-    # exportações por uma fração da produção dava 736% nacionais para a castanha-
-    # de-caju (a PEVS tem 0,20 mi t contra 5,29 mi t da PAM) e 1.408.728% no Ceará,
-    # que planta 409 mil t e extrai ~0. As duas pesquisas são disjuntas por
-    # construção — coleta de mata nativa × lavoura plantada — então somá-las não
-    # duplica nada. Um agrupamento sem lado PAM (carvão vegetal, castanha-do-pará)
-    # tem codes vazio e o somatório fica idêntico ao de antes.
+    # THE DENOMINATOR SUMS BOTH PRODUCTION SURVEYS. It read only PEVS (native extraction), while the
+    # numerator — the weight that left through customs — cannot tell origin apart: the NCM of cashew
+    # is "com casca"/"sem casca", a distinction of PROCESSING, not of productive origin. Dividing
+    # all exports by a fraction of the production gave 736% nationally for castanha-de-caju (PEVS
+    # has 0,20 mi t against 5,29 mi t in PAM) and 1.408.728% in Ceará, which plants 409 mil t and
+    # extracts ~0. The two surveys are disjoint by construction — native-forest gathering × planted
+    # cropland — so summing them double-counts nothing. An agrupamento with no PAM side (carvão
+    # vegetal, castanha-do-pará) has empty codes and the sum is identical to before.
     sides = {"pevs": ("ibge_pevs", pevs), "pam": ("ibge_pam", pam)}
     # TWO ABSENCES, and only one is a refusal (v1.108.41). An agrupamento with NO code in a
     # survey has no side there, and the other survey alone is the right denominator: it adds
@@ -952,9 +950,9 @@ def export_coefficient(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict
             incomplete.append({"y": y, "missing": faltam})
             timeseries.append({"y": y, "v": None})
             continue
-        # A SÉRIE do coeficiente, pelo mesmo motivo do valor por UF: um ano sem produção
-        # não exporta "0% do que produziu" — o coeficiente não existe naquele ano, e o
-        # gráfico deve mostrar lacuna, não um ponto colado no eixo.
+        # The coefficient SERIES, for the same reason as the value per UF: a year with no production
+        # does not export "0% of what it produced" — the coefficient does not exist in that year,
+        # and the chart must show a gap, not a point stuck on the axis.
         producao = _producao(y, componentes)
         v = measures.pct_present(pais.exportado[y], producao)
         if y in pais.zeros:
@@ -1335,11 +1333,11 @@ def _export_coef_by_uf(
                 "productionCrop": pc,
                 "productionByTable": por_tabela,
                 "exportV": e,
-                # None, não 0: uma UF sem produção não exporta "0% do que produz" —
-                # o coeficiente NÃO EXISTE para ela. E quem cai aqui é justamente quem
-                # exporta sem produzir (origem não declarada, entreposto), então o 0
-                # dizia o oposto da verdade. O KPI nacional na SPA já tratava null; a
-                # tabela filtra production > 0; o mapa escreve "—" no null e 0 no zero.
+                # None, not 0: a UF with no production does not export "0% of what it produces" —
+                # the coefficient DOES NOT EXIST for it. And whoever lands here is precisely whoever
+                # exports without producing (undeclared origin, bonded warehouse), so 0 said the
+                # opposite of the truth. The national KPI in the SPA already handled null; the table
+                # filters production > 0; the map writes "—" on null and 0 on zero.
                 # The one exception is nothing exported over a published part above zero,
                 # where 0.0 is exact (`_coeficiente`).
                 "coefPct": _coeficiente(None if uf in peso_ausente else e, publicada, completa),
@@ -1402,8 +1400,8 @@ def _export_coef_national(
     return {
         "production": tp if completa else None,
         "ufs": len(ufs),
-        # As duas metades do denominador, para a tela poder mostrar a COMPOSIÇÃO da
-        # produção (que é separável) sem publicar duas razões (que não são).
+        # The two halves of the denominator, so the screen can show the COMPOSITION of the
+        # production (which is separable) without publishing two ratios (which are not).
         "productionExtractive": soma("pevs") if completa else None,
         "productionCrop": soma("pam") if completa else None,
         "productionByTable": (
@@ -1610,8 +1608,8 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
     whose FOB price stands on a trickle of exports leaves the series and is returned in
     ``belowFloor`` (:data:`_FOB_PRICE_FLOOR`)."""
     if not _is_mass_basis(agrupamento_id):
-        # Gate price = produção em valor ÷ produção em massa; para um agrupamento de
-        # volume isso é US$/m³, não o US$/kg do preço FOB — o spread seria inválido.
+        # Gate price = production value ÷ production mass; for a volume agrupamento that is US$/m³,
+        # not the US$/kg of the FOB price — the spread would be invalid.
         return {"unit": "US$/kg", "incompatible": True, "series": []}
     ncms = seam_base._codes(agrupamento_id, "comex")
     if agrupamento_id and not ncms:
@@ -1622,12 +1620,12 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
     pevs = seam_base._code_tables(agrupamento_id, "pevs")
     pam_codes = seam_base._codes(agrupamento_id, "pam")
     if agrupamento_id and not (pevs or pam_codes):
-        # O MESMO cuidado do lado da produção, que faltava. O lado FOB era guardado e o
-        # da porteira não: um agrupamento sem códigos de produção lia o BANCO INTEIRO e
-        # publicava o preço implícito de toda a PEVS como se fosse o daquele produto.
-        # Medido em produção 2026-09-07: soja e milho exibiam o MESMO "preço de porteira"
-        # (US$ 0,019/kg em 2020), porque nenhum dos dois tinha lado PEVS — e daí saía um
-        # markup de 18,85× para a soja, um número inteiramente fabricado.
+        # The SAME care on the production side, which was missing. The FOB side was guarded and the
+        # farm-gate side was not: an agrupamento with no production codes read the WHOLE BANCO and
+        # published the implicit price of all of PEVS as if it were that produto's. Measured in
+        # production 2026-09-07: soja and milho showed the SAME "preço de porteira" (US$ 0,019/kg in
+        # 2020), because neither had a PEVS side — and from that came a markup of 18,85× for soja,
+        # an entirely fabricated number.
         return {"unit": "US$/kg", "series": []}
     fob = _fob_price_by_year(ncms, uf_codes)
     gate = _gate_price_by_year(pevs, pam_codes, uf_codes)
@@ -1637,8 +1635,8 @@ def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
             "y": y,
             "fob": fob[y].price,
             "gate": gate[y].price,
-            # Ambos podem ser None desde que os preços passaram a preservar ausência:
-            # sem os dois lados não há diferença nem múltiplo a declarar.
+            # Both can be None since prices started to preserve absence: without both sides there is
+            # no difference or multiple to declare.
             "spread": (
                 None
                 if fob[y].price is None or gate[y].price is None
@@ -1674,12 +1672,12 @@ def trade_mirror(agrupamento_id: str | None) -> dict:
         y: v / 1e9 for y, v in seam_base._xyear("un_comtrade:partner_exp", comtrade_codes).items()
     }
     years = sorted(set(mdic) & set(comtrade))
-    # A linha dos PARCEIROS é a soma de declarações de terceiros, e eles atrasam 1–2
-    # anos: no ano mais recente ela cai porque falta reporter, não porque o comércio
-    # caiu. Medido em produção 2026-09-08: 2025 trazia US$ 21,3 bi de parceiros contra
-    # US$ 63,2 bi do MDIC — um terço, desenhado como colapso ao lado de duas linhas
-    # completas. Além do teto, a linha fica AUSENTE (lacuna no gráfico), não zerada.
-    # É o mesmo teto que market_share já aplicava, na view ao lado.
+    # The PARTNERS line is the sum of third-party declarations, and they lag 1–2 years: in the most
+    # recent year it drops because a reporter is missing, not because trade fell. Measured in
+    # production 2026-09-08: 2025 carried US$ 21,3 bi from partners against US$ 63,2 bi from the
+    # MDIC — a third, drawn as a collapse beside two complete lines. Beyond the ceiling the line is
+    # ABSENT (a gap in the chart), not zeroed. It is the same ceiling market_share already applied,
+    # in the neighbouring view.
     cap = _world_latest_complete_year()
     series = [
         {
@@ -1693,9 +1691,9 @@ def trade_mirror(agrupamento_id: str | None) -> dict:
     discrepancy = [
         {
             "y": d["y"],
-            # `or 1` mascarava o denominador: num ano em que NENHUMA das duas fontes
-            # tem dado, a divergência saía 0% — que se lê como "as fontes concordam
-            # perfeitamente" sobre um ano que ninguém mediu.
+            # `or 1` masked the denominator: in a year when NEITHER source has data, the divergence
+            # came out 0% — which reads as "the sources agree perfectly" about a year nobody
+            # measured.
             "v": measures.pct_present(
                 abs(d["mdic"] - d["comtrade"]), (d["mdic"] + d["comtrade"]) / 2
             ),

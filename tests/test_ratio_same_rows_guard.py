@@ -50,7 +50,7 @@ from embrapa_dashboard.serving import sql
 
 _RAIZ = Path(__file__).resolve().parents[1]
 
-# Onde o SQL do projeto mora: o construtor do BFF (texto literal em f-strings) e o dbt.
+# Where the project's SQL lives: the BFF builder (literal text in f-strings) and dbt.
 _FONTES = [
     _RAIZ / "src" / "embrapa_dashboard" / "serving" / "sql.py",
     *sorted((_RAIZ / "dbt" / "models").rglob("*.sql")),
@@ -59,12 +59,12 @@ _FONTES = [
 
 _AGREGADO = re.compile(r"\b(?:sum|count|avg)\s*\(", re.I)
 _IDENT = re.compile(r"\b([a-z_][a-z0-9_]{2,})\b", re.I)
-# Palavras da linguagem, não colunas. Uma lista curta e fechada: qualquer coisa fora dela
-# conta como coluna, então esquecer uma palavra gera RUÍDO (falso positivo), nunca um
-# silêncio — o modo de errar seguro para uma varredura.
+# Words of the language, not columns. A short, closed list: anything outside it
+# counts as a column, so forgetting a word produces NOISE (a false positive), never a
+# silence — the safe way for a sweep to err.
 _PALAVRAS = frozenset(
     {
-        # agregados e funções
+        # aggregates and functions
         "sum",
         "count",
         "avg",
@@ -158,8 +158,8 @@ def coerente(num: str, den: str) -> bool:
     if _colunas(num) == _colunas(den):
         return True  # mesmas colunas dos dois lados
     if num in den:
-        return True  # fração de participação: o denominador SOMA o numerador
-    # Numerador condicionado à presença de cada coluna que só o denominador alcança.
+        return True  # share fraction: the denominator SUMS the numerator
+    # Numerator conditioned on the presence of each column that only the denominator reaches.
     return all(f"{col} is null" in num for col in _colunas(den) - _colunas(num))
 
 
@@ -226,7 +226,7 @@ def test_a_divisao_POR_LINHA_fica_de_fora():
     assert razoes_de("safe_divide(safe.ln(value), qty)") == []
 
 
-# ── Os pares de metades: a razão que o Python divide (v1.108.10, v1.108.13) ────────────
+# ── The pairs of halves: the ratio that Python divides (v1.108.10, v1.108.13) ──────────
 
 _ALIAS_DO_PAR = re.compile(r"\s+as\s+(priced_(?:value|qty)\w*)", re.I)
 
@@ -289,7 +289,7 @@ def par_coerente(soma_valor: str, soma_qtd: str) -> bool:
     """As duas metades somam as mesmas linhas: a MESMA condição, e ela exige as duas medidas."""
     valor, qtd = _condicao_e_expressao(soma_valor), _condicao_e_expressao(soma_qtd)
     if valor is None or qtd is None:
-        return False  # uma soma sem condição percorre todas as linhas que a sua coluna tem
+        return False  # an unconditioned sum runs over all the rows its column has
     (cond_v, expr_v), (cond_q, expr_q) = valor, qtd
     if cond_v != cond_q:
         return False
@@ -322,7 +322,7 @@ def _construtores_do_par() -> set[str]:
     return {nome for nome in emitem if not nome.startswith("_")}
 
 
-# O SQL de cada construtor do par, nas variações que mudam a expressão de valor.
+# The SQL of each constructor of the pair, in the variations that change the value expression.
 _GERADO = {
     "product_timeseries": [
         sql.product_timeseries(
@@ -358,8 +358,8 @@ _GERADO = {
             coverage=True,
         )[0],
     ],
-    # O rendimento (kg/ha) é um preço de outra coisa: produção ÷ área colhida, desde a
-    # v1.108.40 sob a mesma condição na linha da tabela pré-agregada.
+    # The yield (kg/ha) is a price of something else: production ÷ harvested area, since
+    # v1.108.40 under the same condition on the pre-aggregated table row.
     "productivity": [
         sql.productivity("p.d.t", product_code="40124")[0],
         sql.productivity(
@@ -399,7 +399,7 @@ def test_a_varredura_de_pares_cobre_todo_construtor():
         for sql_gerado in gerados:
             inteiros = [s for s, lados in pares_de(sql_gerado).items() if len(lados) == 2]
             assert inteiros, f"{construtor}: o analisador não achou par nenhum"
-    # Âncora à mão: as três trilhas da série por produto e o par do preço de exportação.
+    # Hand-made anchor: the three tracks of the per-product series and the export-price pair.
     assert set(pares_de(_GERADO["product_timeseries"][0])) == {"_mass", "_vol", "_count"}
     assert set(pares_de(_GERADO["cross_price_annual"][0])) == {""}
     assert set(pares_de(_GERADO["productivity"][0])) == {"_yield"}
@@ -440,11 +440,11 @@ def test_a_varredura_de_pares_APROVA_o_par_escrito_a_mao():
     assert par_coerente(lados["value"], lados["qty"])
 
 
-# ── As metades lidas como DUAS séries: a forma do Valor agregado até a v1.108.40 ─────────
+# ── The halves read as TWO series: the shape of Valor agregado up to v1.108.40 ───────────
 
 _WEBAPI = _RAIZ / "src" / "embrapa_dashboard" / "webapi"
-# Uma série cruzada se chama "<banco>:<métrica>" (``gateway._CROSS_METRICS``). O valor e o
-# peso de um mesmo fluxo de um mesmo banco são as duas metades de um preço.
+# A cross series is named "<banco>:<métrica>" (``gateway._CROSS_METRICS``). The value and the
+# weight of the same flow of the same banco are the two halves of a price.
 _SERIE = re.compile(r"^(?P<banco>[a-z_]+):(?P<fluxo>[a-z]+)_(?P<medida>value|weight)$")
 
 

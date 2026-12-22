@@ -19,8 +19,8 @@
 
 /* ----- Webfonts -----------------------------------------------
  * Embrapa brand fonts (per Manual de Identidade Visual):
- *   • Univers — primary identity face (papelaria, sinalização)
- *   • Arial   — internal documents (memos, formulários)
+ *   • Univers — primary identity face (stationery, signage)
+ *   • Arial   — internal documents (memos, forms)
  *   • Verdana — web / intranet
  * We layer Univers first, with Verdana as the manual's prescribed
  * web fallback, then Arial, then system. The wordmark uses Univers

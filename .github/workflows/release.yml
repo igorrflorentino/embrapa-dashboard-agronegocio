@@ -165,13 +165,13 @@ jobs:
             echo "ERROR: invalid version '$VERSION' (allowed: letters, digits, . _ -)" >&2
             exit 1
           fi
-          # Numa tag REAL, ela tem de ser a versão que o código declara. Sem esta
-          # checagem dá para marcar `v1.60.0` sobre um commit cujo pyproject diz
-          # `1.55.0`: a imagem sairia rotulada com uma versão que não existe no
-          # repositório, e o corpo da Release cairia no fallback (lista de PRs) porque
-          # o CHANGELOG não teria a seção — falhando de um jeito que parece cosmético.
-          # Um dispatch ad-hoc é isento de propósito: ali o rótulo é livre (ex.: uma
-          # build de verificação), e não cria Release nem move :latest.
+          # On a REAL tag, it must be the version the code declares. Without this
+          # check one can tag `v1.60.0` on a commit whose pyproject says
+          # `1.55.0`: the image would come out labelled with a version that does not exist in
+          # the repository, and the Release body would fall back (PR list) because
+          # the CHANGELOG would not have the section — failing in a way that looks cosmetic.
+          # An ad-hoc dispatch is exempt on purpose: there the label is free (e.g. a
+          # verification build), and it neither creates a Release nor moves :latest.
           if [ "$IS_TAG" = "true" ]; then
             DECLARADA="v$(grep -m1 '^version = ' pyproject.toml | cut -d'"' -f2)"
             if [ "$VERSION" != "$DECLARADA" ]; then
@@ -231,14 +231,14 @@ jobs:
             echo '```'
             echo ""
             echo "- Image: \`${{ steps.vars.outputs.image }}\`"
-            # `if`, não `[ … ] && echo`: o passo roda sob `bash -e`, onde um teste FALSO
-            # devolve 1, o `&&` curto-circuita e a ÚLTIMA linha do bloco sai com 1 — o que
-            # derruba o passo inteiro. Só acontece no caminho workflow_dispatch (`is_tag`
-            # falso); numa tag real o teste é verdadeiro, o echo roda e o bloco sai 0. Por
-            # isso o defeito nunca apareceu numa release de verdade e derrubou a primeira
-            # build ad-hoc que alguém rodou (v1.53.0) — DEPOIS de a imagem já ter sido
-            # construída e publicada com sucesso, que é o pior lugar para falhar: o
-            # workflow reporta vermelho sobre um trabalho que deu certo.
+            # `if`, not `[ … ] && echo`: the step runs under `bash -e`, where a FALSE test
+            # returns 1, the `&&` short-circuits and the block's LAST line exits 1 — which
+            # fails the whole step. It only happens on the workflow_dispatch path (`is_tag`
+            # false); on a real tag the test is true, the echo runs and the block exits 0. That
+            # is why the defect never showed up in a real release and broke the first
+            # ad-hoc build anyone ran (v1.53.0) — AFTER the image had already been
+            # built and published successfully, which is the worst place to fail: the
+            # workflow reports red over work that succeeded.
             if [ "${{ steps.vars.outputs.is_tag }}" = "true" ]; then
               echo "- Also tagged: \`${{ steps.vars.outputs.image_latest }}\`"
             fi

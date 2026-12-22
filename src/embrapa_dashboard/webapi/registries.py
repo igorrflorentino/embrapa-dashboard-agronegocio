@@ -604,10 +604,10 @@ VIEW_GROUPS: list[ViewGroup] = [
                 "Produtividade",
                 "live",
                 requires=("yield",),
-                # NÃO exportável: o SPA (views.js) declara `exportable: false`, e é ele
-                # quem decide — `canExportView` lê o registro do frontend. Este lado dizia
-                # True e ninguém percebeu porque nada o consultava (corrigido na v1.55.0,
-                # junto com o teste de paridade que agora impede a divergência).
+                # NOT exportable: the SPA (views.js) declares `exportable: false`, and it is the one
+                # that decides — `canExportView` reads the frontend registry. This side said True
+                # and nobody noticed because nothing consulted it (fixed in v1.55.0, together with
+                # the parity test that now prevents the divergence).
                 self_data=True,
                 desc="Rendimento (kg/ha) e área colhida por lavoura. Disponível para bancos "
                 "de produção agrícola (IBGE PAM).",
@@ -715,9 +715,9 @@ VIEW_GROUPS: list[ViewGroup] = [
                 "live",
                 cross_banco=True,
                 align="UF × ano",
-                # As DUAS pesquisas de produção do IBGE desde a v1.58.0: a alfândega não
-                # distingue o que veio de mata nativa do que veio de lavoura, então o
-                # denominador soma PEVS + PAM e a procedência tem de dizer isso.
+                # BOTH IBGE production surveys since v1.58.0: customs does not distinguish what came
+                # from native forest from what came from cropland, so the denominator sums PEVS +
+                # PAM and the provenance has to say so.
                 sources=("ibge_pevs", "ibge_pam", "mdic_comex"),
                 desc="Quanto do que cada UF produz (IBGE) segue para exportação (MDIC).",
             ),

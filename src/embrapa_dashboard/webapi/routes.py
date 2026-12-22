@@ -1142,8 +1142,8 @@ def partners():
         return err
     payload = seam.partner_data(banco, summary, rank_by=metric, conv=conv) or {}
     return jsonify(
-        # O `metric` viaja para o serializer também: o piso de materialidade do preço
-        # médio vale só para esse ranking, e tem de ser aplicado ANTES do corte top-N.
+        # The `metric` also travels to the serializer: the materiality floor of the average price
+        # applies only to that ranking, and has to be applied BEFORE the top-N cut.
         serializers.serialize_partner(
             payload.get("rows"),
             rank_by=metric,

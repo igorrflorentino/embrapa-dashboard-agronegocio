@@ -29,12 +29,12 @@ _RAIZ = Path(__file__).resolve().parents[1]
 _WEBAPI = _RAIZ / "src" / "embrapa_dashboard" / "webapi"
 _JS = _RAIZ / "frontend" / "src" / "ui" / "absenceGuard.test.js"
 
-# As funções que preservam a ausência devolvendo None. Uma chave cujo valor sai de qualquer
-# uma delas pode chegar ao JS como `null`. `present` e `scale_present` entraram na v1.108.40,
-# quando o peso por nível do Valor agregado (`w`) passou a sair de `scale_present`: até então
-# nenhuma chave de contrato saía delas, e a lista não fazia falta. `_coeficiente` entrou na
-# v1.108.41: é a regra única do coeficiente de exportação (seam_cross), por onde o `coefPct` da
-# linha por UF e do total passou a sair, e devolve None onde não há coeficiente.
+# The functions that preserve absence by returning None. A key whose value comes out of any one of
+# them may reach the JS as `null`. `present` and `scale_present` came in v1.108.40, when the
+# per-level weight of Valor agregado (`w`) started coming out of `scale_present`: until then no
+# contract key came out of them, and the list was not needed. `_coeficiente` came in v1.108.41: it
+# is the single rule of the export coefficient (seam_cross), through which the `coefPct` of the
+# per-UF row and of the total now comes out, and it returns None where there is no coefficient.
 _FUNCOES = frozenset({"_measure", "_measure_scaled", "_yield", "_coeficiente"})
 _METODOS = frozenset(
     {
@@ -151,11 +151,11 @@ def test_a_derivacao_encontra_algo():
     comparando dois conjuntos vazios — verdes sobre nada."""
     py = _campos_do_python()
     assert len(py) >= 6, f"a derivação do Python achou pouca coisa: {sorted(py)}"
-    # Âncoras concretas: os campos que produziram defeito medido.
+    # Concrete anchors: the fields that produced a measured defect.
     for esperado in ("v", "value", "yieldKgHa", "coefPct"):
         assert esperado in py, f"{esperado!r} deveria ser derivado do Python"
-    # A série por produto: `q` chega ao dicionário por uma variável local, e era isso que a
-    # regex não via (v1.108.8); as duas metades do preço chegam do mesmo jeito (v1.108.10).
+    # The per-product series: `q` reaches the dictionary through a local variable, and that is what
+    # the regex did not see (v1.108.8); the two halves of the price arrive the same way (v1.108.10).
     for esperado in ("q", "vPriced", "qPriced"):
         assert esperado in py, f"{esperado!r} chega por variável local e tem de ser derivado"
 

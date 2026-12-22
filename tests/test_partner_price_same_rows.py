@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from embrapa_dashboard.serving import sql as sqlmod
 
-# ÂNCORA EXTERNA: o que a função DEVOLVE, não o que o módulo acha que devolve.
+# EXTERNAL ANCHOR: what the function RETURNS, not what the module thinks it returns.
 _SQL, _ = sqlmod.trade_by_partner(
     "projeto.serving.serving_comtrade_annual",
     partner_code_column="partner_iso_a3",
@@ -96,7 +96,7 @@ def test_o_numerador_do_preco_ignora_a_linha_sem_peso():
     que soma o valor inteiro, não.
     """
     numerador = _linha_do("price_per_kg")
-    # Recorta o que está DENTRO do safe_divide, antes da vírgula que separa do peso.
+    # Cuts out what is INSIDE safe_divide, before the comma that separates it from the weight.
     dentro = numerador.split("safe_divide(", 1)[1]
     primeiro = dentro.split(", sum(if(", 1)[0]
     assert "net_weight_kg is null" in primeiro, (

@@ -85,7 +85,7 @@ def _blocos_js() -> dict[str, str]:
     """{view_id: bloco} só das PERSPECTIVAS."""
     corpo = _corpo_do_registro()
     grupos = {g.id for g in VIEW_GROUPS}
-    # Os blocos de GRUPO têm a mesma forma `{ id, label, … }`; distinguimos pelo id.
+    # The GROUP blocks have the same shape `{ id, label, … }`; we tell them apart by the id.
     return {vid: bloco for vid, bloco in _blocos_de_view(corpo).items() if vid not in grupos}
 
 
@@ -105,8 +105,8 @@ def test_o_extrator_encontra_as_views() -> None:
     js = _views_js()
     assert len(js) >= 20, f"só {len(js)} views extraídas de views.js — extrator quebrado?"
     assert "overview" in js and "geo" in js
-    # As 6 de "Análise cruzada" que declaram fontes + as 2 curadas (uma delas congelada, em
-    # comentário, que o extrator lê de propósito: o Python ainda a registra).
+    # The 6 of "Análise cruzada" that declare sources + the 2 curated ones (one of them frozen, in a
+    # comment, which the extractor reads on purpose: Python still registers it).
     com_fontes = [vid for vid, bloco in _blocos_js().items() if _fontes_js(bloco)]
     assert len(com_fontes) >= 8, f"só {len(com_fontes)} views com `sources` extraídas"
 

@@ -22,33 +22,33 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[1] / "src" / "embrapa_dashboard"
 
-# `X if den else 0` — responder zero quando o denominador não existe.
+# `X if den else 0` — answering zero when the denominator does not exist.
 _FALLBACK_ZERO = re.compile(r"\bif\s+[A-Za-z_][\w.\[\]\"']*\s+else\s+0(?:\.0)?\b")
-# `/ (algo or 1)` — mascarar o denominador para que a divisão "não falhe".
+# `/ (algo or 1)` — masking the denominator so that the division "does not fail".
 _DENOMINADOR_MASCARADO = re.compile(r"/\s*\(?[^()\n]*\bor\s+1\b")
-# O MESMO denominador mascarado, uma linha antes: `total = ... or 1` e a divisão depois.
-# Escapava da regex acima, que exige o `or 1` dentro da própria divisão — foi por aí que
-# `_value_added_predominant` declarava um "nível predominante · 0,0% do valor" sobre um
-# ano de valor zerado, transformando a fração numa multiplicação por 100. É o gêmeo da
-# mesma cegueira já corrigida na varredura do frontend (absenceGuard.test.js).
+# The SAME denominator masked, one line earlier: `total = ... or 1` and the division afterwards.
+# It escaped the regex above, which requires the `or 1` inside the division itself — that is how
+# `_value_added_predominant` declared a "nível predominante · 0,0% do valor" over a
+# year of zeroed value, turning the fraction into a multiplication by 100. It is the twin of the
+# same blindness already fixed in the frontend sweep (absenceGuard.test.js).
 #
-# `or 1` é LEGÍTIMO quando o resultado não vira afirmação: uma barra de progresso, ou uma
-# guarda morta cujo denominador nunca chega a zero porque a coleção só existe se tiver
-# linhas. É ilegítimo quando o quociente vai para a tela como fração de alguma coisa.
+# `or 1` is LEGITIMATE when the result does not become a claim: a progress bar, or a dead
+# guard whose denominator never reaches zero because the collection only exists if it has
+# rows. It is illegitimate when the quotient goes to the screen as a fraction of something.
 _TOTAL_MASCARADO = re.compile(r"^\s*\w+ = [^\n]*\bor\s+1(?:\.0)?\b")
-# `float(x or 0)` — a ausência vira zero ANTES de qualquer divisão. As três regexes acima
-# olham o DENOMINADOR; esta olha o valor lido da linha, que é onde a fatia de mercado de um
-# ano sem dado virava 0% (seam_base._xyear, v1.92.3). Aceita uma chamada aninhada
-# (`float(getattr(r, "v", None) or 0)`). `int(... or 0)` fica de fora: é contagem.
+# `float(x or 0)` — absence becomes zero BEFORE any division. The three regexes above look at the
+# DENOMINATOR; this one looks at the value read from the row, which is where the market share of a
+# year with no data became 0% (seam_base._xyear, v1.92.3). It accepts a nested call
+# (`float(getattr(r, "v", None) or 0)`). `int(... or 0)` is left out: it is a count.
 _ZERO_COERCION = re.compile(r"\bfloat\(\s*(?:[^()\n]|\([^()\n]*\))*?\bor\s+0(?:\.0)?\s*\)")
-# `d.get(chave, 0)` — a ausência vira zero na LEITURA de um mapa. Foi a forma do pivô do
-# Valor agregado até a v1.108.40 (`r["levels"].get(lvl, {}).get(metric, 0)`): um nível sem
-# exportação num ano ganhava preço de US$ 0/kg, e a linha do preço caía ao chão em 4.172
-# nível-anos dos recortes da tela. O `d.get("premium", 0.0)` ao lado tinha a mesma forma sem
-# o mesmo efeito: o seam sempre manda a chave, e o zero só valeria para um payload sem ela.
-# Duas formas ficam de fora em `_le_zero_de_mapa`: a parcela de uma soma
-# (`acc.get(k, 0.0) + x`), onde o zero é o elemento neutro e não uma afirmação, e a
-# contagem dentro de `int(...)`, a mesma exceção de `_ZERO_COERCION`.
+# `d.get(chave, 0)` — absence becomes zero when READING a map. It was the shape of the Valor
+# agregado pivot up to v1.108.40 (`r["levels"].get(lvl, {}).get(metric, 0)`): a level with no export
+# in a year got a price of US$ 0/kg, and the price line dropped to the floor in 4.172 level-years of
+# the screen's selections. The `d.get("premium", 0.0)` beside it had the same shape without the same
+# effect: the seam always sends the key, and the zero would only apply to a payload without it. Two
+# forms stay out in `_le_zero_de_mapa`: the term of a sum (`acc.get(k, 0.0) + x`), where zero is the
+# neutral element and not a claim, and the count inside `int(...)`, the same exception as
+# `_ZERO_COERCION`.
 _GET_ZERO = re.compile(r"\.get\(\s*[^()\n]*,\s*0(?:\.0)?\s*\)")
 _PARCELA_ANTES = re.compile(r"[+-]\s*[\w.\[\]\"']*$")
 _CONTAGEM_ANTES = re.compile(r"\bint\(\s*[\w.\[\]\"']*$")
@@ -65,10 +65,10 @@ def _le_zero_de_mapa(linha: str) -> bool:
     return False
 
 
-# Cada permissão precisa do trecho literal E de uma razão. Uma razão só vale se o zero for
-# MEDIDO (uma contagem de verdade) ou se não houver divisão por medida ausente.
+# Each permission needs the literal snippet AND a reason. A reason only holds if the zero is
+# MEASURED (a real count) or if there is no division by an absent measure.
 PERMITIDOS: list[tuple[str, str]] = [
-    # ── Os `= ... or 1` que NÃO viram afirmação ────────────────────────────────
+    # ── The `= ... or 1` that do NOT become a claim ────────────────────────────
     (
         "chunks_total = max(state.chunks_total or 1, state.chunks_done + state.chunks_failed)",
         "monitor/render.py: denominador de uma BARRA DE PROGRESSO na CLI do operador, não "
@@ -87,7 +87,7 @@ PERMITIDOS: list[tuple[str, str]] = [
         "então a soma das flags dele é positiva por construção. Contagem, não medida: "
         "zero linhas seria zero de verdade, e nem esse caso chega aqui.",
     ),
-    # ── Os `float(x or 0)` que são TOTAIS, não pontos nem razões ────────────────
+    # ── The `float(x or 0)` that are TOTALS, not points or ratios ───────────────
     (
         "r.state_acronym: float(measures.present(r.total_weight_kg) or 0) / 1e6 for r in exp",
         "seam_cross._export_coef_by_uf: peso exportado por UF, um TOTAL que entra no "
@@ -123,7 +123,7 @@ PERMITIDOS: list[tuple[str, str]] = [
         "descartar meses de zero medido. O fallback só dispara para um mês sem nenhuma "
         "observação em ano nenhum — caso em que o gráfico já não tem o que desenhar.",
     ),
-    # ── Os `.get(chave, 0)` cujo zero é MEDIDO (v1.108.40) ─────────────────────────
+    # ── The `.get(chave, 0)` whose zero is MEASURED (v1.108.40) ────────────────────
     (
         'row[flag] = slot["counts"].get(flag, 0.0) / total',
         "serializers._quality_by_product: a fração de cada etiqueta é CONTAGEM de linhas ÷ "
@@ -153,9 +153,9 @@ PERMITIDOS: list[tuple[str, str]] = [
 ]
 
 
-# measures.py fica de FORA: é o único arquivo autorizado a escrever o padrão, porque é
-# ele que documenta por que o padrão é errado. Mesma exceção que produto.js tem na sua
-# própria guarda — o preço de manter a explicação junto do código que a substitui.
+# measures.py stays OUT: it is the only file allowed to write the pattern, because it is
+# the one that documents why the pattern is wrong. Same exception that produto.js has in its
+# own guard — the price of keeping the explanation next to the code that replaces it.
 _EXCLUIDOS = {"measures.py"}
 
 
@@ -173,10 +173,10 @@ def test_a_varredura_encontra_o_que_varrer() -> None:
 @pytest.mark.parametrize(
     ("linha", "pega"),
     [
-        ('"v": float(r.value or 0) / scale', True),  # a forma de seam_cross até a v1.92.3
+        ('"v": float(r.value or 0) / scale', True),  # the shape of seam_cross up to v1.92.3
         ("return {y: float(r.value or 0.0) for r in df.itertuples()}", True),
-        ('x = float(getattr(r, "v", None) or 0)', True),  # uma chamada aninhada
-        ("n = int(job.num_dml_affected_rows or 0)", False),  # contagem, não medida
+        ('x = float(getattr(r, "v", None) or 0)', True),  # a nested call
+        ("n = int(job.num_dml_affected_rows or 0)", False),  # count, not measure
         ("v = measures.present(r.value)", False),
         ("x = float(a) + (b or 0)", False),  # o `or 0` fora do float(...)
     ],
@@ -189,11 +189,11 @@ def test_a_regex_do_or_zero_pega_as_formas_conhecidas(linha: str, pega: bool) ->
 @pytest.mark.parametrize(
     ("linha", "pega"),
     [
-        # A forma do pivô do Valor agregado até a v1.108.40, e o prêmio ao lado dela.
+        # The shape of the Valor agregado pivot up to v1.108.40, and the premium beside it.
         ('lvl: [{"y": r["y"], "v": r["levels"].get(lvl, {}).get(metric, 0)} for r in s]', True),
         ('"premium": d.get("premium", 0.0),', True),
         ("series = [{m: acc[y].get(m, 0.0) for m in markets}]", True),
-        ("agg[key] = agg.get(key, 0.0) + float(v)", False),  # parcela de uma soma
+        ("agg[key] = agg.get(key, 0.0) + float(v)", False),  # term of a sum
         ("y: a.get(y, 0.0) + b.get(y, 0.0)", False),  # as duas parcelas
         ('self.rows_total += int(ev.get("rows", 0) or 0)', False),  # contagem
         ('"total": int(worklist.get("total", 0)),', False),

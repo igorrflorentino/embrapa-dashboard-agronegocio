@@ -38,6 +38,136 @@ português, palavra por palavra. Muda só comentário, e o pacote que o navegado
 
 ---
 
+## [1.108.90] - 2026-12-22
+
+**Os comentários em português das folhas de estilo e do `vitest.setup.js` passam ao inglês.**
+Quarto dos seis PRs que cumprem a regra de idioma do projeto para comentários (CLAUDE.md, *Code
+Style → Language*). Eram 208 linhas marcadas em 4 arquivos; 190 foram reescritas. Ficam 39, em
+inglês, citando rótulos da tela e nomes, como "Período", "Ingestão" e "Saúde do sistema". As três
+folhas de `frontend/public/assets/` vão ao navegador como estão, então o arquivo servido muda no
+texto dos comentários, e as regras são as mesmas. Muda só comentário; o painel desenha igual (sem
+tag, pela política de release).
+
+### Documentação
+- `dashboard.css` (144 das linhas), `filter-menu.css` e `colors_and_type.css`. Nos comentários de
+  largura das colunas da tabela do Cadastro, o rótulo da coluna fica em português e só a
+  explicação passa ao inglês: `Período · 84px · "1974–2024" without breaking at the dash`.
+- `vitest.setup.js`, que o Vitest roda antes de cada arquivo de teste do painel.
+
+### Validação
+- O código não mudou: sem os comentários (e com os espaços normalizados), cada folha é a mesma
+  sequência de regras que no `main`, e o `vitest.setup.js` é a mesma sequência de símbolos.
+- Build de produção comparado com o do `main`, byte a byte: dos 69 arquivos do `dist`, só estas
+  três folhas diferem. Todo o JavaScript e o `index.html` são idênticos.
+- Os 2 avisos de citação traduzida ("fechando", "ausente") são ênfase, não texto de tela.
+- Vitest: 131 arquivos e 3.501 testes aprovados, como no `main`, numa árvore com os três PRs do
+  painel juntos; a cobertura (92,11% / 84,95% / 91,3% / 94,17%) passa os limites. ESLint limpo.
+
+---
+
+## [1.108.89] - 2026-12-22
+
+**Os comentários em português dos testes Python passam ao inglês.** Terceiro dos seis PRs que
+cumprem a regra de idioma do projeto para comentários (CLAUDE.md, *Code Style → Language*). Em
+`tests/` eram 416 linhas marcadas em 47 arquivos; 394 linhas foram reescritas em 32 arquivos.
+Ficam 52 linhas marcadas: inglês que cita nomes como município, extração e "Visão geral", e um
+cabeçalho de seção com o nome da funcionalidade, nível de industrialização. Muda só teste; nada
+chega ao painel (sem tag, pela política de release).
+
+### Documentação
+- Os comentários de 32 arquivos de teste, entre eles `test_webapi_seam.py`, `test_serving.py`,
+  `test_cross_empty_codes_guard.py`, `test_absence_guard.py` e `test_editorial_guard.py`.
+- Ficam como estavam os nomes dos testes, as docstrings e toda string, mesmo em português: muitos
+  testes comparam texto de tela, e essas strings são código.
+
+### Validação
+- O código não mudou: a árvore sintática dos 32 arquivos é idêntica à do `main`, e a sequência
+  de símbolos sem os comentários também.
+- Os fatos ficaram: números com a pontuação original, versões, referências a PR, URLs, trechos
+  entre crases e nomes de código são os mesmos em cada arquivo.
+- Dos 13 avisos de citação traduzida, nove são ênfase ou a leitura que um resultado sugeriria
+  ("não falhe", "nunca examinada"), e quatro são o verificador pareando aspas de comentários
+  vizinhos. Cada citação foi procurada no código fora de comentário; as duas que aparecem lá
+  ("alcança", "sem filtro") foram lidas, e nenhuma é texto de tela.
+- pytest: 3.159 aprovados e 32 pulados, o mesmo resultado e a mesma lista de pulos do `main`,
+  numa árvore com os três PRs de Python juntos. `ruff check` e `ruff format --check` limpos.
+
+---
+
+## [1.108.88] - 2026-12-22
+
+**Os comentários em português do código Python do servidor passam ao inglês.** Segundo dos seis
+PRs que cumprem a regra de idioma do projeto para comentários (CLAUDE.md, *Code Style →
+Language*). Em `src/embrapa_dashboard/` eram 275 linhas marcadas em 20 arquivos; 193 linhas foram
+reescritas em 11 arquivos, o `doctor.py` e dez em `serving/` e `webapi/`. Nos outros 9 o
+comentário já era inglês e só cita nomes. Muda só comentário; o painel não muda (sem tag, pela
+política de release).
+
+### Documentação
+- `doctor.py` e, em `serving/`, `attribute_engineering.py`, `catalog_lifecycle.py`,
+  `curation.py`, `gateway.py` e `sql.py`.
+- Em `webapi/`, `registries.py`, `routes.py`, `seam_cross.py`, `seam_curation.py` e
+  `serializers.py`.
+- Fica em português o que o comentário cita da tela ou do domínio, como as colunas Linhas e
+  Período do Cadastro de produtos. As docstrings ficaram fora desta rodada.
+
+### Validação
+- O código não mudou: a árvore sintática dos 11 arquivos é idêntica à do `main`, e a sequência
+  de símbolos sem os comentários também.
+- Os fatos ficaram: números com a pontuação original, versões, referências a PR, URLs, trechos
+  entre crases e nomes de código são os mesmos em cada arquivo.
+- Dos 10 avisos de citação traduzida, nove são a leitura que um número errado sugeriria ou uma
+  pergunta de projeto ("o Brasil tem 0% do mercado", "este banco tem tabela?"), e um é o
+  verificador pareando aspas de dois comentários vizinhos. Cada citação foi procurada no código
+  fora de comentário: sete não aparecem, e as três que aparecem estão em docstrings ou na
+  continuação de um comentário. Nenhuma é texto de tela.
+- pytest: 3.159 aprovados e 32 pulados, o mesmo resultado e a mesma lista de pulos do `main`,
+  numa árvore com os três PRs de Python juntos. `ruff check` e `ruff format --check` limpos.
+
+---
+
+## [1.108.87] - 2026-12-22
+
+**Os comentários em português dos workflows, do Makefile e dos scripts passam ao inglês.** A
+regra do projeto (CLAUDE.md, *Code Style → Language*) manda escrever em inglês o que só a equipe
+lê, e comentário está na lista. Este é o primeiro de seis PRs, um por área, que traduzem os
+comentários em português que restavam: o levantamento no `main` (`49a7a93`), com o analisador de
+cada linguagem, achou 4.605 linhas em 296 arquivos. Nesta área eram 181 linhas em 56 arquivos,
+mas só 7 arquivos tinham português de fato. Nos outros 49 o comentário já é inglês e só cita
+nomes do domínio, como município, extração e Telêmaco Borba: 40 arquivos do dbt (modelos,
+testes, macros, o `dbt_project.yml` e o `_seeds.yml`), dois workflows, os cinco scripts de
+implantação e agendamento da ingestão e os dois que atualizam a malha municipal do IBGE. Muda só
+comentário; nada chega ao painel (sem tag, pela política de release).
+
+### Documentação
+- `.github/workflows/dbt-build-prod.yml`: o comentário, no nível do YAML, que explica por que o
+  build agendado roda duas vezes por semana.
+- `.github/workflows/release.yml`: os comentários de shell de dois passos, o que resolve a versão
+  e confere a tag e o que escreve o resumo da execução.
+- `Makefile`: o comentário da receita `lint`.
+- Quatro scripts de manutenção da curadoria: `migrate_catalog_key_add_table.py`,
+  `register_missing_agrupamentos.py`, `reorganize_madeira_agrupamento.py` e
+  `stamp_pevs_sidra_tabela.py`.
+- Fica em português, de propósito: as linhas 83–84 do `geo-mesh-check.yml`. Parecem comentário,
+  mas são o texto da issue que o workflow abre.
+
+### Validação
+- O código não mudou: sem os comentários, cada arquivo é a mesma sequência de símbolos que no
+  `main`, e a árvore sintática dos quatro scripts é idêntica. Nos dois blocos `run:` do
+  `release.yml` só mudaram linhas de comentário, e nenhum dos dois tem heredoc, onde um `#` seria
+  dado.
+- O merge não roda o build de produção do dbt. O push dispara o `dbt-build-prod.yml`, mas a
+  impressão digital do build não muda: o workflow entra nela já interpretado (`yaml.safe_load`),
+  e a parte dele mede o mesmo nas duas árvores (`3a9be04d…`, pela função do próprio
+  `scripts/dbt_build_fingerprint.py`). Desde o último build bem-sucedido (`3ce157db`) não
+  mudaram nem o dbt nem as versões do dbt-core e do dbt-bigquery, então o workflow pula o build.
+- Os fatos ficaram: números com a pontuação original, versões, referências a PR, URLs, trechos
+  entre crases e nomes de código são os mesmos em cada arquivo.
+- pytest: 3.159 aprovados e 32 pulados, o mesmo resultado e a mesma lista de pulos do `main`,
+  numa árvore com os três PRs de Python juntos. `ruff check` e `ruff format --check` limpos.
+
+---
+
 ## [1.108.86] - 2026-12-22
 
 **O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda

@@ -118,22 +118,22 @@ def armazem(monkeypatch):
             val_yearfx_usd real, source_rows int);
         """
     )
-    # O valor corrigido pelo CPI-U é o dobro do declarado: um preço que sai em 20 US$/kg leu a
-    # coluna corrigida, um que sai em 10 leu a declarada.
+    # The value corrected by the CPI-U is double the declared one: a price that comes out at 20
+    # US$/kg read the corrected column, one that comes out at 10 read the declared one.
     con.executemany(
         "insert into serving_comex_annual values (?, ?, ?, ?, ?, ?, ?)",
         [
             (2020, "08012200", "export", "PA", 1000.0, 100.0, 2000.0),
-            (2020, "08012200", "export", "AM", 500.0, None, 1000.0),  # valor SEM peso
+            (2020, "08012200", "export", "AM", 500.0, None, 1000.0),  # value WITHOUT weight
             (2020, "08012200", "export", "PA", 300.0, 30.0, 600.0),
-            (2020, "08012200", "import", "SP", 9999.0, 1.0, 19998.0),  # outro fluxo: nunca entra
+            (2020, "08012200", "import", "SP", 9999.0, 1.0, 19998.0),  # another flow: never enters
         ],
     )
     con.executemany(
         "insert into serving_pevs_annual values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         [
             ("3404", 2020, "289", "PA", "massa", 50.0, 50.0, 100_000.0, 3),
-            ("3404", 2020, "289", "AM", "massa", None, None, 40_000.0, 1),  # valor SEM quantidade
+            ("3404", 2020, "289", "AM", "massa", None, None, 40_000.0, 1),  # value WITHOUT quantity
         ],
     )
     con.executemany(
@@ -167,14 +167,14 @@ def _ponto_2020():
 
 
 def test_o_preco_fob_divide_valor_e_peso_dos_mesmos_embarques(armazem):
-    # Os embarques com valor E peso: (1000 + 300) US$ ÷ (100 + 30) kg = 10 US$/kg. Somar o
-    # valor do embarque sem peso daria 1800 ÷ 130 = 13,85 — 38% acima.
+    # The shipments with value AND weight: (1000 + 300) US$ ÷ (100 + 30) kg = 10 US$/kg. Adding the
+    # value of the shipment without weight would give 1800 ÷ 130 = 13,85 — 38% above.
     assert _ponto_2020()["fob"] == pytest.approx(10.0)
 
 
 def test_o_preco_de_porteira_divide_valor_e_quantidade_das_mesmas_linhas(armazem):
-    # PEVS e PAM somadas, só as linhas com valor E massa: (100.000 + 300.000) US$ ÷
-    # ((50 + 150) t × 1000) = 2 US$/kg. Com o valor da linha sem quantidade: 2,2.
+    # PEVS and PAM added up, only the rows with value AND mass: (100.000 + 300.000) US$ ÷
+    # ((50 + 150) t × 1000) = 2 US$/kg. With the value of the row without quantity: 2,2.
     ponto = _ponto_2020()
     assert ponto["gate"] == pytest.approx(2.0)
     assert ponto["markup"] == pytest.approx(5.0)
@@ -182,8 +182,9 @@ def test_o_preco_de_porteira_divide_valor_e_quantidade_das_mesmas_linhas(armazem
 
 
 def test_o_preco_de_exportacao_divide_valor_e_peso_dos_mesmos_embarques(armazem):
-    # O Cruzamento entre fontes lê o COMEX inteiro (sem agrupamento), corrigido pelo CPI-U desde
-    # a v1.108.44: (2000 + 600) ÷ (100 + 30) = 20 US$/kg. Com o embarque sem peso, 3600 ÷ 130.
+    # The Cruzamento entre fontes reads the whole COMEX (no agrupamento), corrected by the CPI-U
+    # since v1.108.44: (2000 + 600) ÷ (100 + 30) = 20 US$/kg. With the shipment without weight, 3600
+    # ÷ 130.
     pontos, _, _ = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
     assert [p["y"] for p in pontos] == [2020]
     assert pontos[0]["v"] == pytest.approx(20.0)
@@ -222,7 +223,7 @@ def test_um_mes_sem_cpi_sai_das_duas_metades_e_a_lacuna_o_nomeia(armazem):
     pontos, base, lacuna = seam_cross._cross_points("mdic_comex", "exp_price", 2020, 2020, "US$/kg")
     assert pontos[0]["v"] == pytest.approx(20.0)
     assert pontos[0]["pricedShare"] == pytest.approx(2600 / 3600)
-    assert base is None  # o armazém não tem as colunas de mês-base
+    assert base is None  # the warehouse does not have the base-month columns
     assert lacuna == {
         "years": [2020],
         "partial": [2020],
@@ -242,7 +243,7 @@ def test_o_valor_exportado_do_cruzamento_soma_a_coluna_corrigida(armazem):
     assert lacuna is None
 
 
-# ── O Valor agregado: o preço de cada nível de industrialização (v1.108.40) ────────────
+# ── Valor agregado: the price of each industrialization level (v1.108.40) ──────────────
 
 
 def _valor_agregado(monkeypatch, niveis):
@@ -262,7 +263,7 @@ def test_o_preco_do_nivel_divide_valor_e_peso_dos_mesmos_embarques(armazem, monk
     nivel = ponto["levels"]["commodity_pura"]
     assert nivel["price"] == pytest.approx(10.0)
     assert nivel["pricedShare"] == pytest.approx(1300 / 1800)
-    # Os totais ao lado do preço seguem sendo os totais: todo o valor e todo o peso.
+    # The totals beside the price remain the totals: all the value and all the weight.
     assert nivel["v"] == pytest.approx(1800 / 1e9)  # US$ bi
     assert nivel["w"] == pytest.approx(130 / 1e6)  # mil t
     assert serializers.serialize_value_added(va)["byLevelPrice"]["commodity_pura"] == [
@@ -293,11 +294,11 @@ def test_um_nivel_sem_embarque_no_ano_nao_tem_preco(armazem, monkeypatch):
     assert industrial[1]["v"] == pytest.approx(2.0)  # 800 US$ ÷ 400 kg
     assert out["byLevel"]["manufaturado_industrial"][0] == {"y": 2020, "v": 0.0}
     assert out["byLevelPrice"]["commodity_pura"][1] == {"y": 2021, "v": None, "pricedShare": None}
-    # Com um nível só no último ano não há prêmio de industrialização a declarar.
+    # With a single level in the last year there is no industrialization premium to declare.
     assert out["premium"] is None
 
 
-# ── A Produtividade: produção e área colhida das mesmas linhas (v1.108.40) ─────────────
+# ── Produtividade: production and harvested area from the same rows (v1.108.40) ────────
 
 
 def test_o_rendimento_divide_producao_e_area_das_mesmas_linhas(armazem):
@@ -339,5 +340,5 @@ def test_o_rendimento_divide_producao_e_area_das_mesmas_linhas(armazem):
     assert ano["yieldKgHa"] == pytest.approx(3000.0)
     (uf,) = out["byUF"]
     assert uf["yieldKgHa"] == pytest.approx(3000.0)
-    # Os totais ao lado seguem sendo os totais: toda a produção, toda a área colhida.
+    # The totals beside remain the totals: all the production, all the harvested area.
     assert (ano["prodT"], ano["areaHa"]) == (1500.0, 100.0)
