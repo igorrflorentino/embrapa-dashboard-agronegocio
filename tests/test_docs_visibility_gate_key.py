@@ -25,7 +25,7 @@ _DOCS = ("CLAUDE.md", "ARCHITECTURE.md")
 
 
 def _chave_imposta_pelo_dbt() -> list[str]:
-    """As colunas do `unique_combination_of_columns` de `dim_produto_visibility`."""
+    """The columns of the `unique_combination_of_columns` of `dim_produto_visibility`."""
     modelos = yaml.safe_load(
         (_RAIZ / "dbt" / "models" / "core" / "_core.yml").read_text(encoding="utf-8")
     )

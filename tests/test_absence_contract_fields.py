@@ -161,7 +161,7 @@ def test_a_derivacao_encontra_algo():
 
 
 def test_a_derivacao_segue_a_variavel_local_ate_a_chamada():
-    """A forma que escapou: a chamada numa linha, a chave na outra."""
+    """The form that escaped: the call on one line, the key on the next."""
     amostra = (
         "def serie(r, trilha):\n"
         "    if trilha:\n"
