@@ -1,4 +1,4 @@
-// AppShell — institutional chrome: header band, sidebar, breadcrumb, footer tríade.
+// AppShell — institutional chrome: header band, sidebar, breadcrumb, footer triad.
 //
 // Two-axis navigation:
 //   • sidebar  → selects the data source ("Banco de dados") + info pages
@@ -95,9 +95,9 @@ function AppShell({
   // The agrupamento and the UF of an analytical cross perspective (main.jsx, v1.108.64).
   analysisPick = null,
   mode = 'single', setMode,
-  // "há dado em tela?" — calculado uma vez em main.jsx (isDataView) e passado para cá, em
-  // vez de recalculado, para não existirem duas cópias da regra. Default `true` para não
-  // esconder a ação por omissão num call site que ainda não passe a prop.
+  // "há dado em tela?" — computed once in main.jsx (isDataView) and passed down here, instead
+  // of recomputed, so that there are not two copies of the rule. Defaults to `true` so as not to
+  // hide the action by omission at a call site that does not pass the prop yet.
   dataView = true,
 }) {
   const [citeOpen, setCiteOpen] = React.useState(false);
@@ -339,8 +339,8 @@ function AppShell({
   // included only when an actual filter is set.
   const scopeBits = [];
   if (summary?.products) scopeBits.push(`Produtos: ${summary.products}`);
-  // Nível de industrialização — declarado só quando REDUZ o escopo. "Todos (9)" é o
-  // estado sem recorte e não pertence a uma referência que descreve o que foi consultado.
+  // Nível de industrialização — declared only when it NARROWS the scope. "Todos (9)" is the
+  // state with no recorte and does not belong in a reference that describes what was consulted.
   if (summary?.nivel && !/^Todos\b/.test(summary.nivel)) {
     scopeBits.push(`Industrialização: ${summary.nivel}`);
   }
@@ -498,22 +498,22 @@ function AppShell({
     window.openFeedback = (prefill) => { setReportPrefill(prefill || null); setReportOpen(true); };
     return () => { if (window.openFeedback) { delete window.openFeedback; } };
   }, []);
-  // "Exportar CSV" mora no topbar junto de Citar/Compartilhar porque os três levam o MESMO
-  // estado embora — como citação, como URL e como arquivo — e o AppShell já recebe as quatro
-  // entradas que o export usa ({view, database, summary, conventions}), as mesmas que o
-  // permalink do Compartilhar codifica. Antes ele ficava na faixa de "Filtros ativos", onde
-  // era o único botão sólido de um bloco que só descreve estado, e sua posição vertical
-  // variava com a quantidade de chips que cada banco expõe.
-  // Nem toda view exporta (uma view sem tabela por trás não tem o que baixar): o gate é o
-  // mesmo `window.canExportView` que a faixa usava, então o botão some em vez de falhar.
-  // Dois gates, e são perguntas diferentes: `dataView` = há dado em tela (numa página de
-  // informação não há o que baixar); `canExportView` = ESTA view tem tabela por trás. Um
-  // botão que falha é pior que um botão ausente.
+  // "Exportar CSV" lives in the topbar next to Citar/Compartilhar because the three carry the SAME
+  // state out — as citation, as URL and as file — and AppShell already receives the four
+  // inputs the export uses ({view, database, summary, conventions}), the same ones the
+  // Compartilhar permalink encodes. Before, it sat in the "Filtros ativos" strip, where
+  // it was the only solid button of a block that only describes state, and its vertical position
+  // varied with the number of chips each banco exposes.
+  // Not every view exports (a view with no table behind it has nothing to download): the gate is the
+  // same `window.canExportView` the strip used, so the button disappears instead of failing.
+  // Two gates, and they are different questions: `dataView` = there is data on screen (on an
+  // information page there is nothing to download); `canExportView` = THIS view has a table behind it. A
+  // button that fails is worse than an absent button.
   const canExport = dataView && (!window.canExportView || window.canExportView(view));
-  // O clique MONTA o arquivo e abre a confirmação; quem baixa é a janela, chamando o
-  // `baixar()` que veio junto do descritor. Assim a tela e o arquivo saem do mesmo objeto:
-  // se a janela remontasse o CSV no "Baixar", ela poderia estar descrevendo uma coisa e
-  // gravando outra — exatamente o que a confirmação existe para impedir.
+  // The click BUILDS the file and opens the confirmation; the window does the downloading, calling the
+  // `baixar()` that came along with the descriptor. That way the screen and the file come from the same object:
+  // if the window rebuilt the CSV on "Baixar", it could be describing one thing and
+  // writing another — exactly what the confirmation exists to prevent.
   const [csvPreview, setCsvPreview] = React.useState(null);
   const onExport = () => {
     if (!window.prepareTableCSV) return;
@@ -599,9 +599,9 @@ function AppShell({
           <img src="assets/logo-embrapa-white-cropped.png" alt="Embrapa" className="brand-logo"/>
         </button>
         <div className="sep"></div>
-        {/* O <span> interno é o que recebe as reticências: `text-overflow` não se aplica
-            à caixa anônima dentro de um container flex. O `title` entrega o nome inteiro
-            quando ele trunca. */}
+        {/* The inner <span> is what gets the ellipsis: `text-overflow` does not apply
+            to the anonymous box inside a flex container. The `title` delivers the whole name
+            when it truncates. */}
         <div className="product-name" title={window.PRODUTO.nome}>
           <span>{window.PRODUTO.nome}</span>
         </div>
@@ -711,12 +711,12 @@ function AppShell({
         </nav>
 
         <div className="util">
-          {/* Fora do trio, não no meio dele. O export é CONDICIONAL — some nas páginas de
-              informação e nas views sem tabela —, então no meio do grupo ele empurrava
-              "Enviar feedback" de lugar a cada troca de tela. O grupo `.util` é alinhado à
-              direita, então um item no INÍCIO cresce para a esquerda e os três não se
-              movem. O separador diz o que a posição já sugere: são famílias vizinhas, não
-              a mesma. */}
+          {/* Outside the trio, not in the middle of it. The export is CONDITIONAL — it vanishes on the information
+              pages and on the views with no table —, so in the middle of the group it pushed
+              "Enviar feedback" around on every screen change. The `.util` group is aligned to the
+              right, so an item at the START grows to the left and the three do not
+              move. The separator says what the position already suggests: they are neighbouring families, not
+              the same one. */}
           {canExport && (
             <>
               <button className="util-action" onClick={onExport}
@@ -901,8 +901,8 @@ function AppShell({
       {csvPreview && window.CsvExportModal && (
         <window.CsvExportModal
           preview={csvPreview}
-          // O recorte vem do MESMO resolvedor que desenha a faixa de chips na tela; a janela
-          // não relê o estado por conta própria, senão poderia contradizer a faixa acima dela.
+          // The recorte comes from the SAME resolver that draws the chip strip on the screen; the window
+          // does not re-read the state on its own, otherwise it could contradict the strip above it.
           chips={window.activeFilterChips
             ? window.activeFilterChips(summary, window.bancoById && window.bancoById(database),
                 { view, territoryCompare })

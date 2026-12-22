@@ -31,23 +31,23 @@ const QTS_KEY = {
   UNSCORED: 'unscored',
 };
 
-// Quantas barras o painel por produto desenha. O corte é de LEGIBILIDADE e por isso vive
-// aqui, DEPOIS do recorte por produto — no servidor ele cortava antes, e um banco de 110
-// códigos (COMEX) devolvia 20: escolher o 50º maior abria um painel vazio, sem dizer por
-// quê. Como as linhas chegam ordenadas por volume, o corte tira as menos volumosas DA
-// SELEÇÃO, e a legenda diz quando ele agiu — um recorte silencioso é o defeito, não o corte.
+// How many bars the per-product panel draws. The cut is for LEGIBILITY and so lives
+// here, AFTER the per-product recorte — on the server it cut before, and a banco of 110
+// codes (COMEX) returned 20: choosing the 50th largest opened an empty panel, without saying
+// why. As the rows arrive sorted by volume, the cut drops the least voluminous ones FROM THE
+// SELECTION, and the legend says when it acted — a silent recorte is the defect, not the cut.
 const TOP_PRODUTOS = 20;
 
 function ViewQuality({ summary, database }) {
   const filtered = window.applyFilters(summary || {}, database);
   const flags    = filtered.qualityFlags;
   const ts       = filtered.qualityTs;
-  // Sem `|| 1`: ele fabricava um denominador. Sem flag alguma a linha lia
-  // "— de 1 linhas examinadas sem ressalva", inventando uma linha que não existe.
+  // No `|| 1`: it fabricated a denominator. With no flag at all the line read
+  // "— de 1 linhas examinadas sem ressalva", inventing a row that does not exist.
   //
-  // Soma a lista COMPLETA, não a recortada: este é o total do acervo ("X de Y linhas"),
-  // e ele não pode encolher porque o leitor desmarcou uma chip. Com a recortada, marcar
-  // só OK fazia o denominador virar o próprio numerador e a linha ler "X de X".
+  // Sums the COMPLETE list, not the narrowed one: this is the acervo's total ("X de Y linhas"),
+  // and it cannot shrink because the reader unticked a chip. With the narrowed one, ticking
+  // only OK made the denominator become the numerator itself and the line read "X de X".
   const total    = window.sumPresent((filtered.qualityFlagsFull || flags).map(f => f.count));
   const okFlag   = flags.find(f => f.id === 'OK');
   const okCount  = okFlag ? okFlag.count : 0;
@@ -87,9 +87,9 @@ function ViewQuality({ summary, database }) {
   // stays unsuffixed, because there is nothing to disambiguate.
   const selectedCodes = new Set(filtered.selectedProducts);
   const qaSelecionados = filtered.qualityByProduct.filter(r => selectedCodes.has(r.code));
-  // O corte de legibilidade cai AQUI, sobre o que o pesquisador escolheu — e ANTES de
-  // rotular: `labelProductRows` desambigua o que está NA TELA, então uma metade que o
-  // corte tirou não pode continuar sufixando a outra.
+  // The legibility cut falls HERE, over what the researcher chose — and BEFORE
+  // labelling: `labelProductRows` disambiguates what is ON SCREEN, so a half that the
+  // cut dropped cannot keep suffixing the other.
   const qaOcultos = Math.max(0, qaSelecionados.length - TOP_PRODUTOS);
   const qaByProduct = window.labelProductRows(
     qaSelecionados.slice(0, TOP_PRODUTOS), database,
@@ -153,7 +153,7 @@ function ViewQuality({ summary, database }) {
 
       {/* Always-on taxonomy legend — documents EVERY flag (iterating the full registry,
           not the present-only `flags`), so the reserved INFERRED_* tiers and any tier
-          with 0 linhas are still explained. This is the canonical "o que cada flag
+          with 0 rows are still explained. This is the canonical "o que cada flag
           significa" reference in the Qualidade window. */}
       <details className="qa-flag-legend card">
         <summary className="qa-flag-legend-summary">
@@ -164,8 +164,8 @@ function ViewQuality({ summary, database }) {
           Cada linha da base recebe uma destas marcas. Elas dizem se o sistema conseguiu
           conferir o registro e, quando conseguiu, o que encontrou.
         </p>
-        {/* Fluxo em colunas (CSS columns), não grade: numa grade, os dois itens de uma linha
-            dividem a mesma altura, e o parágrafo curto ao lado de um longo deixava um vão. */}
+        {/* Flow in columns (CSS columns), not a grid: in a grid, the two items of a row
+            share the same height, and the short paragraph beside a long one left a gap. */}
         <div className="qa-flag-legend-grid">
           {legendGroups.map(g => (
             <React.Fragment key={g.title}>
@@ -221,9 +221,9 @@ function ViewQuality({ summary, database }) {
           action={
             <span className="caption">
               {qaByProduct.length} de {filtered.qualityByProduct.length} produtos
-              {/* O corte, quando age, é DITO. O denominador agora é o universo real do
-                  banco (o servidor devolve todos os produtos); antes era 20, e um banco de
-                  110 códigos apresentava 20 como se fosse tudo o que existe. */}
+              {/* The cut, when it acts, is SAID. The denominator is now the real universe of the
+                  banco (the server returns all the products); before it was 20, and a banco of
+                  110 codes presented 20 as if it were everything that exists. */}
               {qaOcultos > 0 && ` · os ${TOP_PRODUTOS} com mais linhas (${qaOcultos} não exibidos)`}
             </span>
           }

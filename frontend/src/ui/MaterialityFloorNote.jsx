@@ -1,34 +1,34 @@
 import './CollapsingNameList.jsx';
 
-// MaterialityFloorNote — nomeia quem um piso de materialidade tirou da comparação.
+// MaterialityFloorNote — names whoever a materiality floor took out of the comparison.
 //
-// A regra do projeto proíbe filtragem invisível: se um número deixou de ser mostrado,
-// a tela diz QUAIS e POR QUÊ. Um componente só, para as views que aplicam
-// `window.materialityFloor` não descreverem a mesma recusa de formas diferentes — foi
-// assim que "a regra certa existia num lugar e não se propagou" virou o padrão de
-// defeito mais frequente desta base.
+// The project rule forbids invisible filtering: if a number stopped being shown,
+// the screen says WHICH ones and WHY. One single component, so that the views that apply
+// `window.materialityFloor` do not describe the same refusal in different ways — that is
+// how "the right rule existed in one place and did not propagate" became the most frequent
+// defect pattern of this codebase.
 //
-// A ESTRUTURA é o que precisa ser comum e está aqui: enumerar TODAS as linhas (nunca
-// um "e mais N" — quem procura um nome específico tem de conseguir achá-lo), mostrar a
-// grandeza concreta de cada uma para o leitor julgar sozinho, e enunciar a REGRA (as
-// provas reprovadas), não uma causa que só valeria para parte da lista. Os fragmentos
-// de texto em pt-BR ficam com quem chama, porque a medida muda de gênero e de unidade.
+// The STRUCTURE is what must be common and lives here: enumerate ALL the rows (never
+// an "e mais N" — whoever looks for a specific name must be able to find it), show the
+// concrete magnitude of each so the reader can judge alone, and state the RULE (the
+// tests that failed), not a cause that would hold only for part of the list. The pt-BR
+// text fragments stay with the caller, because the measure changes gender and unit.
 //
-// O RECOLHIMENTO de uma lista longa mora em CollapsingNameList.jsx, partilhado com a
-// nota de cobertura de preço do ViewPartners.
+// The COLLAPSING of a long list lives in CollapsingNameList.jsx, shared with the
+// price-coverage note of ViewPartners.
 function MaterialityFloorNote({
-  dropped,          // as linhas descartadas (window.materialityFloor().dropped)
-  valueKey,         // a grandeza que o piso mediu ('areaHa', 'production', …)
-  labelKey = 'uf',  // como cada linha se chama ('uf' nas views territoriais, 'name'
-                    // no ranking de parceiros, onde as linhas são países)
-  fmt,              // formatador dessa grandeza (v => '205 ha')
-  floor,            // { minShare, minAbs } — a calibração aplicada
-  floorRel,         // o piso relativo já convertido na unidade, ou null
+  dropped,          // the discarded rows (window.materialityFloor().dropped)
+  valueKey,         // the magnitude the floor measured ('areaHa', 'production', …)
+  labelKey = 'uf',  // what each row is called ('uf' in the territorial views, 'name'
+                    // in the partners ranking, where the rows are countries)
+  fmt,              // formatter of that magnitude (v => '205 ha')
+  floor,            // { minShare, minAbs } — the calibration applied
+  floorRel,         // the relative floor already converted to the unit, or null
   titulo,           // 'Fora da comparação por área'
   base,             // 'da área colhida do recorte'
-  substantivo,      // 'UFs' / 'parceiros' — o que a contagem conta, quando a lista
-                    // longa recolhe e o número aparece sozinho
-  cada = 'Cada uma', // concordância: 'Cada uma' (UFs) · 'Cada um' (parceiros)
+  substantivo,      // 'UFs' / 'parceiros' — what the count counts, when the long list
+                    // collapses and the number appears alone
+  cada = 'Cada uma', // agreement: 'Cada uma' (UFs) · 'Cada um' (parceiros)
   porque,           // 'base pequena demais para o rendimento médio representar a UF'
   segue,            // 'Seguem no mapa em cinza, sem cor de intensidade.'
 }) {
@@ -36,18 +36,18 @@ function MaterialityFloorNote({
   const ordenadas = dropped.slice()
     .sort((a, b) => (b[valueKey] || 0) - (a[valueKey] || 0));
   const itens = ordenadas.map(u => `${u[labelKey] ?? u.uf} (${fmt(u[valueKey] || 0)})`);
-  // A frase enuncia SÓ as provas que o piso realmente aplica. materialityFloor aceita
-  // uma ou duas (o piso de produção usa só a relativa, porque "é produtor de verdade
-  // desta lavoura" é uma pergunta relativa; o de área usa as duas, porque a validade de
-  // uma medida física também depende do tamanho absoluto da amostra). Anunciar uma prova
-  // inexistente rendia "e de — mil t no total", um limiar que ninguém aplicou.
+  // The sentence states ONLY the tests the floor really applies. materialityFloor accepts
+  // one or two (the production floor uses only the relative one, because "is a real producer
+  // of this crop" is a relative question; the area one uses both, because the validity of
+  // a physical measure also depends on the absolute size of the sample). Announcing a
+  // nonexistent test yielded "e de — mil t no total", a threshold nobody applied.
   const provas = [];
   if (floor.minShare > 0) {
-    // Casas decimais suficientes para o limiar não sumir, QUALQUER que ele seja: um
-    // número fixo de casas some com o piso pequeno (0,01% vira "0,0%" com uma casa,
-    // 0,001% vira "0,00%" com duas), e "abaixo de zero" se lê como regra que não
-    // exclui ninguém — ao lado de uma lista de excluídos. Uma casa por ordem de
-    // grandeza abaixo de 1 garante ao menos um dígito significativo.
+    // Enough decimal places for the threshold not to vanish, WHATEVER it is: a
+    // fixed number of places loses a small floor (0,01% becomes "0,0%" with one place,
+    // 0,001% becomes "0,00%" with two), and "abaixo de zero" reads as a rule that
+    // excludes nobody — beside a list of excluded ones. One place per order of
+    // magnitude below 1 guarantees at least one significant digit.
     const pct = floor.minShare * 100;
     const casas = pct > 0 ? Math.max(0, Math.ceil(-Math.log10(pct))) : 1;
     provas.push(

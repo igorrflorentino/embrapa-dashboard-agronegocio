@@ -102,15 +102,15 @@
   };
 
   /**
-   * A lista COMPLETA de chips do recorte ativo — [{ k, v }], na ordem em que a faixa os
-   * mostra. Vivia dentro do FilterTriggerBar, o que fazia da faixa o único lugar capaz de
-   * dizer qual é o recorte. A janela de confirmação do CSV precisa dizer a MESMA coisa: se
-   * ela montasse a própria lista, a tela e o arquivo passariam a descrever uma seleção só
-   * com duas regras — que é como elas divergem. Mesma razão de `axisScopeChips` acima.
+   * The COMPLETE list of chips of the active recorte — [{ k, v }], in the order the strip
+   * shows them. It lived inside FilterTriggerBar, which made the strip the only place able to
+   * say what the recorte is. The CSV confirmation window must say the SAME thing: if
+   * it built its own list, the screen and the file would come to describe one selection
+   * with two rules — which is how they diverge. Same reason as `axisScopeChips` above.
    *
-   * Capability-driven: só entra o eixo que o banco ativo expõe (`banco.provides`), para não
-   * nomear um filtro que aquele banco não usa. "Faixa de valor" fica de fora de propósito —
-   * não tem caminho de filtro por trás, então é escondida em vez de mostrada inerte.
+   * Capability-driven: only the axis the active banco exposes (`banco.provides`) gets in, so as not to
+   * name a filter that banco does not use. "Faixa de valor" is left out on purpose —
+   * it has no filter path behind it, so it is hidden rather than shown inert.
    */
   window.activeFilterChips = function (summary, banco, ctx = {}) {
     const s = summary || {};

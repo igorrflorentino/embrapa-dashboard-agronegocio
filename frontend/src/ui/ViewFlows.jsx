@@ -4,10 +4,10 @@
 function ViewFlows({ summary, conventions, database }) {
   const banco = window.bancoById(database);
   const data  = window.flowData(database, summary);
-  // O total vem do servidor, somado sobre TODAS as rotas antes do corte que deixa o diagrama
-  // legível (v1.105.0). Até então este cartão somava os nós desenhados — as 40 maiores rotas,
-  // apresentadas como o total. Sem total conhecido (carregando), '—', nunca "US$ 0". E um total
-  // de vários anos diz QUAIS anos soma (`sumRange`, os anos com valor na convenção).
+  // The total comes from the server, summed over ALL the routes before the cut that keeps the diagram
+  // legible (v1.105.0). Until then this card summed the drawn nodes — the 40 largest routes,
+  // presented as the total. With no known total (loading), '—', never "US$ 0". And a total
+  // over several years says WHICH years it sums (`sumRange`, the years with a value in the convention).
   const desenhadas = data.links.length;
   const rotas = Number.isFinite(data.routeCount) ? data.routeCount : desenhadas;
   const subTotal = [
@@ -16,9 +16,9 @@ function ViewFlows({ summary, conventions, database }) {
       ? `${desenhadas} de ${rotas} rotas no diagrama`
       : `${desenhadas} ${desenhadas === 1 ? 'rota mapeada' : 'rotas mapeadas'}`,
   ].filter(Boolean).join(' · ');
-  // Maior origem e maior destino também vêm do servidor, sobre todas as rotas. Os nós do
-  // diagrama somam só as rotas desenhadas: medido em 17/11/2026, Mato Grosso aparecia com
-  // US$ 292,7 bi (40 rotas) contra US$ 373,9 bi de todas (−21,7%). Sem o campo, '—'.
+  // Largest origin and largest destination also come from the server, over all the routes. The diagram's
+  // nodes sum only the drawn routes: measured on 17/11/2026, Mato Grosso showed up with
+  // US$ 292,7 bi (40 routes) against US$ 373,9 bi of all of them (−21,7%). Without the field, '—'.
   const topOrigin = data.topOrigin || null;
   const topDest   = data.topDest || null;
 
@@ -58,9 +58,9 @@ function ViewFlows({ summary, conventions, database }) {
       </div>
 
       <div className="card">
-        {/* A convenção que o número REALMENTE carrega, dita pelo servidor. Até a v1.77.0
-            este canto dizia só "US$" e a soma era nominal sob qualquer escolha da faixa
-            de convenções. */}
+        {/* The convention the number REALLY carries, dictated by the server. Until v1.77.0
+            this corner said only "US$" and the sum was nominal under any choice of the
+            conventions strip. */}
         <window.SectionHeader
           overline={`Diagrama de fluxo · ${data.originLabel} → ${data.destLabel}`}
           title="Para onde a produção vai"

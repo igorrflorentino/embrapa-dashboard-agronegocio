@@ -36,7 +36,7 @@ window.chipFmt = {
   // The geography chip is filterSummary.geoChipText's, on the menu's path and a link's alike.
   // The count-only formatter that stood here (geoStates) lost its last caller in v1.108.61.
 
-  // COMTRADE país reporter → chip. sel = null (Brasil default) | '__all__' (world) | ISO
+  // COMTRADE reporter country → chip. sel = null (Brasil default) | '__all__' (world) | ISO
   // array. total = reporter universe size; nameOf(iso) → display name (single-country case).
   reporter(sel, total, nameOf) {
     if (sel == null) return 'Brasil';
@@ -60,7 +60,7 @@ window.chipFmt = {
       .sort((a, b) => a.localeCompare(b, 'pt-BR'));
   },
 
-  // COMTRADE país parceiro → chip. sel = null (all) | ISO array; total = partner universe.
+  // COMTRADE partner country → chip. sel = null (all) | ISO array; total = partner universe.
   partner(sel, total, nameOf) {
     if (sel == null || !Array.isArray(sel) || sel.length === 0 || (total && sel.length >= total)) {
       return total ? `Todos (${total})` : 'Todos';
