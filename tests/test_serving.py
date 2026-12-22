@@ -4364,6 +4364,8 @@ def _one_orphan_df():
             {
                 "codigo_produto": "20079926",
                 "banco": "comex",
+                # The reader's panel form: a single-table banco's NULL filled with its default.
+                "tabela": "ncm",
                 "code_prefix": "20079926",
                 "agrupamento": "Cupuaçu",
             }
@@ -4478,6 +4480,7 @@ def test_auto_mark_orphans_remarks_a_fresh_reorphan(monkeypatch):
                 {
                     "codigo_produto": "20079926",
                     "banco": "comex",
+                    "tabela": "ncm",
                     "code_prefix": "20079926",
                     "agrupamento": "Cupuaçu",
                     "removed_at": removed_at,
@@ -4492,6 +4495,7 @@ def test_auto_mark_orphans_remarks_a_fresh_reorphan(monkeypatch):
                     "element_kind": "commodity",
                     "banco": "comex",
                     "code": "20079926",
+                    "tabela": "ncm",
                     "status": status,
                     "reason": None,
                     "scheduled_purge_note": None,
@@ -4570,6 +4574,7 @@ def test_orphan_worklist_reports_recorded_status(monkeypatch):
                     "element_kind": "commodity",
                     "banco": "comex",
                     "code": "20079926",
+                    "tabela": "ncm",
                     "status": "purged",
                     "reason": None,
                     "scheduled_purge_note": None,
@@ -4602,19 +4607,20 @@ def test_purge_plan_requires_descontinuado_and_builds_scoped_deletes(monkeypatch
     monkeypatch.setattr(
         catalog_lifecycle,
         "_current_status",
-        lambda cfg: {("commodity", "comex", "20079926"): "descontinuado"},
+        lambda cfg: {("commodity", "comex", "20079926", "ncm"): "descontinuado"},
     )
     monkeypatch.setattr(catalog_lifecycle, "_backup_status", lambda cfg: (True, "snapshot ok"))
     plan = catalog_lifecycle.purge_plan("comex", "20079926", settings=_settings())
     assert plan["backup_ok"] is True
     # The DELETE matches the EXACT code (equality, no prefix LIKE).
     assert any("gold_comex_flows" in s and "= '20079926'" in s for s in plan["statements"])
-    # Toda linha executável é um DELETE; a primeira é um comentário SQL de aviso — o plano
-    # é lido por um humano antes de rodar, e a ressalva (o DELETE casa por CÓDIGO, não pela
-    # chave inteira) tem de estar onde ele lê, não só no docstring.
-    executaveis = [s for s in plan["statements"] if not s.strip().startswith("--")]
-    assert executaveis and all(s.strip().startswith("DELETE FROM") for s in executaveis)
-    assert any("não pela chave" in s for s in plan["statements"]), "o plano perdeu o aviso"
+    # A single-table banco's Gold holds one table, so its DELETE is by code alone and the
+    # plan is only DELETEs (the table note is for PEVS/PPM, whose DELETE names the half).
+    assert plan["statements"] and all(
+        s.strip().startswith("DELETE FROM") for s in plan["statements"]
+    )
+    assert not any("tabela" in s for s in plan["statements"])
+    assert plan["tabela"] == "ncm"
 
 
 def test_purge_plan_rejects_injection_in_code():
@@ -4637,7 +4643,7 @@ def test_purge_refuses_re_added_product(monkeypatch):
     monkeypatch.setattr(
         catalog_lifecycle,
         "_current_status",
-        lambda cfg: {("commodity", "comex", "20079926"): "descontinuado"},
+        lambda cfg: {("commodity", "comex", "20079926", "ncm"): "descontinuado"},
     )
     monkeypatch.setattr(catalog_lifecycle, "_backup_status", lambda cfg: (True, "ok"))
     # Marked descontinuado but ACTIVE again in the catalog → refuse.
@@ -4673,7 +4679,9 @@ def test_mark_purged_appends_terminal_event_idempotently(monkeypatch):
     monkeypatch.setattr(
         catalog_lifecycle,
         "_current_lifecycle",
-        lambda *a, **k: {("commodity", "comex", "20079926"): ("descontinuado", _dt(2024, 1, 1))},
+        lambda *a, **k: {
+            ("commodity", "comex", "20079926", "ncm"): ("descontinuado", _dt(2024, 1, 1))
+        },
     )
     res = catalog_lifecycle.mark_purged(
         "comex", "20079926", edited_by="op", settings=_settings(), client=mock.Mock()
@@ -4723,7 +4731,7 @@ def test_mark_purged_records_a_fresh_event_per_descontinuado_generation(monkeypa
         monkeypatch.setattr(
             catalog_lifecycle,
             "_current_lifecycle",
-            lambda *a, **k: {("commodity", "comex", "0801"): (status, at)},
+            lambda *a, **k: {("commodity", "comex", "0801", "ncm"): (status, at)},
         )
 
     _state("descontinuado", gen1)  # generation 1 → records the purge

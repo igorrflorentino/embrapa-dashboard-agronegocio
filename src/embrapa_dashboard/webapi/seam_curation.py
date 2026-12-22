@@ -204,9 +204,14 @@ def record_catalog_entry(payload: dict) -> dict:
 
 
 def remove_catalog_entry(payload: dict) -> dict:
-    """Append an active=false tombstone for one (codigo_produto, banco) — the entry
-    leaves the catalog (NON-destructive: the Gold data becomes an orphan, never
-    auto-deleted). Author from the IAP header."""
+    """Append an active=false tombstone for one produto, (banco, tabela, codigo_produto) —
+    the entry leaves the catalog (NON-destructive: the Gold data becomes an orphan, never
+    auto-deleted). Author from the IAP header.
+
+    The Cadastro sends the row's table, and until v1.108.70 this dropped it: the writer took
+    the table from the catalog by (banco, code), which for a code with entries in both tables
+    of a banco tombstoned either half. Passed through, it names the produto; omitted, the
+    writer resolves it and refuses (400) a code it cannot resolve to one entry."""
     from flask import has_request_context, request
 
     from embrapa_dashboard.serving import curation
@@ -216,6 +221,7 @@ def remove_catalog_entry(payload: dict) -> dict:
         payload.get("codigo_produto"),
         payload.get("banco"),
         headers,
+        tabela=payload.get("tabela"),
         change_id=payload.get("change_id"),
     )
 
@@ -290,8 +296,12 @@ def orphan_worklist() -> dict:
     overlaid with their Descontinuado lifecycle status (flagged date + deletion warning).
     Backs the editor's "Descontinuados" section. Empty (not an error) before any catalog
     exists. The orphan IS descontinuado by definition; ``flagged_at`` is None until the
-    auto-marker has recorded it (the doctor/CLI cadence)."""
-    from embrapa_dashboard.serving.catalog_lifecycle import PURGE_WARNING
+    auto-marker has recorded it (the doctor/CLI cadence).
+
+    Each row is a produto and carries its ``tabela`` (the panel's form, as the Cadastro
+    shows it), and its status is the one recorded for that produto: keyed by (banco, code),
+    the two halves of a code would show one status, whichever row was read last."""
+    from embrapa_dashboard.serving.catalog_lifecycle import PURGE_WARNING, _chave
 
     try:
         orphans = gateway.fetch_orphan_produtos()
@@ -302,7 +312,7 @@ def orphan_worklist() -> dict:
     try:
         status_df = gateway.fetch_lifecycle_status()
         status = (
-            {(r.element_kind, r.banco, str(r.code)): r for r in status_df.itertuples()}
+            {_chave(r.element_kind, r.banco, r.code, r.tabela): r for r in status_df.itertuples()}
             if status_df is not None and not status_df.empty
             else {}
         )
@@ -311,11 +321,13 @@ def orphan_worklist() -> dict:
     rows = []
     for o in orphans.itertuples():
         code = str(o.codigo_produto)
-        st = status.get(("commodity", o.banco, code))
+        tabela = _clean(o.tabela)
+        st = status.get(_chave("commodity", o.banco, code, tabela))
         rows.append(
             {
                 "codigo_produto": code,
                 "banco": o.banco,
+                "tabela": tabela,
                 "agrupamento": _clean(o.agrupamento),
                 # Honor the recorded status: a re-orphaned, already-purged code reads
                 # 'purged', not a hardcoded 'descontinuado'. None until the marker runs.
