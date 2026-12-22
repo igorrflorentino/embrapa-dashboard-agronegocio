@@ -1,23 +1,23 @@
-"""Migração única: completar `sidra_tabela` no histórico do catálogo de curadoria.
+"""One-off migration: complete `sidra_tabela` in the curation catalog's history.
 
-A chave de um produto passa a ser **(banco, tabela, código)**. O log é append-only, e as
-linhas escritas ANTES de a coluna `sidra_tabela` existir a têm NULL. Promover a coluna para
-dentro da chave sem tratar isso transformaria **supersessão em coexistência**: a versão
-antiga (NULL) deixaria de ser "estado anterior da mesma entrada" e viraria um produto
-próprio. Medido antes: a chave de 3 colunas dava 258 entradas ativas onde a de 2 dá 234 —
-24 fantasmas, todos de `pevs` (10) e `ppm` (14), os dois bancos multi-tabela.
+A produto's key becomes **(banco, tabela, código)**. The log is append-only, and the rows
+written BEFORE the `sidra_tabela` column existed hold NULL in it. Promoting the column into
+the key without handling that would turn **supersession into coexistence**: the old version
+(NULL) would stop being "the previous state of the same entry" and become a produto of its
+own. Measured beforehand: the 3-column key gave 258 active entries where the 2-column one
+gives 234 — 24 ghosts, all from `pevs` (10) and `ppm` (14), the two multi-table bancos.
 
-Por que UPDATE e não uma linha nova: preencher uma coluna que era NULL **porque não existia
-quando a linha foi escrita** completa o histórico, não reescreve decisão nenhuma. Nenhum
-valor decidido por um pesquisador muda — o destino de cada linha é o valor que a PRÓPRIA
-entrada já carrega hoje. Um tombstone sintético, a alternativa, deixaria no log uma remoção
-que ninguém fez.
+Why UPDATE and not a new row: filling a column that was NULL **because it did not exist
+when the row was written** completes the history, it rewrites no decision. No value a
+researcher decided changes — the target of each row is the value the entry ITSELF already
+carries today. A synthetic tombstone, the alternative, would leave in the log a removal
+that nobody made.
 
-Bancos de uma tabela só (comex, comtrade, pam) não são tocados: para eles o componente de
-tabela não carrega informação e a chave nova é equivalente à antiga.
+Single-table bancos (comex, comtrade, pam) are not touched: for them the table component
+carries no information and the new key is equivalent to the old one.
 
-Faça o snapshot antes (`make backup-gold`) — este script escreve no único dataset que não
-se recalcula. Ensaio por padrão; `APPLY=1` para executar.
+Take the snapshot first (`make backup-gold`) — this script writes to the one dataset that
+cannot be recomputed. Dry run by default; `APPLY=1` to execute.
 """
 
 from __future__ import annotations

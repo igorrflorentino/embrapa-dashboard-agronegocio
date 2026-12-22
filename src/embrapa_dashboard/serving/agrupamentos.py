@@ -143,13 +143,13 @@ def _active_member_rows(bq: bigquery.Client, catalog_fqn: str, group_id: str) ->
 
 
 def _validate_group_name(group_name: str) -> None:
-    """O nome do agrupamento: presente e dentro do teto.
+    """The agrupamento's name: present and within the ceiling.
 
-    Análogo — e deliberadamente SEPARADO — de ``curation._validate_agrupamento``. Aquele
-    guarda os campos de uma ENTRADA do catálogo (agrupamento + agrupamento_id + descrição);
-    este guarda a identidade do REGISTRO de grupos. Compartilham só o teto (``MAX_NOTE_LEN``,
-    já o mesmo módulo de constantes); unificar as duas funções amarraria dois portões que
-    não têm a mesma regra nem a mesma mensagem."""
+    Analogous to — and deliberately SEPARATE from — ``curation._validate_agrupamento``. That
+    one guards the fields of a catalog ENTRY (agrupamento + agrupamento_id + description);
+    this one guards the identity of the group REGISTRY. They share only the ceiling
+    (``MAX_NOTE_LEN``, already the same constants module); unifying the two functions would
+    tie together two gates that have neither the same rule nor the same message."""
     if not group_name:
         raise ValueError("O nome do agrupamento é obrigatório.")
     if len(group_name) > MAX_NOTE_LEN:
@@ -159,15 +159,15 @@ def _validate_group_name(group_name: str) -> None:
 def _validate_group_uniqueness(
     group_id: str, group_name: str, current: Mapping[str, str], *, renaming: bool
 ) -> None:
-    """As três regras de identidade contra o registro ativo, num lugar só.
+    """The three identity rules against the active registry, in one place.
 
-    * RENAME de um id que não existe — nada a renomear.
-    * CREATE de um id que já existe — duplicata.
-    * RENAME que colidiria com o NOME de outro grupo ativo. O create já bloqueia isso de
-      graça (``group_id == slug(name)``), mas o rename mantém o id antigo; sem esta terceira
-      regra dois grupos ativos poderiam dividir um nome — e a tela (que rotula grupos pelo
-      nome) e ``catalog_worklist.by_agrupamento`` (indexado por nome) os FUNDIRIAM num só,
-      em silêncio."""
+    * RENAME of an id that does not exist — nothing to rename.
+    * CREATE of an id that already exists — a duplicate.
+    * RENAME that would collide with the NAME of another active group. The create already
+      blocks this for free (``group_id == slug(name)``), but the rename keeps the old id;
+      without this third rule two active groups could share a name — and the screen (which
+      labels groups by name) and ``catalog_worklist.by_agrupamento`` (indexed by name) would
+      MERGE them into one, silently."""
     if renaming and group_id not in current:
         raise ValueError(f"O agrupamento {group_id!r} não existe (nada a renomear).")
     if not renaming and group_id in current:

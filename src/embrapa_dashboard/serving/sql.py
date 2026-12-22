@@ -238,22 +238,22 @@ def tabela_padrao_por_banco(settings) -> Mapping[str, str]:
 
 
 def tabela_com_padrao(settings, tabela_col: str = "tabela", banco_col: str = "banco") -> str:
-    """A TABELA de uma linha do log de curadoria, com o padrão do banco quando ela é nula.
+    """The TABLE of a curation-log row, with the banco's default when it is null.
 
-    Espelha a macro dbt ``tabela_com_padrao``, e pelo mesmo motivo: os logs em
-    ``research_inputs`` são APPEND-ONLY e guardam linhas escritas antes de a tabela existir
-    como conceito para aquele banco — comex (303), comtrade (519) e pam (29) têm a coluna
-    nula em TODAS as linhas (medido 2026-08-30). Nunca houve outro valor possível para elas:
-    cada um desses bancos tem uma tabela só.
+    Mirrors the dbt macro ``tabela_com_padrao``, for the same reason: the logs in
+    ``research_inputs`` are APPEND-ONLY and hold rows written before the table existed as a
+    concept for that banco — comex (303), comtrade (519) and pam (29) have the column null
+    in ALL rows (measured 2026-08-30). There was never any other possible value for them:
+    each of those bancos has a single table.
 
-    Os leitores Python do log cru precisam disto tanto quanto as dims: `fetch_produto_catalog`
-    reimplementa o latest-wins em SQL em vez de ler `dim_produto_catalog`, então sem esta
-    função a tabela chegava NULA ao editor do Cadastro — e a chave do estado saía
-    ``comtrade:nan:440724``. Foi assim que o defeito apareceu na verificação da v1.47.0.
+    The Python readers of the raw log need this as much as the dims do: `fetch_produto_catalog`
+    reimplements latest-wins in SQL instead of reading `dim_produto_catalog`, so without this
+    function the table reached the Cadastro editor NULL — and the state key came out as
+    ``comtrade:nan:440724``. That is how the defect showed up in the v1.47.0 verification.
 
-    O mapa NÃO é redigitado: sai de `tabela_padrao_por_banco`, que o gravador também lê
-    (desde a v1.108.55). Bancos multi-tabela não têm padrão — adivinhar a metade seria
-    inventar dado.
+    The map is NOT retyped: it comes from `tabela_padrao_por_banco`, which the writer also
+    reads (since v1.108.55). Multi-table bancos have no default — guessing the half would be
+    inventing data.
     """
     padroes = tabela_padrao_por_banco(settings)
     ramos = " ".join(f"when '{b}' then '{t}'" for b, t in padroes.items())
@@ -771,16 +771,16 @@ def visibility_clause(settings, source_short: str, code_column: str) -> str:
     is this Gold table's product/NCM/HS code. Identifiers come from fixed gateway maps
     (never user input) → injection-safe.
 
-    Nos bancos multi-tabela o predicado casa TAMBÉM a tabela: a identidade de um produto é
-    (banco, tabela, código), então esconder a metade extração (289) precisa deixar a metade
-    silvicultura (291) visível. Uma linha do gate sem tabela é CORINGA — esconde as duas —,
-    que é o comportamento anterior preservado para as entradas sem tag.
+    In multi-table bancos the predicate matches the table TOO: a produto's identity is
+    (banco, tabela, código), so hiding the extração half (289) must leave the silvicultura
+    half (291) visible. A gate row with no table is a WILDCARD — it hides both —, which is
+    the previous behaviour preserved for untagged entries.
 
-    ⚠ O subselect renomeia a coluna do gate para ``_vis_tabela`` por necessidade, não
-    por estilo: dentro do NOT EXISTS um ``tabela`` sem qualificação resolve para o
-    escopo INTERNO e a comparação vira tautologia, escondendo as duas metades de novo com
-    aparência de correto (medido contra o BigQuery em 2026-08-30). Mantido idêntico ao da
-    macro ``hidden_code_predicate`` — os dois lados nunca podem divergir.
+    ⚠ The subselect renames the gate's column to ``_vis_tabela`` by necessity, not by
+    style: inside the NOT EXISTS an unqualified ``tabela`` resolves to the INNER scope and
+    the comparison becomes a tautology, hiding both halves again while looking correct
+    (measured against BigQuery on 2026-08-30). Kept identical to the macro
+    ``hidden_code_predicate`` — the two sides must never diverge.
     """
     from embrapa_dashboard.serving.curation import _BANCOS_MULTI_TABELA
 
@@ -1608,23 +1608,23 @@ def _exclude_self_partner(
     self_iso: str | None,
     reporter_iso_column: str | None,
 ) -> None:
-    """Tira do ranking a linha em que o PARCEIRO é o próprio declarante.
+    """Drop from the ranking the row where the PARTNER is the reporter itself.
 
-    Um país não é parceiro comercial de si mesmo. O que essas linhas registram é
-    mercadoria nacional que voltou (reimportação) ou saiu sob regime que a fonte
-    classifica como destino "Brasil" — o MDIC tem código de país próprio para isso
-    (105, ISO BRA), e o COMTRADE simplesmente traz reporter = partner.
+    A country is not a trade partner of itself. What these rows record is national goods
+    that came back (re-import) or left under a regime the source classifies as destination
+    "Brasil" — MDIC has its own country code for that (105, ISO BRA), and COMTRADE simply
+    carries reporter = partner.
 
-    Medido em produção 2026-09-08: nos DOIS bancos o "Brasil" ocupava a **posição 2**
-    do ranking de *Preço médio*, deslocando um mercado real. Não é questão de
-    materialidade — ele tem 1.755 t no COMEX, folgadamente acima do piso da v1.59.0 —,
-    é questão de IDENTIDADE: a pergunta do ranking é "quais mercados pagam mais por
-    quilo", e o próprio país não é um deles. No COMTRADE o autocomércio soma US$ 1,83 bi
-    em 4.135 linhas (0,20% do total).
+    Measured in production on 2026-09-08: in BOTH bancos "Brasil" held **position 2** of the
+    *Preço médio* ranking, displacing a real market. It is not a question of materiality —
+    it has 1.755 t in COMEX, comfortably above the v1.59.0 floor —, it is a question of
+    IDENTITY: the ranking asks "quais mercados pagam mais por quilo", and the country itself
+    is not one of them. In COMTRADE the self-trade sums US$ 1,83 bi in 4.135 rows (0,20% of
+    the total).
 
-    Duas formas, porque os dois bancos declaram diferente: no COMEX o declarante é
-    SEMPRE o Brasil (``self_iso='BRA'``); no COMTRADE ele varia por linha, e a
-    comparação é entre colunas (``reporter_iso_column``).
+    Two forms, because the two bancos declare differently: in COMEX the reporter is ALWAYS
+    Brazil (``self_iso='BRA'``); in COMTRADE it varies per row, and the comparison is
+    between columns (``reporter_iso_column``).
     """
     if not partner_iso_column:
         return

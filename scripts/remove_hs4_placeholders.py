@@ -1,16 +1,16 @@
-"""Remove as 4 entradas HS-4 (`4401`/`4402`) do catálogo de COMEX e COMTRADE.
+"""Remove the 4 HS-4 entries (`4401`/`4402`) from the COMEX and COMTRADE catalog.
 
-Foram criadas em 2026-08-29 pela reorganização dos agrupamentos de madeira, que adicionou
-o CABEÇALHO HS-4 aos grupos `lenha` e `carvao_vegetal` sem verificar que os códigos
-específicos já estavam lá. O COMEX indexa por NCM-8 e o COMTRADE por HS-6, e o catálogo
-casa pelo código EXATO — então um código de 4 dígitos nunca encontra dado nenhum.
+They were created on 2026-08-29 by the reorganization of the madeira agrupamentos, which
+added the HS-4 HEADING to the `lenha` and `carvao_vegetal` groups without checking that the
+specific codes were already there. COMEX is indexed by NCM-8 and COMTRADE by HS-6, and the
+catalog matches on the EXACT code — so a 4-digit code never finds any data.
 
-Não se perde cobertura: os 29 códigos longos correspondentes já estão cadastrados e nos
-mesmos agrupamentos (comex 12+4, comtrade 10+3). A remoção é um tombstone append-only
-(`active=false`), reversível por outra escrita, e não gera órfão — não há dado em Gold
-para essas entradas ficarem apontando.
+No coverage is lost: the 29 corresponding long codes are already registered, in the same
+agrupamentos (comex 12+4, comtrade 10+3). The removal is an append-only tombstone
+(`active=false`), reversible by another write, and it creates no orphan — there is no Gold
+data for these entries to keep pointing at.
 
-Ensaio por padrão; `APPLY=1` para gravar.
+Dry run by default; `APPLY=1` to write.
 """
 
 from __future__ import annotations
