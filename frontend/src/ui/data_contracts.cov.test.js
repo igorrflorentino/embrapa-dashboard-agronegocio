@@ -30,7 +30,7 @@ describe('data.js — registries', () => {
     expect(window.UF_DATA).toHaveLength(27); // 27 UFs
     expect(window.UF_DATA.every((u) => u.uf && u.region && Number.isInteger(u.col))).toBe(true);
     // the 12-value taxonomy (5 base + 4 outlier/problemático + 2 reserved inferred tiers
-    // + UNSCORED, que separa "examinada e aprovada" de "nunca examinada")
+    // + UNSCORED, which separates "examinada e aprovada" from "nunca examinada")
     expect(window.QUALITY_FLAGS).toHaveLength(14); // 12 shared + AREA_INCONSISTENT (PAM-only) + ISOLATED_SPIKE (IBGE)
     expect(window.QUALITY_FLAGS.find((f) => f.id === 'OK').label).toBe('Sem ressalva');
     expect(window.QUALITY_FLAGS.find((f) => f.id === 'UNSCORED').label).toBe('Sem base para avaliar');
@@ -194,8 +194,8 @@ describe('chipFmt.js — chipFmt object', () => {
   });
 
   it('não formata mais uma faixa de valor — a dimensão foi removida', () => {
-    // Formatava um campo que nada preenchia; o único leitor era a citação ABNT, que
-    // declararia um recorte nunca aplicado aos dados se os campos voltassem a existir.
+    // It formatted a field nothing filled; the only reader was the ABNT citation, which
+    // would declare a recorte never applied to the data if the fields came back.
     expect(window.chipFmt.valueRange).toBeUndefined();
   });
 

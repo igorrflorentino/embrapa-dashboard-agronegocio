@@ -138,11 +138,11 @@ const CAMPOS_ANULAVEIS = [
 ];
 const _campos = CAMPOS_ANULAVEIS.join('|');
 
-// `<something>.<nullable field> * x` or `/ x` — direct arithmetic over what may be missing.
+// `<algo>.<campo anulável> * x` or `/ x` — direct arithmetic over what may be missing.
 const ARITMETICA_CRUA = new RegExp(`\\.(?:${_campos})\\s*[*/]\\s*[A-Za-z0-9_$(]`);
 // `Math.round(<algo>.<campo anulável>)` — Math.round(null) === 0.
 const ARREDONDA_AUSENTE = new RegExp(`Math\\.round\\([A-Za-z_$][\\w$]*\\.(?:${_campos})\\b`);
-// `<identifier or index>.toFixed(` — the receiver is NOT a parenthesized expression
+// `<identificador ou índice>.toFixed(` — the receiver is NOT a parenthesized expression
 // (those always produce a number). It is the exact form of the two crashes.
 const TOFIXED_NU = /(?<!\))\b[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])*\.toFixed\(/;
 

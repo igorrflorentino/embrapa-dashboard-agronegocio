@@ -121,7 +121,7 @@ describe('urlState — a região viaja na URL (v1.93.7)', () => {
     expect(rg(null)).toBe('');
     expect(rg(undefined)).toBe('');
     expect(rg([])).toBe('');
-    expect(rg(['N', 'NE', 'CO', 'SE', 'S'])).toBe('');  // todas = sem recorte
+    expect(rg(['N', 'NE', 'CO', 'SE', 'S'])).toBe('');  // all = no recorte
   });
 
   it('a região gravada volta pela mesma decodificação dos outros eixos', () => {
@@ -152,8 +152,8 @@ describe('urlState — o comparativo entre territórios viaja na URL (v1.94.0)',
   });
 
   it('distingue "ainda não escolheu" de "esvaziou de propósito"', () => {
-    // null → nada gravado, a tela mostra os 3 maiores. [] → '-', e a leitura devolve []:
-    // recarregar mantém a tela vazia em vez de trazer o padrão de volta.
+    // null → nothing written, the screen shows the top 3. [] → '-', and the read returns []:
+    // reloading keeps the screen empty instead of bringing the default back.
     expect(tcState({ items: null }).tc).toBe('');
     expect(tcState({ items: [] }).tc).toBe('-');
     expect(window.territoryCompare.decode('-')).toEqual([]);

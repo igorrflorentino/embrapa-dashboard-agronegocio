@@ -113,11 +113,11 @@ describe('Sparkline + KpiCardSpark', () => {
   });
 
   it('a variação AUSENTE é neutra e SEM seta — não verde para cima nem vermelha', () => {
-    // `fmtSigned(null)` devolve '—', uma STRING: o bloco da variação renderiza. E como
-    // `null >= 0` é true em JS, os call sites entregavam `true` aqui e a tela mostrava
-    // seta verde para cima ao lado do travessão que declara a ausência. Os call sites
-    // "guardados" entregavam `null`, que o átomo lia como 'down' — vermelho, também uma
-    // afirmação. Um terceiro estado é a única saída honesta.
+    // `fmtSigned(null)` returns '—', a STRING: the change block renders. And since
+    // `null >= 0` is true in JS, the call sites handed `true` here and the screen showed a
+    // green up arrow beside the dash that declares the absence. The "guarded"
+    // call sites handed `null`, which the atom read as 'down' — red, also a
+    // claim. A third state is the only honest way out.
     const { container } = render(
       h(window.KpiCardSpark, { label: 'L', value: 'V', delta: '—', deltaPositive: null })
     );
@@ -126,7 +126,7 @@ describe('Sparkline + KpiCardSpark', () => {
     expect(chip.className).toContain('none');
     expect(chip.className).not.toContain('up');
     expect(chip.className).not.toContain('down');
-    // A seta é uma AFIRMAÇÃO de direção; sobre uma ausência, não pode existir.
+    // The arrow is a CLAIM of direction; over an absence, it cannot exist.
     expect(container.querySelector('svg, .icon, [class*="arrow"]')).toBeNull();
   });
 });

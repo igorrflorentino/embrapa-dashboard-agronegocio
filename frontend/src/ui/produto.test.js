@@ -1,13 +1,13 @@
-// produto.test.js — o nome do produto tem UMA fonte, e a única cópia é fixada aqui.
+// produto.test.js — the product name has ONE source, and its only copy is pinned here.
 //
 // Duas garantias:
-//   1. Nada no código do usuário repete o nome literalmente (um renome futuro que mude
-//      só produto.js não pode deixar uma tela para trás).
-//   2. O <title> estático do index.html — a única duplicação inevitável, porque o HTML é
-//      servido antes do JS — concorda com a constante.
+//   1. Nothing in the user's code repeats the name literally (a future rename that changes
+//      only produto.js cannot leave a screen behind).
+//   2. The static <title> of index.html — the only unavoidable duplication, because the HTML is
+//      served before the JS — agrees with the constant.
 //
-// A âncora é EXTERNA ao módulo: os arquivos são lidos do disco, não importados. Um teste
-// que só comparasse window.PRODUTO consigo mesmo passaria com as telas desatualizadas.
+// The anchor is EXTERNAL to the module: the files are read from disk, not imported. A test
+// that only compared window.PRODUTO with itself would pass with the screens out of date.
 
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -27,7 +27,7 @@ describe('window.PRODUTO — a fonte única do nome', () => {
     expect(p.escopo).toBe('produtos agropecuários e florestais');
     expect(p.nome).toBe('Análise histórica de produtos agropecuários e florestais');
     expect(p.tituloCitacao).toBe('Painel de análise histórica de produtos agropecuários e florestais');
-    // Os três derivam do MESMO escopo — é isso que faz o renome ser de uma linha.
+    // The three derive from the SAME scope — that is what makes the rename a one-line change.
     for (const s of [p.nome, p.tituloCitacao, p.tituloAba.toLowerCase()]) {
       expect(s.toLowerCase()).toContain(p.escopo.toLowerCase());
     }
@@ -46,8 +46,8 @@ describe('window.PRODUTO — a fonte única do nome', () => {
 });
 
 describe('nenhuma tela repete o nome literalmente', () => {
-  // Os arquivos que exibiam o nome antes da v1.50.0. Se um renome futuro deixar um deles
-  // para trás, é aqui que aparece.
+  // The files that displayed the name before v1.50.0. If a future rename leaves one of them
+  // behind, this is where it shows up.
   const TELAS = ['src/ui/AppShell.jsx', 'src/ui/ViewAbout.jsx'];
 
   it.each(TELAS)('%s lê window.PRODUTO em vez de escrever o nome', (rel) => {
@@ -57,9 +57,9 @@ describe('nenhuma tela repete o nome literalmente', () => {
   });
 
   it('o nome antigo não sobrevive em nenhuma superfície lida pelo usuário', () => {
-    // produto.js fica de FORA de propósito: é o único arquivo autorizado a escrever o
-    // nome antigo, porque é ele que documenta por que o nome mudou. Excluí-lo é o preço
-    // de manter essa memória junto da constante, e não numa doc que ninguém abre.
+    // produto.js is left OUT on purpose: it is the only file allowed to write the
+    // old name, because it is the one that documents why the name changed. Excluding it is the price
+    // of keeping that memory next to the constant, and not in a doc nobody opens.
     const suspeitos = [...TELAS, 'src/ui/bancos.js', 'index.html'];
     for (const rel of suspeitos) {
       expect(ler(rel), `${rel} ainda chama o acervo de "agrícola"`).not.toMatch(

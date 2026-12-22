@@ -56,8 +56,8 @@ function makeSnapshot() {
       { uf: 'SP', year: 2020, value: 2000, q_mass: 1, q_vol: 0, q_count_stock: 0, q_count_flow: 0 },
       { uf: 'SP', year: 2021, value: 3000, q_mass: 2, q_vol: 0, q_count_stock: 0, q_count_flow: 0 },
     ],
-    // `share` vem SEMPRE da API (serving_quality_by_source), e a fixture não o trazia —
-    // invisível enquanto o cliente renormalizava por cima. Sem ele, `share` era undefined.
+    // `share` ALWAYS comes from the API (serving_quality_by_source), and the fixture did not carry it —
+    // invisible while the client renormalized on top. Without it, `share` was undefined.
     quality: [
       { id: 'OK', label: 'Sem ressalva', count: 900, share: 0.9 },
       { id: 'PROBLEMATIC', label: 'Problemático', count: 100, share: 0.1 },
@@ -173,10 +173,10 @@ describe('applyFilters — national path', () => {
   });
 
   it('a composição preserva a TABELA de cada produto — é o que desambigua o Donut', () => {
-    // O Donut rotula cada fatia por `name`, e madeira/lenha/carvão existem nas duas tabelas
-    // do PEVS com o MESMO nome. Se a composição descarta `tabela`, o consumidor não
-    // tem como distinguir duas fatias idênticas — e este é o elo que a asserção do Donut,
-    // que dubla `topProducts`, não alcança.
+    // The Donut labels each slice by `name`, and madeira/lenha/carvão exist in both tables
+    // of PEVS with the SAME name. If the composition drops `tabela`, the consumer has no
+    // way to tell two identical slices apart — and this is the link that the Donut assertion,
+    // which stubs `topProducts`, does not reach.
     const snap = makeSnapshot();
     snap.products = snap.products.map((p, i) => ({ ...p, tabela: i % 2 ? '291' : '289' }));
     installGlobals(snap);
@@ -226,8 +226,8 @@ describe('applyFilters — national path', () => {
 
   it('a composição é de UM ano: o mais recente da janela com ponto de um produto de valor (v1.108.25)', () => {
     const snap = makeSnapshot();
-    // A série de P2 para em 2020: ela entrava com o ponto de 2020 ao lado do 2021 de P1, sob
-    // um cartão rotulado 2021.
+    // P2's series stops in 2020: it came in with the 2020 point beside P1's 2021, under
+    // a card labelled 2021.
     snap.productTS.P2 = [{ y: 2020, v: 99, q: 1, family: 'mass' }];
     installGlobals(snap);
     const out = window.applyFilters({ basket: ['P1', 'P2'] }, 'ibge_pevs');
@@ -247,7 +247,7 @@ describe('applyFilters — national path', () => {
   it('um rebanho não é fatia, não define o ano da composição e é nomeado como tal (v1.108.25)', () => {
     const snap = makeSnapshot();
     snap.products.push({ code: 'B', name: 'Bovino', family: 'count', measure_kind: 'stock' });
-    // O rebanho tem 2022; os produtos de valor param em 2021.
+    // The herd has 2022; the value products stop at 2021.
     snap.productTS.B = [
       { y: 2021, v: null, q: 230, family: 'count' }, { y: 2022, v: null, q: 234, family: 'count' },
     ];
@@ -300,23 +300,23 @@ describe('applyFilters — quality flags', () => {
     expect(out.qualityFlags.map((f) => f.share)).toEqual([0.9, 0.1]);
   });
 
-  // A chip de flag escolhe O QUE OLHAR; ela não redefine a população. Renormalizar
-  // fazia a fração MUDAR quando o leitor clicava, sem o dado mudar — marcar só uma flag
-  // de 14 linhas lia "100%" —, e alcançava só os cartões: a linha temporal e a área
-  // empilhada leem `qualityTs` cru, então a tela mostrava dois denominadores ao mesmo
-  // tempo. A legenda do strip e o subtítulo do card do Panorama já prometiam o acervo.
+  // The flag chip chooses WHAT TO LOOK AT; it does not redefine the population. Renormalizing
+  // made the fraction CHANGE when the reader clicked, without the data changing — ticking a single flag
+  // of 14 rows read "100%" —, and reached only the cards: the time line and the stacked
+  // area read raw `qualityTs`, so the screen showed two denominators at the same
+  // time. The strip's legend and the Panorama card's subtitle already promised the acervo.
   it('um subconjunto RECORTA a lista mas NÃO renormaliza — a fração segue do acervo', () => {
     const out = window.applyFilters({ basket: null, flags: ['OK'] }, 'ibge_pevs');
     expect(out.qualityFlags).toHaveLength(1);
     expect(out.qualityFlags[0].id).toBe('OK');
-    expect(out.qualityFlags[0].share).toBe(0.9);   // não 1.0
+    expect(out.qualityFlags[0].share).toBe(0.9);   // not 1.0
   });
 
   it('qualityFlagsFull ignora o recorte, para os totais do acervo', () => {
     const out = window.applyFilters({ basket: null, flags: ['OK'] }, 'ibge_pevs');
     expect(out.qualityFlags).toHaveLength(1);
     expect(out.qualityFlagsFull).toHaveLength(2);
-    // "X de Y linhas" soma esta lista: Y não pode encolher porque uma chip foi desmarcada.
+    // "X de Y linhas" sums this list: Y cannot shrink because a chip was unticked.
     expect(out.qualityFlagsFull.reduce((s, f) => s + f.count, 0)).toBe(1000);
   });
 
@@ -327,9 +327,9 @@ describe('applyFilters — quality flags', () => {
 });
 
 // ── _shares provenance counter ───────────────────────────────────────────────
-// `valueShare` saiu daqui na v1.45.0 junto com a dimensão inteira: nada escrevia
-// valueMin/valueMax, então os quatro testes que existiam aqui afirmavam que uma constante
-// valia 1.00 — guardavam código morto, não comportamento.
+// `valueShare` left here in v1.45.0 along with the whole dimension: nothing wrote
+// valueMin/valueMax, so the four tests that existed here asserted that a constant
+// was worth 1.00 — they guarded dead code, not behaviour.
 describe('applyFilters — _shares provenance (flag/year/state/município)', () => {
   beforeEach(() => installGlobals(makeSnapshot()));
 
@@ -362,21 +362,21 @@ describe('applyFilters — _shares provenance (flag/year/state/município)', () 
   });
 });
 
-// ── As DUAS frações da qualidade cobrem a mesma população ────────────────────
-// A preocupação que criou este bloco continua: `share` (linhas) e `valueShare` (dinheiro)
-// são lidos LADO A LADO no card do Panorama, e dois números de populações diferentes na
-// mesma frase estão cada um certo sozinho e errados juntos.
+// ── The TWO quality fractions cover the same population ────────────────────
+// The concern that created this block remains: `share` (rows) and `valueShare` (money)
+// are read SIDE BY SIDE on the Panorama card, and two numbers of different populations in the
+// same sentence are each right alone and wrong together.
 //
-// O que mudou é COMO ela é satisfeita. A primeira solução renormalizou as duas pelo mundo
-// das flags marcadas: coerente entre si, incoerente com o resto da tela — a linha temporal
-// e a área empilhada leem `qualityTs` cru — e fazia a fração mudar quando o leitor clicava.
-// Agora nenhuma das duas é renormalizada: ambas vêm do acervo, que é o que a legenda do
-// strip e o subtítulo do card já prometiam.
+// What changed is HOW it is satisfied. The first solution renormalized both by the world
+// of the ticked flags: coherent with each other, incoherent with the rest of the screen — the time line
+// and the stacked area read raw `qualityTs` — and made the fraction change when the reader clicked.
+// Now neither is renormalized: both come from the acervo, which is what the strip's legend and
+// the card's subtitle already promised.
 describe('applyFilters — share e valueShare vêm ambos do ACERVO', () => {
   function snapComValor() {
     const snap = makeSnapshot();
-    // Um acervo onde as duas leituras divergem por ordem de grandeza, que é o caso real:
-    // a marca majoritária em LINHAS é minoritária em VALOR.
+    // An acervo where the two readings diverge by an order of magnitude, which is the real case:
+    // the majority mark in ROWS is a minority in VALUE.
     snap.quality = [
       { id: 'UNSCORED', label: 'Sem base para avaliar', count: 800, share: 0.8, valueShare: 0.01 },
       { id: 'OK', label: 'Sem ressalva', count: 150, share: 0.15, valueShare: 0.79 },
@@ -398,8 +398,8 @@ describe('applyFilters — share e valueShare vêm ambos do ACERVO', () => {
     const out = window.applyFilters({ basket: null, flags: ['OK', 'UNSCORED'] }, 'ibge_pevs');
     expect(out.qualityFlags).toHaveLength(2);
     const ok = out.qualityFlags.find((f) => f.id === 'OK');
-    // Intactas. Renormalizar daria 150/950 e 0,79/0,80 — coerentes entre si, e de um
-    // mundo que só existe enquanto a chip estiver marcada.
+    // Intact. Renormalizing would give 150/950 and 0,79/0,80 — coherent with each other, and from a
+    // world that only exists while the chip is ticked.
     expect(ok.share).toBe(0.15);
     expect(ok.valueShare).toBe(0.79);
   });
