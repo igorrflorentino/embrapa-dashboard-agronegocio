@@ -51,12 +51,12 @@ const _CC_BANCOS = [
   { v: 'comtrade', label: 'UN COMTRADE', id: 'un_comtrade' },
 ];
 const _CC_BANCO_LABEL = Object.fromEntries(_CC_BANCOS.map((b) => [b.v, b.label]));
-// Dois bancos guardam DUAS tabelas SIDRA sob um mesmo token, e a entrada marca qual —
-// é por essa marca que a ingestão dirigida pelo catálogo roteia. Vazio/NA nos demais.
-// A marca é OBRIGATÓRIA nos dois desde que a identidade de um produto passou a ser
-// (banco, tabela, código): sem ela a entrada não cai em nenhuma das duas metades, cai numa
-// TERCEIRA identidade que não corresponde a dado nenhum. Era opcional no PEVS enquanto a
-// chave a ignorava.
+// Two bancos keep TWO SIDRA tables under one token, and the entry marks which — it is by
+// this mark that the catalog-driven ingestion routes. Empty/NA in the others.
+// The mark is MANDATORY in both since a produto's identity became
+// (banco, tabela, código): without it the entry falls into neither of the two halves, it falls into a
+// THIRD identity that corresponds to no data. It was optional in PEVS while the
+// key ignored it.
 //
 // Which bancos ask for the table, and what the options are called, come from the registry of
 // the SIDRA table names (sidraTables.js): a banco with more than one table there asks for it,
@@ -79,11 +79,11 @@ const _CC_SIDRA_LABEL = Object.fromEntries(
     banco, Object.fromEntries(cfg.opcoes.map((t) => [t.v, t.label])),
   ]),
 );
-// O que a TABELA significa nos bancos que têm uma só. O id existe nos cinco desde a v1.47.0
-// — a identidade de um produto é (banco, tabela, código) em todos —, mas a origem do id
-// difere e o leitor precisa saber disso: PAM tem um id SIDRA de verdade, consultável;
-// COMEX e COMTRADE não vêm do SIDRA e usam um nome que ESTE PROJETO escolheu. Dizer isso
-// no `title` é o que evita alguém sair procurando "ncm" no site do IBGE.
+// What the TABLE means in the bancos that have only one. The id exists in all five since v1.47.0
+// — a produto's identity is (banco, tabela, código) in all of them —, but the id's origin
+// differs and the reader needs to know that: PAM has a real SIDRA id, which can be looked up;
+// COMEX and COMTRADE do not come from SIDRA and use a name THIS PROJECT chose. Saying so
+// in the `title` is what keeps someone from going off to search for "ncm" on IBGE's site.
 const _CC_TABELA_NOTA = {
   pam: 'Tabela SIDRA 5457 — a PAM tem uma só, então o valor é o mesmo em todas as linhas.',
   comex: 'O COMEX não vem do SIDRA: este id é uma convenção deste projeto, para que a '
@@ -91,16 +91,16 @@ const _CC_TABELA_NOTA = {
   comtrade: 'O COMTRADE não vem do SIDRA: este id é uma convenção deste projeto, para que a '
           + 'identidade (banco, tabela, código) valha em todos os bancos.',
 };
-// Busca do cadastro. Sem dobrar acento, "acai" não acha "Açaí" e "castanha do para" não acha
-// "castanha-do-pará" — e é exatamente assim que o pesquisador digita quando só quer saber se o
-// produto JÁ está cadastrado. Hífen e pontuação viram espaço pelo mesmo motivo.
+// Catalog search. Without folding accents, "acai" does not find "Açaí" and "castanha do para" does not find
+// "castanha-do-pará" — and that is exactly how the researcher types when they just want to know whether the
+// produto is ALREADY registered. Hyphens and punctuation become a space for the same reason.
 function _ccNorm(txt) {
   return String(txt ?? '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
-// Todos os termos têm de aparecer (E, não OU): "arroz 1006" acha o arroz de código 1006xxxx,
-// que é a pergunta real. Cada termo pode cair em qualquer campo.
+// All the terms must appear (AND, not OR): "arroz 1006" finds the arroz with code 1006xxxx,
+// which is the real question. Each term can fall in any field.
 function _ccCombina(termos, campos) {
   const alvo = campos.map(_ccNorm).join(' | ');
   return termos.every((t) => alvo.includes(t));
@@ -319,24 +319,24 @@ function CcConfirmModal({ spec, onClose }) {
   );
 }
 
-// Rola TODOS os cartões de agrupamento juntos na horizontal.
+// Scrolls ALL the agrupamento cards together, horizontally.
 //
-// As larguras fixas da `.cc-table` existem para uma coisa só: a mesma coluna no mesmo x em
-// todos os cartões, para o olho não ziguezaguear entre caixas. Quando a tela fica estreita
-// demais a tabela passa a rolar (v1.46.9) — e uma barra POR cartão desfaz justamente essa
-// grade, porque cada tabela mostraria uma janela diferente. Era o motivo declarado para a
-// versão anterior preferir apertar as colunas a rolar.
+// The fixed widths of `.cc-table` exist for one thing only: the same column at the same x in
+// every card, so the eye does not zigzag between boxes. When the screen gets too narrow
+// the table starts to scroll (v1.46.9) — and a bar PER card undoes precisely that
+// grid, because each table would show a different window. It was the stated reason for the
+// previous version preferring to squeeze the columns over scrolling.
 //
-// Sincronizar resolve os dois lados: rola, e continua alinhado. Consulta o DOM em vez de
-// manter um registro de refs porque `.cc-dt-wrap` só existe nesta tela e os cartões
-// montam/desmontam ao abrir e fechar o toggle — um registro teria de acertar esse ciclo de
-// vida, e acertar errado deixa nós desmontados no conjunto.
+// Synchronizing solves both sides: it scrolls, and stays aligned. It queries the DOM instead of
+// keeping a registry of refs because `.cc-dt-wrap` only exists on this screen and the cards
+// mount/unmount when the toggle opens and closes — a registry would have to get that
+// lifecycle right, and getting it wrong leaves unmounted nodes in the set.
 function useSyncedTableScroll() {
     const sincronizandoRef = useCcRef(false);
 
     return (ev) => {
-        // Atribuir `scrollLeft` dispara `scroll` nos outros; sem o guarda, cada um
-        // reagiria ao vizinho num laço.
+        // Assigning `scrollLeft` fires `scroll` on the others; without the guard, each one
+        // would react to its neighbour in a loop.
         if (sincronizandoRef.current) return;
         sincronizandoRef.current = true;
         const alvo = ev.currentTarget;
@@ -352,11 +352,11 @@ function useSyncedTableScroll() {
 
 function ViewCadastroProdutos() {
   const [data, setData] = useCcState({ entries: [], groups: [], loading: true, error: null, canEdit: true,
-    // Bancos cuja INGESTÃO um cadastro realmente dirige (/api/catalog/entries →
-    // catalog_driven_bancos). Vazio até resolver: preferimos NÃO prometer ingestão a
-    // prometer uma que talvez não venha.
+    // Bancos whose INGESTION a catalog actually drives (/api/catalog/entries →
+    // catalog_driven_bancos). Empty until it resolves: we prefer NOT promising ingestion to
+    // promising one that may never come.
     catalogDriven: [] });
-  // Uma barra horizontal por cartão, todas movendo juntas — ver useSyncedTableScroll.
+  // One horizontal bar per card, all moving together — see useSyncedTableScroll.
   const sincronizarRolagem = useSyncedTableScroll();
   const [statusMap, setStatusMap] = useCcState({}); // "banco:tabela:code" (o TRIO) -> {n_rows, year_start, year_end, has_data}
   const [statusErr, setStatusErr] = useCcState(false); // the (cheap, lazy) Gold-state read FAILED — distinct from "sem dados"
@@ -373,9 +373,9 @@ function ViewCadastroProdutos() {
   const [newGroup, setNewGroup] = useCcState('');
   // The source's REAL codes for the add form's banco (autocomplete + advisory "já existe" hint).
   const [srcCodes, setSrcCodes] = useCcState({ banco: null, codes: [], loading: false, error: false });
-  // Cada agrupamento começa RECOLHIDO: com 31 cartões abertos a tela abre com ~234 linhas e
-  // ninguém lê 234 linhas — quem chega aqui quer UM produto. Guardamos os abertos (e não os
-  // fechados) para que um agrupamento novo nasça fechado como todos os outros.
+  // Each agrupamento starts COLLAPSED: with 31 cards open the screen opens with ~234 rows and
+  // nobody reads 234 rows — whoever arrives here wants ONE produto. We keep the open ones (not the
+  // closed ones) so that a new agrupamento is born closed like all the others.
   const [abertos, setAbertos] = useCcState(() => new Set());
   const [busca, setBusca] = useCcState('');
 
@@ -397,9 +397,9 @@ function ViewCadastroProdutos() {
   // the server records (agrupamento, ciclo de vida, descrição). Two edits that change different
   // attributes of the same product therefore get distinct change_ids and both apply; re-issuing
   // the identical edit reuses one and dedupes.
-  // A TABELA entra na chave junto com banco+código: um produto é (banco, tabela, código)
-  // desde v1.39.0. Sem ela, editar as duas metades de um código compartilhado com os mesmos
-  // atributos geraria o MESMO change_id, e a segunda edição seria descartada como replay.
+  // The TABLE enters the key along with banco+código: a produto is (banco, tabela, código)
+  // since v1.39.0. Without it, editing the two halves of a shared code with the same
+  // attributes would generate the SAME change_id, and the second edit would be discarded as a replay.
   const _saveKey = (e) =>
     `save:${e.banco}:${e.tabela ?? '-'}:${e.codigo_produto}:` +
     JSON.stringify([e.agrupamento_id ?? null, e.ingestao ?? null, e.visibilidade ?? null, e.descricao_produto ?? null]);
@@ -684,11 +684,11 @@ function ViewCadastroProdutos() {
   const knownIds = new Set(data.groups.map((g) => g.group_id));
   const strayEntries = data.entries.filter((e) => !knownIds.has(e.agrupamento_id));
 
-  // ── Busca ────────────────────────────────────────────────────────────────────────────
-  // Procura no CÓDIGO e nas duas descrições — a da fonte e a anotação do pesquisador —, mais
-  // o banco e o agrupamento. A pergunta que ela responde é "esse produto já está cadastrado?",
-  // e quem pergunta lembra do nome OU do código, raramente de qual banco. Filtra a LINHA, não
-  // só o cartão: mostrar um agrupamento inteiro porque um item bateu esconderia qual bateu.
+  // ── Search ───────────────────────────────────────────────────────────────────────────
+  // It searches the CODE and the two descriptions — the source's and the researcher's annotation —, plus
+  // the banco and the agrupamento. The question it answers is "esse produto já está cadastrado?",
+  // and whoever asks remembers the name OR the code, rarely which banco. It filters the ROW, not
+  // just the card: showing a whole agrupamento because one item matched would hide which one matched.
   const termos = _ccNorm(busca).split(' ').filter(Boolean);
   const buscando = termos.length > 0;
   const nomeDoGrupo = new Map(data.groups.map((g) => [g.group_id, g.group_name]));
@@ -699,9 +699,9 @@ function ViewCadastroProdutos() {
   const filtrar = (lista) => (buscando ? lista.filter(casa) : lista);
   const achados = buscando ? data.entries.filter(casa).length : 0;
 
-  // Buscando, o resultado tem de estar VISÍVEL: um acerto escondido atrás de um toggle é o
-  // mesmo que nenhum acerto. Fora da busca vale o que o usuário abriu — e um cartão vazio
-  // continua listado (recolhido), senão o agrupamento sem produtos some sem explicação.
+  // While searching, the result must be VISIBLE: a hit hidden behind a toggle is the
+  // same as no hit. Outside a search, what the user opened stands — and an empty card
+  // stays listed (collapsed), otherwise the agrupamento without produtos vanishes unexplained.
   const estaAberto = (gid) => (buscando ? true : abertos.has(gid));
   const alternar = (gid) => setAbertos((prev) => {
     const p = new Set(prev);
@@ -732,30 +732,30 @@ function ViewCadastroProdutos() {
             // Gold row is of that identity.
             const st = statusMap[e.banco + ':' + (e.tabela ?? '-') + ':' + e.codigo_produto];
             return (
-              // A key precisa da chave INTEIRA: com banco+código só, as duas metades de um
-              // código compartilhado colidiriam e o React reusaria a linha errada.
+              // The key needs the WHOLE key: with banco+código only, the two halves of a
+              // shared code would collide and React would reuse the wrong row.
               <tr key={e.banco + '|' + (e.tabela ?? '-') + '|' + e.codigo_produto}>
                 <td className="cc-cell-title">{_CC_BANCO_LABEL[e.banco] || e.banco}</td>
-                {/* A identidade de um produto é BANCO + TABELA + CÓDIGO, então o trio lê da
-                    esquerda para a direita em colunas próprias. Era um selo dentro da célula do
-                    banco, o que escondia um terço da chave dentro de outro terço. Bancos de uma
-                    tabela só mostram o travessão: a coluna não some, senão o leitor não sabe se
-                    aquele banco não tem tabela ou se a tela deixou de mostrar. */}
-                {/* O CÓDIGO da tabela, não o nome por extenso: é o identificador que a fonte
-                    usa e que aparece na URL do SIDRA, e a coluna vizinha já mostra o código
-                    do produto — os dois lidos juntos formam a chave. Mesma fonte, cor e
-                    tamanho do resto da tabela (a classe `tnum`), em vez de um selo colorido:
-                    um selo dizia "isto é outra coisa", quando é apenas mais um pedaço da
-                    identidade. O significado vira `title`, para ninguém decorar que 289 é
+                {/* A produto's identity is BANCO + TABELA + CÓDIGO, so the trio reads from
+                    left to right in columns of its own. It used to be a badge inside the banco's
+                    cell, which hid a third of the key inside another third. Bancos with a single
+                    table show the dash: the column does not vanish, otherwise the reader cannot tell whether
+                    that banco has no table or the screen stopped showing it. */}
+                {/* The table's CODE, not the full name: it is the identifier the source
+                    uses and that appears in the SIDRA URL, and the neighbouring column already shows the
+                    produto's code — the two read together form the key. Same font, colour and
+                    size as the rest of the table (the `tnum` class), instead of a coloured badge:
+                    a badge said "isto é outra coisa", when it is just one more piece of the
+                    identity. The meaning becomes a `title`, so nobody has to memorize that 289 is
                     extração vegetal.
 
-                    Mostra o valor em TODOS os bancos. Antes ramificava — `_CC_TABELAS[banco]
-                    ? valor : '—'` — e desenhava travessão sem sequer olhar o dado, porque
-                    comex/comtrade/pam não tinham tabela. Desde a v1.47.0 têm, e o backend
-                    manda: as 234 entradas chegam com a coluna preenchida. A tela estava
-                    APAGANDO um valor que recebia, que é o mesmo ramo "este banco tem tabela?"
-                    que a v1.47.x removeu em todo o resto. O travessão fica só para o caso
-                    real de ausência. */}
+                    It shows the value in ALL bancos. It used to branch — `_CC_TABELAS[banco]
+                    ? valor : '—'` — and drew a dash without even looking at the data, because
+                    comex/comtrade/pam had no table. Since v1.47.0 they do, and the backend
+                    sends it: the 234 entries arrive with the column filled in. The screen was
+                    ERASING a value it received, which is the same "este banco tem tabela?" branch
+                    that v1.47.x removed everywhere else. The dash stays only for the real
+                    case of absence. */}
                 <td className="tnum" data-label="Tabela"
                     title={_CC_SIDRA_LABEL[e.banco]?.[e.tabela] || _CC_TABELA_NOTA[e.banco]}>
                   {e.tabela || <span className="dt-null">—</span>}
@@ -983,9 +983,9 @@ function ViewCadastroProdutos() {
         </div>
       )}
 
-      {/* A busca vem ANTES do resto da barra e ocupa a primeira linha inteira: com os cartões
-          recolhidos por padrão, ela passa a ser o caminho principal para chegar a um produto,
-          não um filtro acessório. */}
+      {/* The search comes BEFORE the rest of the bar and takes the whole first row: with the cards
+          collapsed by default, it becomes the main path to reach a produto,
+          not an accessory filter. */}
       <div className="pp-selector cc-busca-barra" style={{ marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
         <label className="cc-busca">
           <span className="cc-busca-icone" aria-hidden="true">⌕</span>
@@ -999,8 +999,8 @@ function ViewCadastroProdutos() {
                     aria-label="Limpar busca" title="Limpar (Esc)">×</button>
           )}
         </label>
-        {/* O resultado é dito em número: "0 produtos" responde "não, não está cadastrado" —
-            que é justamente a pergunta — de um jeito que uma lista vazia não responde. */}
+        {/* The result is said as a number: "0 produtos" answers "não, não está cadastrado" —
+            which is precisely the question — in a way that an empty list does not answer. */}
         <span className="caption cc-busca-saldo" role="status">
           {buscando
             ? `${achados.toLocaleString('pt-BR')} produto(s) em ${gruposVisiveis.length} agrupamento(s)`
@@ -1159,10 +1159,10 @@ function ViewCadastroProdutos() {
             return (
               <div className="card cc-group-card" key={g.group_id} style={{ marginBottom: 10 }}>
                 <div className="cc-group-head" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: aberto ? 8 : 0, flexWrap: 'wrap' }}>
-                  {/* O nome INTEIRO é o botão, não só a setinha: é o alvo óbvio de clique e dá
-                      uma área de toque decente. Os outros controles do cabeçalho ficam FORA
-                      dele — aninhar botão em botão é HTML inválido e faz renomear/excluir
-                      recolherem o cartão junto. Por isso não usamos <details>/<summary>. */}
+                  {/* The WHOLE name is the button, not just the little arrow: it is the obvious click target and gives
+                      a decent touch area. The header's other controls stay OUTSIDE
+                      it — nesting a button inside a button is invalid HTML and makes rename/delete
+                      collapse the card as well. That is why we do not use <details>/<summary>. */}
                   <button type="button" className="cc-group-toggle" aria-expanded={aberto}
                           onClick={() => alternar(g.group_id)} disabled={buscando}
                           title={buscando ? 'Durante a busca os resultados ficam abertos'
@@ -1209,8 +1209,8 @@ function ViewCadastroProdutos() {
                     </label>
                   )}
                 </div>
-                {/* Recolhido não renderiza a tabela — o custo de 234 linhas de <select> some
-                    junto com a poluição visual, em vez de só ficar escondido por CSS. */}
+                {/* Collapsed does not render the table — the cost of 234 <select> rows goes away
+                    along with the visual clutter, instead of just being hidden by CSS. */}
                 {aberto && (members.length ? memberRows(members) : (
                   <p className="caption" style={{ margin: '0 2px' }}>Agrupamento vazio. Adicione produtos ou exclua-o.</p>
                 ))}
