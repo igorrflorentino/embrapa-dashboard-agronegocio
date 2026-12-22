@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.73] - 2026-12-22
+
+**Mercado mundial e Espelho comercial dizem por que não desenham um agrupamento sem código numa das
+duas fontes, e os dólares do Mercado mundial passam a ser chamados de nominais.** As duas
+perspectivas leem os dois lados do comércio: a exportação brasileira declarada ao MDIC e a
+registrada no UN Comtrade. O seletor oferece todos os agrupamentos do cadastro, e o servidor devolve
+a série vazia quando falta código de um lado, nunca o total de todos os produtos. A tela desenhava
+então traços, "US$ — bi" e gráficos em branco, sem dizer o que faltava. Medido na produção em 21/12:
+açaí e cupuaçu têm código no COMEX e nenhum no UN Comtrade, e os agrupamentos só do IBGE, como o
+café, não têm nenhum dos dois. Dos 35 agrupamentos do cadastro, 18 caíam nesse caso: os 2 com
+código só no COMEX e os 16 sem código em nenhuma das duas fontes. Agora as duas telas recusam com
+o motivo, como o Coeficiente de exportação já fazia.
+
+### Corrigido
+- **Mercado mundial e Espelho comercial** (`ViewsMultiSource.jsx`):
+  - com um agrupamento sem código na NCM (MDIC), no Sistema Harmonizado (UN Comtrade) ou nos dois,
+    a perspectiva mostra o cartão "Indicador indisponível para esta seleção" ("Comparação…" no
+    Espelho), que nomeia a fonte que falta e diz o que a perspectiva compara;
+  - o Mercado mundial mantém embaixo a participação por agrupamento, que não depende da escolha;
+  - só recusa a bandeira explícita: "Todos os agrupamentos" e uma entrada do cadastro ainda não
+    carregada não recusam.
+- **O cadastro da tela diz se há código no UN Comtrade** (`producers.js`, `hasComtrade`), ao lado
+  do `hasCustoms`, que já dizia o mesmo da NCM. Os dois saem do `/api/catalog`, montado do mesmo
+  cadastro de onde os leitores do servidor tiram os códigos.
+- **"Exportação BR", no Mercado mundial,** traz os únicos números em dólar da tela, e passa a dizer
+  "valores nominais", a convenção que a consulta detalhada já escrevia ("exportações em US$ bi
+  nominais"). Fecha o item "Os rótulos de Brasil no mercado mundial dizem 'US$ … bi', sem
+  'nominais'" das notas da v1.108.64.
+- **"Exportação BR" e "Exportação MDIC" sem valor escrevem só o travessão,** e não "US$ — bi":
+  passam pelo `msUnit`, que a tela já usava nos preços.
+
+### Testes
+- **9 testes novos:** 1 do cadastro (`hasComtrade` falso para um agrupamento com NCM e sem código
+  SH), 6 do Mercado mundial e 2 do Espelho. Os 3 testes do cadastro que comparam o objeto inteiro
+  ganham a bandeira nova.
+- **Contraprova:** com `ViewsMultiSource.jsx` e `producers.js` do `main`, 11 dos 189 testes dos dois
+  arquivos falham, cada um pelo motivo esperado:
+  - os 4 do cadastro, sem a bandeira;
+  - 5 do Mercado mundial e os 2 do Espelho: "US$ — bi", o sub sem "valores nominais", nenhum cartão
+    de recusa;
+  - o teste de que nada é recusado sem bandeira passa nos dois lados, porque é uma guarda.
+- Na árvore atualizada com o `main`, a suíte do vitest inteira passa (128 arquivos e 3.440 testes:
+  os 3.431 do `main` mais os 9 novos), o ESLint também, e os 196 testes Python que leem os arquivos
+  da tela, a varredura editorial entre eles.
+
+### Notas
+- **O ano parcial do COMEX não chega às outras quatro análises cruzadas,** e nenhuma delas precisa
+  da marca "(parcial)". Isso fecha o item das notas da v1.108.64, que ficou sem medir. Medido na
+  produção em 21/12, com o padrão de cada tela e os 19 agrupamentos com código no COMEX:
+  - o Coeficiente de exportação, o Preço: porteira vs. FOB e o Espelho comercial desenham até 2025;
+  - o Mercado mundial desenha até 2023;
+  - o ano aberto do COMEX é 2026.
+
+  E não é acaso dos dados. Cada série cruza o COMEX com uma fonte anual que só publica um ano depois
+  que o COMEX o fecha:
+  - o Coeficiente e o Preço exigem a produção do IBGE do ano;
+  - o Espelho exige a exportação do Brasil no UN Comtrade;
+  - o Mercado mundial para no último ano em que os declarantes chegam a 90% do ano mais coberto.
+- **A tela foi lida num Chrome sem janela** em 21/12, em quatro rodadas que terminaram entre 17h54
+  e 17h57 UTC. O build era o deste ramo (eda89625, antes da atualização com o `main`), servido pelo
+  Flask local contra os dados de produção, só leitura:
+  - o Mercado mundial com o cupuaçu mostra o cartão "Indicador indisponível para esta seleção",
+    que nomeia o Sistema Harmonizado como o lado que falta, e nenhum indicador; com o bovino, o
+    cartão nomeia os dois lados;
+  - o Espelho comercial com o cupuaçu mostra "Comparação indisponível para esta seleção";
+  - embaixo do cartão, a participação por agrupamento traz as mesmas 10 barras da tela com todos
+    os agrupamentos, da soja (48,8%) à castanha-de-caju (1,0%);
+  - sem recusa, como controle: o Mercado mundial com todos os agrupamentos (25,6% em 2023,
+    "US$ 85,5 bi" e "mundo: US$ 334 bi · valores nominais") e com a soja (48,8% em 2023), e o
+    Espelho comercial com todos (US$ 66,6 bi exportados em 2025, segundo o MDIC);
+  - "US$ — bi" não aparece em nenhuma das 10 cenas lidas, e o navegador não registrou erro nas
+    quatro rodadas;
+  - o roteiro falhou três vezes, nenhuma por defeito do PR: uma 11.ª cena procurava o botão
+    "Castanha de caju", que se chama "Castanha-de-caju", e não leu; a primeira leitura da soja
+    pegou os indicadores ainda em travessão, e a primeira do cupuaçu, o gráfico ainda vazio. As
+    rodadas seguintes esperaram o valor e as barras, e são delas os números acima.
+
+---
+
 ## [1.108.72] - 2026-12-22
 
 **O Comtrade deixa de descartar 287 pares declarante-ano por causa de um espaço num código.** Em 287
