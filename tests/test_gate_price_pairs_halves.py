@@ -1,31 +1,31 @@
-"""O preço de porteira soma duas pesquisas — e cada uma entra com as DUAS metades ou nenhuma.
+"""The gate price sums two surveys — and each enters with BOTH halves or none.
 
-``_gate_price_by_year`` soma PEVS (extração nativa) e PAM (lavoura) porque o outro lado
-da comparação é o preço FOB da alfândega, que não distingue origem produtiva. A soma
-estava certa; o pareamento não. ``(ve or 0) + (vc or 0)`` sobre ``(qe or 0) + (qc or 0)``
-acumula as duas metades INDEPENDENTEMENTE: uma pesquisa com quantidade e sem valor entra
-com 0 no numerador e com a quantidade inteira no denominador, e o que sai não é um preço
-— é um preço diluído pela produção que ninguém precificou.
+``_gate_price_by_year`` sums PEVS (native extraction) and PAM (crop) because the other side
+of the comparison is the customs FOB price, which does not tell productive origin apart. The
+sum was right; the pairing was not. ``(ve or 0) + (vc or 0)`` over ``(qe or 0) + (qc or 0)``
+accumulates the two halves INDEPENDENTLY: a survey with a quantity and no value enters
+with 0 in the numerator and with the whole quantity in the denominator, and what comes out
+is not a price — it is a price diluted by production that nobody priced.
 
-Medido em produção 2026-09-07: o IBGE não tem ``val_yearfx_usd`` antes de 1994 (a PEVS de
-1986 a 1993, a PAM de 1974 a 1993) e a quantidade existe em todos esses anos — sempre
-tudo-ou-nada dentro do ano (1993: 232 de 232 linhas na PEVS, 260 de 260 na PAM). Hoje
-esses anos não chegam à tela porque a série se cruza com o COMEX, que começa em 1997:
-imunidade por DADO, não por construção. É a mesma forma da imunidade do COMEX ao peso
-faltante — e foi ela que deixou o defeito irmão viver na produção (v1.70.0).
+Measured in production 2026-09-07: IBGE has no ``val_yearfx_usd`` before 1994 (PEVS from
+1986 to 1993, PAM from 1974 to 1993) and the quantity exists in all those years — always
+all-or-nothing within the year (1993: 232 of 232 rows in PEVS, 260 of 260 in PAM). Today
+those years do not reach the screen because the series is crossed with COMEX, which starts
+in 1997: immunity by DATA, not by construction. It is the same shape as COMEX's immunity to
+missing weight — and it is what let the sibling defect live in production (v1.70.0).
 
-Há ainda um segundo ponto onde a ausência morria antes: ``sum()`` do pandas devolve
-``0.0`` para um grupo inteiramente NaN, e um 0.0 é indistinguível de um zero medido.
-Daí o ``min_count=1``.
+There is also a second point where absence used to die: pandas' ``sum()`` returns
+``0.0`` for an all-NaN group, and a 0.0 is indistinguishable from a measured zero.
+Hence the ``min_count=1``.
 
-Desde a v1.108.13 o pareamento desce até a LINHA: o leitor devolve, por produto e ano, as
-metades da trilha de massa (``priced_value_mass`` / ``priced_qty_mass``, as linhas com valor
-E massa) e o valor de todas as linhas (``total_value``). As simulações abaixo imitam o SQL:
-as metades existem juntas ou faltam juntas. A prova sobre o SQL de verdade, com uma linha de
-valor sem quantidade, está em ``tests/test_cross_prices_same_rows.py``.
+Since v1.108.13 the pairing goes down to the ROW: the reader returns, per produto and year,
+the halves of the mass track (``priced_value_mass`` / ``priced_qty_mass``, the rows with a
+value AND a mass) and the value of all rows (``total_value``). The simulations below mimic
+the SQL: the halves exist together or are missing together. The proof over the real SQL,
+with a row of value and no quantity, is in ``tests/test_cross_prices_same_rows.py``.
 
-Desde a v1.108.65 a PEVS entra como pares (código, tabela), lida tabela a tabela: o código só
-é lido na tabela em que o catálogo o registra.
+Since v1.108.65 PEVS enters as (code, tabela) pairs, read table by table: the code is only
+read in the table where the catalog registers it.
 """
 
 from __future__ import annotations
@@ -40,9 +40,9 @@ _PEVS = (("3901", "289"),)
 
 
 def _linha(ano, valor, qtd, valor_total=None):
-    """Uma linha produto-ano como o leitor a devolve: as metades do preço só existem juntas
-    (a mesma condição no SQL), e ``total_value`` soma o valor de TODAS as linhas — inclusive
-    as sem quantidade, quando ``valor_total`` o diz."""
+    """A produto-year row as the reader returns it: the price halves exist only together
+    (the same condition in the SQL), and ``total_value`` sums the value of ALL rows — including
+    those without a quantity, when ``valor_total`` says so."""
     par = valor is not None and qtd is not None
     return {
         "reference_year": ano,
@@ -55,7 +55,7 @@ def _linha(ano, valor, qtd, valor_total=None):
 
 @pytest.fixture
 def sem_rede(monkeypatch):
-    """Substitui o leitor do gateway por um cubo à mão, com o vão do valor no lugar."""
+    """Replaces the gateway reader with a hand-made cube, with the value gap in place."""
 
     def fake(banco, codes, value_column, uf_codes=(), tabela=None):
         assert codes, "o leitor não pode ser chamado com lista de códigos vazia"
@@ -77,19 +77,19 @@ def test_ano_sem_valor_recusa_em_vez_de_valer_zero(sem_rede):
 
 
 def test_ano_completo_continua_sendo_calculado(sem_rede):
-    """A recusa não pode virar recusa geral: o ano com as duas metades tem preço."""
+    """The refusal must not become a general refusal: the year with both halves has a price."""
     preco = seam_cross._gate_price_by_year(_PEVS, ("40124",))
     # (500 + 4500) US$ ÷ ((100 + 900) t × 1000 kg/t) = 5000 ÷ 1e6 = 0,005 US$/kg
     assert preco[1994].price == pytest.approx(0.005)
 
 
 def test_uma_pesquisa_sem_valor_nao_dilui_a_outra(monkeypatch):
-    """O caso ASSIMÉTRICO — o que o pareamento existe para impedir.
+    """The ASYMMETRIC case — what the pairing exists to prevent.
 
-    A PEVS traz as duas metades; a PAM traz só quantidade. Sem pareamento, a quantidade
-    da PAM engrossa o denominador sem que seu valor engrosse o numerador, e o preço
-    despenca para um décimo do verdadeiro. A âncora aqui é EXTERNA ao código: o preço
-    correto sai de aritmética feita à mão sobre a fixture.
+    PEVS brings both halves; PAM brings only quantity. Without the pairing, PAM's quantity
+    thickens the denominator without its value thickening the numerator, and the price
+    drops to a tenth of the true one. The anchor here is EXTERNAL to the code: the correct
+    price comes from arithmetic done by hand over the fixture.
     """
 
     def fake(banco, codes, value_column, uf_codes=(), tabela=None):
@@ -107,10 +107,10 @@ def test_uma_pesquisa_sem_valor_nao_dilui_a_outra(monkeypatch):
 
 
 def test_a_soma_do_grupo_todo_ausente_nao_vira_zero(monkeypatch):
-    """Guarda do ponto ANTERIOR: `sum()` do pandas devolve 0.0 para um grupo só de NaN.
+    """Guard of the EARLIER point: pandas' `sum()` returns 0.0 for an all-NaN group.
 
-    Sem `min_count=1` a ausência morre aqui, e nenhuma guarda a jusante pode vê-la —
-    o valor 0.0 que chega já não se distingue de um zero medido.
+    Without `min_count=1` the absence dies here, and no downstream guard can see it —
+    the 0.0 that arrives is no longer distinguishable from a measured zero.
     """
 
     def fake(banco, codes, value_column, uf_codes=(), tabela=None):
@@ -124,13 +124,13 @@ def test_a_soma_do_grupo_todo_ausente_nao_vira_zero(monkeypatch):
 
 
 def test_o_preco_le_as_metades_pareadas_e_a_cobertura_le_o_total(monkeypatch):
-    """O contrato do leitor desde a v1.108.13: o preço divide as METADES (as linhas com valor
-    e massa), e o valor de todas as linhas só entra na cobertura.
+    """The reader's contract since v1.108.13: the price divides the HALVES (the rows with a value
+    and a mass), and the value of all rows enters only the coverage.
 
-    O produto-ano abaixo somou, no SQL, 500 de valor com 100 t (as linhas com as duas medidas)
-    e mais 125 de valor em linhas sem quantidade (``total_value`` = 625). O preço é
-    500 ÷ 100.000 kg = 0,005 US$/kg; o que o código antigo publicava, ``total_value`` ÷
-    quantidade, era 625 ÷ 100.000 = 0,00625 — 25% acima. A cobertura é 500 ÷ 625 = 80%.
+    The produto-year below summed, in the SQL, 500 of value with 100 t (the rows with both
+    measures) and another 125 of value in rows with no quantity (``total_value`` = 625). The
+    price is 500 ÷ 100.000 kg = 0,005 US$/kg; what the old code published, ``total_value`` ÷
+    quantity, was 625 ÷ 100.000 = 0,00625 — 25% higher. The coverage is 500 ÷ 625 = 80%.
     """
 
     def fake(banco, codes, value_column, uf_codes=(), tabela=None):

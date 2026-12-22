@@ -1,12 +1,12 @@
-"""O piso do preço FOB por UF vive em DOIS lugares — e os dois falam em kg.
+"""The per-UF FOB price floor lives in TWO places, and both speak in kg.
 
-Quem APLICA o corte é o Python (``seam_cross._FOB_PRICE_FLOOR``), ano a ano, porque a prova
-relativa compara a UF com o que o BRASIL exportou do agrupamento no mesmo ano, e só o servidor
-lê esse todo. Quem ENUNCIA a regra na tela é o JS (``window.PRICE_SPREAD_FLOOR``), porque a
-nota "Fora da comparação por peso exportado" tem de dizer ao pesquisador qual limiar foi
-aplicado — e uma nota que anuncia um número diferente do que o servidor usou é pior que nota
-nenhuma. Este arquivo lê os dois textos-fonte e confere, e prende a calibração às leituras
-de produção que a escolheram.
+Whoever APPLIES the cut is Python (``seam_cross._FOB_PRICE_FLOOR``), year by year, because
+the relative proof compares the UF with what BRAZIL exported of the agrupamento in the same
+year, and only the server reads that whole. Whoever STATES the rule on screen is JS
+(``window.PRICE_SPREAD_FLOOR``), because the note "Fora da comparação por peso exportado"
+has to tell the researcher which threshold was applied, and a note that announces a number
+different from the one the server used is worse than no note. This file reads both source
+texts and checks them, and ties the calibration to the production readings that chose it.
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ _JS = Path(__file__).resolve().parents[1] / "frontend" / "src" / "ui" / "seriesU
 
 
 def _js_floor() -> dict[str, float]:
-    """A calibração declarada no seriesUtils.js, lida do texto-fonte e ancorada pelo nome:
-    uma linha ausente ou reescrita falha aqui em vez de devolver um dicionário vazio."""
+    """The calibration declared in seriesUtils.js, read from the source text and anchored by
+    name: a missing or rewritten line fails here instead of returning an empty dictionary."""
     texto = _JS.read_text(encoding="utf-8")
     m = re.search(r"window\.PRICE_SPREAD_FLOOR\s*=\s*\{([^}]*)\}", texto)
     assert m, "window.PRICE_SPREAD_FLOOR sumiu do seriesUtils.js"
@@ -48,20 +48,21 @@ def test_o_piso_relativo_e_o_mesmo_dos_dois_lados():
 
 
 def test_a_metade_absoluta_e_a_do_preco_por_parceiro():
-    """A mesma pergunta — um preço por kg sobre esse peso é medida? — tem a mesma barra nos
-    dois preços que o painel põe em ranking ou em série. Mudar uma sem a outra é uma decisão,
-    e este teste a torna visível."""
+    """The same question (is a price per kg over this weight a measurement?) has the same bar
+    in the two prices the panel puts in a ranking or a series. Changing one without the other
+    is a decision, and this test makes it visible."""
     assert seam_cross._FOB_PRICE_FLOOR["min_abs"] == serializers._PARTNER_PRICE_FLOOR["min_abs"]
 
 
 def test_a_calibracao_e_a_medida_em_producao():
-    """ÂNCORA EXTERNA, medida em 2026-12-04 sobre ``serving_comex_annual`` (o peso dos embarques
-    com valor E peso, por UF e por Brasil, no agrupamento e no ano).
+    """EXTERNAL ANCHOR, measured on 2026-12-04 over ``serving_comex_annual`` (the weight of
+    the shipments with value AND weight, per UF and for Brazil, in the agrupamento and the
+    year).
 
-    Saem os três casos que as Notas da v1.108.13 registraram, com o multiplicador que o
-    painel publicava; ficam o Alagoas de 2018, que exportou 24.805 t a 1,05× o FOB do Brasil, e
-    o Pará do açaí em 2023, que exportou só 48,7 t, mas 70,8% de todo o açaí exportado pelo país
-    no ano, a 0,99× o FOB do Brasil: é para ele que existe a metade relativa.
+    Out go the three cases the v1.108.13 Notes recorded, with the multiplier the panel was
+    publishing; what stays is Alagoas in 2018, which exported 24.805 t at 1,05× Brazil's FOB,
+    and Pará's açaí in 2023, which exported only 48,7 t but 70,8% of all the açaí the country
+    exported that year, at 0,99× Brazil's FOB: the relative half exists for it.
     """
     linhas = [
         {"caso": "soja AL 2018", "kg": 24_805_047.0, "br": 1.013444e11},

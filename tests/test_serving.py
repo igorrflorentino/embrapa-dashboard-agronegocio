@@ -2459,16 +2459,16 @@ def test_fetch_comtrade_flows_pins_reporter_to_brazil(monkeypatch):
 
 
 def test_partner_rankings_excluem_o_autocomercio(monkeypatch):
-    """Um país não é parceiro comercial de si mesmo.
+    """A country is not a trading partner of itself.
 
-    ÂNCORA EXTERNA, medida em produção 2026-09-08: nos DOIS bancos o "Brasil" ocupava a
-    **posição 2** do ranking de *Preço médio* (US$ 3,50/kg no COMEX, 1.755 t). Não é
-    materialidade — passa folgado no piso da v1.59.0 — é IDENTIDADE: o que essas linhas
-    registram é mercadoria nacional retornada, e o MDIC lhe dá código de país próprio
-    (105, ISO BRA). No COMTRADE o autocomércio soma US$ 1,83 bi em 4.135 linhas.
+    EXTERNAL ANCHOR, measured in production on 2026-09-08: in BOTH bancos "Brasil" held
+    **position 2** of the *Preço médio* ranking (US$ 3,50/kg in COMEX, 1.755 t). It is not
+    materiality (it clears the v1.59.0 floor easily) but IDENTITY: what those rows record
+    is returned national merchandise, and the MDIC gives it a country code of its own
+    (105, ISO BRA). In COMTRADE the self-trade adds up to US$ 1,83 bi in 4.135 rows.
 
-    Os dois bancos declaram diferente, e o predicado acompanha: no COMEX o declarante é
-    SEMPRE o Brasil (ISO fixo); no COMTRADE ele varia por linha (comparação de colunas).
+    The two bancos declare differently, and the predicate follows: in COMEX the declarant is
+    ALWAYS Brazil (fixed ISO); in COMTRADE it varies by row (column comparison).
     """
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import gateway
@@ -2849,13 +2849,13 @@ def test_quality_by_product_groups_by_the_produto_identity_including_tabela():
 
 
 def test_visibility_clause_matches_the_sidra_table_only_for_multi_table_bancos():
-    """A identidade de um produto é (banco, tabela, código), então o gate casa também a
-    tabela — mas SÓ nos bancos que têm duas. `comex`/`comtrade`/`pam` não têm a coluna
-    `tabela` no Gold: referenciá-la seria um erro de compilação a cada leitura.
+    """A produto's identity is (banco, tabela, código), so the gate also matches the table,
+    but ONLY in the bancos that have two. `comex`/`comtrade`/`pam` have no `tabela` column
+    in Gold: referencing it would be a compilation error on every read.
 
-    A âncora é `curation._BANCOS_MULTI_TABELA`, mantida para validar a tag de tabela nas
-    escritas da curadoria — outro motivo, outro dono. Uma lista escrita aqui à mão apenas
-    repetiria a decisão que o código já tomou."""
+    The anchor is `curation._BANCOS_MULTI_TABELA`, kept to validate the table tag in the
+    curation writes: another reason, another owner. A list written here by hand would only
+    repeat the decision the code has already made."""
     from embrapa_dashboard.serving import sql
     from embrapa_dashboard.serving.curation import _BANCOS_MULTI_TABELA
 
@@ -2872,17 +2872,17 @@ def test_visibility_clause_matches_the_sidra_table_only_for_multi_table_bancos()
 
 
 def test_visibility_clause_renames_the_gate_column_to_avoid_the_shadowing_tautology():
-    """A armadilha que o predicado tem de evitar, como teste.
+    """The trap the predicate has to avoid, as a test.
 
-    Dentro do NOT EXISTS, um `tabela` sem qualificação resolve para o escopo
-    INTERNO. Se a view do gate expuser a coluna com esse nome, a comparação vira
-    `v.tabela = v.tabela` — sempre verdadeira — e as DUAS metades voltam a ser
-    escondidas juntas, com aparência de correto. Medido contra o BigQuery em 2026-08-30.
+    Inside the NOT EXISTS, an unqualified `tabela` resolves to the INNER scope. If the gate
+    view exposes the column under that name, the comparison becomes `v.tabela = v.tabela`
+    (always true) and BOTH halves are hidden together again, looking correct. Measured
+    against BigQuery on 2026-08-30.
 
-    O comportamento em si é guardado pelo teste unitário dbt
-    `test_hidden_code_predicate_matches_the_sidra_table_not_only_the_code`, que roda o SQL
-    de verdade. Este aqui guarda a CONDIÇÃO ESTRUTURAL no espelho Python, que nenhum teste
-    dbt alcança: a coluna do gate não pode chegar ao escopo interno com o nome do Gold."""
+    The behavior itself is guarded by the dbt unit test
+    `test_hidden_code_predicate_matches_the_sidra_table_not_only_the_code`, which runs the
+    real SQL. This one guards the STRUCTURAL CONDITION in the Python mirror, which no dbt
+    test reaches: the gate's column must not reach the inner scope under Gold's name."""
     from embrapa_dashboard.serving import sql
 
     clause = sql.visibility_clause(_isolated_settings(), "pevs", "product_code")
@@ -2895,31 +2895,32 @@ def test_visibility_clause_renames_the_gate_column_to_avoid_the_shadowing_tautol
 
 
 def test_the_banco_vocabulary_is_written_by_hand_exactly_once():
-    """Varredura do domínio: o mapeamento banco↔fonte só pode existir à mão UMA vez.
+    """Sweep of the domain: the banco↔source mapping may exist by hand only ONCE.
 
-    Estava escrito QUATRO vezes — `curation._BANCO_TO_SOURCE`, `curation._SOURCE_PARA_BANCO`,
-    `gateway._SHORT_SOURCE` e `seam_curation._BANCO_TO_SOURCE` —, em três módulos, nas duas
-    direções, e duas delas com o MESMO NOME em módulos diferentes: importar a errada não
-    daria ImportError, daria o valor certo até o dia em que não desse. Concordavam (latente,
-    não vivo), e o que segurava isso era um comentário pedindo que se lembrasse das outras.
+    It was written FOUR times (`curation._BANCO_TO_SOURCE`, `curation._SOURCE_PARA_BANCO`,
+    `gateway._SHORT_SOURCE` and `seam_curation._BANCO_TO_SOURCE`), in three modules, in both
+    directions, and two of them with the SAME NAME in different modules: importing the wrong
+    one would not raise ImportError, it would give the right value until the day it did not.
+    They agreed (latent, not live), and what held that was a comment asking one to remember
+    the others.
 
-    A âncora é a árvore de fontes, percorrida por AST — não uma lista de nomes que eu
-    tivesse escrito aqui, que envelheceria junto com o defeito.
+    The anchor is the source tree, walked by AST, not a list of names I might have written
+    here, which would age together with the defect.
 
-    Este teste é o par do de baixo: aqui a UNICIDADE, lá o CONTEÚDO. E ele afirma
-    `== 1`, não `<= 1`, de propósito — um extrator quebrado que devolvesse zero faria uma
-    asserção de teto passar para sempre."""
+    This test is the pair of the one below: here UNIQUENESS, there CONTENT. And it asserts
+    `== 1`, not `<= 1`, on purpose: a broken extractor that returned zero would make a
+    ceiling assertion pass forever."""
     import ast
 
     curtos = {"pevs", "pam", "ppm", "comex", "comtrade"}
     longos = {"ibge_pevs", "ibge_pam", "ibge_ppm", "mdic_comex", "un_comtrade"}
 
     def _dict_literal(valor: ast.expr) -> ast.Dict | None:
-        """O dict literal de uma atribuição, inclusive envolto num wrapper.
+        """The literal dict of an assignment, even wrapped in a wrapper.
 
-        O canônico é `MappingProxyType({...})` — um Call, não um Dict. A primeira versão
-        deste extrator só olhava Dict, achou ZERO cópias, e o `== 1` abaixo reprovou na
-        hora: é exatamente para isso que ele afirma o número exato e não um teto."""
+        The canonical form is `MappingProxyType({...})`, a Call, not a Dict. This extractor's
+        first version only looked at Dict, found ZERO copies, and the `== 1` below failed on
+        the spot: that is exactly why it asserts the exact number and not a ceiling."""
         if isinstance(valor, ast.Dict):
             return valor
         if isinstance(valor, ast.Call) and valor.args and isinstance(valor.args[0], ast.Dict):
@@ -2963,13 +2964,13 @@ def test_the_banco_vocabulary_is_written_by_hand_exactly_once():
 
 
 def test_the_banco_vocabulary_is_a_bijection_and_covers_every_known_banco():
-    """O CONTEÚDO, com âncoras mantidas por outros motivos.
+    """The CONTENT, with anchors kept for other reasons.
 
-    Uma bijeção com valor repetido é o erro clássico de copiar-e-colar ao acrescentar o
-    sexto banco, e ele só apareceria no sentido inverso — que ninguém pensa em testar.
-    Depois: todo banco que OUTRAS estruturas já conhecem tem de estar aqui. As âncoras não
-    derivam deste vocabulário e são mantidas para outra coisa — a validação da tag de
-    tabela na escrita da curadoria, e o roteamento do gateway para a tabela Gold."""
+    A bijection with a repeated value is the classic copy-and-paste error when adding the
+    sixth banco, and it would only show in the inverse direction, which nobody thinks of
+    testing. Then: every banco that OTHER structures already know must be here. The anchors
+    do not derive from this vocabulary and are kept for something else: the validation of
+    the table tag on the curation write, and the gateway's routing to the Gold table."""
     from embrapa_dashboard.serving import gateway, sql
     from embrapa_dashboard.serving.curation import (
         _BANCOS_MULTI_TABELA,
@@ -2994,14 +2995,14 @@ def test_the_banco_vocabulary_is_a_bijection_and_covers_every_known_banco():
 
 
 def test_the_multi_table_banco_list_agrees_between_dbt_and_python():
-    """A macro dbt e o espelho Python decidem a MESMA coisa e vivem em arquivos
-    diferentes. Divergirem é sempre defeito: a macro gateia as marts, o Python gateia os
-    leitores diretos de Gold, e um banco que entrasse só de um lado ficaria com metade do
-    dashboard aplicando a regra nova e metade a velha.
+    """The dbt macro and the Python mirror decide the SAME thing and live in different
+    files. Diverging is always a defect: the macro gates the marts, Python gates the direct
+    Gold readers, and a banco that entered on one side only would leave half the
+    dashboard applying the new rule and half the old one.
 
-    A âncora de cada lado é o outro — legítimo aqui porque nenhum dos dois DERIVA do
-    outro: são dois arquivos escritos à mão, em linguagens diferentes, e o teste existe
-    justamente para acusar quando um andar sem o outro."""
+    Each side's anchor is the other, legitimate here because neither DERIVES from the
+    other: they are two hand-written files, in different languages, and the test exists
+    precisely to complain when one moves without the other."""
     import re
 
     from embrapa_dashboard.serving.curation import _BANCOS_MULTI_TABELA

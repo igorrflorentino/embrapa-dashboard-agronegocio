@@ -1,16 +1,17 @@
-"""Uma descrição de seed tem de fazer sentido SOZINHA.
+"""A seed description has to make sense ALONE.
 
-As tabelas NCM/SH são hierárquicas: a linha de um SH6 herda o sentido do título-pai, e
-sozinha lê como `"- Outras, de coníferas"` — que foi exatamente o que 36 linhas do capítulo
-44 mostraram na tela de Cadastro de produtos (2026-08-29). O texto não estava truncado:
-estava completo e mesmo assim ininteligível, porque veio de uma fonte hierárquica sem o
-pai. O seed do COMEX nunca teve o problema (0 de 263); o do COMTRADE tinha 36 de 235,
-todas do capítulo 44 — o mais recente a entrar, de procedência diferente das outras 199.
+The NCM/SH tables are hierarchical: the row of an SH6 inherits its meaning from the parent
+heading, and alone it reads as `"- Outras, de coníferas"`, which is exactly what 36 rows of
+chapter 44 showed on the Cadastro de produtos screen (2026-08-29). The text was not
+truncated: it was complete and still unintelligible, because it came from a hierarchical
+source without the parent. The COMEX seed never had the problem (0 of 263); the COMTRADE one
+had 36 of 235, all from chapter 44, the most recent to enter, of a different provenance from
+the other 199.
 
-O segundo teste guarda contra a cura ser pior que a doença: a tabela do MDIC abrevia
-algumas linhas para caber no campo (`Outs.painéis`, `n/trab.mecan.`, `recob.placas`), e
-copiá-las cegamente teria degradado 9 rótulos. Onde o oficial vinha assim, o texto foi
-COMPOSTO com o título-pai em vez de substituído.
+The second test guards against the cure being worse than the disease: the MDIC table
+abbreviates some rows to fit the field (`Outs.painéis`, `n/trab.mecan.`, `recob.placas`), and
+copying them blindly would have degraded 9 labels. Where the official text came that way, it
+was COMPOSED with the parent heading instead of replaced.
 """
 
 from __future__ import annotations
@@ -39,16 +40,16 @@ def test_nenhuma_descricao_e_fragmento_hierarquico(arquivo: str, coluna: str) ->
 
 @pytest.mark.parametrize("arquivo,coluna", _ARQUIVOS)
 def test_nenhuma_descricao_vem_abreviada_da_tabela_oficial(arquivo: str, coluna: str) -> None:
-    """Um ponto colado numa letra minúscula (`Outs.painéis`, `n/trab.mecan.`) é a marca de
-    um texto encurtado à força pelo MDIC — legível para máquina, não para o pesquisador."""
+    """A period glued to a lowercase letter (`Outs.painéis`, `n/trab.mecan.`) is the mark of
+    a text forcibly shortened by the MDIC: machine-readable, not researcher-readable."""
     maus = [r for r in _linhas(arquivo) if re.search(r"\.[a-zà-ú]", r[coluna])]
     assert not maus, f"{arquivo}: {len(maus)} descrição(ões) abreviada(s) — ex.: {maus[:3]}"
 
 
 @pytest.mark.parametrize("arquivo,coluna", _ARQUIVOS)
 def test_o_varredor_enxerga_as_descricoes(arquivo: str, coluna: str) -> None:
-    """Guarda os testes acima: um CSV lido errado (coluna renomeada, separador trocado)
-    devolveria zero linhas e faria os dois passarem para sempre."""
+    """Guards the tests above: a CSV read wrong (renamed column, swapped separator) would
+    return zero rows and make both pass forever."""
     linhas = _linhas(arquivo)
     assert len(linhas) > 200
     assert all(r[coluna].strip() for r in linhas), "há descrição vazia no seed"

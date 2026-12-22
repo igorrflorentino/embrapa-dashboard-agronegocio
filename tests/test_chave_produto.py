@@ -1,14 +1,14 @@
-"""A identidade de um produto é BANCO + TABELA + CÓDIGO, e em um lugar só.
+"""A produto's identity is BANCO + TABELA + CÓDIGO, in one place only.
 
-PEVS e PPM unem duas tabelas SIDRA sob um token de banco só, então `banco + código` não
-distingue as metades: seriam um agrupamento, uma visibilidade e um nível cobrindo as duas,
-e a ingestão dirigida pelo catálogo perderia a metade não marcada em silêncio.
+PEVS and PPM join two SIDRA tables under a single banco token, so `banco + código` does not
+tell the halves apart: one agrupamento, one visibility and one level would cover both,
+and the catalog-driven ingestion would silently lose the unmarked half.
 
-Eram **16** `partition by` espalhados por 5 módulos Python e mais 3 modelos dbt. Uma chave
-que muda em 15 lugares e fica no 16º é a forma exata do defeito que este projeto já teve
-três vezes em um único dia (o eixo `origem`, o `niveis`, a regra do `tabela`), e em
-todas a suíte ficou verde. Por isso a chave vive em constantes/macro e estes testes varrem
-os CALL SITES — não a função.
+There were **16** `partition by` spread over 5 Python modules and 3 more dbt models. A key
+that changes in 15 places and stays in the 16th is the exact shape of the defect this
+project has already had three times in a single day (the `origem` axis, the `niveis`, the
+`tabela` rule), and in every one the suite stayed green. That is why the key lives in
+constants/macro and these tests sweep the CALL SITES — not the function.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def test_nenhum_call_site_usa_a_chave_antiga(arquivo: str) -> None:
 
 @pytest.mark.parametrize("arquivo", _PY)
 def test_call_sites_python_derivam_da_constante(arquivo: str) -> None:
-    """Cada `partition by` sobre um log de curadoria tem de vir de `sql.CHAVE_*`."""
+    """Every `partition by` over a curation log must come from `sql.CHAVE_*`."""
     texto = (_RAIZ / arquivo).read_text(encoding="utf-8")
     partitions = re.findall(r"partition by ([^\n]*)", texto)
     # Only the PRODUTO logs. The agrupamentos log partitions by `group_id`: a group is not
@@ -74,8 +74,8 @@ def test_call_sites_dbt_derivam_do_macro(arquivo: str) -> None:
 
 
 def test_as_tres_chaves_carregam_a_tabela_e_a_sentinela() -> None:
-    """A sentinela é o que torna a chave uniforme: nos bancos de uma tabela só a coluna não
-    carrega informação, e sem o `ifnull` um NULL viraria uma identidade à parte."""
+    """The sentinel is what makes the key uniform: in single-table bancos the column carries no
+    information, and without the `ifnull` a NULL would become an identity of its own."""
     for nome in ("CHAVE_CATALOGO", "CHAVE_CLASSIFICACAO", "CHAVE_CICLO_DE_VIDA"):
         frag = getattr(sqlbuild, nome)
         assert "tabela" in frag, f"{nome} não inclui a tabela"
@@ -83,9 +83,9 @@ def test_as_tres_chaves_carregam_a_tabela_e_a_sentinela() -> None:
 
 
 def test_python_e_dbt_concordam_na_sentinela() -> None:
-    """Os dois lados materializam a MESMA identidade: o Python escreve e lê os logs, o dbt
-    materializa as dims que a UI e o Gold consomem. Divergir é criar dois produtos onde há
-    um — e nada mais no sistema notaria."""
+    """Both sides materialize the SAME identity: Python writes and reads the logs, dbt
+    materializes the dims that the UI and Gold consume. Diverging is creating two produtos where
+    there is one — and nothing else in the system would notice."""
     macro = (_RAIZ / "dbt/macros/chave_produto.sql").read_text(encoding="utf-8")
     assert f"'{sqlbuild.SEM_TABELA}'" in macro, "macro do dbt usa outra sentinela"
 
@@ -105,16 +105,16 @@ _ESCRITORES = [
 
 
 def _e_log_de_produto(stmt: str) -> bool:
-    """Só os inserts que gravam a IDENTIDADE de um produto. Ficam de fora, corretamente: a
-    allowlist de editores (resource/email), o log de agrupamentos (um grupo não é produto e
-    não tem tabela SIDRA) e o de (aduana × fluxo). O critério é o identificador do produto
-    aparecer na lista de colunas — e não o arquivo, para que um log novo no mesmo módulo
-    entre na varredura sozinho."""
+    """Only the inserts that write a produto's IDENTITY. Correctly left out: the editors'
+    allowlist (resource/email), the agrupamentos log (a group is not a produto and has no SIDRA
+    table) and the (aduana × fluxo) one. The criterion is the produto identifier appearing in
+    the column list — not the file, so that a new log in the same module enters the sweep
+    by itself."""
     return ("codigo_produto" in stmt or re.search(r"\bcode\b", stmt)) and "group_id" not in stmt
 
 
 def _inserts(texto: str) -> list[str]:
-    """Cada `insert into ... (colunas)` do arquivo, achatado."""
+    """Every `insert into ... (colunas)` of the file, flattened."""
     return [
         " ".join(m.split()) for m in re.findall(r"insert into[^)]*\([^)]*\)", texto, re.I | re.S)
     ]
@@ -130,7 +130,7 @@ def test_todo_insert_em_log_de_produto_grava_a_tabela(arquivo: str) -> None:
 
 
 def test_o_varredor_de_escrita_enxerga_os_inserts() -> None:
-    """Guarda o teste acima: um regex que não casa nada o faria passar para sempre."""
+    """Guards the test above: a regex that matches nothing would make it pass forever."""
     total = sum(len(_inserts((_RAIZ / a).read_text(encoding="utf-8"))) for a in _ESCRITORES)
     assert total >= 2, f"o varredor achou {total} insert(s) — regex quebrado?"
 
@@ -244,11 +244,11 @@ _DOCS_DE_GRAO = [
 
 @pytest.mark.parametrize("arquivo", _DOCS_DE_GRAO)
 def test_nenhum_doc_descreve_a_chave_sem_a_tabela(arquivo: str) -> None:
-    """Trocar a chave e deixar a prosa para trás faz o doc mentir sobre o modelo — e um
-    leitor concluiria que dois produtos com o mesmo código colidem. Aconteceu: as três dims
-    e a spec da Curadoria seguiram declarando `(codigo_produto, banco)` e `(source, code)`
-    horas depois da mudança. Só o texto imediatamente ao redor da chave é verificável
-    mecanicamente; é pouco, e é exatamente o que apodreceu."""
+    """Changing the key and leaving the prose behind makes the doc lie about the model — and a
+    reader would conclude that two produtos with the same code collide. It happened: the three
+    dims and the Curadoria spec kept declaring `(codigo_produto, banco)` and `(source, code)`
+    hours after the change. Only the text immediately around the key is mechanically
+    verifiable; it is little, and it is exactly what rotted."""
     texto = (_RAIZ / arquivo).read_text(encoding="utf-8")
     for padrao in (
         # No lookahead: the CORRECT form is `(codigo_produto, banco, tabela)`, which does not
@@ -286,8 +286,8 @@ def test_as_guardas_de_idempotencia_comparam_a_chave_inteira(arquivo: str) -> No
 
 
 def test_as_chaves_de_idempotencia_do_frontend_incluem_a_tabela() -> None:
-    """`_saveKey` e a chave `rm:` viram change_ids. Sem a tabela, editar as duas metades com
-    os mesmos atributos gera a MESMA chave."""
+    """`_saveKey` and the `rm:` key become change_ids. Without the table, editing the two halves
+    with the same attributes generates the SAME key."""
     jsx = (_RAIZ / "frontend/src/ui/ViewCadastroProdutos.jsx").read_text(encoding="utf-8")
     for rotulo in ("save:", "rm:"):
         linha = next(x for x in jsx.split("\n") if f"`{rotulo}" in x)
@@ -295,8 +295,8 @@ def test_as_chaves_de_idempotencia_do_frontend_incluem_a_tabela() -> None:
 
 
 def test_o_delete_envia_a_tabela_da_entrada() -> None:
-    """O backend resolve a tag quando omitida, mas resolver é escolher a ÚLTIMA escrita —
-    ambíguo se houver duas metades. A linha da tela já tem a tag (ela desenha o selo)."""
+    """The backend resolves the tag when omitted, but resolving means choosing the LAST write —
+    ambiguous if there are two halves. The screen row already has the tag (it draws the badge)."""
     jsx = (_RAIZ / "frontend/src/ui/ViewCadastroProdutos.jsx").read_text(encoding="utf-8")
     linha = next(x for x in jsx.split("\n") if "catalog/entry/remove" in x)
     assert "tabela" in linha, "o delete não envia a tabela"
@@ -304,17 +304,17 @@ def test_o_delete_envia_a_tabela_da_entrada() -> None:
 
 # ── the tag rule holds for EVERY multi-table banco ────────────────────────────
 def test_a_regra_da_tag_nao_nomeia_um_banco() -> None:
-    """`if banco == "ppm":` fechava as DUAS metades da regra no ppm, e o pevs escapava:
-    entrada nova sem tag era aceita (uma sonda HTTP registrou `9999999` na sentinela para
-    provar) e um update parcial DERRUBAVA a tag, movendo o produto para a sentinela.
+    """`if banco == "ppm":` closed BOTH halves of the rule in ppm, and pevs escaped: a new entry
+    with no tag was accepted (an HTTP probe registered `9999999` in the sentinel to prove it) and
+    a partial update DROPPED the tag, moving the produto to the sentinel.
 
-    É o padrão "condicional que nomeia UM banco" — ela codifica um censo do mundo, e o
-    mundo cresceu quando a silvicultura entrou. A âncora é a constante, não o literal.
+    It is the "conditional that names ONE banco" pattern — it encodes a census of the world, and
+    the world grew when silvicultura came in. The anchor is the constant, not the literal.
 
-    Varre o MÓDULO INTEIRO, não uma função. A primeira versão deste teste lia o fonte de
-    `record_produto_catalog`, e reprovou quando a preservação foi extraída para
-    `_preserve_omitted_fields` na v1.45.0 — comportamento idêntico, teste vermelho. Um teste
-    que só sabe onde a regra mora hoje não guarda a regra, guarda o layout do arquivo."""
+    It sweeps the WHOLE MODULE, not one function. The first version of this test read the source
+    of `record_produto_catalog`, and failed when the preservation was extracted to
+    `_preserve_omitted_fields` in v1.45.0 — identical behaviour, red test. A test that only
+    knows where the rule lives today does not guard the rule, it guards the file's layout."""
     from embrapa_dashboard.serving import curation
 
     assert 'banco == "ppm"' not in _so_o_codigo(inspect.getsource(curation)), (
@@ -326,13 +326,13 @@ def test_a_regra_da_tag_nao_nomeia_um_banco() -> None:
 
 
 def _so_o_codigo(fonte: str) -> str:
-    """O fonte sem comentários NEM docstrings.
+    """The source without comments OR docstrings.
 
-    Comentários e docstrings citam `banco == "ppm"` de propósito, para explicar o que
-    quebrou; uma varredura cega a eles reprovaria a própria explicação. Filtrar por
-    `startswith("#")` cobria só metade — a primeira versão deste teste passava despercebida
-    por um docstring que continha o literal. `tokenize` separa código de texto de verdade,
-    em vez de adivinhar pela indentação da linha."""
+    Comments and docstrings quote `banco == "ppm"` on purpose, to explain what broke; a sweep
+    blind to them would fail its own explanation. Filtering by `startswith("#")` covered only
+    half — the first version of this test went unnoticed because of a docstring that contained
+    the literal. `tokenize` really separates code from text, instead of guessing by the line's
+    indentation."""
     import io as _io
     import tokenize as _tok
 
@@ -366,14 +366,14 @@ def test_entrada_nova_exige_a_tag_em_todo_banco_multi_tabela(banco: str) -> None
 def test_update_sem_a_tag_e_legitimo_porque_o_chamador_preserva(
     banco: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A ausência num UPDATE é legítima só porque o chamador resolve a tag guardada antes de
-    validar. As duas coisas andam juntas — se a preservação sumir, esta permissão vira o
-    buraco: a escrita append-only grava a tag vazia e o produto vai para a sentinela
-    `sql.SEM_TABELA`, sumindo das duas metades do banco.
+    """Absence in an UPDATE is legitimate only because the caller resolves the stored tag before
+    validating. The two go together — if the preservation disappears, this permission becomes
+    the hole: the append-only write stores the empty tag and the produto goes to the
+    `sql.SEM_TABELA` sentinel, vanishing from both halves of the banco.
 
-    Verifica o COMPORTAMENTO, não o texto-fonte. A versão anterior procurava a chamada a
-    `_current_tabela` dentro de `record_produto_catalog` e reprovou quando ela foi
-    extraída na v1.45.0 — a preservação continuava lá, só tinha mudado de casa."""
+    It checks the BEHAVIOUR, not the source text. The previous version looked for the call to
+    `_current_tabela` inside `record_produto_catalog` and failed when it was extracted in
+    v1.45.0 — the preservation was still there, it had just moved house."""
     from embrapa_dashboard.serving import curation
 
     # The permission: with no tag, on an update, the validator does not refuse.
