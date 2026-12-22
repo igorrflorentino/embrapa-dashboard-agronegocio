@@ -222,11 +222,11 @@ window.VIEW_COMPONENTS = {
   cross_mirror:          'ViewMirror',
   cross_chain:           'ViewChainBalance',
   cross_lag:             'ViewHarvestLag',
-  // Análises curadas (Engenharia de Atributos): só "Valor agregado" está live. "Finalidade
-  // econômica" (curated_market_nature) está CONGELADA/removida do menu — deliberadamente NÃO
-  // mapeada aqui para que um deep link obsoleto (?v=curated_market_nature) não roteie para o
-  // ViewMarketNature congelado (urlState.readStateFromURL também valida o ?v contra o menu e cai
-  // em overview).
+  // Análises curadas (Engenharia de Atributos): only "Valor agregado" is live. "Finalidade
+  // econômica" (curated_market_nature) is FROZEN/removed from the menu — deliberately NOT
+  // mapped here so that a stale deep link (?v=curated_market_nature) does not route to the
+  // frozen ViewMarketNature (urlState.readStateFromURL also validates ?v against the menu and
+  // falls back to overview).
   curated_value_added:   'ViewValueAdded',
 };
 

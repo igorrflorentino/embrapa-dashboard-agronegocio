@@ -106,9 +106,9 @@ function ViewAbout() {
           title={window.PRODUTO.nome}
         />
         <p className="ab-lead">
-          {/* `tituloCitacao` e não `nome`: ele começa por "Dashboard", que é masculino e
-              concorda com o "O". Com `nome` a frase saía "O Análise histórica…" — o tipo de
-              erro que nenhum teste pega e que só aparece lendo a página. */}
+          {/* `tituloCitacao` and not `nome`: it starts with "Dashboard", which is masculine and
+              agrees with the "O". With `nome` the sentence came out "O Análise histórica…" — the
+              kind of error that no test catches and that only shows up when reading the page. */}
           O <strong>{window.PRODUTO.tituloCitacao}</strong> reúne, num só lugar, as principais bases
           públicas sobre os {window.PRODUTO.escopo} brasileiros — lavouras, pecuária e produtos de
           origem animal, extração vegetal de floresta nativa, silvicultura de floresta plantada,

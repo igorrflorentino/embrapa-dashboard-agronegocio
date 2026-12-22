@@ -74,9 +74,9 @@ function ViewProductCompare({ summary, conventions, database }) {
     // product — commonBaseYear needs a value in EACH series), keeps '—' in the table, and is
     // named under the chart.
     const semValor = !isStock && !win.some(d => Number.isFinite(d.v));
-    // Sem `|| 0`: a AUSÊNCIA de medida tem de sobreviver até fmtSigned/formatValue, que
-    // já a renderizam como '—'. Zerar aqui era o que fazia a tabela afirmar "R$ 0" e
-    // "+0%" para um ano que a convenção escolhida não cobre.
+    // No `|| 0`: the ABSENCE of a measure has to survive until fmtSigned/formatValue, which
+    // already render it as '—'. Zeroing here was what made the table claim "R$ 0" and
+    // "+0%" for a year the chosen convention does not cover.
     // The point of the window's LAST year, which the table's "Magnitude (<yearEnd>)" names and
     // the change runs to. A series has a point only for a year with a row, and the window's last
     // point stood in for the last year: COMEX's 08052000, retired when the NCM split it in 2017,
@@ -92,26 +92,26 @@ function ViewProductCompare({ summary, conventions, database }) {
     };
   });
 
-  // O rótulo de exibição, desambiguado UMA vez e reusado nos três lugares que o mostram
-  // (legenda, tabela de métricas, nome da série). Escolher as DUAS metades do mesmo produto
-  // é possível — o seletor de cesta mostra os códigos —, e sem isto as três superfícies
-  // exibiriam "Carvão vegetal" duas vezes, sem dizer qual é qual. A matriz de correlação
-  // logo abaixo já mostrava o CÓDIGO e por isso nunca teve o problema.
+  // The display label, disambiguated ONCE and reused in the three places that show it
+  // (legend, metrics table, series name). Choosing BOTH halves of the same product
+  // is possible — the basket selector shows the codes —, and without this the three surfaces
+  // would show "Carvão vegetal" twice, without saying which is which. The correlation matrix
+  // right below already showed the CODE and so never had the problem.
   const rotulos = window.labelProductRows(items.map((it) => it.prod), database);
   items.forEach((it, i) => { it.label = rotulos[i].name; });
 
   // Normalized series (base 100) — on each product's own measure, so a value-less herd
-  // traces real growth instead of a flat-zero line. O ano-base é o primeiro ano em que
-  // TODAS as séries desenhadas têm medida (window.commonBaseYear), não `yearStart` às cegas: quando
-  // a convenção escolhida não alcança o início da janela (IPCA só cobre a PAM desde
-  // 1980), indexar por yearStart achatava TODAS as séries em zero.
+  // traces real growth instead of a flat-zero line. The base year is the first year in which
+  // ALL the drawn series have a measure (window.commonBaseYear), not `yearStart` blindly: when
+  // the chosen convention does not reach the start of the window (IPCA only covers PAM since
+  // 1980), indexing by yearStart flattened ALL the series to zero.
   //
-  // Em valores nominais em R$, uma janela que atravessa uma reforma monetária compara
-  // moedas diferentes: com a tela aberta no padrão (sem correção), o PEVS mostrava
-  // "Madeira em tora +1.114.347.836.054% desde 1986, CAGR +83,8%", uma razão entre
-  // cruzados e reais. As séries de VALOR partem do primeiro ano da moeda atual
-  // (window.currentEraStart) e a tela diz por quê; as de cabeças não têm moeda e ficam
-  // inteiras, mas o ano-base é comum, então ele acompanha o corte quando há valor.
+  // In nominal R$ values, a window that crosses a currency reform compares different
+  // currencies: with the screen open on the default (no correction), PEVS showed
+  // "Madeira em tora +1.114.347.836.054% desde 1986, CAGR +83,8%", a ratio between
+  // cruzados and reais. The VALUE series start from the first year of the current currency
+  // (window.currentEraStart) and the screen says why; the headcount ones have no currency and stay
+  // whole, but the base year is common, so it follows the cut when there is a value.
   //
   // The products with their measure somewhere in the window: the era cut starts from them.
   const comMedida = items.filter(it => !it.semValor);
@@ -162,10 +162,10 @@ function ViewProductCompare({ summary, conventions, database }) {
     data: window.indexTo100(normPontos[i], baseYear),
   }]));
 
-  // A tabela mede a partir do MESMO ano-base do gráfico. Medir de `win[0]` enquanto o
-  // gráfico indexa em `baseYear` produzia a contradição de um gráfico mostrando abacaxi
-  // a 995 (base 1980 = 100) com um "—" na coluna "Variação acumulada" logo abaixo: a
-  // recusa era verdadeira para 1974 e irrelevante para o que estava desenhado.
+  // The table measures from the SAME base year as the chart. Measuring from `win[0]` while the
+  // chart indexes at `baseYear` produced the contradiction of a chart showing abacaxi
+  // at 995 (base 1980 = 100) with a "—" in the "Variação acumulada" column right below: the
+  // refusal was true for 1974 and irrelevant to what was drawn.
   items.forEach((it, i) => {
     const p0 = normPontos[i].find(d => d.y === baseYear) || null;
     it.p0 = p0;
@@ -177,9 +177,9 @@ function ViewProductCompare({ summary, conventions, database }) {
     it.cagr = window.cagrPct(it.m0, it.mT, anos);
   });
 
-  // O ano mais recente pode estar incompleto (o COMEX em setembro cobre 8 meses) e a tabela
-  // o tratava como um ano cheio. Mesma regra do Visão geral (window.anoParcial): magnitude,
-  // variação e CAGR seguem a janela escolhida, e a tela marca o ano e diz por quê.
+  // The latest year may be incomplete (COMEX in September covers 8 months) and the table
+  // treated it as a full year. Same rule as Visão geral (window.anoParcial): magnitude,
+  // change and CAGR follow the chosen window, and the screen marks the year and says why.
   const parcial = window.anoParcial(database, yearEnd);
   // The base year is the last one: the two growth columns have no second year to compare, and
   // the table says why they are blank, in the words of the cause (window.baseNoUltimoAno).
@@ -194,8 +194,8 @@ function ViewProductCompare({ summary, conventions, database }) {
   // tonnage correlated in the value's place. Nor does a product at zero: once it leaves the
   // chart, two herds may be all that is drawn, and the key turns to heads.
   const corrKey = desenhados.every(it => it.isStock) ? 'q' : 'v';
-  // Na correlação de VALOR, o crescimento que atravessa uma reforma mede a troca de moeda,
-  // não a produção: a mesma era do gráfico vale aqui.
+  // In the VALUE correlation, growth that crosses a currency reform measures the currency swap,
+  // not production: the same era as the chart applies here.
   const corrWin = (it) => (corrKey === 'v' ? inEra(it.win) : it.win);
   const corrMatrix = items.map(a => items.map(b => (fora(a) || fora(b)
     ? null : window.pearsonByYear(corrWin(a), corrWin(b), corrKey))));
@@ -338,8 +338,8 @@ function ViewProductCompare({ summary, conventions, database }) {
                       with no unit put "un" beside every herd. A flow is measured on its value, and
                       one with no value in the window reads '—' — never its tonnage in its place. */}
                   <td className="num tnum">{it.isStock ? window.formatProductQty(it.prod, it.qT, conv) : window.formatValue(window.scalePresent(it.vT, 1e6), conv)}</td>
-                  {/* `null >= 0` é true em JS: sem o teste de ausência, um '—' saía
-                      pintado de verde, como se fosse crescimento. */}
+                  {/* `null >= 0` is true in JS: without the absence test, a '—' came out
+                      painted green, as if it were growth. */}
                   <td className="num tnum" style={{ color: window.deltaColor(it.accum) }}>
                     {window.fmtSigned(it.accum, 0)}
                   </td>
@@ -409,10 +409,10 @@ function ViewProductCompare({ summary, conventions, database }) {
                         <td key={colIt.code}
                             className="tnum"
                             style={{ background: i === j ? 'var(--bg-surface-2)' : corrColor(r), color: Number.isFinite(r) && Math.abs(r) > 0.6 ? '#fff' : 'var(--fg-1)' }}>
-                          {/* `r` é null quando não há base para correlacionar. Medido na
-                              tela com a janela em 2023–2024: a matriz inteira do PEVS
-                              mostrava "0,00" entre madeira, carvão e lenha — descorrelação
-                              perfeita, com duas casas decimais, sobre UM par de crescimento. */}
+                          {/* `r` is null when there is no base to correlate. Measured on
+                              screen with the window at 2023–2024: the whole PEVS matrix
+                              showed "0,00" between madeira, carvão and lenha — perfect
+                              decorrelation, with two decimal places, over ONE growth pair. */}
                           {i === j || !Number.isFinite(r) ? '—' : r.toFixed(2).replace('.', ',')}
                         </td>
                       );

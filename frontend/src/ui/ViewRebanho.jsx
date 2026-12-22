@@ -34,10 +34,10 @@ function ViewRebanho({ summary, conventions, database }) {
   const herdCodes = filtered.products
     .filter(p => p.measure_kind === 'stock' && naSelecao.has(String(p.code)))
     .map(p => p.code);
-  // COM PONTO NA JANELA, não apenas presente no banco: o card "Espécies no efetivo"
-  // traz o período no subtítulo, então contar espécies que não têm dado nele nomeia uma
-  // coisa e conta outra. Medido na tela em 2026-09-08 com a janela em 1950–1960 (fora da
-  // cobertura da PPM): "Espécies no efetivo = 8 · 1950–1960".
+  // WITH A POINT IN THE WINDOW, not merely present in the banco: the "Espécies no efetivo" card
+  // carries the period in its subtitle, so counting species that have no data in it names one
+  // thing and counts another. Measured on screen on 2026-09-08 with the window at 1950–1960 (outside
+  // PPM's coverage): "Espécies no efetivo = 8 · 1950–1960".
   const available = herdCodes.filter(
     c => (filtered.allProductTS[c] || []).some(
       d => d.y >= filtered.yearStart && d.y <= filtered.yearEnd),
@@ -203,7 +203,7 @@ function ViewRebanho({ summary, conventions, database }) {
       : (filtered.allProductTS[c].find(d => d.y === compYear) || null);
   });
   const compAno = window.rotuloDoAno(database, compYear);
-  // Idem: rebanho todo zerado não é "0% de cada espécie", é ausência de composição.
+  // Likewise: a herd that is all zero is not "0% de cada espécie", it is an absence of composition.
   // scalePresent: a species with no headcount in the latest year adds nothing to the total and
   // has no share, rather than a counted zero.
   const totalLatest = window.sumPresent(
@@ -240,10 +240,10 @@ function ViewRebanho({ summary, conventions, database }) {
   const focusProd = filtered.products.find(p => p.code === activeFocus);
   const focusUnit = window.countProductUnit(focusProd, conv);
   const focusWin  = filtered.allProductTS[activeFocus].filter(d => d.y >= yearStart && d.y <= yearEnd);
-  // `q: null`, não `q: 0`: uma janela sem ponto algum (período fora da cobertura da
-  // pesquisa) não tem efetivo ZERO, tem efetivo desconhecido. Medido na tela com
-  // 1950–1960: "Efetivo = 0 un" e "Pico histórico = 0 un em 1960" — duas afirmações
-  // sobre um período que a PPM não cobre. formatCountQty já devolve '—' para null.
+  // `q: null`, not `q: 0`: a window with no point at all (period outside the survey's
+  // coverage) does not have a ZERO herd, it has an unknown herd. Measured on screen with
+  // 1950–1960: "Efetivo = 0 un" and "Pico histórico = 0 un em 1960" — two claims
+  // about a period that PPM does not cover. formatCountQty already returns '—' for null.
   // No point in the window, no year either: the stub's `y: yearEnd` read "1960 vs. 1960" on a
   // window the survey does not reach. The year before the last is null with one year in the
   // window, where it fell back to the last and read "+0,0% · 2024 vs. 2024" (v1.108.25).

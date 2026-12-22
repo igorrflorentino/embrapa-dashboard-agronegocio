@@ -106,10 +106,10 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
     const _infoTitle = _INFO_TITLES[infoPage] || _INFO_TITLES.health;
     const _infoSub = _INFO_SUBS[infoPage] || _INFO_SUBS.health;
     const _infoOverline = infoPage === 'cadastro_produtos' ? 'Curadoria' : 'Informações';
-    // O Cadastro é uma TABELA de 11 colunas, não prosa: ele ganha a largura que a medida de
-    // leitura (~65 caracteres) reserva para as telas de texto. Sem isso as colunas se
-    // espremem e o cabeçalho quebra no meio das palavras. Só esta tela — as demais são
-    // texto corrido e a largura menor é a escolha certa lá.
+    // The Cadastro is a TABLE of 11 columns, not prose: it gets the width that the reading
+    // measure (~65 characters) reserves for the text screens. Without that, the columns are
+    // squeezed and the header breaks in the middle of words. Only this screen — the others are
+    // running text and the narrower width is the right choice there.
     const _infoWide = infoPage === 'cadastro_produtos' ? ' screen--wide' : '';
     return (
       <div className={'screen' + _infoWide}>
@@ -388,12 +388,12 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
   // leftovers (e.g. PEVS shows 12 products / 11,2 mi rows when the live Gold has
   // 3 products / 1,35 mi rows); the live snapshot is the source of truth.
   const _fAll = window.applyFilters ? window.applyFilters({}, database) : null;
-  // O primeiro ano que a tela MOSTRA, lido da série já filtrada — e não de `filters.startDate`.
-  // Sem filtro de período o `startDate` é vazio, e vazio quer dizer "a cobertura inteira": é assim
-  // que o painel abre, e é assim que windowValueGap o lê. Lido como "não se sabe", a nota de
-  // inflação alta sumia justamente na tela padrão, que vai de 1974 (PAM, PPM) ou 1986 (PEVS) até
-  // hoje. A série também acerta o caso oposto: um filtro que começa em 1974 sobre um produto que só
-  // tem dado de 2001 em diante não mostra ano nenhum até 1994.
+  // The first year the screen SHOWS, read from the already filtered series — and not from `filters.startDate`.
+  // With no period filter `startDate` is empty, and empty means "a cobertura inteira": that is how
+  // the panel opens, and how windowValueGap reads it. Read as "não se sabe", the high-inflation note
+  // vanished exactly on the default screen, which runs from 1974 (PAM, PPM) or 1986 (PEVS) to
+  // today. The series also gets the opposite case right: a filter starting in 1974 over a product that only
+  // has data from 2001 on shows no year until 1994.
   const _anosNaTela = ((_f && _f.ts) || []).map((d) => d.y).filter(Number.isFinite);
   const inicioNaTela = _anosNaTela.length ? Math.min(..._anosNaTela) : (filters && filters.startDate);
   const _shares = (_f && _f._shares) || {};
@@ -612,12 +612,12 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
 
       {controls}
 
-      {/* Os períodos que a convenção ativa não alcança, cortados ao período da tela: o mês
-          mais recente do COMEX sem índice de correção (v1.79.0) e os anos do IBGE que a série
-          do índice não alcança — PAM e PPM não têm IPCA em 1974–1979, o primeiro índice
-          oferecido para R$ (v1.80.0; o painel abre em Nominal desde a v1.88.0). As três telas de comércio têm a sua
-          própria nota, com a fração do recorte; Qualidade, Dados, Rebanho e Produtividade
-          não mostram valor em moeda. */}
+      {/* The periods the active convention does not reach, cut to the screen's period: the most
+          recent COMEX month with no correction index (v1.79.0) and the IBGE years that the
+          index series does not reach — PAM and PPM have no IPCA in 1974–1979, the first index
+          offered for R$ (v1.80.0; the panel opens on Nominal since v1.88.0). The three trade screens have their
+          own note, with the fraction of the recorte; Qualidade, Dados, Rebanho and Produtividade
+          do not show a value in currency. */}
       {window.ValueGapNote && window.windowValueGap && !semProduto
         && !['flows_partners', 'flows_territorial', 'seasonality', 'quality', 'dados', 'rebanho', 'productivity'].includes(view) && (
         <window.ValueGapNote
@@ -631,10 +631,10 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
           alvo="somas" />
       )}
 
-      {/* Anos de inflação muito alta: o valor corrigido até 1994 é indicativo (v1.103.0). Só
-          aparece em R$ corrigido por índice brasileiro e quando a tela mostra 1994 ou antes —
-          o COMEX (1997) e a COMTRADE (2000) nunca o mostram. Telas sem valor em moeda ficam de
-          fora, como na nota de lacuna. O início vem da série filtrada (ver inicioNaTela). */}
+      {/* Years of very high inflation: the corrected value up to 1994 is indicative (v1.103.0). It only
+          appears in R$ corrected by a Brazilian index and when the screen shows 1994 or earlier —
+          COMEX (1997) and COMTRADE (2000) never show it. Screens with no value in currency are left
+          out, as in the gap note. The start comes from the filtered series (see inicioNaTela). */}
       {window.HighInflationNote && !semProduto
         && !['quality', 'dados', 'rebanho', 'productivity'].includes(view) && (
         <window.HighInflationNote
@@ -642,13 +642,13 @@ function MainScreen({ filters, view = 'overview', database = 'ibge_pevs', infoPa
           start={inicioNaTela} />
       )}
 
-      {/* Um recorte abaixo da UF soma o cubo de municípios, que lê a base analítica direto, e
-          uma cesta recortada soma o cubo por UF, que lê as tabelas pré-agregadas numa leitura
-          à parte; a frase da faixa de convenções nomeia o mês do snapshot. Os três vêm do
-          mesmo build, mas cada leitura fica 10 minutos no servidor: entre uma construção e
-          outra podem chegar a meses diferentes, e a tela diz isso em vez de nomear um mês só
-          (v1.105.0). Sem cubo em uso, nada a comparar. As perspectivas que fazem leituras
-          próprias (Perfil do território, Geografia) somam as delas num aviso seu. */}
+      {/* A recorte below the UF sums the município cube, which reads the analytical base directly, and
+          a narrowed basket sums the per-UF cube, which reads the pre-aggregated tables in a read
+          of its own; the conventions strip's sentence names the snapshot's month. All three come from the
+          same build, but each read stays 10 minutes on the server: between one build and
+          another they may arrive at different months, and the screen says so instead of naming a single month
+          (v1.105.0). With no cube in use, nothing to compare. The perspectives that make reads
+          of their own (Perfil do território, Geografia) sum theirs in a notice of their own. */}
       {/* v1.108.3: under a UF subset the per-product series are a read of their own too
           (productPriceBase), and the screens that stack or chart them sit right below. The
           same list goes to the perspectives' own notes as `jaComparadas`. */}
