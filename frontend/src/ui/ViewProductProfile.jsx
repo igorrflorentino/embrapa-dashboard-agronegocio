@@ -201,8 +201,8 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   Object.entries(filtered.productTS).forEach(([code, series]) => {
     const inQtyDenom = naSomaQ(filtered.products.find(x => x.code === code));
     series.forEach(d => {
-      // O denominador da participação soma só o que EXISTE: um ano sem valor para a
-      // convenção escolhida fica ausente, e a participação daquele ano é recusada.
+      // The share's denominator sums only what EXISTS: a year with no value for the
+      // chosen convention stays absent, and that year's share is refused.
       totalByYear[d.y] = window.addPresent(totalByYear[d.y] ?? null, d.v);
       if (inQtyDenom && d.q != null) totalQByYear[d.y] = (totalQByYear[d.y] || 0) + d.q;
     });
@@ -211,9 +211,9 @@ function ViewProductProfile({ families, summary, database, conventions }) {
   // Implicit price = value ÷ quantity, both in their displayed unit. The quantity
   // series uses the family-aware qtyMul, so the price divides by the SAME d.q * qtyMul
   // (avoids the 1000× m³ inflation the old hardcoded ×1e3 caused for volume products).
-  // Toda conversão de escala passa por scalePresent e toda razão por ratioPresent: o
-  // ano que a convenção não cobre segue AUSENTE até a tela ('—' / lacuna) em vez de
-  // reaparecer como zero — `null * 1e6 === 0` em JS.
+  // Every scale conversion goes through scalePresent and every ratio through ratioPresent: a
+  // year the convention does not cover stays ABSENT all the way to the screen ('—' / gap) instead of
+  // reappearing as zero — `null * 1e6 === 0` in JS.
   const valueSeries = win.map(d => ({ y: d.y, v: window.scalePresent(d.v, 1e6 * cvf) }));  // absolute currency
   const qtySeries   = win.map(d => ({ y: d.y, q: window.scalePresent(d.q, qtyMul) }));     // display unit (×mul)
   // The two halves of the price cover the SAME rows (v1.108.10): the value and the quantity of
@@ -276,10 +276,10 @@ function ViewProductProfile({ families, summary, database, conventions }) {
     : semValorNoUltimo ? porQueV
       : porQueV ? `${subPar} · ${porQueV}` : subPar;
   const deltaQ = window.deltaPctOf(prev, last, 'q');
-  // scalePresent, não `last.q * qtyMul`: em JS `null * fator === 0`, e a quantidade
-  // AUSENTE (janela sem ponto algum — `last` cai no fallback `{v: null, q: null}`)
-  // aparecia como "0 t", afirmando que o produto não rendeu nada. É o defeito da
-  // v1.49.0 numa forma que a varredura não cobre: multiplicação não é divisão.
+  // scalePresent, not `last.q * qtyMul`: in JS `null * fator === 0`, and the ABSENT
+  // quantity (a window with no point at all — `last` falls back to `{v: null, q: null}`)
+  // showed up as "0 t", asserting that the produto yielded nothing. It is the v1.49.0 defect
+  // in a form the sweep does not cover: multiplication is not division.
   const lastQtyScaled = window.scalePresent(last.q, qtyMul);
   const lastPrice = preco(last);
   const lastParcela = lastPrice == null ? null : parcelaDoPreco(last);

@@ -1,48 +1,48 @@
-// produto.js — O NOME DO PRODUTO, NUM LUGAR SÓ.
+// produto.js — THE PRODUCT NAME, IN ONE PLACE.
 //
-// Para renomear o dashboard, altere `ESCOPO` (e `ESCOPO_TITULO`, a variante em caixa
-// alta usada no título da aba). Tudo o mais é derivado: o nome no cabeçalho, o título
-// da obra na citação ABNT, o título da página Sobre e a prosa que descreve o acervo.
+// To rename the dashboard, change `ESCOPO` (and `ESCOPO_TITULO`, the title-case variant
+// used in the tab title). Everything else is derived: the name in the header, the title
+// of the work in the ABNT citation, the title of the Sobre page and the prose that describes the acervo.
 //
-// Por que existe: até a v1.50.0 o nome era literal em cinco lugares — e eles já tinham
-// DIVERGIDO. O cabeçalho dizia "Análise histórica de produtos agrícolas", a página Sobre
-// dizia "dos produtos agrícolas brasileiros", e a citação carregava uma terceira forma.
-// O comentário em AppShell.jsx registra que os três níveis da citação já haviam divergido
-// entre si uma vez e tiveram de ser reconciliados; a lição não tinha chegado ao nome.
+// Why it exists: until v1.50.0 the name was literal in five places — and they had already
+// DIVERGED. The header said "Análise histórica de produtos agrícolas", the Sobre page
+// said "dos produtos agrícolas brasileiros", and the citation carried a third form.
+// The comment in AppShell.jsx records that the three levels of the citation had already diverged
+// from each other once and had to be reconciled; the lesson had not reached the name.
 //
-// Por que o nome MUDOU (v1.50.0): "produtos agrícolas" descrevia menos de um terço do
-// acervo. Medido em produção 2026-09-07, as bases de produção trazem 35 produtos, dos
-// quais só 11 são lavouras — os outros 24 são pecuária e produtos de origem animal
-// (bovino, suíno, leite, ovos, mel, LÃ, CASULOS DO BICHO-DA-SEDA), extração vegetal de
-// floresta nativa (castanha-do-pará, açaí, madeira em tora, lenha, CARVÃO VEGETAL) e
-// silvicultura de floresta plantada. Sericicultura e carvoaria não são agricultura por
-// nenhuma leitura, e a própria citação se contradizia: a linha de autoria já dizia
-// "EMPRESA BRASILEIRA DE PESQUISA AGROPECUÁRIA" sobre um título que dizia "agrícolas".
+// Why the name CHANGED (v1.50.0): "produtos agrícolas" described less than a third of the
+// acervo. Measured in production 2026-09-07, the production bancos carry 35 produtos, of
+// which only 11 are lavouras — the other 24 are livestock and animal-origin products
+// (bovino, suíno, leite, ovos, mel, LÃ, CASULOS DO BICHO-DA-SEDA), plant extraction from
+// native forest (castanha-do-pará, açaí, madeira em tora, lenha, CARVÃO VEGETAL) and
+// silviculture of planted forest. Sericulture and charcoal making are not agriculture by
+// any reading, and the citation contradicted itself: the author line already said
+// "EMPRESA BRASILEIRA DE PESQUISA AGROPECUÁRIA" over a title that said "agrícolas".
 //
-// UM nome, não dois. Uma variante curta para o cabeçalho e outra longa para a citação
-// recriaria exatamente o defeito que este arquivo elimina.
+// ONE name, not two. A short variant for the header and a long one for the citation
+// would recreate exactly the defect this file eliminates.
 
-// O recorte temático do acervo — a ÚNICA linha a mudar num renome futuro.
+// The thematic scope of the acervo — the ONLY line to change in a future rename.
 const ESCOPO = 'produtos agropecuários e florestais';
 
-// A mesma coisa em caixa de título, para o <title> da aba (que é o único lugar onde o
-// recorte aparece capitalizado). Muda JUNTO com ESCOPO — a capitalização de "e" e dos
-// acentos não é derivável com segurança por código.
+// The same thing in title case, for the tab's <title> (the only place where the
+// scope appears capitalized). It changes TOGETHER with ESCOPO — the capitalization of "e" and of the
+// accents cannot be safely derived by code.
 const ESCOPO_TITULO = 'Produtos Agropecuários e Florestais';
 
 window.PRODUTO = {
   escopo: ESCOPO,
   escopoTitulo: ESCOPO_TITULO,
-  // O nome da obra, em caixa de sentença (a forma da ABNT NBR 6023:2025).
+  // The name of the work, in sentence case (the form of ABNT NBR 6023:2025).
   nome: `Análise histórica de ${ESCOPO}`,
-  // O título na referência ABNT: o mesmo nome, precedido do tipo da obra.
+  // The title in the ABNT reference: the same name, preceded by the type of the work.
   tituloCitacao: `Painel de análise histórica de ${ESCOPO}`,
-  // O <title> da aba do navegador. Duplicado ESTATICAMENTE em index.html (o HTML é
-  // servido antes do JS rodar, e uma aba sem nome até a hidratação seria pior), e essa
-  // duplicação é fixada pelo teste produto.test.js — ela não pode divergir em silêncio.
+  // The browser tab's <title>. STATICALLY duplicated in index.html (the HTML is
+  // served before the JS runs, and a tab with no name until hydration would be worse), and that
+  // duplication is pinned by the produto.test.js test — it cannot diverge silently.
   tituloAba: `Embrapa · Inteligência de Mercado · ${ESCOPO_TITULO}`,
 };
 
-// Reescreve o <title> a partir da constante, para que um renome futuro alcance a aba
-// mesmo se alguém esquecer o index.html (o teste cobra, mas a tela não fica errada).
+// Rewrites the <title> from the constant, so that a future rename reaches the tab
+// even if someone forgets index.html (the test enforces it, but the screen is not wrong).
 if (typeof document !== 'undefined') document.title = window.PRODUTO.tituloAba;
