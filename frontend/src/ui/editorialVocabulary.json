@@ -19,6 +19,8 @@
     { "term": "deploy", "pattern": "deploys?", "use": "publicação / em produção", "why": "infrastructure jargon" },
     { "term": "stateless", "pattern": "stateless", "use": "sem estado", "why": "infrastructure jargon" },
     { "term": "endpoint", "pattern": "endpoints?", "use": "rota da API", "why": "infrastructure jargon" },
+    { "term": "backend", "pattern": "back-?ends?", "use": "servidor (ou diga o que falta: 'ainda não tem dados no painel')", "why": "infrastructure jargon; the preview of a banco with no data said 'liberado no backend' until v1.108.71" },
+    { "term": "scoped", "pattern": "scoped", "use": "na tabela / restrito a", "why": "an English participle inside a pt sentence: the same preview's footer read 'dimensões previstas · scoped a gold_…' until v1.108.71" },
     { "term": "markup", "pattern": "markups?", "use": "multiplicador de preço", "why": "decided 2026-09-25" },
     { "term": "spread", "pattern": "spreads?", "use": "diferença de preço", "why": "native equivalent exists" },
     { "term": "deadline", "pattern": "deadlines?", "use": "prazo", "why": "example in the rule" },

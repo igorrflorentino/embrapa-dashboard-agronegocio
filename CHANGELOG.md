@@ -7,6 +7,193 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.71] - 2026-12-22
+
+**O registro de filtros passa a nomear colunas que existem, a conferência ganha a checagem que
+faltava, e a prévia de um banco sem dados deixa de falar inglês.** O registro de filtros do painel
+(`filtersSchema.js`) diz, para cada dimensão, a coluna que ela filtra na tabela do banco. Em 36
+dos 44 nomes das 34 dimensões estava o nome do protótipo (`ano`, `uf`, `municipio`, `uf_origem`,
+`hs6`…), que não é coluna de nenhum modelo do dbt. Outros dois eram coluna de outra tabela: o
+nível do PEVS (`industrialization_level`, da dimensão curada) e a faixa de valor do COMEX
+(`val_fob_usd`, do COMTRADE). Um banco com dados nunca mostra esse campo: só a prévia de um banco
+sem dados o mostra, e hoje esse banco é o SEFAZ. Quem lia o registro como a coluna do Gold,
+porém, era enganado. Agora cada nome dos cinco bancos com dados é uma coluna que existe,
+conferida contra o YAML do dbt por um teste e na produção uma vez.
+
+A terceira checagem da conferência (`auditFilterSchemaCoverage`) existe desde esta versão. Ela
+estava descrita no comentário desde a primeira versão da conferência, e a v1.108.66 a registrou
+como pendente. A checagem acusa o banco que oferece (`provides`) uma capacidade filtrável sem
+nenhuma dimensão com filtro para ela. "Filtrável" sai do próprio registro, não de uma lista
+escrita à mão: é a capacidade que alguma dimensão com filtro (`backed`) exige, em algum banco.
+Hoje são cinco: produto, geografia, fluxo, parceiro e qualidade. Rodada sobre o registro do
+`main`, a checagem acusa 8 casos:
+- **qualidade no COMEX e no COMTRADE**, deriva de verdade. O menu desenha a seção de qualidade
+  para todo banco que oferece a capacidade, e o registro não a declarava nos dois bancos de
+  comércio. Agora declara;
+- **os cinco do SEFAZ**, um banco sem tabela. O registro passa a dizer isso (`planned`), e a
+  checagem pula um registro planejado. Nele, acusa outra coisa: uma dimensão com filtro;
+- **parceiro no COMEX**, uma decisão em aberto, agora listada em `unfilteredCapabilities`. O Gold
+  e a tabela pré-agregada têm `country_code`, e Parceiros comerciais o lê, mas nenhum leitor aceita
+  um filtro de país no COMEX. No dia em que esse filtro existir, a checagem acusa a entrada.
+
+Ao escrever a checagem, apareceu a metade da deriva que ela não vê. O menu escolhe as seções pelas
+capacidades e pelas próprias listas de opções, e não lê o registro para isso. O nível de
+industrialização é oferecido a todo banco com produtos, e o servidor o aplica em todos, mas só o
+PEVS o declarava. A checagem olha a capacidade, e o produto já estava coberto pela lista de
+produtos, então a dimensão que faltava não aparecia. Agora o nível está nos cinco bancos com
+dados, e um teste confere cada seção do menu contra uma dimensão com filtro do registro.
+
+A cópia do servidor (`webapi/registries.py`), que só os testes leem, também divergia:
+- cobria três dos seis bancos;
+- numerava com "02" o nível e a origem do PEVS, e com "03" o período e a geografia;
+- oferecia ao COMTRADE quatro fluxos, reexportação e reimportação incluídas, que o painel não
+  oferece;
+- não tinha os dois países do COMTRADE, nem o parceiro e a via do COMEX;
+- dava a UF do COMEX como a do exportador; numa importação, ela é a de destino.
+
+Agora ela repete a estrutura do registro do painel, dimensão por dimensão, com o `num` igual à
+posição.
+
+### Corrigido
+- **As colunas, nos dois registros.** Cada nome abaixo foi conferido no YAML do dbt e, uma vez, na
+  produção:
+  - produto: `product_code` no PEVS, PAM e PPM, `ncm_code` no COMEX, `cmd_code` no COMTRADE;
+  - nível de industrialização: `dim_code_industrialization_scd2.industrialization_level`. A
+    classificação é curada por produto e não fica no Gold, por isso o nome leva o modelo à frente;
+  - período: `reference_year` em todos os bancos, também no COMEX, que é mensal mas é filtrado
+    por ano;
+  - geografia: `state_acronym · city_code` nos três bancos do IBGE, `state_acronym` na UF do
+    COMEX;
+  - países do COMTRADE: `reporter_iso_a3` e `partner_iso_a3`, as colunas que o filtro usa;
+  - dimensões sem filtro, só documentadas: `country_code` e `transport_route_code` no COMEX, e
+    `val_yearfx_usd` na faixa de valor dos dois bancos de comércio (no COMEX, o valor em dólares
+    da fonte; `val_fob_usd` só existe no COMTRADE);
+  - SEFAZ: os nomes planejados ficam, porque a tabela `gold_nfe_flows` não existe. O registro diz
+    agora que são provisórios.
+- **Dimensões que o menu desenha e o registro não declarava:** o nível de industrialização no
+  PAM, no PPM, no COMEX e no COMTRADE, e a qualidade no COMEX e no COMTRADE.
+- **O período dos três bancos do IBGE prometia um corte por valor.** O rótulo era "Período &
+  faixa de valor", com filtro, e esse corte não existe desde a v1.45.0. O período passa a ser só
+  período, e a faixa de valor vira uma dimensão sem filtro (`val_yearfx_brl`), como nos bancos de
+  comércio.
+- **A prévia de um banco sem dados (`FilterMenu.jsx`)**, a única mudança que o pesquisador vê.
+  Hoje ela aparece só no SEFAZ:
+  - o selo diz o que as outras telas dizem do banco (`bancoAvailability`, a etiqueta do
+    Cruzamento entre fontes e o aviso de perspectiva que não se aplica). Para o SEFAZ, planejado
+    e sem data, diz "Sem previsão", onde dizia sempre "Em breve";
+  - o tipo de cada dimensão aparece em português ("seleção em árvore", "cascata geográfica"…),
+    pelo novo `window.DIM_TYPE_LABEL`. Antes, o nome interno (`multi-tree`, `geo-cascade`…);
+  - "Este banco ainda não foi liberado no backend" virou "Este banco ainda não tem dados no
+    painel". Num registro planejado, a frase seguinte diz que "Os nomes da tabela e das colunas são
+    provisórios: a tabela ainda não existe.";
+  - o rodapé diz "7 dimensões previstas na tabela gold_nfe_flows", onde dizia "· scoped a".
+- **Vocabulário editorial:** `backend` e `scoped`, as duas palavras da prévia, entram na lista.
+- **Comentários:** o cabeçalho do `FilterMenu.jsx` listava uma faixa de valor entre as seções; o
+  comentário das seções dizia que o fluxo era a única dimensão específica com filtro no servidor e
+  que o parceiro somia no Silver; o do `pais` do COMEX passa a apontar para a decisão em aberto.
+
+### Adicionado
+- **A terceira checagem da conferência**, com duas regras sobre os campos novos:
+  - um registro `planned` não pode ter dimensão com filtro;
+  - uma entrada de `unfilteredCapabilities` é acusada quando o banco não oferece a capacidade,
+    quando nenhum banco filtra por ela ou quando uma dimensão com filtro já a cobre.
+
+  Como já fazia com as capacidades, a conferência espera, sem se dar por feita, enquanto a lista
+  de bancos (`window.BANCOS`) não carregou. O comentário da conferência explica a escolha do que
+  é filtrável.
+
+### Testes
+- **`tests/test_filter_schema_columns.py` (novo), 8 testes.** Um leitor estrito do literal do
+  registro em JavaScript (uma construção que ele não conhece falha o teste em vez de ser lida
+  errado, e uma chave repetida também) aplica a cada registro, o do painel e o do servidor:
+  - toda coluna de uma tabela que existe é coluna dela no YAML, ou `modelo.coluna` de outro modelo;
+  - um registro é `planned` exatamente quando a tabela não existe (nem no YAML nem como `.sql`);
+  - um registro planejado não tem dimensão com filtro.
+
+  A cópia do servidor repete a estrutura do painel: bancos, tabelas, se o registro é planejado,
+  dimensões em ordem, e de cada uma o nível, o tipo, a capacidade, o filtro, a coluna e as opções.
+  Rótulo e dica são prosa e não são presos, pelo motivo que `test_view_registry_parity.py`
+  registra. Um teste guarda os demais: o leitor acha os seis bancos.
+- **`tests/test_webapi_registries.py`:** 2 testes novos (todo banco tem registro; o `num` é a
+  posição, único em cada banco) e 1 reescrito. Esse fixava o PAM e o PPM caindo no registro do
+  PEVS; agora cada banco resolve o seu, e só um id desconhecido cai no do PEVS.
+- **`filtersSchema.cov.test.js`, 6 testes novos:** a checagem acusa a capacidade com dimensão só
+  sem filtro, deriva o "filtrável" das dimensões com filtro, acusa um banco sem registro, pula um
+  registro planejado (e acusa nele uma dimensão com filtro), isenta o que
+  `unfilteredCapabilities` lista e acusa os três tipos de entrada velha, e espera pela lista de
+  bancos. Onde um teste mostra que algo NÃO é acusado, mostra também a mesma entrada acusada
+  quando o motivo sai: uma conferência calada não prova nada sozinha. Os testes antigos do arquivo
+  passam a rodar com a lista de bancos vazia, para que cada aviso traga só a checagem do teste.
+- **`filtersSchema.test.js`, 14 testes novos e 2 reescritos:**
+  - as listas de dimensões do COMEX e do COMTRADE passam a ser exatas (`arrayContaining` não via
+    uma dimensão a menos), e PAM e PPM ganham a sua;
+  - nenhum banco oferece corte por valor;
+  - as seções do menu contra o registro: nível, fluxo, origem, os dois países, e o regime e o tipo
+    de mercado (congelados), cada um oferecido exatamente onde uma dimensão com filtro o declara;
+    produto, geografia e qualidade oferecidos exatamente onde uma dimensão com filtro os exige;
+  - `DIM_TYPE_LABEL` nomeia cada tipo usado, e só esses.
+
+  O teste que confere o registro publicado sem deriva muda só de título: o corpo é o mesmo, e
+  ele passa a cobrir a terceira checagem porque roda a conferência inteira.
+- **`FilterMenu.cov.test.jsx`:** 1 teste novo (o selo, os tipos em português, a frase dos nomes
+  provisórios, o rodapé, e nem `backend` nem `scoped`). No teste da prévia que já existia, o selo
+  passa a ser conferido no próprio elemento, e a frase dos nomes provisórios, ausente.
+- **Contraprovas:**
+  - com os fontes do `main` (`filtersSchema.js`, `FilterMenu.jsx` e `registries.py`) e o
+    vocabulário deste PR, falham 7 dos 11 testes novos ou reescritos de Python e 17 dos 23 de
+    JavaScript. A varredura editorial, que já existia, acusa exatamente "backend" e "scoped"
+    na prévia;
+  - os que passam no `main` são guardas: um registro planejado não existia, e o regime, o tipo
+    de mercado, o fluxo, a origem e os países já concordavam. Onze mutações, uma regra quebrada
+    por vez, fazem cada um falhar (a lista está nas Notas). Fica sem mutação o teste que guarda o
+    leitor do registro, que é ele mesmo a guarda dos outros.
+
+### Validação
+- **As colunas na produção:** uma leitura do `INFORMATION_SCHEMA.COLUMNS` (20 MiB faturados)
+  achou os 16 nomes do mapeamento nas cinco tabelas do Gold e em
+  `serving.dim_code_industrialization_scd2`. O modelo do nível fica no conjunto `serving`, por isso
+  o registro o qualifica pelo nome do modelo, e não pelo do conjunto.
+- **A prévia do SEFAZ, com os registros reais:** uma sonda descartável desenhou o menu com
+  `bancos.js`, `views.js` e `filtersSchema.js` de verdade e a maturidade da produção (planejado,
+  sem data, lida em 21/12, 10 MiB), antes e depois. As 7 dimensões, com nomes de coluna, rótulos
+  e dicas, são as mesmas dos dois lados; mudam o selo, os tipos, a frase e o rodapé, como listado
+  acima.
+- **A conferência, com o código deste PR:** sobre o registro do `main`, um aviso com os 8 casos;
+  sobre o deste PR, nenhum.
+- **Suíte inteira do painel:** 128 arquivos, 3.431 testes passando (os 3.410 do `main` mais os 21
+  novos). Os mesmos 70 avisos no console que no `main` (68 do React sobre a transformação de JSX,
+  `[csv] nothing to export` e `[chart] Plotly render failed`), e nenhum `[filter-schema]`.
+- **Suíte de Python:** 3.043 testes passando e 15 pulados (no `main`, 3.033 e 15), e os mesmos
+  243 avisos.
+- ESLint sem achados; build ok; ruff sem achados.
+
+### Notas
+- As 11 mutações das contraprovas: um registro planejado com dimensão com filtro, no painel e no
+  servidor; o SEFAZ do servidor sem `planned`; a origem do PEVS sem o parâmetro do servidor; o
+  fluxo do COMEX sem filtro; o país declarante com outro parâmetro; o parceiro do COMTRADE sem
+  filtro; regime e tipo de mercado descongelados sem dimensão; a geografia do PAM sem filtro; o
+  produto e o nível do COMTRADE sem filtro.
+- Os testes de produto e de geografia das seções do menu falham no `main` só pelo SEFAZ, que lá
+  não é `planned` e entra como banco com dados. Nos cinco bancos com dados, eles passam no `main`.
+- O teste de paridade não prende `serverParam`, a ligação do painel com o servidor, que a cópia
+  do servidor não traz. Trocar o parâmetro dos países ou da origem passa por ele; os testes das
+  seções do menu pegam.
+- Contados os nomes das duas dimensões congeladas e comentadas do COMTRADE (`customs_code` e
+  `market_nature`), o registro do `main` tem 46 nomes, e os 36 errados são os mesmos.
+
+### Fora deste PR (relatados)
+- **A descrição de `transport_route_code` no `_gold.yml`** diz que a coluna sustenta o filtro
+  `via` do painel, que não tem filtro. É uma descrição persistida: mudá-la muda a impressão
+  digital do build de produção, e o dbt é de outro PR desta rodada.
+- **`plannedScope` em `bancos.js`** traz nomes do protótipo (`val_fob_usd · peso_kg · qtd_est`,
+  `data_quality`), mas nenhuma tela o desenha.
+- **O SEFAZ oferece qualidade**, e a prévia não lista dimensão de qualidade para ele.
+- **Filtro de país no COMEX:** construir (a tabela pré-agregada já tem `country_code`) ou manter
+  a capacidade só para a perspectiva. A entrada em `unfilteredCapabilities` registra a decisão em
+  aberto.
+
+---
+
 ## [1.108.70] - 2026-12-22
 
 **As gravações por código da curadoria e o ciclo de vida dos órfãos passam a identificar o produto
