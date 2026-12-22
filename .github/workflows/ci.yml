@@ -197,7 +197,7 @@ jobs:
   # SQLFluff lint of the dbt models. UNLIKE the credential-free jobs above, this
   # one needs a BigQuery connection: SQLFluff's dbt templater runs a full
   # `dbt compile` (not `dbt parse`), which dbt requires a warehouse for — to
-  # populate the relation cache and evaluate `is_incremental()` (silver_ibge_pevs).
+  # populate the relation cache and evaluate `is_incremental()` (serving_quality_history).
   # No sqlfluff/dbt flag makes that offline, and the dbt-duckdb workaround renders
   # duckdb-quoted relations the BigQuery dialect can't parse. So this job
   # authenticates via the SAME keyless Workload Identity Federation as

@@ -54,7 +54,7 @@ The project implements a **Medallion architecture** (Bronze → Silver → Gold)
 | Ingestion | `requests`, `tenacity`, `pandas`, `pyarrow` | Resilient HTTP with retry, native columnar Parquet |
 | Data Lake | Google Cloud Storage (Parquet) | Object-store storage, partitioned by source/date |
 | Data Warehouse | BigQuery | Serverless, standard SQL, native Looker integration |
-| Transforms | `dbt-core` + `dbt-bigquery` | Versioned, testable, incremental transforms |
+| Transforms | `dbt-core` + `dbt-bigquery` | Versioned, testable transforms |
 | CI/CD | GitHub Actions | Lint + test + dbt parse on every PR |
 | Lint / Format | Ruff | Replaces flake8 + isort + black; extremely fast |
 | SQL Lint | SQLFluff | SQL style validation on the dbt models |
@@ -146,9 +146,9 @@ embrapa-dashboard-commodities/
 │   │   ├── _sources.yml              # Bronze source declarations
 │   │   ├── silver/
 │   │   │   ├── _silver.yml           # Silver schema + tests
-│   │   │   ├── silver_ibge_pevs.sql  # Typed PEVS + dedup (incremental)
+│   │   │   ├── silver_ibge_pevs.sql  # Typed PEVS + dedup
 │   │   │   ├── silver_ibge_silvicultura.sql  # Typed PEVS silvicultura (SIDRA t291) + dedup
-│   │   │   ├── silver_ibge_pam.sql   # Typed PAM + dedup (incremental)
+│   │   │   ├── silver_ibge_pam.sql   # Typed PAM + dedup
 │   │   │   ├── silver_ibge_ppm.sql   # Typed PPM (herd 3939 + animal 74 union) + dedup
 │   │   │   ├── silver_bcb_inflation.sql  # IPCA chain index
 │   │   │   ├── silver_foreign_inflation.sql # US CPI-U + euro-area HICP (index levels)
@@ -156,7 +156,7 @@ embrapa-dashboard-commodities/
 │   │   │   ├── silver_bcb_currency.sql   # BCB FX (daily USD/EUR PTAX)
 │   │   │   ├── silver_currency.sql       # BCB FX, normalized for Gold
 │   │   │   ├── silver_comex_flows.sql    # Typed COMEX + dedup (source grain)
-│   │   │   └── silver_comtrade_flows.sql # COMTRADE HS6, 4 regimes; aggregate record only (anti-double-counting)
+│   │   │   └── silver_comtrade_flows.sql # COMTRADE HS6, export/import totals; aggregate record only (anti-double-counting)
 │   │   ├── gold/
 │   │   │   ├── _gold.yml             # Gold schema + tests
 │   │   │   ├── gold_pevs_production.sql  # Gold IBGE PEVS (form: production)
@@ -282,9 +282,13 @@ embrapa-dashboard-commodities/
 │   ├── ci.yml                        # PR gate: lint + pytest + dbt parse + Vitest + SQLFluff
 │   ├── dbt-build-prod.yml            # Prod build: push to main + Mon/Thu schedule + manual
 │   ├── dbt-source-freshness.yml      # Daily Bronze staleness check
+│   ├── doctor-weekly.yml             # Weekly `embrapa doctor` on prod, as the read-only sa-doctor-ci
+│   ├── geo-mesh-check.yml            # Quarterly: is the vendored IBGE municipal mesh still current?
 │   ├── gitleaks.yml                  # Server-side secret scanning on every push/PR
+│   ├── ingestion-job-deploy.yml      # Merge to main touching the Job's code → build + deploy it
 │   ├── reconcile-reminder.yml        # Monthly issue: nudge an operator-run reconcile
-│   └── release.yml                   # GitHub Release notes from the CHANGELOG on v* tags
+│   ├── release.yml                   # GitHub Release notes from the CHANGELOG on v* tags
+│   └── webapi-deploy.yml             # Merge to main touching the panel's code → build + deploy it
 │
 ├── .claude/                          # Claude Code configuration
 │   ├── settings.json
@@ -334,10 +338,10 @@ as a per-run stamped object (append-only trail).
 - **IBGE and BCB are delta by default**: they query the max already in Bronze and fetch only a recent window. BCB: 12-month overlap (inflation) / 30-day overlap (FX). IBGE: from `latest_bronze_year - IBGE_DELTA_OVERLAP_YEARS` forward (absorbing PEVS revisions and picking up a newly published year), instead of re-pulling 1986→today (a huge request that blows the SIDRA slow-byte deadline on an unattended job); cold Bronze → full window. Phase 2 appends what Phase 1 archived.
 - Auto-creation: the GCS bucket and BigQuery datasets are created automatically on the first run.
 
-### 2. Silver (dbt, `materialized=table` / `incremental`)
+### 2. Silver (dbt, `materialized=table`)
 
-- `silver_ibge_pevs`: **incremental** (`insert_overwrite` by `reference_year`). Dedup via `qualify row_number() ... order by ingestion_timestamp desc`.
-- `silver_comtrade_flows`: **incremental** (`insert_overwrite` by `reference_year`). Products at the **HS6** level; **4 regimes** (X/M/RX/RM → export/import/re-export/re-import). Keeps **only the fully aggregated record** (`motCode=0`/`customsCode=C00`/`partner2Code=0`/`mosCode=0`) — the breakdowns by transport mode/customs/2nd partner **sum into the aggregate**, so re-summing them would double-count (~2.5×). Drops the World partner (`0`); quantity sentinel `0.0` → NULL.
+- `silver_ibge_pevs`: **table**, rebuilt whole on every build, like every Silver model since v1.108.80 — the five that were incremental (`insert_overwrite` by `reference_year`) read their whole Bronze anyway, because the year filter was a join BigQuery cannot prune on (the measurement is in the model's header). Dedup via `qualify row_number() ... order by ingestion_timestamp desc`.
+- `silver_comtrade_flows`: **table** (incremental until v1.108.80). Products at the **HS6** level; the two direction **totals** only (X export, M import — the RX/RM re-export/re-import sub-flows are subsets of them, neither ingested, `COMTRADE_FLOWS=X,M`, nor kept). Keeps **only the fully aggregated record** (`motCode=0`/`customsCode=C00`/`partner2Code=0`/`mosCode=0`) — the breakdowns by transport mode/customs/2nd partner **sum into the aggregate**, so re-summing them would double-count (~2.5×). Drops the World partner (`0`); quantity sentinel `0.0` → NULL.
 - `silver_bcb_inflation`: **table** (needs the full window to compute the IPCA chain index).
 - `silver_foreign_inflation`: **table** (small; the published CPI-U / HICP index levels,
   used as-is rather than chain-linked). Behind `enable_foreign_inflation` — a build-order
@@ -345,7 +349,7 @@ as a per-run stamped object (append-only trail).
 - `silver_inflation`: **view** (a thin union of the two above, so the Gold deflation CTEs
   read one source for every deflator — the counterpart of `silver_currency` for FX).
 - `silver_bcb_currency`: **table** (small table).
-- `silver_comex_flows`: **table** (dedup at the full source grain via `qualify`, incl. transport route `CO_VIA`; `safe_numeric` on VL_FOB/KG/QT/freight/insurance). A candidate for incremental if the chapter-44 volume grows over the decades.
+- `silver_comex_flows`: **table** (dedup at the full source grain via `qualify`, incl. transport route `CO_VIA`; `safe_numeric` on VL_FOB/KG/QT/freight/insurance). If the chapter-44 volume ever makes it costly, an incremental only helps with a filter BigQuery can prune on (see `silver_ibge_pevs`).
 - **Seed `historical_currency_factors`**: a multiplier factor that absorbs Brazilian currency reforms (Cz$ → NCz$ → Cr$ → CR$ → R$). Without it, pre-1994 values are 10⁶–10⁹× inflated.
 
 ### 3. Gold (dbt, `materialized=table`)
@@ -643,14 +647,18 @@ Runs on every PR to `main` (three parallel jobs):
 
 ### dbt build prod (`dbt-build-prod.yml`)
 
-A push to `main` that touches `dbt/**`, `config.py` or the workflow file itself triggers a prod Silver/Gold build via Workload Identity Federation; a **twice-weekly schedule** (Mondays and Thursdays, 11:30 UTC trigger — GitHub starts it hours later, measured 3h35–9h58) also rebuilds prod so ingested Bronze reaches Silver/Gold/serving without a code push. It was daily until 2026-08-26: the build was 98.9% of the billed BigQuery bytes, mostly rebuilding identical inputs. For data that should not wait for the next slot (a backfill, a one-off ingest), dispatch it by hand: `gh workflow run dbt-build-prod.yml --ref main` — a plain build is enough, since every Silver/Gold model is `materialized='table'` except the year-agnostic incremental `silver_ibge_pevs`. The repo variables `DBT_ENABLE_CURATION` and `DBT_ENABLE_FOREIGN_INFLATION` (both `true` in prod) are handed to dbt in ONE `--vars` mapping — dbt keeps only the last `--vars` flag, and until v1.88.4 the workflow passed one per variable, so the curation flag never arrived (harmless only because `dbt_project.yml` also defaults `enable_curation: true`; see [docs/operations_runbook.md](docs/operations_runbook.md)). Gold snapshots remain manual (`make dbt-build-prod-with-backup` locally, before release boundaries).
+A push to `main` that touches `dbt/**`, `config.py` or the workflow file itself triggers a prod Silver/Gold build via Workload Identity Federation; a **twice-weekly schedule** (Mondays and Thursdays, 11:30 UTC trigger — GitHub starts it hours later, measured 3h35–9h58) also rebuilds prod so ingested Bronze reaches Silver/Gold/serving without a code push. It was daily until 2026-08-26: the build was 98.9% of the billed BigQuery bytes, mostly rebuilding identical inputs. For data that should not wait for the next slot (a backfill, a one-off ingest), dispatch it by hand: `gh workflow run dbt-build-prod.yml --ref main` — a plain build is enough, since every Silver/Gold model is `materialized='table'` (v1.108.80), rebuilt from the whole Bronze on every build. The repo variables `DBT_ENABLE_CURATION` and `DBT_ENABLE_FOREIGN_INFLATION` (both `true` in prod) are handed to dbt in ONE `--vars` mapping — dbt keeps only the last `--vars` flag, and until v1.88.4 the workflow passed one per variable, so the curation flag never arrived (harmless only because `dbt_project.yml` also defaults `enable_curation: true`; see [docs/operations_runbook.md](docs/operations_runbook.md)). Gold snapshots remain manual (`make dbt-build-prod-with-backup` locally, before release boundaries).
 
 ### Other workflows
 
 - `dbt-source-freshness.yml` — daily Bronze staleness check against the dbt freshness thresholds.
+- `doctor-weekly.yml` — `embrapa doctor` against production every Monday, as the read-only `sa-doctor-ci`; keeps one issue open while a check fails. Without the `GCP_DOCTOR_SERVICE_ACCOUNT` variable it skips with a notice ([docs/operations_runbook.md](docs/operations_runbook.md) § Weekly doctor).
+- `geo-mesh-check.yml` — quarterly; one request to IBGE's Localidades roster checks that the vendored municipal mesh (`dbt/seeds/ibge_municipio_mesh.csv` + the per-UF GeoJSON under `frontend/public/geo/municipios/`) is still current, and opens an issue only when it diverged.
 - `gitleaks.yml` — server-side secret scanning on every push/PR (full history).
+- `ingestion-job-deploy.yml` — on a push to `main` that touches `src/embrapa_dashboard/**`, `pyproject.toml`, `uv.lock` or `deploy/ingestion/**`, builds the image and points the ingestion Cloud Run Job (`embrapa-ingest-all`) at it with `gcloud run jobs update --image`; before it, the Job ran a month-old image (the workflow's header has the incident).
 - `release.yml` — on a `v*` tag, builds a versioned image to Artifact Registry; deploy without rebuild via `WEBAPI_SKIP_BUILD=1 WEBAPI_TAG=vX deploy/webapi/deploy.sh`.
 - `reconcile-reminder.yml` — monthly reminder issue; reconcile is operator-triggered, not a scheduled run.
+- `webapi-deploy.yml` — on a push to `main` that touches `src/embrapa_dashboard/**`, `frontend/**`, `pyproject.toml`, `uv.lock` or `deploy/webapi/**`, builds the image and points the webapi Cloud Run Service (`embrapa-dashboard`) at it with `gcloud run services update --image`; env, secrets and the IAP annotations persist.
 
 ---
 

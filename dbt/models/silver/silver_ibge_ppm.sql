@@ -1,14 +1,12 @@
 {{
     config(
-        materialized='incremental',
-        incremental_strategy='insert_overwrite',
+        materialized='table',
         partition_by={
             'field': 'reference_year',
             'data_type': 'int64',
             'range': {'start': 1970, 'end': 2050, 'interval': 1}
         },
-        cluster_by=['state_acronym', 'product_code', 'variable_code'],
-        on_schema_change='append_new_columns'
+        cluster_by=['state_acronym', 'product_code', 'variable_code']
     )
 }}
 
@@ -25,9 +23,13 @@
         `tipo_de_produto_de_origem_animal[_codigo]`.
 
     The two tables have DIFFERENT product-dimension columns and natural keys, so each is
-    deduped on its OWN key (insert_overwrite + qualify by ingestion_timestamp desc, like
-    silver_ibge_pevs/pam) and then unioned into one LONG shape — one row per (year, city,
-    product, variable) plus a `measure_kind` discriminator.
+    deduped on its OWN key (qualify by ingestion_timestamp desc, like silver_ibge_pevs/pam)
+    and then unioned into one LONG shape — one row per (year, city, product, variable) plus
+    a `measure_kind` discriminator.
+
+    A table rebuilt whole on every build since v1.108.80, like silver_ibge_pevs (its header
+    has the measurement): the incremental run billed 0.950 GiB (0.878 read + 0.072 merge)
+    against 0.834 GiB for the full rebuild.
 
     UNIT FAMILIES: unlike PAM (always Toneladas/massa), PPM emits MULTIPLE families in the
     same model — Cabeças→contagem, Mil litros→volume, Mil dúzias→contagem, Quilogramas→
@@ -46,50 +48,6 @@
 {% set var_animal_qty = var("ppm_variable_animal_qty") %}
 {% set var_value = var("ppm_variable_value") %}
 
-{% set this_max %}(select coalesce(max(ingestion_timestamp), timestamp '1970-01-01') from {{ this }}){% endset %}
-
-{% if is_incremental() %}
-with affected_years as (
-
-    -- Years touched by a newer ingestion in EITHER Bronze table (both are loaded
-    -- together by `ingest ibge-ppm`). `>=` re-scans the boundary year; insert_overwrite
-    -- makes re-processing a year idempotent.
-    select distinct ano from {{ source('bronze_ppm', 'herd_raw') }}
-    where ingestion_timestamp >= {{ this_max }}
-    union distinct
-    select distinct ano from {{ source('bronze_ppm', 'animal_raw') }}
-    where ingestion_timestamp >= {{ this_max }}
-
-),
-
-herd_dedup as (
-
-    select b.*
-    from {{ source('bronze_ppm', 'herd_raw') }} b
-    inner join affected_years ay on b.ano = ay.ano
-    where b.variavel_codigo = '{{ var_herd }}'
-      and b.nivel_territorial = 'Município'
-    qualify row_number() over (
-        partition by b.ano, b.municipio_codigo, b.tipo_de_rebanho_codigo, b.variavel_codigo, lower(trim(b.unidade_de_medida))
-        order by b.ingestion_timestamp desc
-    ) = 1
-
-),
-
-animal_dedup as (
-
-    select b.*
-    from {{ source('bronze_ppm', 'animal_raw') }} b
-    inner join affected_years ay on b.ano = ay.ano
-    where b.variavel_codigo in ('{{ var_animal_qty }}', '{{ var_value }}')
-      and b.nivel_territorial = 'Município'
-    qualify row_number() over (
-        partition by b.ano, b.municipio_codigo, b.tipo_de_produto_de_origem_animal_codigo, b.variavel_codigo, lower(trim(b.unidade_de_medida))
-        order by b.ingestion_timestamp desc
-    ) = 1
-
-),
-{% else %}
 with herd_dedup as (
 
     select *
@@ -115,7 +73,6 @@ animal_dedup as (
     ) = 1
 
 ),
-{% endif %}
 
 parsed as (
 

@@ -139,11 +139,12 @@ generation. `--author` stamps who purged; it defaults to the OS login user
 
 > **Permanence caveat.** Gold is rebuilt from Bronze by dbt, so the DELETEs alone are
 > temporary. For a purge to survive the next build you must ALSO: (1) delete the matching
-> Bronze rows; (2) rebuild the affected Silver models with `--full-refresh`
-> (`silver_ibge_pevs` / `silver_comtrade_flows` are incremental and otherwise retain the
-> rows); (3) drop the product from the ingestion scope (`config.py` or the catalog).
+> Bronze rows; (2) drop the product from the ingestion scope (`config.py` or the catalog).
 > Otherwise the data returns on the next `dbt build` while the lifecycle stays `purged` —
-> a silent divergence. The command prints this reminder after the plan.
+> a silent divergence. The command prints this reminder after the plan. Silver needs
+> nothing more: it is rebuilt from the whole Bronze on every build (until v1.108.80, when
+> `silver_ibge_pevs` and `silver_comtrade_flows` were incremental, it took a
+> `--full-refresh`).
 
 Spec: [`PLANS/curadoria_catalogo.md`](../PLANS/curadoria_catalogo.md).
 
@@ -506,35 +507,27 @@ PowerShell's array operator, `gcloud.ps1` joins the array with a space, and gclo
 token. `--remove-env-vars A,B` answered "successfully updated" while removing nothing — only
 a before/after diff of the Job showed it.
 
-## Editing a dbt seed (currency factors, unit conversions) → run `--full-refresh`
+## Editing a dbt seed (currency factors, unit conversions) → a plain build applies it
 
-**⚠ A seed edit does NOT propagate on a plain `dbt build`.** `silver_ibge_pevs` is
-incremental (insert_overwrite by `reference_year`) and its incremental gate keys off NEW
-Bronze `ingestion_timestamp`s only. A seed edit bumps none, so the corrected values never
-reach the already-built partitions — most dangerously the **pre-1994 partitions** that
-depend on `historical_currency_factors` for the currency-reform correction. The same holds
-for `unit_family_conversions` and `product_unit_factors`.
+**Since v1.108.80 a seed edit reaches every year on the next plain `dbt build`.** Every
+model that joins a seed is a table, rebuilt whole on every build. Until then
+`silver_ibge_pevs`, `silver_ibge_pam` and their siblings were incremental, keyed on NEW
+Bronze `ingestion_timestamp`s: a seed edit bumped none, so without a `--full-refresh` it
+never reached the years already built — most dangerously the **pre-1994** years that
+depend on `historical_currency_factors` for the currency-reform correction.
 
-After editing any of those seeds, rebuild the affected model(s) with a full refresh, e.g.:
+A seed whose COLUMNS change is the one case left for `--full-refresh` (workflow dispatch
+with `full_refresh=true`), which drops and recreates the seed table.
 
-```bash
-# prod, via the GitHub Actions "dbt build prod" workflow with full_refresh=true, OR locally:
-scripts/dbt-with-env.sh build --select silver_ibge_pevs+ --full-refresh --target prod
-```
+When the edit changes values already published, run `backup-gold` before the build, and
+re-run `embrapa doctor` after. (The dbt guard tests — `assert_currency_factor_no_overlap`,
+`assert_pre1994_real_per_unit_bounded`, … — are post-hoc: they validate the built output.)
 
-Do this at the release boundary and re-run `embrapa doctor` after. (The dbt guard tests —
-`assert_currency_factor_no_overlap`, `assert_pre1994_real_per_unit_bounded`, … — are
-post-hoc: they validate the built output, so they only re-fire once Silver is reprocessed.)
-
-The same applies to **`pam_fruit_unit_eras`** (v1.99.0), which `silver_ibge_pam` joins to turn
-the pre-2001 *mil frutos* / *mil cachos* of laranja, limão, tangerina and banana (and, inert until
-registered, the 13 other fruits of IBGE's list) into tonnes.
-Its first rollout changes already-published banana values, so it needs
-`--select silver_ibge_pam+ --full-refresh` (workflow dispatch with `full_refresh=true`) — and a
-`backup-gold` before it. Until that run, the partitions a plain build does not re-scan stay
-unconverted (`gold_pam_production.qty_is_estimated` reads FALSE there by design) and
-`assert_pam_quantity_no_unit_cliff` warns on the banana 2000→2001 step: that warning is the
-signal that the full refresh has not happened yet.
+That is how **`pam_fruit_unit_eras`** (v1.99.0) went out: `silver_ibge_pam` joins it to
+turn the pre-2001 *mil frutos* / *mil cachos* of laranja, limão, tangerina and banana (and,
+inert until registered, the 13 other fruits of IBGE's list) into tonnes, and its first
+rollout changed already-published banana values. `assert_pam_quantity_no_unit_cliff` warns
+on a fruit's 2000→2001 step when a conversion is missing.
 
 ### Adding a PAM product in prod (the catalog decides, not `config.py`)
 
@@ -543,11 +536,11 @@ variable (read from `gcloud run jobs describe embrapa-ingest-all`, 2026-10-20), 
 `PAM_PRODUCT_CODES` is only the dev/fallback list. What enters prod is what the Curadoria
 catalog lists for banco `ibge_pam`. Order that avoids publishing a wrong series:
 
-1. Merge the code (seed + Silver conversion) and run the **full-refresh** build above, so the
-   conversion is live BEFORE any new fruit lands. **For a fruit on IBGE's list of 17 this step is
-   already done** (v1.102.0): just confirm its row is in the prod seed table
-   (`select * from <silver-dataset>.pam_fruit_unit_eras where product_code = '<code>'`); no
-   full refresh, because the product is new to Bronze.
+1. Merge the code (seed + Silver conversion) and let a prod build run, so the conversion is
+   live BEFORE any new fruit lands (a plain build applies a seed edit since v1.108.80). **For a
+   fruit on IBGE's list of 17 this step is already done** (v1.102.0): just confirm its row is
+   in the prod seed table
+   (`select * from <silver-dataset>.pam_fruit_unit_eras where product_code = '<code>'`).
 2. Register the produto in "Cadastro de produtos" (banco PAM, ingestão ativa, visível).
 3. Ingest it. **Prefer a run restricted to the NEW codes** (used for laranja/limão/tangerina,
    v1.99.0, ~10 min, 4.3 M rows): the delta notices a code absent from Bronze and re-fetches the
@@ -602,8 +595,7 @@ product is ingested) and `pam_count_unit_products` carries abacaxi and coco, so 
 of them needs **no new seed row** — the conversion is live the day it lands, and
 `tests/test_pam_counted_fruits.py` pins the list. Order for one of these: let a prod `dbt build`
 load the seed (any build after v1.102.0 does), then register and ingest. No `--full-refresh` is
-needed for a product new to Bronze: all its years carry a fresh `ingestion_timestamp`, so the
-incremental Silver rewrites every one of those partitions with the conversion applied.
+needed: Silver is rebuilt whole on every build, with the conversion applied.
 
 **Before registering ANY product of an IBGE table (PAM, PEVS, PPM), run the check on its
 national series** — it takes seconds and reads only SIDRA:
@@ -736,7 +728,7 @@ WHERE EXISTS (
 
 **What `doctor` shows.** `Billing enabled ✗ BILLING DISABLED on <project>` (key `billing`, since v1.108.74). The check lists one Cloud Scheduler job, a free read-only call to an API that requires billing. It turns red only when the refusal carries the reason `BILLING_DISABLED`. A 403 with any other reason means the identity lacks the role, so the row says `skipped:` instead.
 
-**It only sees what a manual run sees.** No workflow or Job calls `embrapa doctor`: the ingestion Job runs `embrapa ingest`, and the prod build runs `embrapa mark-orphans`. So the check reports an outage at the next time someone runs `doctor`, never on its own. Every other `doctor` warning has the same limit: the Gold backup threshold is 14 days, and the snapshot of 2026-11-18 had reached 33 days when `doctor` ran on 2026-12-21.
+**It only sees what a run sees.** Until v1.108.81 no workflow or Job called `embrapa doctor`: the ingestion Job runs `embrapa ingest`, and the prod build runs `embrapa mark-orphans`. So the check reported an outage the next time someone ran `doctor`, never on its own, and every other `doctor` warning had the same limit: the Gold backup threshold is 14 days, and the snapshot of 2026-11-18 had reached 33 days when `doctor` ran on 2026-12-21. Since v1.108.81, `.github/workflows/doctor-weekly.yml` runs it every Monday, but only once its read-only identity exists, which is still pending (§ [Weekly doctor](#weekly-doctor--githubworkflowsdoctor-weeklyyml)). Even then, weekly would not have caught this outage: it started on a Saturday evening and ended on Sunday night.
 
 **Why there is a check: the one outage so far went unnoticed.** Billing went off between 20:05 and 20:25Z on 2026-12-19 and was found back on at 22:10Z on 2026-12-20. What each part of the project did meanwhile:
 - **BigQuery fell back to *sandbox mode*, and reads kept answering:** a 10 MiB query returned its row mid-outage. So every `doctor` check that reads Gold would have stayed green, and the panel stayed up.
@@ -758,6 +750,62 @@ WHERE EXISTS (
    - a CI job: `gh run rerun <run-id> --failed`;
    - an ingestion execution that never started: usually nothing, because the next scheduled run is delta and covers the missed days (BCB rewinds the whole year, and weekends have no PTAX). Start the Job by hand only if a source must catch up before its next trigger;
    - a dbt build that ran in the window: its table writes are jobs like the 32 CI ones that failed, so dispatch it again with `gh workflow run dbt-build-prod.yml --ref main`.
+
+## Weekly doctor — `.github/workflows/doctor-weekly.yml`
+
+**Its identity was created on 2026-12-22.** The workflow (v1.108.81) runs `embrapa doctor` against production every Monday at 12:37 UTC, and on demand with `gh workflow run doctor-weekly.yml --ref main`. It authenticates as `sa-doctor-ci`, a read-only service account whose roles and commands are in [`iam_setup.md`](iam_setup.md#sa-doctor-ci). Without the repository variable `GCP_DOCTOR_SERVICE_ACCOUNT`, each run prints the notice *Weekly doctor skipped* and ends green without running the doctor.
+
+**Why Monday 12:37 UTC.**
+- It comes after the weekly ingestion (`embrapa-ingest-all-weekly`, 05:00 America/Sao_Paulo = 08:00 UTC; on 2026-12-21 it ran 08:01–08:05 UTC), so the heartbeat check reads this week's run.
+- It is off the hour, because GitHub's documentation names the start of every hour as the load peak that delays scheduled runs and can drop them.
+- A scheduled run starts late, never early: the reconcile reminder, due at 12:00 UTC, started 6h18, 5h49 and 22h33 late from 2026-10 to 2026-12.
+
+**The issue: one at a time, titled "🩺 Weekly doctor: checks failing in production" and assigned to the repository owner.**
+- A run opens it when the doctor did not exit 0: a ✗ row, a doctor that crashed before its table, or an earlier step that failed, such as the install or the authentication. A broken identity must not go quiet.
+- While it is open, each failing run rewrites its body with the failing rows, whole, and adds a comment naming the run.
+- The first run in which the doctor exits 0 closes it, with a comment.
+- Warnings never open it and never keep it open. A ✓ row carrying ⚠ is the doctor saying "look", not "broken". Every run's summary lists the rows marked ⚠ and carries the whole report, so read the summary, not only the issue. Some advisories carry no ⚠ and show only in the whole report: an orphan left unmarked, a cataloged produto with no Gold rows, a catalog that drifted from the defaults, a missing Bronze table or mart.
+- A run cancelled by hand changes nothing. A failing scheduled run is also red, and GitHub notifies the user who last changed its cron line.
+
+The verdict is the doctor's exit code, never a reading of its table. The table is parsed only to quote the failing rows (`scripts/doctor_weekly_report.py`).
+
+**What it still does not catch.**
+- **Anything that starts and ends between two Mondays.** It would not have seen the 2026-12-19/20 billing outage (§ [Billing disabled](#billing-disabled)), which ran from Saturday evening to Sunday night.
+- **The prod Job's environment.** The runner has no `.env`, so the configuration checks prove `config.py`'s defaults, not what `deploy/ingestion/deploy.sh` put on the Job.
+- **A quiet repository.** GitHub disables the scheduled workflows of a public repository after 60 days without activity, and this one would stop with them.
+
+**Each check on the runner.** Measured on 2026-12-22: the eight configuration checks pass with no `.env` and only `GCP_PROJECT_ID` and `BQ_LOCATION` set. The rest is read from the code and has not been seen from a runner, because the identity does not exist yet. Every check that queries BigQuery also needs `roles/bigquery.jobUser`, granted once on the project.
+
+| Check (key) | Needs on the runner | Expected |
+|---|---|---|
+| `.env parsed` (`env`) | `GCP_PROJECT_ID`, which the workflow sets | ✓, on `config.py`'s defaults |
+| `pinned-end-years`, `inflation-codes`, `currency-codes`, `foreign-inflation-codes`, `pam-variable-codes`, `ibge-variable-codes`, `silvicultura-variable-codes` | nothing: they read the settings | ✓, on the defaults |
+| `ADC credentials` (`adc`) | the credentials the auth step writes | ✓ |
+| `Billing enabled` (`billing`) | `roles/cloudscheduler.viewer` | ✓; `skipped:` without the role; ✗ only on `BILLING_DISABLED` |
+| `BigQuery reachable` (`bq`) | `roles/bigquery.jobUser` | ✓; ✗ without it |
+| `GCS bucket` (`gcs`) | `roles/storage.objectViewer` on the bucket | ✓; ✗ without it |
+| `ibge`, `silvicultura`, `pam`, `ppm` | `servicodados.ibge.gov.br` | ✓ expected; the same host answers `geo-mesh-check.yml` on runners |
+| `bcb` | `api.bcb.gov.br` | ✓ expected; not yet seen from a runner |
+| `Foreign inflation reachable` (`foreign-inflation`) | `api.bls.gov`, keyless, and `data-api.ecb.europa.eu` | ✓, usually with ⚠: the keyless BLS endpoint ignores the requested years. ✗ if the runner's IP has used up BLS's keyless quota of 25 requests a day, which every caller on that IP shares; not yet seen |
+| `comex` | `balanca.mdic.gov.br` | ✓ expected; not yet seen from a runner |
+| `COMTRADE reachable` (`comtrade`) | `comtradeapi.un.org` | ✓ with ⚠: `COMTRADE_API_KEY` unset |
+| `Bronze tables` (`bronze`) | `roles/bigquery.metadataViewer` on the 7 `bronze_*` datasets | ✓, naming any missing table; ✗ without the grant, including on a new Bronze dataset |
+| `Serving marts` (`serving`) | `roles/bigquery.dataViewer` on `serving` and `gold` | ✓, naming any missing mart, with ⚠ on an empty one; ✗ without the grant |
+| `quality-drift` | `dataViewer` on `serving` | ✓, with ⚠ on a drift |
+| `BigQuery spend (30 days)` (`bq-spend`) | `bigquery.jobs.listAll`, deliberately not granted | `skipped:` (§ [BigQuery spend](#bigquery-spend--embrapa-doctor--bq-spend)) |
+| `catalog-parity` | `dataViewer` on `research_inputs` | ✓ always. It compares the catalog with `config.py`'s defaults, so a `DRIFT` here is not the prod Job's |
+| `curation-backup`, `history-backup` | `objectViewer` on the bucket | ✓; ✗ when the newest sealed snapshot lacks `research_inputs` or the history tables |
+| `Gold backup freshness` (`backup`) | `objectViewer` on the bucket | ✓; ⚠ past 14 days; ✗ with no snapshot, or without the grant |
+| `curation-integrity` | `dataViewer` on `research_inputs`, and the `webapi` extra the workflow installs | ✓; ✗ on a dangling agrupamento or an off-scale level |
+| `shared-code` | `dataViewer` on `gold` | ✓; ✗ on a code in both tables of a banco |
+| `orphans`, `catalog-arrival` | `dataViewer` on `research_inputs` and `gold` | ✓ always. The detail says when there is something to do, without ⚠ |
+| `source-freshness` | `dataViewer` on `gold` (the `gold_source_metadata` view) | ✓, with ⚠ on a lagging source |
+| `heartbeat` | `dataViewer` on `research_inputs` | ✓, with ⚠ on a missed run |
+
+**Reading the first run.**
+- Five checks turn red, not `skipped:`, when a grant is missing: `bq`, `gcs`, `bronze`, `serving` and `backup`.
+- `Catalog↔env product codes` reads any error as an empty catalog. If it says `vazio→.env` for every banco, the identity cannot read `research_inputs`.
+- Every other check that reads BigQuery or the bucket says `skipped:` without its grant (§ [Um ✓ verde do `doctor` que diz `skipped:`](#um--verde-do-doctor-que-diz-skipped--leia-com-atenção)).
 
 ## BigQuery spend — `embrapa doctor` § `bq-spend`
 
@@ -806,9 +854,34 @@ The earlier figures in § Pruning superseded Bronze rows (2.63 TiB / 1.72 TiB, m
 - the PAM uniqueness test 0.71;
 - `serving_comtrade_annual` 0.66.
 
+**Baseline, 2026-12-22 (30 days, counted once): 0.647 TiB, 65% of the free 1 TiB/month.**
+
+| Principal | Billed | Share |
+|---|---|---|
+| Prod build (`sa-dbt-build-ci`) | 433.6 GiB | 65% |
+| Local development and audits (user accounts) | 168.6 GiB | 25% |
+| `sa-secret-reader-prod` (the identity `dbt/profiles.yml.example` impersonates) | 35.3 GiB | 5% |
+| The panel (`sa-web-dashboard-prod`) | 22.9 GiB | 3% |
+| Ingestion (`sa-data-pipeline-prod`) | 1.9 GiB | 0.3% |
+
+**The five incremental Silvers became tables (v1.108.80).** On the prod builds of
+2026-12-21/22 each incremental build read the whole Bronze — the year filter was a join,
+which BigQuery cannot prune on — and then merged the partitions in a second job: 8.30 GiB
+per build for the five, against 7.64 GiB for the full rebuild of the same day. The `>=`
+boundary of v1.33.22, listed here as the biggest lever until then, was never the cost: that
+day it re-ran 2 of PEVS' 40 years and 2 of PAM's 52, and each scan was still the whole
+table. `silver_ibge_pam`, `silver_ibge_pevs` and `silver_ibge_ppm` billed 116.0 GiB over the
+30 days, about 18% of the project.
+
 **Levers not pulled yet**, in the order the numbers suggest:
-- the Silver `>=` boundary that makes the "incremental" models re-read every year (header of `silver_ibge_pevs.sql`);
-- `silver_comtrade_flows`;
+- **Reading only the newest Bronze.** Each Silver build reads its whole Bronze (per build:
+  PAM 2.51 GiB, COMTRADE 2.72, PEVS 1.31, PPM 0.83). What would cut it: an incremental
+  model that reads only the newest ingestion partitions — a CONSTANT `ingestion_timestamp`
+  filter, which the DAY partitioning prunes — and merges them by natural key, keeping the
+  newer row. It must reproduce the full dedup exactly (ties, the unit normalization in the
+  key), keep the constant out of the compiled SQL the build fingerprint hashes (or every
+  push builds), and it brings back the seed trap v1.108.80 retired. Worth that risk only
+  near the free tier: the trigger is `doctor`'s `bq-spend` warning at 80%.
 - local development, which is the second-largest consumer. Two cheap habits:
   - **Build only the touched models in dev, deferring the rest to prod:** `dbt parse --target prod --target-path <dir>` writes the prod manifest without querying anything; then `dbt build --target dev --select <models> --defer --favor-state --state <dir>` reads unselected upstream from prod instead of rebuilding it. The full dev build in `docs/testing.md` is for dbt upgrades, where every model must be compared.
   - **Run `--dry_run` before any large ad-hoc query.**

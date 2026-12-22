@@ -8,9 +8,9 @@
 # never re-queried. This monthly trigger runs the SAME Job but overrides its
 # args to `reconcile` (`embrapa ingest reconcile`), which ignores each source's
 # delta/ETag short-circuit and re-fetches the WHOLE configured history — so
-# old-year revisions land in Bronze. Silver's incremental model is year-agnostic
-# (it re-scans whatever Bronze years got a newer ingestion_timestamp), so the
-# scheduled dbt build then carries the correction all the way to Gold.
+# old-year revisions land in Bronze. Silver is rebuilt from the whole Bronze on
+# every build, so the scheduled dbt build then carries the correction all the
+# way to Gold.
 #
 # WHY THE v2 API (not the v1 endpoint schedule.sh uses): overriding a Job's
 # container args at run time requires the Cloud Run Admin **v2** `:run` method
@@ -125,6 +125,6 @@ NOTE: jobs:run returns a long-running Operation — the scheduler only sees the 
 existing ingestion failure alert (make ingest-job-alert), not the scheduler.
 
 NOTE: this only refreshes BRONZE. Silver/Gold update on the next scheduled dbt
-build (.github/workflows/dbt-build-prod.yml) — the incremental Silver is
-year-agnostic, so a plain build carries the old-year revisions through to Gold.
+build (.github/workflows/dbt-build-prod.yml) — Silver is rebuilt from the whole
+Bronze, so a plain build carries the old-year revisions through to Gold.
 EOF

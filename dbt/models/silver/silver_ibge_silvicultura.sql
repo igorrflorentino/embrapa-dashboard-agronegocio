@@ -5,118 +5,33 @@
     Deliberately a mirror rather than a parameterized shared model: the two feed one
     Gold table (`gold_pevs_production`, discriminated by `tabela`) but they read
     different Bronze tables with different product-code columns, and keeping each
-    model's incremental contract local is what let PAM and PPM ship without touching
-    the live PEVS path. Every note below applies to this model exactly as written for
-    that one — including the measured non-incrementality of the `>=` boundary.
+    model local is what let PAM and PPM ship without touching the live PEVS path.
+    silver_ibge_pevs's header applies here as written — including why both are tables
+    rebuilt whole on every build, not incremental, since v1.108.80 (here the incremental
+    run billed 0.296 GiB, 0.267 read + 0.029 merge, against 0.261 for the full rebuild).
 
     See PLANS/silvicultura_source.md.
 -#}
 
 {{
     config(
-        materialized='incremental',
-        incremental_strategy='insert_overwrite',
+        materialized='table',
         partition_by={
             'field': 'reference_year',
             'data_type': 'int64',
             'range': {'start': 1970, 'end': 2050, 'interval': 1}
         },
-        cluster_by=['state_acronym', 'product_code', 'variable_code'],
-        on_schema_change='append_new_columns'
+        cluster_by=['state_acronym', 'product_code', 'variable_code']
     )
 }}
 
 {#-
-    Incremental strategy:
-      1. Find which years got new Bronze rows since the last Silver build.
-      2. Pull every Bronze row for those years (not just the new ones — the
-         dedupe `qualify` needs the full natural-key partition to pick the
-         latest ingestion_timestamp).
-      3. insert_overwrite replaces only the affected reference_year partitions.
-
-    MEASURED SCOPE (2026-08-28) — this does NOT behave incrementally today, and the
-    `>=` note below explains why. `affected_years` currently returns ALL 39 years
-    (1986-2024) on every build, so step 2 re-reads the whole of Bronze and step 3
-    overwrites every partition. Billed bytes for this model are flat at 3.22 GB/build
-    (3.88 GB after 2026-08-19), identical every day — the signature of a full rebuild,
-    not an incremental one.
-
-    Why: the boundary is `ingestion_timestamp >= max(Silver)`, and the batch sitting AT
-    that boundary keeps qualifying until a NEWER Bronze ingestion arrives. Two things make
-    that batch huge and long-lived here: the monthly `reconcile` re-ingests the entire
-    history by design, and PEVS itself only writes to Bronze ~2 days a month. So a
-    full-history batch stays on the boundary for weeks, and every build in between redoes
-    it.
-
-    NOT fixed, deliberately. The `>=` is what stops a same-second append from being
-    skipped forever (see the note in the CTE), so tightening it needs a different
-    correctness argument, not just a different operator — a per-year comparison of Bronze
-    vs Silver (max ingestion_timestamp AND row count, so the same-second case is still
-    caught) would do it. It is not worth the risk today: the whole project sits at ~15% of
-    BigQuery's free 1 TiB/month, so this costs nothing. Revisit if that changes — these
-    two models are ~36% of the build's bytes and would drop to near zero.
-
-    AND THE BRONZE THEY SCAN IS MOSTLY DEAD WEIGHT. Measured 2026-08-28 with each model's
-    own natural key: **82.8%** of bronze_ibge.sidra_t289_raw is superseded (21.1M rows vs
-    4.4M live) and **69.9%** of bronze_pam.sidra_t5457_raw (39.1M vs 16.9M). This table was
-    created 2026-08-29 and carries no dead weight YET; it accumulates the same way. Bronze is
-    append-only by design and the monthly `reconcile` re-ingests the whole history, so
-    copies accumulate; Silver's dedupe `qualify` then discards ~5 of every 6 rows it read.
-    Pruning superseded rows would cut this model's scan ~5× WITHOUT touching the `>=`
-    contract above — a bigger and safer lever than tightening the boundary. It is a
-    human-gated, backup-first operation (Bronze is the queryable landing; the GCS raw zone
-    keeps the provenance copy), and it buys ~US$0.16/month today, which is why it has not
-    been done.
-    On `--full-refresh` (or first build), the {% if is_incremental() %} block
-    is skipped and we scan all of Bronze.
-
-    SEED CHANGES DON'T PROPAGATE INCREMENTALLY: this model ref()s the
-    historical_currency_factors, unit_family_conversions and product_unit_factors
-    seeds, but the incremental gate keys off NEW Bronze ingestion_timestamps — a
-    seed edit bumps none, so it never reaches already-built reference_year
-    partitions. After editing any of those seeds, rebuild with
-    `dbt build --select silver_ibge_silvicultura+ --full-refresh`.
+    Bronze is append-only; this model keeps the latest ingestion per natural key (the
+    `qualify` below). The dead-weight note in silver_ibge_pevs's header applies to
+    bronze_ibge.sidra_t291_raw the same way: every full re-ingest appends another copy of
+    the history, which this model reads and its `qualify` discards.
 -#}
 
-{% if is_incremental() %}
-with affected_years as (
-
-    -- `>=` (not `>`) on purpose: a Bronze row appended with an
-    -- ingestion_timestamp EQUAL to the current Silver max (a same-second /
-    -- clock-identical double load) is `> max` = false and would be skipped
-    -- forever. Re-scanning the boundary year is safe — insert_overwrite is
-    -- idempotent, so reprocessing a year replaces its whole partition (no
-    -- double-counting) — and bounded: only the year(s) tied at the max
-    -- timestamp re-run, not the full history.
-    select distinct ano
-    from {{ source('bronze_ibge', 'sidra_silvicultura_raw') }}
-    where ingestion_timestamp >= (select coalesce(max(ingestion_timestamp), timestamp '1970-01-01') from {{ this }})
-
-),
-
-deduplicated as (
-
-    select b.*
-    from {{ source('bronze_ibge', 'sidra_silvicultura_raw') }} b
-    inner join affected_years ay on b.ano = ay.ano
-    where b.variavel_codigo in (
-              '{{ var("silvicultura_variable_quantity") }}',
-              '{{ var("silvicultura_variable_value") }}'
-          )
-      and b.nivel_territorial = 'Município'
-    -- NORMALIZE the unit in the dedup key with lower(trim(...)) — the SAME normalization the
-    -- unit_family_conversions / historical_currency_factors joins already apply. Without it, a
-    -- cosmetic source RE-LABEL (case/whitespace) of an already-ingested cell would land the
-    -- revised row in a DIFFERENT partition from the stale one, so BOTH survive latest-wins and
-    -- Gold's max() pivot collapses them by magnitude, not recency. Never observed in the ingested
-    -- history and guarded downstream by assert_silvicultura_conserved_silver_to_gold, so this is defensive.
-    qualify row_number() over (
-        partition by b.ano, b.municipio_codigo, b.tipo_de_produto_da_silvicultura_codigo, b.variavel_codigo, lower(trim(b.unidade_de_medida))
-        order by b.ingestion_timestamp desc
-    ) = 1
-
-),
-{% else %}
 with deduplicated as (
 
     -- Bronze is append-only; keep only the latest ingestion per natural key.
@@ -127,13 +42,18 @@ with deduplicated as (
               '{{ var("silvicultura_variable_value") }}'
           )
       and nivel_territorial = 'Município'
+    -- NORMALIZE the unit in the dedup key with lower(trim(...)) — the SAME normalization the
+    -- unit_family_conversions / historical_currency_factors joins already apply. Without it, a
+    -- cosmetic source RE-LABEL (case/whitespace) of an already-ingested cell would land the
+    -- revised row in a DIFFERENT partition from the stale one, so BOTH survive latest-wins and
+    -- Gold's max() pivot collapses them by magnitude, not recency. Never observed in the ingested
+    -- history and guarded downstream by assert_silvicultura_conserved_silver_to_gold, so this is defensive.
     qualify row_number() over (
         partition by ano, municipio_codigo, tipo_de_produto_da_silvicultura_codigo, variavel_codigo, lower(trim(unidade_de_medida))
         order by ingestion_timestamp desc
     ) = 1
 
 ),
-{% endif %}
 
 parsed as (
 
