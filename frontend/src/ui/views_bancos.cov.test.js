@@ -139,8 +139,6 @@ describe('geoLevelFor — finest geographic granularity', () => {
     expect(window.geoLevelFor('un_comtrade')).toBe(null); // country-only
   });
   it('falls back to municipio when geoLevel is undefined but geo is provided', () => {
-    // unknown id → bancoById returns ibge_pevs (geoLevel municipio).
-    expect(window.geoLevelFor('ibge_pevs')).toBe('municipio');
     // craft a banco with geo capability but no explicit geoLevel.
     const stub = { provides: ['geo'] };
     window.BANCOS.push({ id: '__tmp_geo', ...stub });

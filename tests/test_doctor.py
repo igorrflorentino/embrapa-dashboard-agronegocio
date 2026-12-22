@@ -2444,8 +2444,8 @@ def test_quality_drift_check_warns_with_the_build_that_moved(settings: Settings)
 
 
 def test_quality_drift_keeps_reporting_after_a_quiet_build(settings: Settings) -> None:
-    """The reason for the window: doctor runs ad hoc. A move two builds ago must still be
-    visible after a later build changed nothing."""
+    """The reason for the window: doctor runs ad hoc and weekly, never after each build. A
+    move two builds ago must still be visible after a later build changed nothing."""
     now = datetime.now(UTC)
     before = {("ibge_pam", "OK"): (843_735, 0.335, 0.916)}
     after = {("ibge_pam", "OK"): (1_029_948, 0.409, 0.930)}

@@ -1215,7 +1215,7 @@ def _uf_codes() -> tuple[str, ...]:
 @api.get("/cross/series")
 def cross_series():
     """One comparable annual series for (banco, metric), in its display unit.
-    ``states`` optionally narrows to origin UF(s) for the UF-capable bancos."""
+    ``states`` optionally narrows to UF(s) for the UF-capable bancos (``_uf_codes``)."""
     banco = request.args.get("banco", "")
     metric = request.args.get("metric", "")
     y0 = request.args.get("y0", type=int)

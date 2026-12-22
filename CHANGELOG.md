@@ -15,7 +15,11 @@ três itens de "Fora deste PR (relatados)" da v1.108.77 e dois dos cinco de "For
 v1.108.79. Nenhuma tela muda: nenhum elemento tem essas classes, e a linha removida nunca rodava.
 Os três textos são o comentário da ordem das checagens em `MainScreen.jsx`, a docstring de
 `routes._uf_codes` e a tabela de maturidade dos bancos em `docs/frontend_data_contract.md`,
-relida na produção. Muda `frontend/` e `src/embrapa_dashboard/`, então leva tag.
+relida na produção. A revisão achou, ao lado, mais textos assim, e eles se corrigem aqui também:
+a seção do runbook que mandava apagar a linha de um banco para voltar a um padrão de maturidade
+que nenhum registro tem, os comentários que repetiam essa premissa, duas docstrings que
+limitavam o filtro de UF à exportação do COMEX e dois comentários do `doctor.py` que diziam
+que ele só roda à mão. Muda `frontend/` e `src/embrapa_dashboard/`, então leva tag.
 
 ### Removido
 - **Dez classes CSS sem uso** (`frontend/public/assets/dashboard.css`): `.cs-hero`,
@@ -64,9 +68,42 @@ relida na produção. Muda `frontend/` e `src/embrapa_dashboard/`, então leva t
     `false`, e a prévia é só das duas análises sem dado, o Balanço da cadeia e a Defasagem
     safra → embarque;
   - e, na § 9.2, deixa de chamar a maturidade de configuração.
+- **A seção do runbook sobre a maturidade de um banco** (`docs/operations_runbook.md`,
+  § "Changing a banco's maturity / note / coverage without a redeploy") dava à maturidade, à
+  nota e à data um padrão no `registries.py` e no `bancos.js`, que nenhum dos dois tem. Daí
+  saíam três instruções erradas:
+  - para "voltar ao padrão do registro", apagar a linha do banco. Sem a linha, a maturidade
+    fica nula e o banco fica no estágio de carregamento ("…") para sempre, como a própria
+    seção avisava mais abaixo. O exemplo agora devolve ao padrão só a cobertura, com um
+    `UPDATE`;
+  - o exemplo que muda só a cobertura dizia deixar a maturidade "no padrão do registro";
+  - e levar toda mudança duradoura de volta aos registros, quando só a cobertura tem cópia lá.
+
+  O passo 6 de `docs/comtrade_world_backfill.md` repetia a terceira e mandava apagar a linha
+  depois de promover o UN Comtrade.
+- **Quatro textos para quem mantém o código repetiam a mesma premissa:** o comentário de
+  `dataStore.overlayBancoMetadata`, o de `serializers.py` sobre a maturidade, a docstring de
+  `gateway.fetch_banco_metadata` e a do teste
+  `test_source_meta_override_flips_maturity_and_coverage`, com os comentários dele.
+- **A docstring de `seam_cross.cross_series`** dizia que a UF filtra só a exportação do COMEX.
+  Filtra toda série do COMEX, a de importação também, como agora diz a de `routes._uf_codes`,
+  e a de `routes.cross_series` deixa de chamar toda UF de "origem".
+- **Dois comentários do `doctor.py` diziam que ele só roda à mão** (o do teto de bytes e o da
+  janela de deriva da qualidade), e a docstring de um teste repetia o segundo. Desde a
+  v1.108.81 ele roda também toda segunda-feira, e a janela continua necessária pelo mesmo
+  motivo: nenhuma execução vem logo depois de cada build. A v1.108.81 os deixou para uma
+  versão com tag, como esta.
+- **Dois comentários de teste:** o cabeçalho de `MainScreen.cov.test.jsx` e o comentário de um
+  teste ainda citavam a prévia das perspectivas `selfData` que o PR #221 removeu; e o
+  comentário do teste de `geoLevelFor` em `views_bancos.cov.test.js` dizia usar um id
+  desconhecido, numa asserção que repetia a do teste anterior. A asserção sai com ele.
 
 ### Testes
-- **Nenhum teste novo nem alterado:** nada do que o painel faz muda. As provas:
+- **Nenhum teste novo, e nada do que o painel faz muda.** Quatro arquivos de teste mudam pelos
+  achados ao lado: comentários em `MainScreen.cov.test.jsx` e `test_doctor.py`, a asserção
+  repetida que sai de `views_bancos.cov.test.js` e, em `test_webapi_seam.py`, os comentários
+  e uma asserção nova, de que a data de maturidade nula chega como `None`.
+- **As provas da limpeza:**
   - **a linha removida nunca rodou.** No relatório de cobertura (v8) dos 12 arquivos do vitest
     que carregam o `views.js`, rodados com o `views.js` do `main`, o lado verdadeiro do `if (!b)`
     tem 0 execuções em 45 avaliações. A cobertura por linha não mostra isso, porque o teste do
@@ -91,6 +128,12 @@ relida na produção. Muda `frontend/` e `src/embrapa_dashboard/`, então leva t
   - nenhuma linha alterada conta para a cobertura: no servidor, a mudança é só a docstring, e o
     diff-cover não acha no diff linha com cobertura, e passa; no painel, são comentários e a linha
     removida.
+- **De novo, com o `main` 630d187b (v1.108.81) mesclado e os achados ao lado:**
+  - vitest: 129 arquivos e 3.476 testes passam, com os mesmos nomes de teste do `main`;
+  - pytest: 3.130 testes passam e 25 são pulados, com 250 avisos, os mesmos do `main` na coleta,
+    teste por teste;
+  - ESLint e ruff (`check` e `format --check`, na árvore inteira) sem aviso;
+  - as mudanças em `src/` são docstrings e comentários, e o diff-cover não acha linha medível.
 
 ### Validação
 - **As classes, no pacote construído** (`npx vite build`, com o `main` e com este ramo):
@@ -129,24 +172,14 @@ relida na produção. Muda `frontend/` e `src/embrapa_dashboard/`, então leva t
   `pyproject.toml` e `uv.lock`, e o do painel também `frontend/**`), e não precisa de build do
   dbt: nada em `dbt/` nem o `config.py` muda.
 
-### Fora deste PR (relatados)
-- **`MainScreen.cov.test.jsx` ainda cita o ramo de prévia `selfData`** que o PR #221 removeu do
-  `MainScreen.jsx`, no cabeçalho (linha 7) e no comentário de um teste (linha 178). A marca
-  `selfData` das perspectivas continua existindo.
-- **A docstring de `seam_cross.cross_series`** fala só da exportação do COMEX; toda série do
-  COMEX, importação incluída, recebe a UF.
-- **O primeiro parágrafo de `docs/operations_runbook.md`, § "Changing a banco's maturity / note /
-  coverage without a redeploy",** diz que os padrões de maturidade estão em `registries.py` e
-  `bancos.js`, contra o código e contra a própria nota do runbook de que a maturidade não tem
-  padrão no registro. O comentário de `dataStore.overlayBancoMetadata` também fala de um valor do
-  `bancos.js` que vale quando o servidor não manda nenhum, e para a maturidade ele não existe.
-- **Outras guardas contra um `bancoById` vazio, que no painel nunca rodam pelo mesmo motivo:**
-  `overlayBancoMetadata` e `meta` (`dataStore.js`), três leitores de `producers.js`,
-  `geoLevelFor` (`bancos.js`), `viewAppliesTo` (`views.js`), `prepareTableCSV` (`csvExport.js`),
-  o `activeBanco` de `AppShell.jsx`, o DataGate de `main.jsx` e, no próprio `crossViewApplies`, o
-  `|| {}` que dá nome à fonte faltante. Lidas no código, não medidas.
-- **O comentário do teste de `geoLevelFor` em `views_bancos.cov.test.js`** (linha 142) diz que
-  usa um id desconhecido, e o teste usa `ibge_pevs` e um banco temporário.
+### Mantido de propósito
+- **As outras guardas contra um `bancoById` vazio,** que no painel nunca rodam pelo mesmo
+  motivo: `overlayBancoMetadata` e `meta` (`dataStore.js`), três leitores de `producers.js`,
+  `geoLevelFor` (`bancos.js`), `viewAppliesTo` (`views.js`), `prepareTableCSV`, o
+  `activeBanco` de `AppShell.jsx`, o DataGate de `main.jsx` e, no próprio `crossViewApplies`,
+  o `|| {}` que dá nome à fonte faltante. Ficam: ao contrário da linha removida, que repetia a
+  resposta da seguinte, cada uma é o que separa um banco `null` de um acesso a uma
+  propriedade dele. Lidas no código, não medidas.
 
 ---
 

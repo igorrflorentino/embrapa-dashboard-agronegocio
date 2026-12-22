@@ -407,8 +407,9 @@ def serialize_source_meta(meta: dict | None) -> dict:
         "monthsInLatestYear": _int_or_none(meta.get("months_in_latest_year")),
         "latestYearComplete": bool(meta.get("latest_year_complete", True)),
         "latestCompleteYear": _int_or_none(meta.get("latest_complete_year")),
-        # Operator-editable lifecycle metadata (research_inputs.banco_metadata merged
-        # over the registry default by seam._apply_banco_metadata). Lets a Console
+        # Operator-editable lifecycle metadata (research_inputs.banco_metadata, read by
+        # seam._apply_banco_metadata: the maturity, note and date come from the table
+        # alone, and the coverage merges over the registry's). Lets a Console
         # flip — beta→estavel, a new note/date, updated coverage — reach the SPA's
         # MaturityTag/MaturityBanner/coverage WITHOUT a rebuild+redeploy.
         "maturity": meta.get("maturity"),

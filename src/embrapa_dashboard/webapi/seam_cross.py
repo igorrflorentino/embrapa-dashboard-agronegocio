@@ -111,9 +111,11 @@ def cross_series(
 ) -> dict | None:
     """Comparable annual series for (banco, metric), in its DISPLAY_UNIT magnitude.
 
-    ``uf_codes`` optionally narrows to origin UFs (the cross-source per-UF scoping).
-    It only affects the UF-capable bancos (IBGE PEVS production, MDIC COMEX export);
-    a COMTRADE metric ignores it (no UF column) — the view notes that honestly."""
+    ``uf_codes`` optionally narrows to UFs (the cross-source per-UF scoping). It narrows
+    the PEVS production, by the UF where it was produced, and every MDIC COMEX series,
+    import included, by ``SG_UF_NCM``, the UF of the product: where an export came from,
+    where an import went (``gateway.fetch_cross_series`` keeps it for every COMEX metric).
+    A COMTRADE metric ignores it (no UF column) — the view notes that honestly."""
     key = f"{banco_id}:{metric_id}"
     unit = CROSS_DISPLAY_UNIT.get(key)
     banco = banco_by_id(banco_id)

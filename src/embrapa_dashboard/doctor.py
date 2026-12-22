@@ -99,11 +99,12 @@ def _bq_job_config(settings: Settings) -> bigquery.QueryJobConfig:
     """Every BigQuery read this module makes, capped at ``BQ_MAX_BYTES_BILLED``.
 
     doctor is run ad hoc and repeatedly — during a debug session, before an ingest, in
-    a fresh clone — and several of its checks scan Gold end to end: the
-    ``gold_source_metadata`` view recomputes every counter over the five fact tables
-    (171,7 MB measured on prod 2026-09-17), and the cataloged-code checks union every
-    Gold code column (67,8 MB each). None of that was bounded, while the gateway and
-    the catalog resolver have been passing this same ceiling all along. The cap does
+    a fresh clone — and weekly against production since v1.108.81
+    (``.github/workflows/doctor-weekly.yml``). Several of its checks scan Gold end to
+    end: the ``gold_source_metadata`` view recomputes every counter over the five fact
+    tables (171,7 MB measured on prod 2026-09-17), and the cataloged-code checks union
+    every Gold code column (67,8 MB each). None of that was bounded, while the gateway
+    and the catalog resolver have been passing this same ceiling all along. The cap does
     not make the scan smaller; it makes an unbounded one impossible — which is the
     property a health command that grows with the acervo actually needs.
     """
@@ -1205,10 +1206,11 @@ def _classify_serving_marts(client, settings: Settings) -> tuple[list[str], list
 
 
 # ── Quality-tag drift ────────────────────────────────────────────────────────
-# The window is the point, not a detail: doctor runs ad hoc, never on a schedule, so a
-# check that only compared the LAST two builds would go quiet on the next identical build
-# — and an operator who ran doctor three days later would never see the change. Every
-# build pair inside the window is compared, so a shift stays reported until it ages out.
+# The window is the point, not a detail: doctor runs ad hoc and weekly, never after each
+# build, so a check that only compared the LAST two builds would go quiet on the next
+# identical build — and an operator who ran doctor three days later, or the weekly run
+# after a week of builds, would never see the change. Every build pair inside the window
+# is compared, so a shift stays reported until it ages out.
 QUALITY_DRIFT_LOOKBACK_DAYS = 14
 # A tag's share (of the banco's rows, or of its value) moving by this much between two
 # builds. 2 p.p. is well above what an ingestion moves: a new PAM year adds ~2% rows,
