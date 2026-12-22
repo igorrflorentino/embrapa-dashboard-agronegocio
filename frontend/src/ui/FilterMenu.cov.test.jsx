@@ -445,13 +445,48 @@ describe('FilterMenu — "soon" banco preview', () => {
     );
     expect(container.querySelector('#fm-title').textContent).toBe('Dimensões filtráveis');
     expect(container.querySelector('.fm-preview')).toBeTruthy();
-    expect(container.textContent).toContain('Em breve');
+    // The stub banco has no maturity yet, so the badge keeps the old text.
+    expect(container.querySelector('.fm-preview-badge').textContent).toBe('Em breve');
     // The schema dims surface read-only (label + column).
     expect(container.textContent).toContain('UF de origem');
     expect(container.textContent).toContain('uf_origem');
+    // Not a planned schema: no claim that the names are provisional.
+    expect(container.textContent).not.toContain('provisórios');
     // The preview footer has a single "Entendi" action, not the apply/cancel trio.
     expect(container.querySelector('.fm-preview .btn-primary').textContent).toContain('Entendi');
     expect(container.querySelector('.fm-foot .btn-ghost')).toBeNull();
+  });
+
+  it("speaks the researcher's words: availability, pt-BR types, provisional columns", () => {
+    // Until v1.108.71 the preview printed the raw type tokens ('multi', 'products'), a fixed
+    // "Em breve" badge for a banco the other screens call "Sem previsão" (bancoAvailability),
+    // and the sentences "ainda não foi liberado no backend" and "dimensões previstas · scoped
+    // a <table>".
+    const realSchema = SCHEMA.sefaz_nf;
+    const realBanco = BANCOS.sefaz_nf;
+    SCHEMA.sefaz_nf = { ...realSchema, planned: true };
+    BANCOS.sefaz_nf = { ...realBanco, maturity: 'planejado' };
+    window.DIM_TYPE_LABEL = { products: 'lista de produtos', multi: 'seleção múltipla' };
+    window.bancoAvailability = (b) => (b.maturity === 'ingestao' ? 'Em breve' : 'Sem previsão');
+    try {
+      const { container } = render(
+        <FilterMenu open banco="sefaz_nf" value={null} onClose={() => {}} onApply={() => {}} />
+      );
+      const text = container.querySelector('.fm-preview').textContent;
+      expect(container.querySelector('.fm-preview-badge').textContent).toBe('Sem previsão');
+      // Grouped by tier: the universal 'uf' (multi) before the shared 'prod' (products).
+      const types = [...container.querySelectorAll('.fm-preview-dim-type')].map((n) => n.textContent);
+      expect(types).toEqual(['seleção múltipla', 'lista de produtos']);
+      expect(text).toContain('Este banco ainda não tem dados no painel.');
+      expect(text).toContain('Os nomes da tabela e das colunas são provisórios: a tabela ainda não existe.');
+      expect(text).toContain('2 dimensões previstas na tabela gold_sefaz_nf_production');
+      expect(text).not.toMatch(/\b(scoped|backend)\b/i);
+    } finally {
+      SCHEMA.sefaz_nf = realSchema;
+      BANCOS.sefaz_nf = realBanco;
+      delete window.DIM_TYPE_LABEL;
+      delete window.bancoAvailability;
+    }
   });
 
   it('the "Entendi" button closes the preview', () => {

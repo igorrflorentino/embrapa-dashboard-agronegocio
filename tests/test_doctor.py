@@ -1945,9 +1945,12 @@ def test_shared_code_clean_when_no_banco_shares_a_code(monkeypatch, settings: Se
 def test_shared_code_fails_and_names_the_banco(monkeypatch, settings: Settings) -> None:
     """The condition is never benign, and the message says what still goes wrong. The Gold
     uniqueness tests and the visibility gate key on the trio, so neither would announce it
-    (the message said they did until v1.108.65); what is left keys a produto by
-    (banco, code): the per-banco product readers, the PPM mart's agrupamento join, the
-    per-code writers and the purge plan."""
+    (the message said they did until v1.108.65); neither would the PPM mart, whose
+    agrupamento join takes the table since v1.108.68, the per-banco product readers, which
+    group by code and table since v1.108.69, or the per-code writers and the purge plan,
+    which take the table since v1.108.70 (the message named the readers, the writers and
+    the purge plan until then). What is left keys a produto by (banco, code): the picker's
+    selection and the per-product series."""
     client = MagicMock()
     client.query.return_value.result.side_effect = [[_Cod("3405")], []]
     monkeypatch.setattr("embrapa_dashboard.gcp.clients.resolve_bq_client", lambda s: client)
@@ -1956,15 +1959,17 @@ def test_shared_code_fails_and_names_the_banco(monkeypatch, settings: Settings) 
 
     assert r.ok is False
     assert "ibge_pevs: 3405" in r.detail
-    for consequencia in (
-        "per-banco product readers",
+    assert "per-product series" in r.detail
+    # The consequences that stopped holding are no longer claimed.
+    for antiga in (
+        "visibility",
+        "uniqueness",
         "serving_ppm_annual",
+        "per-banco product readers",
         "per-code writers",
         "purge-orphan",
     ):
-        assert consequencia in r.detail
-    # The two consequences that stopped holding are no longer claimed.
-    assert "visibility" not in r.detail and "uniqueness" not in r.detail
+        assert antiga not in r.detail, antiga
 
 
 _RAIZ = Path(__file__).resolve().parents[1]

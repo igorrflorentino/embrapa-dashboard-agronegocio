@@ -10,8 +10,27 @@
 //   'specific'  → unique to this banco
 //
 // type: hints how the dimension is rendered / what control it uses.
-//   'products' | 'date-range' | 'period-value' | 'value-range'
-//   'geo-cascade' | 'flags' | 'multi' | 'multi-search' | 'multi-tree' | 'segment'
+//   'products' | 'date-range' | 'value-range' | 'geo-cascade' | 'flags'
+//   'multi' | 'multi-search' | 'multi-tree' | 'segment'
+// The preview of a banco with no data names each type in the researcher's words
+// (DIM_TYPE_LABEL, below), never by the token.
+//
+// column: the column(s) of the schema's `table` that the dim filters on, joined by ' · '
+//   when it spans several (the geography cascade narrows by UF and by município). A column
+//   of another dbt model is written `model.column`: the industrialization level is curated
+//   per produto in dim_code_industrialization_scd2, and Gold does not store it.
+//   tests/test_filter_schema_columns.py holds every name to the dbt YAML. Until v1.108.71
+//   most of them were the prototype's names (`ano`, `uf`, `municipio`, `uf_origem`…),
+//   columns of no model, which only the preview of a banco with no data prints.
+//
+// planned (schema level): the banco's Gold table does not exist yet. Its dims are what the
+//   menu previews for it, so their columns are provisional names (the preview says so) and
+//   none can be backed. The same test fails when a planned table becomes a dbt model, and
+//   the coverage lint below fails on a backed dim in a planned schema.
+//
+// unfilteredCapabilities (schema level): a capability the banco provides with no filter by
+//   it, listed so the coverage lint does not report it as drift. The comment beside each
+//   entry says why; the lint reports the entry as stale once a backed dim filters by it.
 //
 // ── CAPABILITY METADATA (the "make every filter dynamic" contract) ───────
 // Each dim self-declares what makes it APPLICABLE and whether it is actually
@@ -124,29 +143,39 @@ window.FILTER_SCHEMAS = {
     dims: [
       { id: 'produtos',  tier: 'shared',    type: 'products',
         requires: 'product', backed: true,
-        label: 'Produtos · PEVS',          column: 'codigo_pevs',
+        label: 'Produtos · PEVS',          column: 'product_code',
         hint: 'Produtos da extração vegetal (floresta nativa).' },
       { id: 'nivel',     tier: 'shared',    type: 'multi',
         requires: 'product', backed: true, serverParam: 'niveis',
-        label: 'Nível de industrialização', column: 'industrialization_level',
+        label: 'Nível de industrialização',
+        column: 'dim_code_industrialization_scd2.industrialization_level',
         hint: 'Do bruto ao manufaturado, pela classificação curada de cada código.' },
       { id: 'tabela', tier: 'specific', type: 'segment',
         requires: null, backed: true, serverParam: 'tabela',
         label: 'Origem da produção',       column: 'tabela',
         hint: 'Metade da pesquisa, pela tabela SIDRA: t289 extração de floresta nativa · '
               + 't291 silvicultura (plantada).' },
-      { id: 'periodo',   tier: 'universal', type: 'period-value',
+      { id: 'periodo',   tier: 'universal', type: 'date-range',
         requires: null, backed: true,
-        label: 'Período & faixa de valor', column: 'ano · val_real_ipca',
-        hint: 'Janela temporal e corte por valor monetário da linha.' },
+        label: 'Período',                  column: 'reference_year',
+        hint: 'Janela temporal (anual).' },
       { id: 'geografia', tier: 'shared',    type: 'geo-cascade',
         requires: 'geo', backed: true,
-        label: 'Geografia',                column: 'uf · municipio',
+        label: 'Geografia',                column: 'state_acronym · city_code',
         hint: 'Cascata nação ▸ região ▸ estado ▸ meso/microrregião · intermediária/imediata ▸ município.' },
       { id: 'qualidade', tier: 'specific',  type: 'flags',
         requires: 'quality', backed: true,
         label: 'Qualidade dos dados',      column: 'data_quality_flag',
         hint: 'Marca de qualidade de cada linha. Recorta só a perspectiva Qualidade dos dados. As séries das outras perspectivas não mudam, e nenhuma linha sai do acervo.' },
+      // ── Declared in the source but NOT filterable (backed:false → hidden) ──
+      // Until v1.108.71 the value cut rode inside the BACKED `periodo` dim (type
+      // 'period-value', label "Período & faixa de valor"), while no filter by value exists
+      // (FilterMenu.jsx says why). It is a dim of its own now, documented like the trade
+      // bancos' one.
+      { id: 'valor',     tier: 'universal', type: 'value-range',
+        requires: null, backed: false,
+        label: 'Faixa de valor (R$)',      column: 'val_yearfx_brl',
+        hint: 'Corte pelo valor da produção, em reais.' },
     ],
   },
 
@@ -155,20 +184,33 @@ window.FILTER_SCHEMAS = {
     dims: [
       { id: 'produtos',  tier: 'shared',    type: 'products',
         requires: 'product', backed: true,
-        label: 'Lavouras · PAM',           column: 'produto_pam',
+        label: 'Lavouras · PAM',           column: 'product_code',
         hint: 'Culturas temporárias e permanentes da Produção Agrícola Municipal.' },
-      { id: 'periodo',   tier: 'universal', type: 'period-value',
+      // The menu offers the level to every banco with products (nivelOptionsFor) and the
+      // seam applies it to each (seam._codes_for_levels); until v1.108.71 only PEVS
+      // declared the dim here.
+      { id: 'nivel',     tier: 'shared',    type: 'multi',
+        requires: 'product', backed: true, serverParam: 'niveis',
+        label: 'Nível de industrialização',
+        column: 'dim_code_industrialization_scd2.industrialization_level',
+        hint: 'Do bruto ao manufaturado, pela classificação curada de cada código.' },
+      { id: 'periodo',   tier: 'universal', type: 'date-range',
         requires: null, backed: true,
-        label: 'Período & faixa de valor', column: 'ano · valor_producao',
-        hint: 'Janela temporal (anual) e corte por valor da produção.' },
+        label: 'Período',                  column: 'reference_year',
+        hint: 'Janela temporal (anual).' },
       { id: 'geografia', tier: 'shared',    type: 'geo-cascade',
         requires: 'geo', backed: true,
-        label: 'Geografia',                column: 'uf · municipio',
+        label: 'Geografia',                column: 'state_acronym · city_code',
         hint: 'Cascata nação ▸ região ▸ estado ▸ meso/microrregião · intermediária/imediata ▸ município.' },
       { id: 'qualidade', tier: 'specific',  type: 'flags',
         requires: 'quality', backed: true,
         label: 'Qualidade dos dados',      column: 'data_quality_flag',
         hint: 'Marca de qualidade de cada linha. Recorta só a perspectiva Qualidade dos dados. As séries das outras perspectivas não mudam, e nenhuma linha sai do acervo.' },
+      // ── Declared in the source but NOT filterable (backed:false → hidden) ──
+      { id: 'valor',     tier: 'universal', type: 'value-range',
+        requires: null, backed: false,
+        label: 'Faixa de valor (R$)',      column: 'val_yearfx_brl',
+        hint: 'Corte pelo valor da produção, em reais.' },
     ],
   },
 
@@ -177,63 +219,91 @@ window.FILTER_SCHEMAS = {
     dims: [
       { id: 'produtos',  tier: 'shared',    type: 'products',
         requires: 'product', backed: true,
-        label: 'Rebanho/Produtos · PPM',   column: 'produto_ppm',
+        label: 'Rebanho/Produtos · PPM',   column: 'product_code',
         hint: 'Tipos de rebanho e produtos de origem animal da Pesquisa da Pecuária Municipal.' },
-      { id: 'periodo',   tier: 'universal', type: 'period-value',
+      { id: 'nivel',     tier: 'shared',    type: 'multi',
+        requires: 'product', backed: true, serverParam: 'niveis',
+        label: 'Nível de industrialização',
+        column: 'dim_code_industrialization_scd2.industrialization_level',
+        hint: 'Do bruto ao manufaturado, pela classificação curada de cada código.' },
+      { id: 'periodo',   tier: 'universal', type: 'date-range',
         requires: null, backed: true,
-        label: 'Período & faixa de valor', column: 'ano · valor_producao',
-        hint: 'Janela temporal (anual) e corte por valor da produção animal.' },
+        label: 'Período',                  column: 'reference_year',
+        hint: 'Janela temporal (anual).' },
       { id: 'geografia', tier: 'shared',    type: 'geo-cascade',
         requires: 'geo', backed: true,
-        label: 'Geografia',                column: 'uf · municipio',
+        label: 'Geografia',                column: 'state_acronym · city_code',
         hint: 'Cascata nação ▸ região ▸ estado ▸ meso/microrregião · intermediária/imediata ▸ município.' },
       { id: 'qualidade', tier: 'specific',  type: 'flags',
         requires: 'quality', backed: true,
         label: 'Qualidade dos dados',      column: 'data_quality_flag',
         hint: 'Marca de qualidade de cada linha. Recorta só a perspectiva Qualidade dos dados. As séries das outras perspectivas não mudam, e nenhuma linha sai do acervo.' },
+      // ── Declared in the source but NOT filterable (backed:false → hidden) ──
+      { id: 'valor',     tier: 'universal', type: 'value-range',
+        requires: null, backed: false,
+        label: 'Faixa de valor (R$)',      column: 'val_yearfx_brl',
+        hint: 'Corte pelo valor da produção animal, em reais.' },
     ],
   },
 
   mdic_comex: {
     table: 'gold_comex_flows',
+    // OPEN DECISION (v1.108.71): COMEX provides 'partner' (country_code is in Gold and in
+    // the grain of serving_comex_annual, and the Parceiros comerciais perspective reads it),
+    // but no reader takes a country filter for COMEX: the menu's country pickers are
+    // COMTRADE's alone (hasCountryFilters). Either a COMEX country filter is built and
+    // `pais` becomes backed, which turns this entry stale in the coverage lint, or the
+    // capability stays view-only here and this comment says so.
+    unfilteredCapabilities: ['partner'],
     dims: [
       { id: 'periodo',   tier: 'universal', type: 'date-range',
         requires: null, backed: true,
-        label: 'Período',                  column: 'ano_mes',
+        label: 'Período',                  column: 'reference_year',
         hint: 'Mensal, de 1997 ao presente.' },
       { id: 'ncm',       tier: 'shared',    type: 'multi-tree',
         requires: 'product', backed: true,
-        label: 'Produto · NCM / SH',       column: 'ncm',
+        label: 'Produto · NCM / SH',       column: 'ncm_code',
         hint: 'Hierarquia SH2 ▸ SH4 ▸ SH6 ▸ NCM 8 dígitos.' },
+      { id: 'nivel',     tier: 'shared',    type: 'multi',
+        requires: 'product', backed: true, serverParam: 'niveis',
+        label: 'Nível de industrialização',
+        column: 'dim_code_industrialization_scd2.industrialization_level',
+        hint: 'Do bruto ao manufaturado, pela classificação curada de cada código.' },
       { id: 'fluxo',     tier: 'specific',  type: 'segment',
         requires: 'flow', backed: true, serverParam: 'flow',
         label: 'Fluxo',                    column: 'flow',
         hint: 'Direção da operação (exportação ou importação).' },
       { id: 'uf_origem', tier: 'shared',    type: 'multi',
         requires: 'geo', backed: true,
-        label: 'UF de origem',             column: 'uf_origem',
+        label: 'UF de origem',             column: 'state_acronym',
         // Always the BRAZILIAN side of the operation (the establishment UF), for both
         // flows — not the foreign counterpart. On import there is no Brazilian
         // "exporter", so spell out the per-flow meaning to avoid a directional misread.
         hint: 'UF brasileira da operação — origem na exportação, destino na importação (sempre o lado nacional).' },
+      // The quality section is rendered for every banco that provides 'quality' and filters
+      // the Qualidade dos dados perspective alike; until v1.108.71 the trade schemas did
+      // not declare it.
+      { id: 'qualidade', tier: 'specific',  type: 'flags',
+        requires: 'quality', backed: true,
+        label: 'Qualidade dos dados',      column: 'data_quality_flag',
+        hint: 'Marca de qualidade de cada linha. Recorta só a perspectiva Qualidade dos dados. As séries das outras perspectivas não mudam, e nenhuma linha sai do acervo.' },
       // ── Declared in the source but NOT filterable yet (backed:false → hidden) ──
-      // País parceiro lives only in the dedicated flows/partners endpoints, not as
-      // a filter axis of the pre-aggregated snapshot; `via` (transport route) is
-      // summed away at the SERVING layer (serving_comex_annual) — Silver and Gold both
-      // keep transport_route_code. Surfaced here for documentation + a future backend
-      // pass, but hidden from the menu until a real filter path exists.
+      // País parceiro: see the open decision above. `via` (transport route) is summed away
+      // at the SERVING layer (serving_comex_annual); Silver and Gold both keep
+      // transport_route_code. Surfaced here for documentation + a future backend pass, but
+      // hidden from the menu until a real filter path exists.
       { id: 'pais',      tier: 'specific',  type: 'multi-search',
         requires: 'partner', backed: false,
-        label: 'País parceiro',            column: 'pais_destino · pais_origem',
+        label: 'País parceiro',            column: 'country_code',
         hint: 'Destino (exportação) ou origem (importação).' },
       { id: 'via',       tier: 'specific',  type: 'multi',
         requires: 'flow', backed: false,
-        label: 'Via de transporte',        column: 'via',
+        label: 'Via de transporte',        column: 'transport_route_code',
         options: ['Marítima', 'Aérea', 'Rodoviária', 'Ferroviária', 'Fluvial', 'Dutos'],
         hint: 'Modalidade logística da operação.' },
       { id: 'valor',     tier: 'universal', type: 'value-range',
         requires: null, backed: false,
-        label: 'Faixa de valor (FOB)',     column: 'val_fob_usd',
+        label: 'Faixa de valor (FOB)',     column: 'val_yearfx_usd',
         hint: 'Corte por valor FOB em dólares.' },
     ],
   },
@@ -243,12 +313,17 @@ window.FILTER_SCHEMAS = {
     dims: [
       { id: 'periodo',  tier: 'universal', type: 'date-range',
         requires: null, backed: true,
-        label: 'Período',                  column: 'ano',
+        label: 'Período',                  column: 'reference_year',
         hint: 'Anual, de 2000 ao presente.' },
       { id: 'hs6',      tier: 'shared',    type: 'multi-tree',
         requires: 'product', backed: true,
-        label: 'Produto · HS6',            column: 'hs6',
+        label: 'Produto · HS6',            column: 'cmd_code',
         hint: 'Sistema Harmonizado a 6 dígitos.' },
+      { id: 'nivel',    tier: 'shared',    type: 'multi',
+        requires: 'product', backed: true, serverParam: 'niveis',
+        label: 'Nível de industrialização',
+        column: 'dim_code_industrialization_scd2.industrialization_level',
+        hint: 'Do bruto ao manufaturado, pela classificação curada de cada código.' },
       { id: 'flow',     tier: 'specific',  type: 'segment',
         requires: 'flow', backed: true, serverParam: 'flow',
         label: 'Fluxo',                    column: 'flow',
@@ -268,32 +343,39 @@ window.FILTER_SCHEMAS = {
       //   requires: 'flow', backed: true, serverParam: 'market',
       //   label: 'Tipo de mercado',          column: 'market_nature',
       //   hint: 'Natureza econômica (consumo/processamento) classificada por regime×fluxo.' },
-      // reporter/partner are only resolved in the partner-level endpoints, not as
-      // snapshot filter axes.
+      // País declarante / parceiro: SERVER-SIDE filters (serverParam), an IN-list over the
+      // ISO columns that serving_comtrade_annual carries (serving/sql.py, _in_array).
       { id: 'reporter', tier: 'specific',  type: 'multi-search',
         requires: 'partner', backed: true, serverParam: 'reporters',
-        label: 'País declarante',          column: 'reporter',
+        label: 'País declarante',          column: 'reporter_iso_a3',
         hint: 'País cujo comércio é analisado (quem declarou à UNSD). Padrão: Brasil.' },
       { id: 'partner',  tier: 'specific',  type: 'multi-search',
         requires: 'partner', backed: true, serverParam: 'partners',
-        label: 'País parceiro',            column: 'partner',
+        label: 'País parceiro',            column: 'partner_iso_a3',
         hint: 'Contraparte do fluxo (destino/origem). Padrão: todos.' },
+      { id: 'qualidade', tier: 'specific', type: 'flags',
+        requires: 'quality', backed: true,
+        label: 'Qualidade dos dados',      column: 'data_quality_flag',
+        hint: 'Marca de qualidade de cada linha. Recorta só a perspectiva Qualidade dos dados. As séries das outras perspectivas não mudam, e nenhuma linha sai do acervo.' },
+      // ── Declared in the source but NOT filterable (backed:false → hidden) ──
       { id: 'valor',    tier: 'universal', type: 'value-range',
         requires: null, backed: false,
-        label: 'Faixa de valor (US$)',     column: 'val_usd',
+        label: 'Faixa de valor (US$)',     column: 'val_yearfx_usd',
         hint: 'Corte por valor declarado.' },
     ],
   },
 
   sefaz_nf: {
     table: 'gold_nfe_flows',
+    // SEFAZ NFe is not ingested yet (maturity 'planejado'): gold_nfe_flows is no dbt model,
+    // so the menu shows these dims as a read-only preview and none is backed. Their columns
+    // are the names the table was planned with, provisional until it exists.
+    planned: true,
     dims: [
       { id: 'periodo',     tier: 'universal', type: 'date-range',
         requires: null, backed: false,
         label: 'Período',                column: 'ano_mes',
         hint: 'Diária (defasagem 24h), de 2010 ao presente.' },
-      // SEFAZ NFe is not yet ingested (maturity 'planejado' → the menu shows the
-      // read-only preview anyway), so every dim is declared-but-not-backed.
       { id: 'ncm',         tier: 'shared',    type: 'multi-tree',
         requires: 'product', backed: false,
         label: 'Produto · NCM',          column: 'ncm',
@@ -329,6 +411,22 @@ window.TIER_LABEL = {
   universal: 'Universal',
   shared:    'Compartilhada',
   specific:  'Específica do banco',
+};
+
+// Each dim `type` in the researcher's words. The preview of a banco with no data
+// (FilterMenu's FilterPreview) printed the tokens themselves ('multi-tree',
+// 'geo-cascade'…) until v1.108.71, English on a pt-BR screen. filtersSchema.test.js
+// requires a label for every type the schemas use.
+window.DIM_TYPE_LABEL = {
+  products:       'lista de produtos',
+  'multi-tree':   'seleção em árvore',
+  'date-range':   'intervalo de datas',
+  'value-range':  'faixa de valor',
+  'geo-cascade':  'cascata geográfica',
+  flags:          'marcas de qualidade',
+  multi:          'seleção múltipla',
+  'multi-search': 'seleção múltipla com busca',
+  segment:        'escolha única',
 };
 
 // ── Capability gating (the single source of truth for dim availability) ──
@@ -441,23 +539,44 @@ window.marketOptionsFor = (bancoId) => window.MARKET_OPTIONS[bancoId] || null;
 window.hasCountryFilters = (bancoId) => bancoId === 'un_comtrade';
 
 // ── Dev-time COVERAGE LINT (mirrors window.auditBancoCoverage) ────────────
-// Catches the drift the dual capability sources invite, with two checks: a dim
-// whose `requires` is not a known capability token, and a serverParam dim
-// missing its FLOW_OPTIONS. Console-only, once per run — never touches data.
-// (A third check, a banco that `provides` a filterable capability with no backed
-// dim for it, was described here from the lint's first version but never written.)
+// Catches the drift the dual capability sources invite (bancos.js `provides` and the
+// `requires` of the dims here), with three checks:
+//   1. a dim whose `requires` is not a known capability token;
+//   2. a serverParam:'flow' dim with no FLOW_OPTIONS for its banco;
+//   3. a banco that `provides` a FILTERABLE capability with no backed dim for it.
+// Plus the consistency of a `planned` schema (no backed dim) and of each
+// `unfilteredCapabilities` entry (not stale). Console-only, once per run — never
+// touches data. Check 3 was described here from the lint's first version and written
+// only in v1.108.71.
+//
+// FILTERABLE is derived from the schemas, not listed by hand: a capability is filterable
+// when some banco has a BACKED dim requiring it, that is, when a working filter by it
+// exists somewhere. A capability that appears only on dims with backed:false has no
+// filter anywhere, so no banco can be missing one; a capability that no dim requires
+// (monthly, area, yield, herd, monetary) gates perspectives, not filters. Today the set is
+// product, geo, flow, partner and quality. A hand-kept list would go stale the day a
+// filter is added; this one moves with the dims.
+//
+// Check 3 walks BANCOS, not FILTER_SCHEMAS, and reads each schema directly instead of
+// through filterSchemaFor, whose PEVS fallback would hide a banco with no schema at all.
+// It skips a `planned` schema: with no Gold table, no dim can be backed, so every
+// capability would be reported and none of it would be drift.
 window.__filterSchemaAudited = false;
 window.auditFilterSchemaCoverage = () => {
   if (window.__filterSchemaAudited) return;
   // An absent registry is not an empty one. Read as `{}`, a missing CAPABILITIES
   // turned every `requires` into an unknown token and the lint listed every dim as
   // drift, in each test harness that loads this file without views.js. With nothing
-  // to audit against, the lint waits instead, unlatched, so a later call runs it.
+  // to audit against, the lint waits instead, unlatched, so a later call runs it. The
+  // same holds for BANCOS (bancos.js), which check 3 walks.
   const caps = window.CAPABILITIES;
-  if (!caps) return;
+  const bancos = window.BANCOS;
+  if (!caps || !bancos) return;
   window.__filterSchemaAudited = true;
+  const schemas = window.FILTER_SCHEMAS;
   const problems = [];
-  Object.entries(window.FILTER_SCHEMAS).forEach(([bancoId, schema]) => {
+  const filterable = new Set();
+  Object.entries(schemas).forEach(([bancoId, schema]) => {
     (schema.dims || []).forEach(d => {
       if (d.requires && !caps[d.requires]) {
         problems.push(`${bancoId}.${d.id}: requires '${d.requires}' is not a known capability (CAPABILITIES in views.js)`);
@@ -465,20 +584,46 @@ window.auditFilterSchemaCoverage = () => {
       if (d.serverParam === 'flow' && !window.flowOptionsFor(bancoId)) {
         problems.push(`${bancoId}.${d.id}: serverParam 'flow' but no FLOW_OPTIONS[${bancoId}]`);
       }
+      if (schema.planned && d.backed) {
+        problems.push(`${bancoId}.${d.id}: backed, but the schema is planned (no Gold table to filter)`);
+      }
+      if (d.backed && d.requires) filterable.add(d.requires);
+    });
+  });
+  bancos.forEach(b => {
+    const schema = schemas[b.id];
+    if (schema && schema.planned) return;
+    const dims = (schema && schema.dims) || [];
+    const provides = b.provides || [];
+    const unfiltered = (schema && schema.unfilteredCapabilities) || [];
+    const backedFor = (c) => dims.some(d => d.backed && d.requires === c);
+    provides.filter(c => filterable.has(c) && !unfiltered.includes(c) && !backedFor(c)).forEach(c => {
+      problems.push(`${b.id}: provides '${c}' but no backed dim requires it`
+        + (schema ? '' : ' (the banco has no FILTER_SCHEMAS entry)'));
+    });
+    unfiltered.forEach(c => {
+      if (!provides.includes(c)) {
+        problems.push(`${b.id}: unfilteredCapabilities lists '${c}', which the banco does not provide (stale)`);
+      } else if (!filterable.has(c)) {
+        problems.push(`${b.id}: unfilteredCapabilities lists '${c}', which no banco filters by (stale)`);
+      } else if (backedFor(c)) {
+        problems.push(`${b.id}: unfilteredCapabilities lists '${c}', which a backed dim now filters by (stale)`);
+      }
     });
   });
   if (problems.length) {
     console.warn(
       '[filter-schema] coverage drift detected:\n  ' + problems.join('\n  ') +
-      '\n→ align filtersSchema.js requires/backed/serverParam with CAPABILITIES (views.js) + bancos.js provides.'
+      '\n→ align filtersSchema.js requires/backed/serverParam/planned/unfilteredCapabilities'
+      + ' with CAPABILITIES (views.js) + bancos.js provides.'
     );
   }
 };
 
 // Run the coverage lint once the registries have loaded (window 'load', mirroring
-// contracts.js). views.js (CAPABILITIES) imports before this file in main.jsx, so
-// the token check is valid even on an immediate run. A harness that loads this file
-// without views.js gets no audit, not a false drift (see above). Console-only;
+// contracts.js). bancos.js (BANCOS) and views.js (CAPABILITIES) import before this file
+// in main.jsx, so the checks are valid even on an immediate run. A harness that loads
+// this file without either gets no audit, not a false drift (see above). Console-only;
 // never blocks.
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   if (document.readyState === 'complete') window.auditFilterSchemaCoverage();

@@ -133,6 +133,9 @@ def curation_worklist() -> dict:
                 "name": e.get("descricao_fonte") or e.get("descricao_produto") or code,
                 "commodity": e.get("agrupamento_id"),
                 "agrupamento_nome": e.get("agrupamento"),
+                # The table travels to the editor, which sends it back with the level: the
+                # write lands on the half the row shows, not on one the catalog picks.
+                "tabela": e.get("tabela"),
                 # The level of THIS produto, (banco, tabela, código): the entry carries its
                 # table (a single-table banco's default is filled by the catalog reader).
                 "level": levels.get((src, e.get("tabela"), code)),
@@ -149,10 +152,19 @@ def curation_worklist() -> dict:
     }
 
 
-def record_code_level(source: str, code: str, level: str, change_id: str | None = None) -> dict:
+def record_code_level(
+    source: str,
+    code: str,
+    level: str,
+    change_id: str | None = None,
+    *,
+    tabela: str | None = None,
+) -> dict:
     """Append one per-code classification edit. The author comes from the request's
     IAP header (dev fallback per config). ``change_id`` is the optional client
-    idempotency key (a retried save reusing it is a no-op). Wraps the verified
+    idempotency key (a retried save reusing it is a no-op). ``tabela`` is the table of the
+    row the researcher classified (the worklist sends it); omitted, the writer reads it from
+    the catalog and refuses a code with entries in two tables. Wraps the verified
     BFF writer."""
     from flask import has_request_context, request
 
@@ -160,7 +172,7 @@ def record_code_level(source: str, code: str, level: str, change_id: str | None 
 
     headers = dict(request.headers) if has_request_context() else {}
     return attribute_engineering.record_code_industrialization(
-        source, code, level, headers, change_id=change_id
+        source, code, level, headers, change_id=change_id, tabela=tabela
     )
 
 

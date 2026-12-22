@@ -101,15 +101,28 @@ mix; `exp_weight` (`'mil t'`) never mixes with them.
 > `code` MUST match the keys of `productTS`. They do — both come from the same Gold
 > product column.
 
+> **One entry per produto, `(code, tabela)` (v1.108.69).** The list is grouped by the code
+> AND the table at every level of `sql.products`, so a code in both tables of a banco is two
+> entries, each with its own unit and family. None is today (measured on prod 2026-12-21: PEVS
+> 7 codes in `289` and 3 in `291`, PPM 8 in `3939` and 6 in `74`, none in both), and
+> `embrapa doctor` (`shared-code`) fails the day one appears. Until v1.108.69 the list was
+> grouped by the code, with the table lifted by `any_value` behind a `with_tabela` flag: such
+> a code would have been ONE entry, under either half's table and with one half's unit.
+> What is still keyed by the code alone: `productTS` (a series per code, read from one table
+> under the `tb` chip), the picker's selection and the basket. A code in two tables would list two rows
+> that select together and share one series; the serializer then leaves the code out of the
+> product-family map (`serializers._product_families`), so each point of the series keeps the
+> family its own rows were ranked into.
+
 > **A code whose rows mix units names ONE of them, taken from one row (v1.108.8).** `unit`,
 > `unit_native` and `family` leave together, as one
-> `array_agg(struct(family, base_unit, unit_native) order by … limit 1)` per code
-> (`sql.products`), in a total order: a known family before an unknown one (a row in
-> "Sem unidade (N/A)" carries no quantity and says nothing of how the code is measured), then
-> the family with the most rows, the family name, the unit with the most rows inside that
-> family, then `base_unit` and `unit_native`. The rows are grouped by the three fields
-> first, so two candidates always differ in one of them and nothing can tie. `name`,
-> `tabela` and `measure_kind` stay `any_value`: they are constant per code (0 codes with
+> `array_agg(struct(family, base_unit, unit_native) order by … limit 1)` per produto (per
+> code until v1.108.69) (`sql.products`), in a total order: a known family before an unknown
+> one (a row in "Sem unidade (N/A)" carries no quantity and says nothing of how the code is
+> measured), then the family with the most rows, the family name, the unit with the most rows
+> inside that family, then `base_unit` and `unit_native`. The rows are grouped by the produto
+> and the three fields first, so two candidates always differ in one of them and nothing can
+> tie. `name` and `measure_kind` stay `any_value`: they are constant per code (0 codes with
 > more than one value in the five marts, measured on prod 2026-11-23).
 >
 > Until v1.108.8 each of the three was an independent `any_value`, which skips NULLs and
@@ -622,8 +635,12 @@ município passes the cascade iff it clears every active facet (intersection).
   that only resolves a city code to its name.
 - **`GET /api/products-by-uf`** (`states` required) and **`POST /api/products-by-municipio`**
   (body `{ cityCodes }`) → `{ products: [{ code, name, tabela, measure_kind, value, q_mass,
-  q_vol, q_count }], priceBase, available }` — what a place produces, one row per product, value
-  in currency mi and quantities at the §3.4 magnitudes. The by-UF reader serves PEVS, PAM and
+  q_vol, q_count }], priceBase, available }` — what a place produces, one row per produto,
+  `(code, tabela)`, value in currency mi and quantities at the §3.4 magnitudes. Both readers
+  group by the code and the table in every banco since v1.108.69, so COMEX's rows carry `ncm`
+  (they came with `tabela: null` until then: its reader was the one called without the
+  table), and a code in both tables of a banco would be two rows, never one summing both
+  halves. The by-UF reader serves PEVS, PAM and
   PPM from their serving marts and COMEX from its export side (PAM and PPM since v1.107.0).
   `measure_kind` is `'stock' | 'flow'` on PPM rows and `null` elsewhere: a herd arrives with
   `value: null` BY NATURE, a flow the convention does not reach with `value: null` too, and only

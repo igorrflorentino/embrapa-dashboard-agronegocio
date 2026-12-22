@@ -631,12 +631,12 @@ def _production_family_by_agrupamento() -> dict:
     """agrupamento_id -> set of physical-unit families across BOTH production bancos.
 
     Sourced from ``gold_pevs_production.family`` and ``gold_pam_production.family``.
-    The ``'*'`` key holds every family present, the basis of the no-filter selection
-    ("Todos os agrupamentos", on the pickers with no family gate), which sums across ALL
-    products. The option was "Cesta completa" until v1.10.9, and this docstring kept that
-    label until 2026-12-12: an agrupamento is not the researcher's basket. A mass↔weight
-    ratio is only meaningful when the production side is purely ``massa``; volume (m³) or
-    mixed selections are not — Gold itself warns "NEVER sum qty_base across families".
+    The ``'*'`` key holds every family of the visible produtos, the basis of the no-filter
+    selection ("Todos os agrupamentos", on the pickers with no family gate), which sums
+    across ALL products. The option was "Cesta completa" until v1.10.9, and this docstring
+    kept that label until 2026-12-12: an agrupamento is not the researcher's basket. A
+    mass↔weight ratio is only meaningful when the production side is purely ``massa``; volume
+    (m³) or mixed selections are not — Gold itself warns "NEVER sum qty_base across families".
 
     It used to read PEVS alone, and that is what let the export coefficient divide
     COMEX's whole numerator by a fraction of the denominator (see
@@ -648,6 +648,20 @@ def _production_family_by_agrupamento() -> dict:
     also take the family of the silvicultura's (291) rows under the same code, and an
     agrupamento with mass in one table and volume in the other would leave the mass views.
     PAM has one table, so the condition changes nothing there (v1.108.65).
+
+    Only the produtos the visibility gate leaves in count, as in every sum the panel shows:
+    both reads go through ``sqlbuild.visibility_clause``, the predicate the catalog itself is
+    read with (``seam_base._crosswalk_df``). On the bridge, a hidden produto no longer decides
+    its agrupamento's family; on the Gold table, the ``'*'`` basis holds the families of the
+    produtos the no-agrupamento selection actually sums. The bridge's clause goes inside a
+    subquery of the bridge alone, with the code qualified (``x.code``, since the gate's own
+    subselect has a ``code``), because its unqualified ``tabela`` must name the bridge row's
+    table, and beside the Gold table of the join it would be ambiguous. Until v1.108.69 both
+    reads were ungated: hiding the volume half of an agrupamento kept it out of the mass views
+    all the same. Nothing is hidden today (``dim_produto_visibility`` had no row on
+    2026-12-21), so no family changes. Cost, by dry run on 2026-12-21: +88.9 kB (the gate's
+    catalog log), 94.09 MB to 94.18 MB; the ``'*'`` clause adds nothing, since the code and
+    table columns of both Gold tables are already read by the join.
     """
     s = get_settings()
     xwalk = sqlbuild.table_ref(s, "bq_gold_dataset", "gold_produto_agrupamento")
@@ -656,13 +670,20 @@ def _production_family_by_agrupamento() -> dict:
         t = sqlbuild.table_ref(s, "bq_gold_dataset", tbl)
         parts.append(
             f"""
-            select x.agrupamento_id as cid, p.family as family
-            from `{xwalk}` x
+            select b.agrupamento_id as cid, p.family as family
+            from (
+                select x.agrupamento_id, x.code, x.tabela
+                from `{xwalk}` x
+                where x.source = '{src}' and {sqlbuild.visibility_clause(s, src, "x.code")}
+            ) b
             join `{t}` p
-              on x.source = '{src}' and p.product_code = x.code and p.tabela = x.tabela
+              on p.product_code = b.code and p.tabela = b.tabela
             group by cid, family
             union all
-            select '*' as cid, family from (select distinct family from `{t}`)
+            select '*' as cid, family from (
+                select distinct family from `{t}` g
+                where {sqlbuild.visibility_clause(s, src, "g.product_code")}
+            )
             """
         )
     idx: dict = {}

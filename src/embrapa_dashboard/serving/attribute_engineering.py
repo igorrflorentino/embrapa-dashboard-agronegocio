@@ -132,6 +132,7 @@ def record_code_industrialization(
     *,
     note: str | None = None,
     change_id: str | None = None,
+    tabela: str | None = None,
     settings: Settings | None = None,
     client: bigquery.Client | None = None,
     invalidate_cache: bool = True,
@@ -142,9 +143,13 @@ def record_code_industrialization(
     webapi route); the author email is read from the IAP-verified header (never the
     service account). Parameterized DML gives read-after-write consistency for the
     SCD2 view; ``change_id`` is an optional client-supplied idempotency key — a
-    retried/double-clicked save reusing it is a no-op. Keyed by (source, code) →
+    retried/double-clicked save reusing it is a no-op. Keyed by (source, code, tabela) →
     industrialization_level. Returns the row as written. Raises on empty inputs,
-    an over-length level/note, or a missing author with no dev fallback.
+    an over-length level/note, an ambiguous code, or a missing author with no dev fallback.
+
+    ``tabela`` is the table of the produto being classified, as the worklist row shows it.
+    Omitted, it is read from the catalog, and a code with entries in two tables of a
+    multi-table banco is refused (400): the level would otherwise land on either half.
     """
     cfg = settings or get_settings()
     source = (source or "").strip()
@@ -166,23 +171,24 @@ def record_code_industrialization(
     # Self-heal the log table on a fresh project (house auto-create pattern).
     ensure_code_industrialization_log_table(cfg, bq)
 
-    # A tabela SIDRA faz parte da CHAVE de um produto. Sem ela, a classificação cai na
-    # sentinela `sql.SEM_TABELA` — uma identidade à parte — e a dim SCD2, que particiona
-    # pela chave de 3 colunas, abriria uma linhagem paralela: as versões anteriores do
-    # MESMO produto ficariam órfãs das novas, sem erro nenhum. O catálogo é a fonte de
-    # verdade da identidade, então a tag vem dele.
+    # The SIDRA table is part of a produto's KEY. Without it the classification lands on
+    # the `sql.SEM_TABELA` sentinel, an identity of its own, and the SCD2 dim, partitioned
+    # by the 3-column key, would open a parallel lineage: the earlier versions of the SAME
+    # produto would be orphaned from the new ones, with no error at all. The request's
+    # table names the produto the researcher classified; without one, the catalog (the
+    # identity's source of truth) supplies it, or refuses a code it has in two tables.
     from embrapa_dashboard.serving.curation import tabela_do_produto
 
-    tabela = tabela_do_produto(source, code, settings=cfg, client=bq)
+    tabela = tabela_do_produto(source, code, tabela=tabela, settings=cfg, client=bq)
 
     if supplied and _change_id_seen(bq, table_fqn, change_id):
         logger.info(
             "Curation(code): duplicate change_id %s ignored (%s:%s)", change_id, source, code
         )
         stored = _code_row_for_change_id(bq, table_fqn, change_id)
-        # A change_id reused for a DIFFERENT produto — (source, code, TABELA) — is not um
-        # replay seguro → 409, not
-        # the wrong prior row. An attribute-only divergence (level/note) stays a benign no-op.
+        # A change_id reused for a DIFFERENT produto, (source, code, TABELA), is not a safe
+        # replay → 409, not the wrong prior row. An attribute-only divergence (level/note)
+        # stays a benign no-op.
         ensure_no_change_id_conflict(
             stored,
             {"source": source, "code": code, "tabela": tabela},

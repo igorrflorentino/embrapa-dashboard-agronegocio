@@ -110,18 +110,23 @@ def _bq_job_config(settings: Settings) -> bigquery.QueryJobConfig:
 
 
 def _gold_code_union(settings: Settings) -> str:
-    """``(src, code)`` over every Gold fact table, as a UNION ALL subquery.
+    """``(src, code, tabela)`` over every Gold fact table, as a UNION ALL subquery.
 
     Two checks need exactly this — "Catalog orphan lifecycle" and "Catalog → Gold
     arrival" — and each had built it from ``GOLD_CODE_SOURCES`` on its own. One copy, so
     a sixth banco cannot reach one check and miss the other. (Each still RUNS its own
     scan: they are separate registry entries with separate verdicts. Measured 67,8 MB
     apiece on prod, 2026-09-17.)
+
+    ``tabela`` is there because a produto is (banco, tabela, código): every Gold table
+    carries it (since v1.47.0), and both checks join the catalog on it since v1.108.70, as
+    ``gateway.fetch_orphan_produtos`` does. Without it, one half of a code shared by the two
+    tables of PEVS or PPM read as present (or as an orphan) on the other half's rows.
     """
     from embrapa_dashboard.serving import sql as sqlbuild
 
     return " union all ".join(
-        f"select '{src}' as src, {col} as code from "
+        f"select '{src}' as src, {col} as code, tabela from "
         f"`{sqlbuild.table_ref(settings, 'bq_gold_dataset', tbl)}`"
         for src, (tbl, col) in sqlbuild.GOLD_CODE_SOURCES.items()
     )
@@ -548,8 +553,9 @@ def _check_orphan_lifecycle(settings: Settings) -> CheckResult:
     """Soft-warn on catalog ORPHANS awaiting the auto-marker (the spec's doctor check).
 
     An orphan is a removal that LEFT DATA BEHIND: the entry's current state is a tombstone
-    (active=false) AND its exact code still exists in that banco's Gold. Only those are
-    marked by ``mark-orphans``, so only those may be counted here.
+    (active=false) AND its produto, (banco, tabela, código), still has rows in that banco's
+    Gold. Only those are marked by ``mark-orphans``, so only those may be counted here, and
+    the lifecycle elements they are counted against carry the table too.
 
     Counting bare tombstones instead was wrong in a way that could never clear: a CLEAN
     removal (no lingering Gold rows) is never marked — correctly, there is nothing to
@@ -574,21 +580,24 @@ def _check_orphan_lifecycle(settings: Settings) -> CheckResult:
         lifecycle_log = sqlbuild.table_ref(
             settings, "bq_research_inputs_dataset", settings.bq_catalog_lifecycle_log_table
         )
-        # Same shape as gateway.fetch_orphan_produtos: tombstoned ⋈ Gold on the EXACT code.
+        # Same shape as gateway.fetch_orphan_produtos: tombstoned ⋈ Gold on the whole key,
+        # the catalog's single-table NULL filled with the banco's default (Gold's value).
         gold_union = _gold_code_union(settings)
         orphan_sql = f"""
             with tombstoned as (
-              select codigo_produto, banco from (
-                select codigo_produto, banco, active, row_number() over (
+              select codigo_produto, banco, {sqlbuild.tabela_com_padrao(settings)} as tabela
+              from (
+                select codigo_produto, banco, tabela, active, row_number() over (
                   partition by {sqlbuild.CHAVE_CATALOGO} order by edited_at desc, change_id desc
                 ) as _rn from `{catalog_log}`
               ) where _rn = 1 and not active
             ),
             gold_codes as ({gold_union})
             select count(*) as n from (
-              select distinct t.codigo_produto, t.banco
+              select distinct t.codigo_produto, t.banco, t.tabela
               from tombstoned t
-              join gold_codes g on g.src = t.banco and g.code = t.codigo_produto
+              join gold_codes g
+                on g.src = t.banco and g.code = t.codigo_produto and g.tabela = t.tabela
             )
         """
         marked_sql = f"""
@@ -612,7 +621,7 @@ def _check_orphan_lifecycle(settings: Settings) -> CheckResult:
         return CheckResult(
             "Catalog orphan lifecycle", True, "no orphans (no removal left Gold data behind)"
         )
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; a broken check → red
         return _skip_ou_quebra("Catalog orphan lifecycle", exc)
 
 
@@ -1908,29 +1917,44 @@ def _check_catalog_data_arrival(settings: Settings) -> CheckResult:
             settings, "bq_research_inputs_dataset", settings.bq_produto_catalog_log_table
         )
         gold_union = _gold_code_union(settings)
+        # The produto is the whole key: an entry registered in one table of PEVS or PPM has
+        # data only if THAT table has rows of the code. Joined by (banco, code), the other
+        # table's rows answered for it. The catalog's single-table NULL becomes the banco's
+        # default, the value its Gold rows carry.
         sql = f"""
             with ativos as (
-              select codigo_produto, banco from (
-                select codigo_produto, banco, active, row_number() over (
+              select codigo_produto, banco, {sqlbuild.tabela_com_padrao(settings)} as tabela
+              from (
+                select codigo_produto, banco, tabela, active, row_number() over (
                   partition by {sqlbuild.CHAVE_CATALOGO} order by edited_at desc, change_id desc
                 ) as _rn from `{catalog_log}`
               ) where _rn = 1 and active
             ),
-            gold as (select distinct src, code from ({gold_union}))
-            select a.banco, a.codigo_produto
+            gold as (select distinct src, code, tabela from ({gold_union}))
+            select a.banco, a.codigo_produto, a.tabela
             from ativos a
-            left join gold g on g.src = a.banco and g.code = a.codigo_produto
+            left join gold g
+              on g.src = a.banco and g.code = a.codigo_produto and g.tabela = a.tabela
             where g.code is null
-            order by a.banco, a.codigo_produto
+            order by a.banco, a.codigo_produto, a.tabela
         """
         rows = list(bq.query(sql, job_config=_bq_job_config(settings)).result())
         if not rows:
             return CheckResult(
                 "Catalog → Gold arrival", True, "every cataloged produto has data in Gold"
             )
+        # A single-table banco's produto is its code; a multi-table one's names its table,
+        # which is what tells the operator which half the pipeline is not fetching.
+        padrao = sqlbuild.tabela_padrao_por_banco(settings)
         by_banco: dict[str, list[str]] = {}
         for r in rows:
-            by_banco.setdefault(r.banco, []).append(r.codigo_produto)
+            tabela = getattr(r, "tabela", None)
+            rotulo = (
+                r.codigo_produto
+                if tabela is None or tabela == padrao.get(r.banco)
+                else f"{r.codigo_produto}/{tabela}"
+            )
+            by_banco.setdefault(r.banco, []).append(rotulo)
         detail = " · ".join(f"{b}: {','.join(c)}" for b, c in sorted(by_banco.items()))
         return CheckResult(
             "Catalog → Gold arrival",
@@ -1939,7 +1963,7 @@ def _check_catalog_data_arrival(settings: Settings) -> CheckResult:
             "after a registration; if it persists past an ingest + dbt build, that banco's "
             "pipeline is not picking the code up.",
         )
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; a broken check → red
         return _skip_ou_quebra("Catalog → Gold arrival", exc)
 
 
@@ -2073,25 +2097,28 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
       ``hidden_code_predicate`` macro and in its Python mirror ``sql.visibility_clause``;
     - since v1.108.65 so do the panel's cross-source readers: the catalog and its gate, the
       production of the export coefficient, the farm-gate side of the price spread, the
-      family index and the industrialization levels.
+      family index and the industrialization levels;
+    - since v1.108.68 so does every serving mart's catalog join: ``serving_ppm_annual`` used
+      to join the agrupamento back to the facts by code alone, lending a code registered in
+      one table to the other half;
+    - since v1.108.69 so do the per-banco product readers (``sql.products``,
+      ``products_by_uf``, ``products_by_municipio``): they group by code and table, so a
+      shared code is two products in the list and two rows in what a place produces;
+    - since v1.108.70 so do the per-code writers and the orphan lifecycle: a catalog write,
+      a tombstone and an industrialization level take the table from the request (the
+      screens send the row's own) and, without one, refuse a code with entries in both
+      tables instead of writing to either; orphan detection joins Gold on the trio, the
+      lifecycle keys and change_ids carry the table, and ``purge-orphan`` prints a DELETE
+      that filters by ``tabela`` on PEVS and PPM (``--tabela`` names the half when both are
+      marked).
 
     What still identifies a produto by (banco, code), and would go wrong in silence:
 
-    1. The per-banco product readers (``sql.products``, ``products_by_uf``,
-       ``products_by_municipio``) group by code and lift the table with ``any_value``, on
-       the stated assumption that a code belongs to one table: a shared code would be ONE
-       product in the picker, with either half's table on it, summing both halves unless the
-       screen is filtered to one table.
-    2. ``serving_ppm_annual`` resolves the agrupamento on the trio but joins it back to the
-       facts by code alone: a PPM code registered in one table would lend its agrupamento to
-       the other half (registered in both, ``assert_catalog_join_cannot_fan_out`` fails the
-       build).
-    3. The per-code writers, the industrialization level and the lifecycle event, take the
-       table from the catalog by (banco, code) (``curation.tabela_do_produto``), and with two
-       entries they would write to either one.
-    4. Orphan detection joins Gold by (banco, code), and ``purge-orphan`` prints a DELETE by
-       code that would take both halves (the plan warns; the tool never runs it).
-    5. With ``catalog_authoritative_ingestion`` on, the resolver filters by table: a half not
+    1. The picker's selection, the basket and the per-product series
+       (``sql.product_timeseries``) still key by code: a shared code would be two rows in
+       the picker that are ticked together, and both halves would share one series unless
+       the screen is filtered to one table.
+    2. With ``catalog_authoritative_ingestion`` on, the resolver filters by table: a half not
        registered in the catalog would silently stop being fetched.
 
     FAILS (ok=False): the condition is never benign. A missing table or permission degrades
@@ -2123,18 +2150,16 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
                 False,
                 "code(s) present in BOTH tables of a banco — "
                 + "; ".join(achados)
-                + ". The per-banco product readers would merge the two halves into one "
-                "product, serving_ppm_annual joins the agrupamento by code alone, the per-code "
-                "writers (industrialization level, lifecycle) would pick either catalog entry, "
-                "and purge-orphan would delete both halves. See this check's docstring "
-                "before registering the code.",
+                + ". The product picker would tick both halves together, and they would "
+                "share one per-product series. See this check's docstring before "
+                "registering the code.",
             )
         return CheckResult(
             "Shared code across SIDRA tables",
             True,
             f"no code shared between tables in {len(_BANCOS_MULTI_TABELA)} multi-table banco(s)",
         )
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; a broken check → red
         return _skip_ou_quebra("Shared code across SIDRA tables", exc)
 
 
