@@ -62,6 +62,9 @@ inteira. A troca também aposenta duas armadilhas:
   - os comentários dos workflows de build e de CI;
   - a ajuda do `embrapa ingest reconcile` e a mensagem que o `embrapa purge-orphan` imprime depois
     do plano.
+  - o `CLAUDE.md`, que descrevia o `silver_ibge_pevs` como incremental e mandava rodar
+    `--full-refresh` depois de editar uma *seed* da PAM, num commit separado, aprovado pelo
+    mantenedor em 22/12.
 - **O `ARCHITECTURE.md` dizia que o `silver_comtrade_flows` guarda 4 regimes** (exportação,
   importação, reexportação e reimportação). O modelo guarda só os dois totais, exportação e
   importação: a reexportação e a reimportação são partes deles, e nem são ingeridas.
@@ -105,9 +108,6 @@ inteira. A troca também aposenta duas armadilhas:
   impressão digital do build compara e traria de volta a armadilha das *seeds*. Com o projeto em
   65% da faixa gratuita, não vale o risco: o gatilho fica no aviso de 80% do `doctor` (`bq-spend`),
   e o runbook registra o caminho.
-- **O `CLAUDE.md`** ainda descreve o `silver_ibge_pevs` como incremental e manda rodar
-  `--full-refresh` depois de editar uma *seed* da PAM. A correção vai num commit separado deste
-  PR, para aprovação.
 
 ---
 
