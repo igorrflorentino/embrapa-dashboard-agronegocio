@@ -593,3 +593,54 @@ unit_tests:
     expect:
       rows:
         - {reference_year: 2020, product_code: "2670", measure_kind: "stock", absent_measures: "val_yearfx_brl, val_yearfx_usd, val_yearfx_eur, val_real_ipca_brl, val_real_ipca_usd, val_real_ipca_eur, val_real_igpm_brl, val_real_igpm_eur, val_real_igpdi_brl, val_real_igpdi_eur, val_real_cpi_usd, val_real_hicp_eur", n_cities: 2, source_rows: 2, qty_base: 3000, val_yearfx_brl: }
+
+  # ── The catalog joins on the whole identity (banco, tabela, código). PPM has two tables,
+  # the herds (3939) and the animal products (74), so a code in both is two produtos. The
+  # mart resolves the agrupamento against the catalog on (source, code, tabela) and then
+  # joins it back to the fact; these fixtures are the two shapes where taking the code
+  # alone in that second join went wrong.
+
+  # A code registered for the herd table only. Its agrupamento stays on the herd rows; the
+  # animal-product rows have no catalog entry and come out without one. Joined back on the
+  # code alone, the 74 rows took the herd's agrupamento too.
+  - name: test_ppm_annual_agrupamento_stays_on_the_table_that_registered_it
+    model: serving_ppm_annual
+    given:
+      - input: ref('gold_ppm_production')
+        rows:
+          - {reference_year: 2020, state_acronym: "MT", city_code: "5100102", product_code: "9001", tabela: "3939", measure_kind: "stock", family: "contagem", unit_native: "Cabeças", base_unit: "un", qty_native: 1000, qty_base: 1000}
+          - {reference_year: 2020, state_acronym: "MT", city_code: "5100102", product_code: "9001", tabela: "74", measure_kind: "flow", family: "massa", unit_native: "Toneladas", base_unit: "t", qty_native: 5, qty_base: 5}
+      - input: ref('dim_produto_visibility')
+        rows: []
+      - input: ref('dim_geo_br')
+        rows: []
+      - input: ref('dim_produto_catalog')
+        rows:
+          - {source: "ppm", codigo_produto: "9001", tabela: "3939", agrupamento_id: "rebanho_x", agrupamento_nome: "Rebanho X"}
+    expect:
+      rows:
+        - {product_code: "9001", tabela: "3939", agrupamento_id: "rebanho_x", agrupamento_nome: "Rebanho X", qty_base: 1000}
+        - {product_code: "9001", tabela: "74", agrupamento_id: , agrupamento_nome: , qty_base: 5}
+
+  # The same code registered in both tables, under two agrupamentos. Each half keeps its own.
+  # Joined back on the code alone, each fact row met both catalog rows: four mart rows instead
+  # of two, and every value of the code counted twice.
+  - name: test_ppm_annual_code_in_both_tables_under_two_agrupamentos_is_not_doubled
+    model: serving_ppm_annual
+    given:
+      - input: ref('gold_ppm_production')
+        rows:
+          - {reference_year: 2020, state_acronym: "MT", city_code: "5100102", product_code: "9001", tabela: "3939", measure_kind: "stock", family: "contagem", unit_native: "Cabeças", base_unit: "un", qty_native: 1000, qty_base: 1000}
+          - {reference_year: 2020, state_acronym: "MT", city_code: "5100102", product_code: "9001", tabela: "74", measure_kind: "flow", family: "massa", unit_native: "Toneladas", base_unit: "t", qty_native: 5, qty_base: 5}
+      - input: ref('dim_produto_visibility')
+        rows: []
+      - input: ref('dim_geo_br')
+        rows: []
+      - input: ref('dim_produto_catalog')
+        rows:
+          - {source: "ppm", codigo_produto: "9001", tabela: "3939", agrupamento_id: "rebanho_x", agrupamento_nome: "Rebanho X"}
+          - {source: "ppm", codigo_produto: "9001", tabela: "74", agrupamento_id: "produto_y", agrupamento_nome: "Produto Y"}
+    expect:
+      rows:
+        - {product_code: "9001", tabela: "3939", agrupamento_id: "rebanho_x", agrupamento_nome: "Rebanho X", qty_base: 1000}
+        - {product_code: "9001", tabela: "74", agrupamento_id: "produto_y", agrupamento_nome: "Produto Y", qty_base: 5}
