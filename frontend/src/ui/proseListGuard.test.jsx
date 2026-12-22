@@ -26,8 +26,9 @@ import { cleanup, render } from '@testing-library/react';
 // vitest.setup.js, as in the app, where main.jsx loads it after MonetaryNotes and geoDrill.
 import './MonetaryNotes.jsx';
 import './MaterialityFloorNote.jsx';
-// The real names of the PEVS tables (window.TABELA_OPTIONS): the export coefficient names its
-// halves with them.
+// The real filter registry, whose table names (window.TABELA_OPTIONS) are the registry's
+// (window.SIDRA_TABLES, which ViewsMultiSource.jsx imports itself): the export coefficient
+// names its halves with them.
 import './filtersSchema.js';
 // The municípios a recorte covers are dataFilters' to decide (window.municipiosDoRecorte).
 import './dataFilters.js';

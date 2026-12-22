@@ -298,6 +298,28 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     expect(postBody.tabela).toBe('291');
   });
 
+  it('the table field lists the names of the registry, in both two-table bancos', async () => {
+    // Until v1.108.84 the options were this screen's own copy, and the PEVS ones read
+    // "Extração vegetal" and "Silvicultura" where the "Origem da produção" filter wrote
+    // "(nativa)" and "(plantada)". Now both read window.SIDRA_TABLES.
+    const { container, getByText } = render(<ViewCadastroProdutos />);
+    await abrirAgrupamentos(container);
+    await openAddForm(container, getByText);
+    const opcoes = (valor) => [...[...container.querySelectorAll('.cc-add-card select')]
+      .find((s) => [...s.options].some((o) => o.value === valor)).options].map((o) => o.textContent);
+    const nomes = (banco) => window.sidraTablesOf(banco).map((t) => `${t.value} — ${t.label}`);
+    fireEvent.change(container.querySelectorAll('.cc-add-card select')[0], { target: { value: 'pevs' } });
+    await waitFor(() => expect(container.textContent).toContain('Metade do PEVS'));
+    expect(opcoes('291')).toEqual(['Escolha extração ou silvicultura…', ...nomes('ibge_pevs')]);
+    fireEvent.change(container.querySelectorAll('.cc-add-card select')[0], { target: { value: 'ppm' } });
+    await waitFor(() => expect(container.textContent).toContain('Tabela PPM'));
+    expect(opcoes('74')).toEqual(['Escolha rebanho ou produção animal…', ...nomes('ibge_ppm')]);
+    // A banco with one table asks for none.
+    fireEvent.change(container.querySelectorAll('.cc-add-card select')[0], { target: { value: 'pam' } });
+    await waitFor(() => expect(container.textContent).not.toContain('Tabela PPM'));
+    expect(container.textContent).not.toContain('Metade do PEVS');
+  });
+
   it('shows the SIDRA-half tag on a pevs row, not only on ppm', async () => {
     // The chip was gated on `banco === 'ppm'`, so a silvicultura produto looked identical
     // to an extraction one in the listing — the two halves are far apart (the native one
@@ -316,9 +338,10 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     const { container } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const celula = container.querySelector('td[data-label="Tabela"]');
-    // O CÓDIGO da tabela SIDRA, não o nome por extenso; o nome fica no title.
+    // O CÓDIGO da tabela SIDRA, não o nome por extenso; o nome fica no title, e é o do
+    // registro dos nomes das tabelas (sidraTables.js), que o filtro "Origem da produção" lê.
     expect(celula.textContent.trim()).toBe('291');
-    expect(celula.getAttribute('title')).toBe('Silvicultura');
+    expect(celula.getAttribute('title')).toBe(window.sidraTable('ibge_pevs', '291').label);
   });
 
   it('says "Pendente de ingestão" ONLY for a banco the catalog actually steers', async () => {
@@ -525,7 +548,7 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     await abrirAgrupamentos(container);
     const celula = container.querySelector('td[data-label="Tabela"]');
     expect(celula.textContent.trim()).toBe('3939');
-    expect(celula.getAttribute('title')).toBe('Rebanho (efetivo)');
+    expect(celula.getAttribute('title')).toBe(window.sidraTable('ibge_ppm', '3939').label);
     // Coluna própria — o código não voltou para dentro da célula do banco nem da Descrição.
     expect(container.querySelector('td.cc-cell-title').textContent).not.toContain('3939');
     expect(container.querySelector('td[data-label="Descrição"]').textContent).not.toContain('3939');
@@ -737,7 +760,7 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     expect(linhas[1][4]).toMatch(/^Purgado/);
     // The table's meaning is in the cell's title, as in the catalog table.
     const titulos = [...tabela.querySelectorAll('tbody tr td:nth-child(3)')].map((td) => td.title);
-    expect(titulos).toEqual(['Extração vegetal', 'Silvicultura']);
+    expect(titulos).toEqual(['289', '291'].map((t) => window.sidraTable('ibge_pevs', t).label));
   });
 
   it('a coluna Tabela existe, é documentada e as larguras somam 100%', async () => {

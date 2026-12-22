@@ -7,6 +7,182 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.84] - 2026-12-22
+
+**No agrupamento por banco, o editor do nível de industrialização agrupa o PEVS, a PAM e o PPM por
+tabela, e os nomes das tabelas do SIDRA passam a viver num registro só.** Fecha os dois itens que a
+v1.108.78 deixou em "Fora deste PR (relatados)" e dois dos que a v1.108.79 deixou em "Fora deste
+PR": o `unfilteredCapabilities`, que a cópia de referência do servidor não tinha, e o `provides`,
+que nenhum teste comparava entre o painel e o servidor. O editor lia o capítulo no código, em todo
+banco: no PEVS, no que vem antes de um ponto, a forma de código do protótipo, e nos outros nos dois
+primeiros dígitos, a forma do NCM. Com os códigos padrão do `config.py`, os 10 do PEVS faziam 10
+capítulos de uma linha ("Grupo 3403"), os 14 da PAM caíam em "40 · Outros" e "45 · Outros", e os 14
+do PPM em "26 · Outros" e "32 · Outros": no NCM, borracha, cortiça, minérios e extratos tanantes.
+A revisão corrigiu também o que estava ao lado: os capítulos do NCM passam a ter o nome que o
+seletor de produtos lhes dá, a dica de produtos do PEVS passa a incluir a silvicultura, e o
+catálogo chega aos dois editores numa ordem fixa. Muda `frontend/` e `src/embrapa_dashboard/`,
+então leva tag.
+
+### Corrigido
+- **O PEVS, a PAM e o PPM se agrupam por tabela** (`enrichment.chaptersOf`, que substitui o
+  `chapterOf`, e `ViewCuration.jsx`). A tabela é a da identidade do produto, (banco, tabela,
+  código), e o nome vem do registro novo: "Extração vegetal (nativa)" e "Silvicultura
+  (plantada)" no PEVS, "Rebanho (efetivo)" e "Produção animal" no PPM.
+  - A ordem é a do registro, e não a das linhas.
+  - Um banco com um capítulo só não mostra cabeçalho de capítulo, e as linhas ficam logo abaixo
+    do banco. É o caso da PAM, que tem uma tabela.
+  - Uma tabela que o registro não nomeia aparece pelo número ("Tabela 94"), depois das
+    nomeadas, e uma linha sem tabela fica em "Tabela não informada".
+- **Os capítulos do NCM e do SH passam a ter o nome que o seletor de produtos lhes dá**
+  (`window.SH_CHAPTERS`, o texto da nomenclatura): "44 · Madeira, carvão vegetal e obras de
+  madeira", "15 · Gorduras e óleos animais ou vegetais". Até aqui, três capítulos tinham nomes
+  do próprio editor ("44 · Madeira e carvão", "08 · Frutas e castanhas", "20 · Preparações de
+  frutas") e todos os outros liam "NN · Outros", que não reunia sobra nenhuma: "15 · Outros"
+  era o capítulo 15 inteiro. Um capítulo que a nomenclatura não nomeia (o 77, reservado no SH)
+  lê "Capítulo NN". O COMEX e o COMTRADE continuam agrupados pelos dois primeiros dígitos do
+  código, na ordem em que as linhas chegam.
+  - **Por que estes nomes:** a política do projeto é o texto da nomenclatura
+    (`docs/nomenclatura_divergencias.md`), e um conceito tem um termo só: o mesmo capítulo se
+    chamava "44 · Madeira e carvão" no editor e "44 · Madeira, carvão vegetal e obras de
+    madeira" no seletor. A revisão do agente deixou a escolha para uma decisão à parte, e a
+    regra do projeto a decide.
+- **O editor nomeia as tabelas do PPM** onde um código se repete em duas delas: "· Rebanho
+  (efetivo)" e "· Produção animal" em vez de "· tabela 3939" e "· tabela 74". O número continua
+  ao passar o mouse, e uma tabela fora do registro segue pelo número.
+- **A dica da dimensão de produtos do PEVS** dizia "Produtos da extração vegetal (floresta
+  nativa).", no painel e na cópia do servidor, e a dimensão lista também os produtos da
+  silvicultura. Passa a dizer "Produtos da extração vegetal (floresta nativa) e da silvicultura
+  (floresta plantada).".
+- **O catálogo chega aos dois editores numa ordem fixa** (`seam_curation.catalog_worklist`).
+  O leitor (`gateway.fetch_produto_catalog`) não tem `ORDER BY`, e o Cadastro de produtos e o
+  editor do nível de industrialização listam as entradas na ordem em que chegam: os bancos do
+  segundo podiam trocar de lugar entre duas leituras. As entradas saem na ordem dos bancos do
+  registro, a do painel (PEVS, COMEX, COMTRADE, PAM e PPM), depois por tabela e por código.
+- **O comentário do campo de tabela no Cadastro** dizia que só o PPM exige a tabela e que o
+  PEVS tem padrão. Os dois bancos de duas tabelas a exigem desde que a tabela entrou na
+  identidade do produto, como diz o comentário do `_CC_TABELAS`.
+
+### Alterado
+- **Um registro só dos nomes das tabelas do SIDRA** (`frontend/src/ui/sidraTables.js`,
+  `window.SIDRA_TABLES`), lido por todas as telas que nomeiam uma tabela:
+  - o filtro "Origem da produção" (`TABELA_OPTIONS`, em `filtersSchema.js`), que continua só com
+    o PEVS: um banco listado ali ganha o filtro, e nenhuma decisão o pediu para o PPM;
+  - o campo de tabela do Cadastro de produtos (`_CC_TABELAS`). As opções do PEVS passam de
+    "Extração vegetal" e "Silvicultura" aos nomes do filtro, na lista e na dica da coluna Tabela
+    (também na lista de descontinuados). O PPM passa a pedir "Escolha rebanho ou produção
+    animal…" (era "… ou produção…"). Quais bancos pedem a tabela também sai do registro: os que
+    têm mais de uma;
+  - o editor do nível de industrialização: os capítulos e a tabela de cada linha;
+  - o coeficiente de exportação (`ViewsMultiSource.jsx`), cuja tela guardava o nome da tabela da
+    PAM, "Lavoura plantada".
+
+  O registro é congelado, e o `TABELA_OPTIONS` guarda cópias: uma tela que mexa numa opção não
+  alcança o registro.
+- **A cópia de referência dos filtros no servidor ganha o `unfilteredCapabilities`**
+  (`registries.py`): o COMEX declara, como no painel, que não oferece filtro por país parceiro,
+  por decisão (v1.108.79).
+
+### Testes
+- **15 testes novos no vitest**, em 2 arquivos novos e 1 existente:
+  - `sidraTables.test.js` (8): os nomes e a ordem do registro, a busca por banco e número, o
+    congelamento, o filtro "Origem da produção" só com o PEVS e em cópias, e a guarda. Nenhum
+    arquivo de `frontend/src/` além do registro e dos testes escreve um nome inteiro do
+    registro, e nos cinco arquivos que tinham cópia nenhum texto é o começo de um nome
+    ("Extração vegetal", "Silvicultura") nem um nome curto ("lavoura"). A guarda lê os textos
+    pela árvore sintática, então comentário não conta, e tem controle positivo e negativo;
+  - `ViewCuration.chapters.test.jsx` (6): o `chaptersOf`, com o capítulo que a nomenclatura não
+    nomeia, e o editor lido de cima a baixo (banco, capítulo, linhas), os dois sobre o
+    `enrichment.js` de verdade, com a resposta do servidor simulada. Os nomes de capítulo vêm do
+    `window.SH_CHAPTERS`, e um deles é conferido pelo texto;
+  - `ViewCadastroProdutos.test.jsx` (1): as opções do campo de tabela nos dois bancos de duas
+    tabelas, e nenhum campo na PAM.
+
+  Dois testes mudam de nome e de expectativa: em `ViewCuration.half.test.jsx`, a tabela do PPM
+  sai com o nome do registro, e uma tabela fora dele, com o número; em `ViewCuration.cov.test.jsx`,
+  o cabeçalho de capítulo só aparece onde o banco tem dois. Três testes do Cadastro passam a ler
+  os nomes do registro em vez de repeti-los.
+- **8 testes novos no pytest:**
+  - `tests/test_sidra_tables_registry.py` (5): os números do registro contra os padrões
+    declarados do `config.py`, sem ler o `.env`, e contra as definições do servidor. Os bancos
+    com mais de uma tabela são os que a gravação da curadoria exige
+    (`curation._BANCOS_MULTI_TABELA`), e o de uma tabela tem a tabela padrão dos leitores
+    (`sql.tabela_padrao_por_banco`). O comentário do `TABELA_OPTIONS` dizia que nada os
+    comparava;
+  - `tests/test_filter_schema_columns.py` (2): a estrutura passa a comparar o
+    `unfilteredCapabilities`, com uma guarda de que não compara duas listas vazias, e o `provides`
+    de cada banco no painel e no servidor é comparado como conjunto. Este não é dado de
+    referência: o painel oferece uma perspectiva pelo seu `provides`, e o servidor recusa a
+    leitura pelo dele;
+  - `tests/test_cov_seam_curation.py` (1): a ordem das entradas do catálogo, com os bancos
+    chegando fora de ordem e um banco desconhecido, que vai por último. O teste da forma do
+    catálogo passa a achar a linha pela chave, e não pela posição.
+- **Contraprovas**, uma por vez, cada uma desfeita em seguida, com a árvore conferida idêntica
+  depois de cada (o `git diff`, a situação dos arquivos e o conteúdo dos arquivos novos):
+  - com o `enrichment.js` e o `ViewCuration.jsx` do `main`, falham 8 dos 9 testes dos dois
+    arquivos do editor (eram 7 de 8 antes do teste do capítulo 77, medido de novo sobre o
+    `main` 630d187b). O editor mostra o defeito inteiro: "Grupo 3455", "Grupo 3403" e "Grupo
+    3433" no PEVS, "40 · Outros" na PAM, "26 · Outros" com os dois códigos do PPM e "15 · Outros"
+    no COMEX. Os 4 testes do `chaptersOf` falham porque a função não existe no `main`, o da tabela
+    do PPM porque o `main` escreve "tabela 3939", e o das linhas aninhadas porque o editor do
+    `main` chama o `chapterOf`, que o teste não simula mais;
+  - com os cinco arquivos do `main` que tinham cópia, a guarda acusa 10 textos, e só eles: 4 em
+    `filtersSchema.js`, 4 em `ViewCadastroProdutos.jsx` e 2 em `ViewsMultiSource.jsx`. Os outros 7
+    testes do arquivo passam;
+  - com o `registries.py` do `main`, falham a paridade da estrutura (`mdic_comex`: `[]` contra
+    `['partner']`) e a guarda nova;
+  - sem `partner` no UN COMTRADE do servidor, e depois sem `monthly` no MDIC COMEX do painel,
+    falha a paridade do `provides`, que nomeia o banco e as duas listas;
+  - com o número 75 no lugar do 74 no registro, falha a conferência contra o `config.py`
+    (`ibge_ppm`). Com uma segunda tabela na PAM, falham ela e a regra das duas tabelas;
+  - com o `enrichment.js` de antes da revisão, falham os 2 testes que leem nomes de capítulo do
+    NCM, e os outros 4 do arquivo passam;
+  - com o `seam_curation.py` de antes da revisão, falha o teste da ordem, e os outros 25 do
+    arquivo passam.
+
+### Validação
+- Na árvore deste ramo, sobre o `main` c675d599 (v1.108.79):
+  - vitest: 131 arquivos e 3.490 testes passam (129 e 3.476 no `main`), com a varredura
+    editorial. A diferença dos identificadores é a dos testes acima, e nenhum some além dos dois
+    renomeados. ESLint sem aviso (`src/data`, `src/charts` e `src/ui`);
+  - pytest: 3.108 testes passam e 15 são pulados (3.101 e 15 no `main`), com a varredura editorial,
+    o `test_release.py` e o `test_doc_file_references.py` entre eles. ruff (`check` e
+    `format --check`) sem aviso;
+  - cobertura das linhas alteradas: 100% no painel (o CI não mede o painel por linha alterada, só
+    pelo total, que passa). No servidor, a mudança é um comentário e uma chave dentro de um
+    dicionário literal, e o `diff-cover` não encontra linha medível.
+- **De novo, na árvore deste ramo com o `main` 630d187b (v1.108.81) mesclado e os achados ao
+  lado:**
+  - vitest: 131 arquivos e 3.491 testes passam (129 e 3.476 no `main`). Os nomes de teste
+    diferem em 17 a mais e 2 a menos: os 15 novos e os dois renomeados, e nenhum outro some.
+    ESLint sem aviso;
+  - pytest: 3.138 testes passam e 25 são pulados (3.130 e 25 no `main`), com 250 avisos nos
+    dois. A coleta dá 3.163 testes aqui e 3.155 no `main`: os 8 novos, e nenhum some;
+  - cobertura das linhas alteradas no servidor, pelo diff-cover, como no CI: 100%, as 3 linhas
+    medíveis do `seam_curation.py`. O `registries.py` muda só dentro de um dicionário literal;
+  - ruff (`check` e `format --check`) sem aviso na árvore inteira.
+- A tela não foi lida num navegador. O que ela mostra foi conferido no jsdom, pelos testes acima.
+
+### Notas
+- **O que fica fora do registro, de propósito:**
+  - a dica da dimensão "Origem da produção" do PEVS ("t289 extração de floresta nativa · t291
+    silvicultura (plantada)"), no painel e na cópia do servidor: é uma frase, e o pytest lê o
+    `FILTER_SCHEMAS` do painel como texto literal;
+  - o texto de ajuda do Cadastro ("o PPM (rebanho e produção animal)"), também uma frase;
+  - a descrição do PEVS em `bancos.js` e `registries.py` ("Extração vegetal de floresta nativa e
+    silvicultura de floresta plantada"), que descreve o banco;
+  - os rótulos das dimensões de produtos ("Lavouras · PAM", "Rebanho/Produtos · PPM"), que nomeiam
+    os produtos;
+  - os termos do glossário "Efetivo dos rebanhos" e "Produção de origem animal", que definem o
+    conceito, e não nomeiam a tabela na tela.
+
+  A guarda não vê um nome no meio de uma frase, em minúsculas: as mesmas palavras nomeiam outras
+  coisas em outros arquivos ("o valor da produção animal", a perspectiva Rebanho).
+- O merge publica o painel (o gatilho olha `src/embrapa_dashboard/**`, `frontend/**`,
+  `pyproject.toml` e `uv.lock`) e o Job de ingestão (o mesmo, menos `frontend/**`), e não precisa
+  de build do dbt: nada em `dbt/` nem o `config.py` muda.
+
+---
+
 ## [1.108.83] - 2026-12-22
 
 **Uma permissão das varreduras editoriais passa a isentar só o próprio achado, e não o texto

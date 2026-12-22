@@ -93,7 +93,14 @@ function fakeEnrichment(over = {}) {
       flowsClassified: 1,
     }),
     levelDesc: (id) => (window.ENRICH_LEVELS.find((l) => l.id === id) || {}).description || '',
-    chapterOf: (src, code) => (src === 'ibge_pevs' ? 'Produtos alimentícios' : '44 · Madeira'),
+    // Two chapters in the PEVS and one in COMEX: the editor heads a chapter only in a banco
+    // that has more than one. The real grouping is ViewCuration.chapters.test.jsx's.
+    chaptersOf: (src, rows) => (src === 'ibge_pevs'
+      ? [
+        { key: 'a', label: 'Produtos alimentícios', rows: rows.slice(0, 1) },
+        { key: 'b', label: 'Produtos processados', rows: rows.slice(1) },
+      ]
+      : [{ key: 'ch:44', label: '44 · Madeira', rows }]),
     setCode: vi.fn(),
     // matrix accessors
     regimes: () => regimes,
@@ -147,15 +154,17 @@ describe('ViewEnrichmentIndustrialization', () => {
     expect(container.querySelectorAll('select.cur-level').length).toBe(3);
   });
 
-  it('switches to grouping by banco (chapters) and exercises chapterOf', () => {
+  it('switches to grouping by banco, and heads a chapter only in a banco with two', () => {
     const { container } = render(<window.ViewEnrichmentIndustrialization />);
     const bancoBtn = [...container.querySelectorAll('button.seg-opt')].find((b) =>
       b.textContent.includes('Banco')
     );
     fireEvent.click(bancoBtn);
-    // chapter rows from chapterOf are now present
-    expect(container.textContent).toContain('Produtos alimentícios');
-    expect(container.textContent).toContain('Madeira');
+    // The PEVS chapters from chaptersOf head their rows; COMEX's only chapter heads nothing.
+    const heads = [...container.querySelectorAll('tr.cur-chaprow')].map((tr) => tr.textContent);
+    expect(heads).toEqual(['Produtos alimentícios', 'Produtos processados']);
+    expect(container.querySelectorAll('tr.cur-bancorow').length).toBe(2);
+    expect(container.querySelectorAll('tr.cur-coderow-nested').length).toBe(3);
   });
 
   it('a level <select> change calls enrichment.setCode', () => {

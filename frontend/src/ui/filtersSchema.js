@@ -57,6 +57,7 @@
 //                 re-queries the snapshot. Client-side dims (product/geo/quality/
 //                 period) have no serverParam.
 
+import './sidraTables.js';
 
 // The SIDRA TABLE of a multi-table banco — the third component of a produto's identity,
 // `(banco, tabela, código)`. The `value` is the TABLE ID, not a word about it: until
@@ -64,25 +65,26 @@
 // the id existed only as a Bronze table NAME — so a screen that had to tell two halves
 // apart could not reach the identity, and merged two legitimate produtos into one bar.
 //
-// `label`/`short` are the HUMAN NAME of that table, derived from the id — what the
-// researcher reads, kept here, in one place, so that no second vocabulary is born in
-// another file. `short` serves where the room is the size of a chart category. No `short`
-// for 'all': 'Ambas' never labels a row, only the filter.
+// `label`/`short` are the HUMAN NAME of that table. They come from window.SIDRA_TABLES
+// (sidraTables.js), the one registry of the SIDRA table names, so that no second
+// vocabulary is born in another file. `short` serves where the room is the size of a chart
+// category. No `short` for 'all': 'Ambas' never labels a row, only the filter.
+//
+// These are the options of the "Origem da produção" FILTER, so they list the PEVS alone:
+// the menu offers that filter, and the chip, the citation and the CSV name it, for every
+// banco listed here. The registry also names the PPM tables, for the screens that NAME a
+// table (the Cadastro de produtos, the industrialization editor), and listing them here
+// would switch on a PPM table filter that no decision asked for.
 //
 // `all` sums ALL the banco's tables, which in PEVS is the survey's own total — the halves
 // are DISJOINT (no row is in both), so nothing is counted twice. What it may never be is
 // silent: a total that mixes native extraction with planted forest has to say so, which
 // is why the table reaches the chip, the ABNT citation and the CSV. See
 // PLANS/silvicultura_source.md.
-//
-// ⚠ The ids must match config.py (ibge_table_id / silvicultura_table_id; ppm_* if PPM's
-// tables are ever listed here) and the dbt_project.yml vars by hand: nothing compares
-// them, and `embrapa doctor` reads only config.py's values.
 window.TABELA_OPTIONS = {
   ibge_pevs: [
     { value: 'all', label: 'Ambas' },
-    { value: '289', label: 'Extração vegetal (nativa)', short: 'extração' },
-    { value: '291', label: 'Silvicultura (plantada)',   short: 'silvicultura' },
+    ...window.sidraTablesOf('ibge_pevs').map((t) => ({ ...t })),
   ],
 };
 
@@ -145,7 +147,8 @@ window.FILTER_SCHEMAS = {
       { id: 'produtos',  tier: 'shared',    type: 'products',
         requires: 'product', backed: true,
         label: 'Produtos · PEVS',          column: 'product_code',
-        hint: 'Produtos da extração vegetal (floresta nativa).' },
+        hint: 'Produtos da extração vegetal (floresta nativa) e da silvicultura '
+              + '(floresta plantada).' },
       { id: 'nivel',     tier: 'shared',    type: 'multi',
         requires: 'product', backed: true, serverParam: 'niveis',
         label: 'Nível de industrialização',

@@ -14,6 +14,7 @@ import './ui/produto.js'; // window.PRODUTO — o nome do produto, fonte única 
 import './ui/data.js'; // static registries (UF tiles, REGIONS, QUALITY_FLAGS, UNIT_FAMILIES) + pt-BR formatters
 import './ui/bancos.js';
 import './ui/views.js';
+import './ui/sidraTables.js'; // window.SIDRA_TABLES — the names of the SIDRA tables, one registry
 import './ui/filtersSchema.js';
 import './ui/glossary.js';
 import './ui/italico.jsx'; // window.comItalico / textoSimples — *termo* → <em>
