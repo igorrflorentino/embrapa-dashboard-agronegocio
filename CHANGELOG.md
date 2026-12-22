@@ -7,6 +7,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.74] - 2026-12-22
+
+**O `embrapa doctor` passa a acusar faturamento desligado no projeto GCP.** O faturamento caiu entre
+20h05 e 20h25 UTC de 19/12, e só se viu que tinha voltado às 22h10 UTC de 20/12. Nenhuma checagem
+viu a queda. O BigQuery passou para o modo *sandbox*, em que as consultas de leitura continuam
+respondendo: uma consulta de 10 MiB devolveu sua linha no meio da queda, e todas as checagens que
+leem o Gold teriam ficado verdes. A queda só apareceu porque um CI tentou gravar no BigQuery e foi
+recusado. Nesse meio-tempo, a ingestão das 08h00 UTC de 20/12 nem começou. Muda o `doctor`, que fica
+em `src/embrapa_dashboard/`, então leva tag, como a v1.98.0.
+
+**O limite: o `doctor` só roda à mão.** Nenhum workflow nem Job o chama (o Job de ingestão roda
+`embrapa ingest`, e o build de produção, `embrapa mark-orphans`), então a checagem acusa a queda na
+próxima vez que alguém rodar o `doctor`, não sozinha. A cópia de segurança do Gold mostra o efeito:
+o limite é de 14 dias, e a cópia de 18/11 chegou a 33 em 21/12.
+
+### Adicionado
+- **Checagem `billing` ("Billing enabled")** no `doctor`, logo depois da credencial ADC e antes das
+  do BigQuery, para que a linha vermelha fique acima das verdes que ela explica:
+  - lista um job do Cloud Scheduler, uma chamada gratuita e só de leitura a uma API que exige
+    faturamento. Foi o Cloud Scheduler que recusou, com o motivo `BILLING_DISABLED`, durante a
+    queda;
+  - fica vermelha só quando a recusa traz esse motivo. Um 403 com outro motivo é uma identidade sem
+    o papel, e a linha diz `skipped:`, como nas outras checagens sem dado para julgar;
+  - lê uma chamada ao vivo, nunca o inventário: o Cloud Asset Inventory ainda dizia
+    `billingEnabled: true` no meio da queda.
+- **Seção "Billing disabled" no `docs/operations_runbook.md`:** o que cada parte do projeto fez na
+  queda, como religar, como conferir que nenhuma validade do modo *sandbox* chegou à produção e o
+  que rodar de novo.
+
+### Testes
+- **10 testes novos** em `tests/test_doctor.py`:
+  - faturamento ligado;
+  - desligado;
+  - 403 por falta de papel;
+  - 403 que não é JSON;
+  - erro do servidor depois de uma nova tentativa;
+  - API inalcançável;
+  - sem credencial;
+  - identidade personificada;
+  - a ordem no registro;
+  - a seção do runbook que a mensagem cita.
+
+  O teste de `run_all` ganha o nome novo na ordem.
+- **Mutações:** 5, uma regra quebrada por vez, e cada uma derruba ao menos um teste:
+  - ler todo 403 como faturamento desligado: 2;
+  - ignorar o motivo: 1;
+  - registrar a checagem depois do BigQuery: 2;
+  - pintar de verde uma falha de rede: 1;
+  - não escrever o token: 2.
+- **Suíte Python completa, na árvore atualizada com o `main`:** 3.053 testes passaram e 15 foram
+  pulados, contra 3.043 e 15 no `main`, com os mesmos 243 avisos.
+
+### Validação
+- **Ao vivo contra a produção,** em 21/12 às 17h30 UTC: `Billing enabled ✓ a billed API answered
+  (Cloud Scheduler, us-central1)`, em 3,4 s.
+- **De novo às 20h47 UTC,** depois do build agendado de 21/12, com o `doctor` inteiro: todas as
+  checagens passaram, a de faturamento entre elas, e a da cópia do Gold com o aviso de 33 dias.
+- **E em 22/12 às 03h41 UTC,** na árvore atualizada com o `main` e depois da cópia do Gold das
+  03h25: as 34 checagens passaram, a de faturamento entre elas, e a da cópia do Gold sem aviso.
+- **Uma região sem jobs** (europe-west1) também responde, então o veredito não depende de onde ficam
+  os gatilhos.
+- **As consultas do runbook rodadas em 21/12:**
+  - o `SCHEMATA_OPTIONS` lista só os 4 datasets de desenvolvimento, com a validade de 7 dias de
+    sempre;
+  - a listagem dos 11 datasets de produção mostra 74 tabelas, nenhuma com validade, como logo
+    depois da queda;
+  - o `TABLE_OPTIONS` da região inteira recusa uma identidade sem `bigquery.routines.list` em todos
+    os datasets, e por isso o runbook lista as tabelas pelo `bq ls`, que é gratuito.
+
+---
+
 ## [1.108.73] - 2026-12-22
 
 **Mercado mundial e Espelho comercial dizem por que não desenham um agrupamento sem código numa das

@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 import google.auth
+import google.auth.transport.requests
 import requests
 from google.cloud import bigquery, storage
 from google.cloud.exceptions import Forbidden, NotFound
@@ -640,6 +641,116 @@ def _check_adc(settings: Settings) -> CheckResult:
             False,
             f"{exc} (run `gcloud auth application-default login`)",
         )
+
+
+# The billed API the billing probe calls, and the region it lists. Cloud Scheduler is the
+# API that refused with BILLING_DISABLED during the 2026-12-19/20 outage (`gcloud scheduler
+# jobs list --location=us-central1`, 20:53Z on the 19th) and listed the jobs again once
+# billing was back (22:10Z on the 20th). us-central1 is where `deploy/ingestion/deploy.sh`
+# puts the triggers when INGEST_JOB_REGION is unset. The verdict does not depend on it: a
+# valid region with no jobs answers too (europe-west1, measured 2026-12-21).
+BILLING_PROBE_LOCATION = "us-central1"
+_BILLING_PROBE_URL = (
+    "https://cloudscheduler.googleapis.com/v1/projects/{project}/locations/{location}/jobs"
+    "?pageSize=1"
+)
+
+
+def _billing_disabled(response: requests.Response) -> bool:
+    """True when a Google API error carries the ``BILLING_DISABLED`` reason.
+
+    The reason travels in the ``google.rpc.ErrorInfo`` of the error's ``details``, which
+    gcloud printed as ``reason: BILLING_DISABLED``. The status alone (403
+    PERMISSION_DENIED) cannot tell a project without billing from an identity without the
+    role, and the two need opposite verdicts.
+    """
+    try:
+        error = response.json().get("error") or {}
+    except ValueError:
+        return False
+    return any(
+        isinstance(d, dict) and d.get("reason") == "BILLING_DISABLED"
+        for d in error.get("details") or []
+    )
+
+
+def _check_billing(settings: Settings) -> CheckResult:
+    """The project's billing is on, read from a billed API's own answer.
+
+    **Why it exists.** Billing went off between 20:05 and 20:25Z on 2026-12-19 and was found
+    back on at 22:10Z on 2026-12-20, and nothing here could see it:
+    - BigQuery fell back to sandbox mode, where reads still answer (a 10 MiB query returned
+      its row mid-outage), so ``BigQuery reachable`` and every check that reads Gold would
+      have stayed green;
+    - the outage surfaced only because a CI run happened to create a dataset, which sandbox
+      mode refuses;
+    - meanwhile the 2026-12-20 08:00Z ingestion never started (``ContainerPermissionDenied``).
+
+    **Where it reads: a live call, never an inventory.** Cloud Asset Inventory still showed
+    ``billingEnabled: true`` mid-outage, a delayed snapshot. The call lists one Cloud
+    Scheduler job: free and read-only. It runs before the BigQuery checks so that, when
+    billing is off, the red row sits above the green ones it explains.
+
+    **Verdicts:**
+    - 200: billing on;
+    - ``BILLING_DISABLED`` in the error: off, red;
+    - 401/403/404 without that reason: ``skipped:``. The identity cannot list the jobs, so
+      there is nothing to judge, as with any check here;
+    - anything else, or no answer: red, "could not verify".
+    """
+    name = "Billing enabled"
+    url = _BILLING_PROBE_URL.format(
+        project=settings.gcp_project_id, location=BILLING_PROBE_LOCATION
+    )
+    try:
+        creds = get_credentials(settings)
+        if creds is None:
+            creds, _ = google.auth.default(
+                scopes=["https://www.googleapis.com/auth/cloud-platform"]
+            )
+        headers: dict[str, str] = {}
+        # Refreshes when needed and writes the bearer token, plus the quota-project header
+        # when the ADC carries one: what an AuthorizedSession does, here on the plain
+        # `requests.get` that `_probe` retries.
+        creds.before_request(google.auth.transport.requests.Request(), "GET", url, headers)
+        try:
+            response, note = _probe("GET", url, headers=headers)
+        except requests.RequestException as exc:
+            return CheckResult(
+                name,
+                False,
+                f"could not reach Cloud Scheduler to verify billing: {type(exc).__name__}",
+            )
+        if response.status_code == 200:
+            return CheckResult(
+                name,
+                True,
+                f"a billed API answered (Cloud Scheduler, {BILLING_PROBE_LOCATION}){note}",
+            )
+        if _billing_disabled(response):
+            return CheckResult(
+                name,
+                False,
+                f"BILLING DISABLED on {settings.gcp_project_id}: Cloud Scheduler refused with "
+                "BILLING_DISABLED. Scheduled ingestion cannot start, and BigQuery runs in "
+                "sandbox mode, where reads still answer, so the BigQuery checks stay green. "
+                "Re-enable billing in the console, then follow docs/operations_runbook.md "
+                f"§ Billing disabled{note}",
+            )
+        if response.status_code in (401, 403, 404):
+            return CheckResult(
+                name,
+                True,
+                f"skipped: Cloud Scheduler answered HTTP {response.status_code} without "
+                f"BILLING_DISABLED (this identity cannot list its jobs){note}",
+            )
+        return CheckResult(
+            name,
+            False,
+            f"could not verify billing: Cloud Scheduler answered HTTP {response.status_code}{note}",
+        )
+    except Exception as exc:  # no credentials → skipped; a broken check → red
+        return _skip_ou_quebra(name, exc)
 
 
 def _check_bq(settings: Settings) -> CheckResult:
@@ -1851,6 +1962,7 @@ _INFRA_CHECKS: list[tuple[str, Callable[[Settings], CheckResult]]] = [
     ("ibge-variable-codes", _check_ibge_variable_codes),
     ("silvicultura-variable-codes", _check_silvicultura_variable_codes),
     ("adc", _check_adc),
+    ("billing", _check_billing),
     ("bq", _check_bq),
     ("gcs", _check_gcs),
 ]

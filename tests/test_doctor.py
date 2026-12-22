@@ -494,6 +494,168 @@ def test_check_adc_fails_with_recovery_hint(settings: Settings) -> None:
     assert "gcloud auth" in result.detail
 
 
+# --- Billing enabled (v1.108.74) -----------------------------------------------------------
+# Billing went off between 20:05 and 20:25Z on 2026-12-19 and was found back on at 22:10Z on
+# 2026-12-20. BigQuery kept answering reads (sandbox mode) and nothing here noticed; Cloud
+# Scheduler refused with BILLING_DISABLED.
+
+_BILLING_URL = (
+    "https://cloudscheduler.googleapis.com/v1/projects/test-project/locations/us-central1/jobs"
+)
+
+
+def _google_error(reason: str, message: str) -> dict:
+    """A Google API error body: the google.rpc.ErrorInfo in `details` carries the reason,
+    which gcloud printed as `reason: BILLING_DISABLED` on 2026-12-19 20:53Z."""
+    return {
+        "error": {
+            "code": 403,
+            "message": message,
+            "status": "PERMISSION_DENIED",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": reason,
+                    "domain": "googleapis.com",
+                    "metadata": {"service": "cloudscheduler.googleapis.com"},
+                }
+            ],
+        }
+    }
+
+
+def _billing_creds() -> MagicMock:
+    """ADC credentials whose before_request writes the bearer token, as google-auth does."""
+    creds = MagicMock()
+    creds.before_request.side_effect = lambda _req, _method, _url, headers: headers.update(
+        {"authorization": "Bearer t"}
+    )
+    return creds
+
+
+def _check_billing_with(settings: Settings) -> doctor.CheckResult:
+    with patch("embrapa_dashboard.doctor.google.auth.default") as auth:
+        auth.return_value = (_billing_creds(), "test-project")
+        return doctor._check_billing(settings)
+
+
+@responses.activate
+def test_check_billing_is_on_when_the_billed_api_answers(settings: Settings) -> None:
+    responses.get(_BILLING_URL, json={"jobs": [{"name": "x"}]}, status=200)
+    result = _check_billing_with(settings)
+    assert result.ok is True
+    assert result.detail == "a billed API answered (Cloud Scheduler, us-central1)"
+    # One job is enough to know the API answered: the probe lists no more than that.
+    assert responses.calls[0].request.url == _BILLING_URL + "?pageSize=1"
+    assert responses.calls[0].request.headers["authorization"] == "Bearer t"
+
+
+@responses.activate
+def test_check_billing_disabled_is_red_and_points_to_the_runbook(settings: Settings) -> None:
+    responses.get(
+        _BILLING_URL,
+        json=_google_error(
+            "BILLING_DISABLED",
+            "This API method requires billing to be enabled. Please enable billing on "
+            "project #123 by visiting https://console.developers.google.com/billing/enable",
+        ),
+        status=403,
+    )
+    result = _check_billing_with(settings)
+    assert result.ok is False
+    assert result.detail.startswith("BILLING DISABLED on test-project:")
+    # It says why the rows below it may be green, and where the procedure is.
+    assert "sandbox mode, where reads still answer" in result.detail
+    assert "docs/operations_runbook.md § Billing disabled" in result.detail
+
+
+@responses.activate
+def test_check_billing_an_identity_without_the_role_is_skipped_not_red(
+    settings: Settings,
+) -> None:
+    """The same 403 PERMISSION_DENIED, another reason: the identity cannot list the jobs, so
+    there is nothing to judge. Reading every 403 as billing off would cry wolf on every run
+    by an identity without the role (the impersonated reader, for one)."""
+    responses.get(
+        _BILLING_URL,
+        json=_google_error(
+            "IAM_PERMISSION_DENIED",
+            'The principal lacks IAM permission "cloudscheduler.jobs.list"',
+        ),
+        status=403,
+    )
+    result = _check_billing_with(settings)
+    assert result.ok is True
+    assert result.detail.startswith("skipped: Cloud Scheduler answered HTTP 403 without")
+
+
+@responses.activate
+def test_check_billing_a_403_that_is_not_json_is_skipped(settings: Settings) -> None:
+    responses.get(_BILLING_URL, body="<html>Forbidden</html>", status=403)
+    result = _check_billing_with(settings)
+    assert result.ok is True
+    assert result.detail.startswith("skipped:")
+
+
+@responses.activate
+def test_check_billing_a_server_error_is_red_after_one_retry(settings: Settings) -> None:
+    responses.get(_BILLING_URL, status=503)
+    responses.get(_BILLING_URL, status=503)
+    result = _check_billing_with(settings)
+    assert len(responses.calls) == 2
+    assert result.ok is False
+    assert result.detail == (
+        "could not verify billing: Cloud Scheduler answered HTTP 503"
+        " (answered on retry; first attempt: HTTP 503)"
+    )
+
+
+@responses.activate
+def test_check_billing_an_unreachable_api_is_red(settings: Settings) -> None:
+    import requests as http
+
+    responses.get(_BILLING_URL, body=http.ConnectionError("down"))
+    responses.get(_BILLING_URL, body=http.ConnectionError("down"))
+    result = _check_billing_with(settings)
+    assert result.ok is False
+    assert result.detail == "could not reach Cloud Scheduler to verify billing: ConnectionError"
+
+
+def test_check_billing_without_credentials_is_skipped(settings: Settings) -> None:
+    with patch("embrapa_dashboard.doctor.google.auth.default") as auth:
+        auth.side_effect = google.auth.exceptions.DefaultCredentialsError("sem ADC")
+        result = doctor._check_billing(settings)
+    assert result.ok is True
+    assert result.detail.startswith("skipped:")
+
+
+@responses.activate
+def test_check_billing_asks_as_the_impersonated_identity_when_one_is_set(
+    settings: Settings,
+) -> None:
+    responses.get(_BILLING_URL, json={}, status=200)
+    creds = _billing_creds()
+    with (
+        patch("embrapa_dashboard.doctor.get_credentials", return_value=creds),
+        patch("embrapa_dashboard.doctor.google.auth.default") as auth,
+    ):
+        result = doctor._check_billing(settings)
+    assert result.ok is True
+    auth.assert_not_called()
+    creds.before_request.assert_called_once()
+
+
+def test_check_billing_runs_before_the_checks_sandbox_mode_keeps_green() -> None:
+    """When billing is off, the red row must sit above the green BigQuery rows it explains."""
+    keys = [key for key, _ in doctor.CHECKS]
+    assert keys.index("adc") < keys.index("billing") < keys.index("bq")
+
+
+def test_the_runbook_has_the_section_the_billing_check_names() -> None:
+    runbook = Path(__file__).resolve().parents[1] / "docs" / "operations_runbook.md"
+    assert "\n## Billing disabled\n" in runbook.read_text(encoding="utf-8")
+
+
 def test_check_bq_calls_service_account(settings: Settings) -> None:
     with patch("embrapa_dashboard.doctor.bigquery.Client") as bq_cls:
         bq_cls.return_value.get_service_account_email.return_value = "sa@x.iam"
@@ -893,6 +1055,7 @@ def test_run_all_executes_every_probe(settings: Settings) -> None:
         "IBGE PEVS variable codes",
         "IBGE silvicultura variable codes",
         "ADC credentials",
+        "Billing enabled",
         "BigQuery reachable",
         "GCS bucket",
         "IBGE SIDRA reachable",
