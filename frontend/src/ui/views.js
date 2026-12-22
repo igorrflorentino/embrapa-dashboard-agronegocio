@@ -105,8 +105,16 @@ window.VIEW_GROUPS = [
         desc: 'Compare séries anuais de bancos DIFERENTES no mesmo eixo de tempo — ex.: produção (IBGE) × exportação (MDIC). Escolha de 2 a 4 séries, alinhe pela janela comum e alterne entre base 100, eixo duplo e painéis.',
         planned: ['Sobreposição base 100 / eixo duplo / painéis', 'Variação acumulada e crescimento médio ao ano por série', 'Correlação interanual entre fontes', 'Razão entre séries (ex.: coeficiente de exportação)'] },
 
+      // `sources` must name every banco the SERVER reads, no more and no fewer: it decides
+      // whether the perspective is usable (crossViewApplies), and it is what the sidebar's
+      // included bancos, the hero's "Fontes" and the citation's "(fontes: …)" print. The
+      // production side of the next two is BOTH IBGE surveys, PEVS + PAM, because the NCM
+      // cannot tell native extraction from a planted crop (seam_cross.export_coefficient
+      // since v1.58.0, the gate price of seam_cross.price_spread since v1.60.0); until
+      // v1.108.77 they declared PEVS alone. Python mirrors these lists, and
+      // tests/test_view_registry_parity.py fails when the two disagree.
       { id: 'cross_export_coef', label: 'Coeficiente de exportação', status: 'live', requires: [], crossBanco: true, align: 'UF × ano',
-        sources: ['ibge_pevs', 'mdic_comex'],
+        sources: ['ibge_pevs', 'ibge_pam', 'mdic_comex'],
         desc: 'Quanto do que cada UF produz (IBGE) segue para exportação (MDIC). Mapa de orientação exportadora por estado e evolução do coeficiente nacional.' },
 
       { id: 'cross_market_share', label: 'Brasil no mercado mundial', status: 'live', requires: [], crossBanco: true, align: 'eixo temporal (ano)',
@@ -114,7 +122,7 @@ window.VIEW_GROUPS = [
         desc: 'Exportação brasileira como fração da exportação mundial do agrupamento (UN Comtrade). Trajetória de participação e quebra por agrupamento.' },
 
       { id: 'cross_price_spread', label: 'Preço: porteira vs. FOB', status: 'live', requires: [], crossBanco: true, align: 'eixo temporal (ano)',
-        sources: ['ibge_pevs', 'mdic_comex'],
+        sources: ['ibge_pevs', 'ibge_pam', 'mdic_comex'],
         desc: 'Preço implícito na produção (IBGE) contra o preço de exportação FOB (MDIC). A diferença entre o preço na porteira e o do porto mede a agregação de valor.' },
 
       { id: 'cross_mirror', label: 'Espelho comercial', status: 'live', requires: [], crossBanco: true, align: 'eixo temporal (ano)',
@@ -139,14 +147,19 @@ window.VIEW_GROUPS = [
     label: 'Análises curadas',
     hint: 'enriquecidas',
     views: [
+      // COMEX alone (seam_attribute_engineering.value_added): the classified codes, their export
+      // value, weight and price, and the zero rule's code periods are all COMEX. Declaring
+      // COMTRADE too (until v1.108.77) named it in the citation, and a COMTRADE stage with no
+      // data would have disabled a perspective that never reads it.
       { id: 'curated_value_added', label: 'Valor agregado', status: 'live', requires: [], crossBanco: true, curated: true, align: 'nível de industrialização',
-        sources: ['mdic_comex', 'un_comtrade'],
+        sources: ['mdic_comex'],
         desc: 'Exportação distribuída pelos 8 níveis de industrialização (do bruto ao manufaturado), a partir da classificação curada dos códigos. Valor, volume e preço por nível, com prêmio de processamento.' },
       // FROZEN (2026-07): "Finalidade econômica" (consumo × processamento) — depends on the
       // "Tipo de Mercado" market-nature classification, which needs the customs-procedure
       // detail the totals-only COMTRADE base (customsCode=C00) no longer carries. Removed
       // from the curated-analyses menu; the ViewMarketNature component + data fn stay as
-      // scaffold. See the frozen-feature memo. Revive with the matrix editor.
+      // scaffold. See the frozen-feature memo. Revive with the matrix editor — and fix `sources`
+      // then: its server (seam_attribute_engineering.market_nature) reads COMTRADE alone.
       // { id: 'curated_market_nature', label: 'Finalidade econômica', status: 'live', requires: [], crossBanco: true, curated: true, align: 'finalidade (consumo/processamento)',
       //   sources: ['mdic_comex', 'un_comtrade'],
       //   desc: 'Valor comercializado por finalidade econômica (consumo × processamento)…' },
@@ -314,9 +327,12 @@ window.missingCapsLabel = (missing) =>
 //   3. COMPARABILITY — the free-form comparator (cross_source, no `sources`) needs
 //      ≥2 comparable (banco, metric) refs; allMetricRefs already excludes the
 //      metric-less bancos (PAM/SEFAZ).
-// Returns { usable, state:'ok'|'preview'|'na', reason }. curated:true views are a
-// SEPARATE 'needs activation' concern (they self-guard with an honest empty state
-// and can be live in prod), so they are NOT gated here.
+// Returns { usable, state:'ok'|'preview'|'na', reason }. A curated:true view's 'needs
+// activation' (no code classified yet) is a SEPARATE concern, not gated here: it self-guards
+// with an honest empty state. Its declared `sources` ARE gated by axis 2, like any cross
+// view's — which is why a banco declared there and never read (COMTRADE on Valor agregado,
+// until v1.108.77) could switch it off. Axis 2 resolves each id with bancoById, which falls
+// back to IBGE PEVS for an unknown one: crossViews.test.js holds every id to the registry.
 window.crossViewApplies = (viewId) => {
   const v = window.viewById ? window.viewById(viewId) : null;
   if (!v || !v.crossBanco) return { usable: true, state: 'ok', reason: '' };

@@ -221,6 +221,17 @@ const API_SERIES = {
       { y: 2022, v: 2.1, pricedShare: 1 }, { y: 2023, v: 2.4, pricedShare: 0.61 }, { y: 2024, v: 2.2, pricedShare: 1 },
     ],
   },
+  // The other two series of the landing comparison (v1.108.77).
+  'ibge_pevs:silv_value': {
+    banco: 'ibge_pevs', metric: 'silv_value', key: 'ibge_pevs:silv_value',
+    label: 'Valor da silvicultura', unit: 'R$ bi', family: 'currency', coverage: [1986, 2025],
+    points: [{ y: 2022, v: 26.5 }, { y: 2023, v: 29.0 }, { y: 2024, v: 27.6 }],
+  },
+  'mdic_comex:exp_value': {
+    banco: 'mdic_comex', metric: 'exp_value', key: 'mdic_comex:exp_value',
+    label: 'Valor exportado (FOB)', unit: 'US$ bi', family: 'currency', coverage: [1997, 2024],
+    points: [{ y: 2022, v: 1.5 }, { y: 2023, v: 1.7 }, { y: 2024, v: 1.6 }],
+  },
 };
 
 // …and what /api/source-meta answers: since v1.108.42 the comparable window is the span each
@@ -330,6 +341,60 @@ describe('the Cruzamento opened from the reported link', () => {
     const series = requests.filter((r) => r.startsWith('/api/cross/series?') && r.includes('y0='));
     expect(series).toHaveLength(2);
     for (const r of series) expect(new URLSearchParams(r.split('?')[1]).get('states'), r).toBe('PA');
+  });
+});
+
+// ── The landing comparison: both halves of the PEVS, apart (v1.108.77) ─────────────────────────
+// Since v1.106.0 each half of the PEVS is a series of its own: `prod_value` the native extraction
+// (SIDRA 289), `silv_value` the planted forest (SIDRA 291). The landing drew the extraction alone,
+// and the silviculture, the larger half (R$ 41,17 bi against R$ 6,50 bi in 2024, as measured for
+// v1.106.0), was one click away. It now draws the two side by side, never summed, after the
+// headline pair. Every link the panel writes carries `xs=`, so a link or a citation made before
+// reopens its own two series.
+describe('the landing comparison: both halves of the PEVS, never summed (v1.108.77)', () => {
+  const ANTES = [{ b: 'ibge_pevs', m: 'prod_value' }, { b: 'mdic_comex', m: 'exp_value' }];
+  const PADRAO = [...ANTES, { b: 'ibge_pevs', m: 'silv_value' }];
+
+  it('is the headline pair, then the silviculture: each a pair the picker offers, each half its table', () => {
+    expect(window.DEFAULT_CROSS_STATE.series).toEqual(PADRAO);
+    const ofertados = offeredPairs().map((p) => `${p.b}:${p.m}`);
+    for (const r of PADRAO) expect(ofertados, `${r.b}:${r.m}`).toContain(`${r.b}:${r.m}`);
+    const tabela = (m) => window.bancoById('ibge_pevs').metrics.find((x) => x.id === m).tabela;
+    expect([tabela('prod_value'), tabela('silv_value')]).toEqual(['289', '291']);
+  });
+
+  it('a link made before v1.108.77 reopens exactly its two series, with nothing named as left out', () => {
+    // The old default, as every link and citation of the landing carried it.
+    const st = decode('?v=cross_source&xs=ibge_pevs:prod_value|mdic_comex:exp_value').crossState;
+    expect(st.series).toEqual(ANTES);
+    expect(st.ignored).toBeUndefined();
+  });
+
+  it('the panel writes the default into the link as its three pairs, and the link reopens it', () => {
+    const out = window.buildUrlState({
+      view: 'cross_source', isCross: true, crossState: window.DEFAULT_CROSS_STATE, summary: {},
+    });
+    expect(out.xs).toBe('ibge_pevs:prod_value|mdic_comex:exp_value|ibge_pevs:silv_value');
+    const q = new URLSearchParams(Object.entries(out).filter(([, v]) => v != null && v !== ''));
+    expect(decode(`?${q}`).crossState.series).toEqual(PADRAO);
+  });
+
+  it('on screen: three lines, each half of the PEVS asked for as its own series', async () => {
+    const { container } = render(<Harness initial={decode('?v=cross_source').crossState} />);
+    await waitFor(() => {
+      for (const v of ['4,1 R$ bi', '26,5 R$ bi', '1,5 US$ bi']) expect(container.textContent).toContain(v);
+    });
+    expect(multiLineProps.series.map((s) => s.name)).toEqual([
+      'Valor da extração vegetal · IBGE PEVS',
+      'Valor exportado (FOB) · MDIC COMEX',
+      'Valor da silvicultura · IBGE PEVS',
+    ]);
+    const pedidas = requests
+      .filter((r) => r.startsWith('/api/cross/series?') && r.includes('y0='))
+      .map((r) => new URLSearchParams(r.split('?')[1]))
+      .map((p) => `${p.get('banco')}:${p.get('metric')}`);
+    expect(pedidas.sort()).toEqual(['ibge_pevs:prod_value', 'ibge_pevs:silv_value', 'mdic_comex:exp_value']);
+    expect(container.querySelector('.kpi[data-label="Séries comparadas"] .kpi-value').textContent).toBe('3 / 4');
   });
 });
 
