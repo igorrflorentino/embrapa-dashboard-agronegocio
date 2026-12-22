@@ -7,6 +7,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.83] - 2026-12-22
+
+**Uma permissão das varreduras editoriais passa a isentar só o próprio achado, e não o texto
+inteiro em que ele aparece.** Cada entrada de `PERMITIDOS` nomeia um arquivo e um trecho literal
+do texto, com a razão. Até aqui, um texto daquele arquivo que contivesse o trecho ficava livre de
+todas as regras, qualquer que fosse o termo achado: a permissão do verbete Deflacionar ("não é o
+valor presente das finanças") escondia um "(CAGR)" escrito no mesmo verbete. É o item que a
+v1.108.76 deixou em "Fora deste PR". Agora a entrada isenta um achado só quando o trecho que a
+regra casou fica inteiro dentro de uma ocorrência do trecho permitido, no mesmo texto, e os outros
+achados desse texto continuam reprovando. As duas permissões de hoje isentam exatamente o que
+isentavam. Muda só teste; nada chega ao painel (sem tag, pela política de release).
+
+### Corrigido
+- **A varredura do painel** (`frontend/src/ui/editorialGuard.test.js`):
+  - cada achado das três regras (vocabulário, nome de camada e itálico) leva o trecho casado
+    (`achado`) e a posição em que ele começa no texto (`inicio`);
+  - `cobre(p, v)` decide se a entrada `p` isenta o achado `v`: o mesmo arquivo, e o trecho casado
+    inteiro dentro de uma ocorrência do trecho da entrada. Um trecho que só aparece no texto, ou
+    que corta o trecho casado, não isenta nada;
+  - a regra de nome de camada passa a dar um achado por nome (`violacoesDeCamada`, no lugar de
+    `violacaoDeCamada`): com um achado por texto, uma permissão para um dos nomes esconderia os
+    outros. O `layerNames.allowedIn` do vocabulário continua valendo para o texto inteiro, de
+    propósito: ele nomeia um texto que é explicação de arquitetura, e isso vale para todo nome de
+    camada dele;
+  - a checagem de entrada obsoleta usa a mesma regra: a entrada é obsoleta quando nenhum achado
+    fica dentro do seu trecho, mesmo que o texto ainda tenha outros.
+- **A varredura do servidor** (`tests/test_editorial_guard.py`), do mesmo jeito. Lá a permissão era
+  conferida na mensagem do relatório, o que somava dois defeitos, latentes porque a lista está
+  vazia:
+  - a mensagem repete a regra, e um trecho que só aparecesse na sugestão dela isentaria todo
+    achado daquela regra no arquivo: "painel", de "use “painel”", isentaria todo "dashboard";
+  - a mensagem corta o texto em 110 caracteres, e uma permissão para um trecho além deles nunca
+    valeria.
+
+  Cada achado vira um `Violacao` (arquivo, linha, texto, `inicio`, `achado` e regra), cujo `str()`
+  é a mensagem de antes, idêntica no vocabulário. Na regra de camada, a mensagem passa a trazer o
+  nome achado (`[Gold]`), e `violacao_de_camada` vira `violacoes_de_camada`, com um achado por
+  nome, como no painel.
+
+### Testes
+- **6 testes novos no vitest** (`editorialGuard.test.js`), sobre achados montados no próprio teste,
+  sem mexer em texto de tela:
+  - a entrada isenta o seu achado e não outro termo do mesmo texto: "valor presente" e "(CAGR)",
+    o caso medido;
+  - com o mesmo termo dentro e fora do trecho, só a ocorrência de dentro fica isenta;
+  - um nome de camada fora do trecho continua reprovando quando o de dentro é permitido;
+  - o mesmo com dois termos da regra de itálico;
+  - uma entrada de outro arquivo, ou um trecho que corta o achado, não isenta nada;
+  - uma entrada cujo trecho não contém achado não isenta nada, e a checagem a chama de obsoleta.
+- **7 testes novos no pytest** (`test_editorial_guard.py`): os mesmos, menos o de itálico, que só
+  existe no painel, e mais os dois defeitos da mensagem, o trecho lido na sugestão da regra e o
+  trecho além dos 110 caracteres.
+- Os testes existentes que chamavam a regra de camada ou liam a mensagem passam a usar a forma
+  nova e conferem o mesmo. O de camada da contraprova confere agora o nome achado (`['Gold']`), em
+  vez de um resultado não nulo.
+- **Contraprova**, com o predicado do `main` de volta em `cobre` e em `_cobre` e os testes deste
+  ramo:
+  - no vitest, falham os 6 testes novos, e os outros 80 do arquivo passam. O predicado antigo
+    isenta também o outro achado (`expected [] to deeply equal [ 'CAGR' ]`, e o mesmo com `[ 2 ]`,
+    `[ 'Silver' ]` e `[ 'commodity' ]`), isenta pelo trecho que corta o achado (`[ 'valor
+    presente' ]`) e conta como viva a entrada sem achado no trecho (`expected true to be false`);
+  - no pytest, falham os 7 novos, e os outros 38 do arquivo passam: os mesmos cinco motivos, o
+    "painel" da sugestão isentando o "dashboard" (`assert [] == ['dashboard']`) e o trecho além dos
+    110 caracteres sem isentar (`assert ['valor presente'] == []`). O predicado antigo foi aplicado
+    à mensagem de cada achado, que é a mesma do `main` (Validação, abaixo).
+- **A mutação da v1.108.76, de novo:** com "(CAGR)" de volta no verbete Deflacionar, a varredura
+  do `main` passa (80 de 80), e a deste ramo reprova o teste de vocabulário, nomeando
+  `frontend/src/ui/glossary.js:186 — CAGR → use “crescimento médio ao ano (…)” [CAGR]`. A mutação
+  foi desfeita, e `git diff --quiet` confirma o `glossary.js` intacto.
+
+### Validação
+- **As duas permissões de hoje isentam exatamente o que isentavam.** Na árvore do `main`, a
+  varredura do painel acha 2 trechos em todo o texto de tela, os dois de vocabulário, e cada
+  entrada isenta um: a do Deflacionar, o "valor presente" de `glossary.js:186`, e a de "(em
+  inglês, CAGR)", o "CAGR" de `glossary.js:182`. Com a regra nova, a lista é a mesma, achado por
+  achado.
+- **A mensagem do servidor é a mesma no vocabulário:** em 440 textos (os reprovados e os aprovados
+  da contraprova, todo o texto do servidor e os dos testes novos), as mensagens do `main` e o
+  `str()` dos achados novos são idênticos nos 21 achados, e a regra de camada reprova os mesmos
+  textos.
+- Na árvore deste ramo, sobre o `main` eed2fefa (v1.108.78):
+  - vitest: 129 arquivos e 3.481 testes passam. O arquivo da varredura vai de 80 para 86 testes,
+    medidos nos dois lados, e nenhum outro arquivo de teste muda;
+  - pytest: 3.105 testes passam e 15 são pulados, com `test_release.py` e
+    `test_doc_file_references.py` entre eles. A coleta dá 3.120 testes aqui e 3.113 no `main`: os
+    7 novos, e nenhum some;
+  - ruff (`check` e `format --check`) e ESLint no arquivo da varredura do painel não acusam nada.
+
+### Fora deste PR (relatados)
+- **As varreduras da palavra "cesta" têm a mesma forma** (`frontend/src/ui/cestaGuard.test.js` e
+  `tests/test_cesta_guard_backend.py`): uma permissão vale para o texto inteiro que contém o
+  trecho. Ali há uma regra só, então o que escapa é outro "cesta" do mesmo texto, e a entrada
+  `'Cesta'` do painel isenta qualquer texto do `glossary.js` que tenha a palavra com maiúscula.
+  Ficam como estão.
+
+---
+
 ## [1.108.78] - 2026-12-22
 
 **O editor do nível de industrialização mostra a tabela de cada linha, o cadastro de um produto
