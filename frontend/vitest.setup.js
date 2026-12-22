@@ -10,23 +10,23 @@ if (typeof globalThis.process === 'undefined') globalThis.process = { env: {} };
 window.React = React;
 window.ReactDOM = ReactDOMClient;
 
-// Os primitivos de AUSÊNCIA (addPresent/scalePresent/ratioPresent/deltaPct) que as
-// views leem como globais. Carregamos o MÓDULO REAL, não stubs: a distinção entre
-// "ausente" e "zero" é justamente o que estes testes precisam verificar, e um stub
-// que devolvesse 0 esconderia de novo o defeito que eles existem para pegar.
-// Um teste que queira forçar um comportamento ainda pode sobrescrever window.X
-// depois — a atribuição dele vem depois desta.
-import './src/ui/produto.js';   // window.PRODUTO — o nome do produto (fonte única).
-                                 // Módulo REAL, não stub: se um renome deixar uma tela
-                                 // para trás, é aqui que o teste dela quebra.
-import './src/ui/data.js';        // formatadores pt-BR reais: fmtSigned/numBR/pctBR já
-                                 // devolvem '—' para null, e é exatamente esse
-                                 // comportamento que a correção de ausência depende.
+// The ABSENCE primitives (addPresent/scalePresent/ratioPresent/deltaPct) that the
+// views read as globals. We load the REAL MODULE, not stubs: the distinction between
+// "absent" and "zero" is precisely what these tests need to verify, and a stub
+// that returned 0 would hide again the defect they exist to catch.
+// A test that wants to force a behavior can still overwrite window.X
+// afterwards — its assignment comes after this one.
+import './src/ui/produto.js';   // window.PRODUTO — the product name (single source).
+                                 // REAL module, not a stub: if a rename leaves a screen
+                                 // behind, this is where its test breaks.
+import './src/ui/data.js';        // real pt-BR formatters: fmtSigned/numBR/pctBR already
+                                 // return '—' for null, and that is exactly the
+                                 // behavior the absence fix depends on.
 import './src/ui/seriesUtils.js';
-import './src/ui/italico.jsx';   // window.comItalico / textoSimples — a marca *termo* do
-                                 // glossário e das perspectivas vira <em>. Módulo REAL: um
-                                 // stub que devolvesse o texto cru esconderia o asterisco
-                                 // literal que o teste da tela existe para pegar.
+import './src/ui/italico.jsx';   // window.comItalico / textoSimples — the *term* mark of the
+                                 // glossary and of the perspectivas becomes <em>. REAL module: a
+                                 // stub that returned the raw text would hide the literal asterisk
+                                 // that the screen's test exists to catch.
 
 // ── localStorage: repair the one Node ≥26 breaks ─────────────────────────────
 //

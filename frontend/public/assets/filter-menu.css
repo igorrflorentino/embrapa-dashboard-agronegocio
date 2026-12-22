@@ -248,11 +248,11 @@
   padding: 16px 22px 18px;
 }
 
-/* Nota de ESCOPO de uma seção — diz o que aquela seleção alcança, quando o alcance
-   não é o acervo inteiro. Hoje só a Qualidade dos dados a usa: nenhum mart de serving
-   carrega `data_quality_flag`, então a seleção recorta os painéis de qualidade e nada
-   mais. Discreta como legenda, mas com uma barra à esquerda para não passar por texto
-   de apoio de um controle. */
+/* SCOPE note of a section — says what that selection reaches, when the reach
+   is not the whole acervo. Today only Qualidade dos dados uses it: no serving mart
+   carries `data_quality_flag`, so the selection narrows the quality panels and nothing
+   else. Discreet like a caption, but with a bar on the left so it is not taken for
+   a control's supporting text. */
 .fm-scope-note {
   margin: 0 0 14px;
   padding: 8px 0 8px 12px;
@@ -885,14 +885,14 @@
   max-width: 1280px;
   margin: 0 auto;
 }
-/* DUAS áreas, não uma fila só: os chips ficam num contêiner que quebra sozinho e a ação
-   num que não quebra. Enquanto tudo era irmão numa `flex-wrap`, o botão descia de linha
-   junto com o último chip — a posição de "Editar filtros" dependia de QUANTOS chips o
-   banco expõe (10 no PEVS, 5 no COMEX), e mudava de perspectiva para perspectiva.
-   `flex-wrap: nowrap` no pai + `align-items: flex-start` ancoram a ação no topo à direita
-   do bloco, sempre no mesmo ponto. .mc-head-compact usa as mesmas duas áreas: as faixas
-   ficam uma sobre a outra, e botões em alturas diferentes leem como uma hierarquia que
-   não existe. */
+/* TWO areas, not a single row: the chips sit in a container that wraps by itself and the action
+   in one that does not. While everything was a sibling in one `flex-wrap`, the button dropped to the next line
+   along with the last chip — the position of "Editar filtros" depended on HOW MANY chips the
+   banco exposes (10 in PEVS, 5 in COMEX), and changed from perspectiva to perspectiva.
+   `flex-wrap: nowrap` on the parent + `align-items: flex-start` anchor the action at the top right
+   of the block, always at the same point. .mc-head-compact uses the same two areas: the bands
+   sit one over the other, and buttons at different heights read as a hierarchy that
+   does not exist. */
 .fm-trigger-bar {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -904,8 +904,8 @@
   gap: 12px;
   flex-wrap: nowrap;
 }
-/* `min-width: 0` porque um filho de flex não encolhe abaixo do próprio conteúdo sem isso:
-   sem ele um chip longo empurraria a ação para fora do bloco em vez de quebrar a linha. */
+/* `min-width: 0` because a flex child does not shrink below its own content without it:
+   without it a long chip would push the action out of the block instead of wrapping the line. */
 .fm-tb-chips {
   flex: 1;
   min-width: 0;
@@ -919,8 +919,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  /* Alinha com a PRIMEIRA linha de chips: os chips têm 30px de altura e o botão 32px, e
-     sem isto o botão fica 1px acima da linha deles. */
+  /* Aligns with the FIRST row of chips: the chips are 30px tall and the button 32px, and
+     without this the button sits 1px above their row. */
   margin-top: -1px;
 }
 .fm-trigger-bar .fm-tb-label {
@@ -951,18 +951,18 @@
   font-size: 10px;
   letter-spacing: 0.08em;
 }
-/* Os dois botões ficam no MESMO canto de dois blocos empilhados, e larguras diferentes os
-   fazem ler como dois controles distintos quando são o mesmo controle de dois blocos.
-   `min-width` iguala pelo maior — medido no navegador com a fonte real, não estimado:
+/* The two buttons sit in the SAME corner of two stacked blocks, and different widths make them
+   read as two distinct controls when they are the same control of two blocks.
+   `min-width` equalizes by the widest — measured in the browser with the real font, not estimated:
    "Editar filtros" 122px · "Editar métricas" 138px · "Recolher" 102px.
-   "Recolher" entra junto de propósito: é este mesmo botão no estado expandido das
-   convenções, e sem isto o botão encolheria ao abrir o bloco. "Ver dimensões previstas"
-   (194px) é naturalmente maior, então o `min-width` não o afeta — e ele vive sozinho na
-   barra de preview, nunca lado a lado com os outros.
-   `justify-content: center` porque a caixa agora é mais larga que o conteúdo do menor: sem
-   ele, "Editar filtros" ficaria encostado à esquerda com um vão à direita.
-   ⚠ O número segue o TEXTO. Ao renomear um rótulo, meça de novo (a largura real inclui o
-   ícone, o gap, o padding e o `letter-spacing`, que `measureText` não aplica). */
+   "Recolher" is included on purpose: it is this same button in the expanded state of the
+   conventions, and without it the button would shrink when the block opens. "Ver dimensões previstas"
+   (194px) is naturally wider, so the `min-width` does not affect it — and it lives alone in the
+   preview bar, never side by side with the others.
+   `justify-content: center` because the box is now wider than the smallest one's content: without
+   it, "Editar filtros" would sit against the left with a gap on the right.
+   ⚠ The number follows the TEXT. When renaming a label, measure again (the real width includes the
+   icon, the gap, the padding and the `letter-spacing`, which `measureText` does not apply). */
 .fm-edit-btn {
   height: 32px;
   min-width: 138px;
