@@ -150,6 +150,11 @@ def record_code_industrialization(
     ``tabela`` is the table of the produto being classified, as the worklist row shows it.
     Omitted, it is read from the catalog, and a code with entries in two tables of a
     multi-table banco is refused (400): the level would otherwise land on either half.
+
+    The returned row carries ``tabela`` too, on all three paths (a fresh write, a replay
+    echoing the stored row, the replay fallback): the table the level LANDED on, as the log
+    stores it — the SIDRA id on PEVS and PPM, None on a single-table banco. Without it a
+    caller that let the catalog choose the table could not tell which half it wrote.
     """
     cfg = settings or get_settings()
     source = (source or "").strip()
@@ -201,6 +206,7 @@ def record_code_industrialization(
         return {
             "source": source,
             "code": code,
+            "tabela": tabela,
             "industrialization_level": industrialization_level,
             "note": note,
             "edited_by": edited_by,
@@ -236,6 +242,7 @@ def record_code_industrialization(
     return {
         "source": source,
         "code": code,
+        "tabela": tabela,
         "industrialization_level": industrialization_level,
         "note": note,
         "edited_by": edited_by,
@@ -399,9 +406,15 @@ def _flow_market_row(
 def _code_row_for_change_id(bq, table_fqn: str, change_id: str) -> dict | None:
     """The STORED per-code industrialization row for ``change_id`` (unique per write). Echoes
     the ORIGINAL persisted values on an idempotent-retry dedup (read-after-write). None if not
-    found. Mirrors ``curation._row_for_change_id``."""
+    found. Mirrors ``curation._row_for_change_id``.
+
+    It reads the TABLE because the replay guard compares it: ``ensure_no_change_id_conflict``
+    checks (source, code, tabela) against this row. Until v1.108.78 the SELECT stopped at
+    ``edited_by``, the row came back with no ``tabela``, and every retry of a PEVS or PPM write
+    (whose table is never None) read as another produto: a 409 instead of the echo. The editor
+    keeps a draft's change_id until a write succeeds, so every later attempt got the same 409."""
     sql = f"""
-        select source, code, industrialization_level, note, edited_by
+        select source, code, tabela, industrialization_level, note, edited_by
         from `{table_fqn}`
         where change_id = @change_id
         order by edited_at desc
@@ -415,6 +428,7 @@ def _code_row_for_change_id(bq, table_fqn: str, change_id: str) -> dict | None:
     return {
         "source": r["source"],
         "code": r["code"],
+        "tabela": r["tabela"],
         "industrialization_level": r["industrialization_level"],
         "note": r["note"],
         "edited_by": r["edited_by"],

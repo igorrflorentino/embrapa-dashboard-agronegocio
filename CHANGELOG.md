@@ -7,6 +7,136 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.78] - 2026-12-22
+
+**O editor do nível de industrialização mostra a tabela de cada linha, o cadastro de um produto
+novo confere o Gold pelo produto inteiro, e a gravação do nível diz em que tabela caiu.** São três
+dos quatro itens de "Fora deste PR (relatados)" da v1.108.70; o quarto fica como está, de
+propósito. Um produto é (banco, tabela, código), e o PEVS e o PPM têm duas tabelas cada. Nenhum
+código tem entrada em mais de uma tabela do catálogo (medido na produção em 21/12, na
+v1.108.70), então nenhum número publicado muda, e os testes montam o caso. Muda o painel
+(`frontend/`) e o servidor (`src/embrapa_dashboard/`), então leva tag.
+
+Levar a tabela à resposta expôs um defeito que nenhum item relatava: repetir a gravação de um
+nível no PEVS ou no PPM era recusado com 409. Corrigido aqui também.
+
+### Corrigido
+- **O editor do nível de industrialização mostra a metade de cada linha** (`ViewCuration.jsx`).
+  Duas metades de um código apareceriam como duas linhas iguais, cada uma gravando na sua tabela,
+  e o PEVS repete nomes nas duas metades (madeira em tora, lenha, carvão vegetal):
+  - toda linha do PEVS traz, depois da descrição, o nome da sua metade ("· Extração vegetal
+    (nativa)" ou "· Silvicultura (plantada)"), e o número da tabela aparece ao passar o mouse;
+  - o nome vem do vocabulário com que as outras telas já nomeiam as metades
+    (`window.tabelaOptionsFor`, os nomes do filtro "Origem da produção"), derivado da tabela da
+    linha. Nenhum nome é guardado com ela;
+  - uma tabela que esse vocabulário não nomeia, a do PPM ou a de um banco de tabela única, só
+    aparece quando outra linha do mesmo banco traz o mesmo código em outra tabela, e então pelo
+    número ("· tabela 3939"). É o único caso em que as duas linhas ficariam iguais;
+  - a metade fica na descrição, e não no selo do banco, porque no agrupamento por banco as linhas
+    não têm selo;
+  - o rótulo acessível do seletor de nível, que era igual nas duas metades, passa a dizer qual é
+    ("Nível de industrialização de 4403, Silvicultura (plantada)").
+- **O cadastro de um produto novo confere o Gold pelo produto, e não pelo código**
+  (`curation._check_code_status`). A linha de log "pendente de ingestão" não saía para a metade
+  nova de um código cujo dado no Gold está todo na outra metade. Agora o par (código, tabela) é
+  comparado com os do Gold. Num banco de tabela única, o NULL do registro vira a tabela padrão
+  (`ncm`, `hs`, `5457`), pelo mesmo mapa que os leitores usam (`tabela_padrao_por_banco`). Um
+  código novo do PEVS ou do PPM sem tabela deixa de sair como pendente: não nomeia produto
+  nenhum, e a gravação é recusada logo depois. Continua sendo só uma linha de log.
+- **A gravação do nível devolve `tabela`** (`attribute_engineering.record_code_industrialization`)
+  nos três caminhos: a gravação nova, a repetição que devolve a linha guardada e a repetição cuja
+  linha guardada não volta na leitura, que devolve o pedido. É a tabela como o registro a guarda:
+  o número SIDRA no PEVS e no PPM, `null` num banco de tabela única. É uma chave a mais, e o editor
+  só olha se a gravação deu certo. Está em `contracts.js` (`CodeLevelWrite`) e na seção 10, nova,
+  de `docs/frontend_data_contract.md`.
+- **Repetir a gravação de um nível no PEVS ou no PPM respondia 409.** Uma repetição com o mesmo
+  `change_id` deve devolver a linha já gravada, e a guarda compara (fonte, código, tabela) com ela.
+  A leitura dessa linha (`_code_row_for_change_id`) não trazia a tabela, então no PEVS e no PPM,
+  onde a gravação leva o número da tabela, a comparação falhava: "O change_id informado já foi
+  usado para outro código". O editor guarda o `change_id` de um rascunho até a gravação dar certo,
+  e cada nova tentativa recebia o mesmo 409, até o pesquisador descartar o rascunho. No editor, só
+  acontece quando a primeira tentativa foi gravada e a confirmação não chegou. A guarda compara a
+  tabela desde a v1.39.3, e a leitura nunca a trouxe. Nos bancos de tabela única a tabela é nula
+  dos dois lados, e a repetição funcionava. Os testes desse caminho usavam o COMEX ou trocavam a
+  tabela por `None`.
+
+### Testes
+- **6 testes Python novos** em `tests/test_curation_writes_by_trio.py`, que roda o SQL dos módulos
+  num sqlite:
+  - a gravação nova e o recurso da repetição devolvem a tabela, inclusive quando é o cadastro que
+    a escolhe, e `null` num banco de tabela única;
+  - a repetição de uma gravação no PEVS, pela rota, devolve a linha guardada, e o mesmo
+    `change_id` na outra metade é 409;
+  - a metade nova de um código com dado só na outra metade sai como pendente de ingestão;
+  - num banco de tabela única, a conferência usa a tabela padrão (uma guarda: passa nos dois
+    lados);
+  - um código novo do PEVS sem tabela não sai como pendente de ingestão, porque a gravação é
+    recusada logo depois. O `main` escrevia a linha antes de recusar;
+  - a recusa da purga descrita nas notas (outra guarda).
+
+  O sqlite passa a devolver linhas que se leem também por chave (`r["code"]`), como as do
+  BigQuery.
+- **2 testes existentes ganham a tabela nos dados:** o eco do `change_id` do nível, em
+  `tests/test_change_id_readback.py`, passa a ser de uma metade do PEVS, e o cadastro de código
+  pendente, em `tests/test_serving.py`, recebe as linhas do Gold com a tabela, como o leitor as
+  devolve.
+- **3 testes novos no vitest** (`ViewCuration.half.test.jsx`), que carregam o `filtersSchema.js`
+  de verdade, sem cópia dos nomes: as duas metades de um código lidas separadas, cada seletor
+  preparando o nível do seu produto; a tabela sem nome só onde o código se repete; e as linhas
+  aninhadas do agrupamento por banco.
+- **Contraprova**, com os fontes do `main` e os testes deste ramo:
+  - com `attribute_engineering.py` e `curation.py` do `main`, 5 dos 345 testes dos quatro arquivos
+    Python que os exercitam (`test_curation_writes_by_trio`, `test_change_id_readback`,
+    `test_cov_curation` e `test_serving`) falham, cada um pelo motivo esperado: a resposta sem
+    `tabela` (2), a repetição respondida com 409 em vez do eco, nenhuma linha de pendente para a
+    metade nova, e a linha de pendente para o código sem tabela. As duas guardas passam;
+  - com o `ViewCuration.jsx` do `main`, os 3 testes novos do vitest falham, sem o seletor que
+    nomeia a metade, e os 18 do outro arquivo da tela passam.
+
+### Validação
+- Na árvore deste ramo, sobre o `main` b770b417 (v1.108.75):
+  - pytest: 3.059 testes passam e 15 são pulados (os 3.053 do `main` mais os 6 novos), com a
+    varredura editorial, o `test_release.py` e o `test_doc_file_references.py` entre eles, e as
+    linhas alteradas do servidor têm 100% de cobertura (o CI exige 90%);
+  - vitest: 129 arquivos e 3.443 testes (os 128 e 3.440 do `main` mais o arquivo novo, com 3), com
+    a varredura editorial do painel;
+  - ruff (`check` e `format --check`) e ESLint (`src/data`, `src/charts` e `src/ui`) não acusam
+    nada.
+- A tela não foi lida num navegador. O que ela mostra foi conferido no jsdom, pelos testes acima.
+
+### Notas
+- **O quarto item da v1.108.70 fica como está, de propósito: a purga continua recusando o elemento
+  do ciclo de vida marcado sem tabela num banco de duas tabelas** (`catalog_lifecycle.purge_plan`).
+  Marcado antes de a tabela fazer parte da chave, ele não diz de qual metade é, e escolher uma
+  inventaria dado; pelo código só, o DELETE levaria as linhas das duas metades. Não há nenhum
+  (medido na v1.108.70), e a detecção não os cria. Um teste novo prende a decisão: a recusa, e
+  a metade nomeada que não destrava a purga, porque o elemento marcado é o que não tem tabela.
+- **Por que o PPM não ganha nome de tabela no editor.** O registro que nomeia as metades
+  (`TABELA_OPTIONS`, em `filtersSchema.js`) é também o que liga o filtro "Origem da produção": o
+  menu de filtros só o mostra para um banco que esse registro nomeia, e as etiquetas da seleção e
+  o CSV leem o mesmo registro. Pôr o PPM lá ligaria no PPM um filtro que hoje só o PEVS tem, uma
+  mudança de tela para outra decisão. Os nomes das tabelas do PPM ("Rebanho (efetivo)", "Produção
+  animal") existem só no Cadastro de produtos (`_CC_TABELAS`). Os códigos do PPM da configuração
+  padrão são distintos entre as duas tabelas, e no catálogo de produção nenhum código está em mais
+  de uma (v1.108.70): o número só aparece no caso que os testes montam.
+- O merge publica o painel (o gatilho olha `src/embrapa_dashboard/**`, `frontend/**`,
+  `pyproject.toml` e `uv.lock`) e o Job de ingestão (o mesmo, menos `frontend/**`), e não precisa
+  de build do dbt: nada em `dbt/` nem o `config.py` muda.
+
+### Fora deste PR (relatados)
+- **No agrupamento por banco, o editor faz um capítulo para cada código do PEVS.** O
+  `enrichment.chapterOf` lê o capítulo do PEVS em `code.split('.')[0]`, a forma de código com
+  ponto ("1.1") para a qual foi escrito, e o dos outros bancos nos dois primeiros dígitos, a forma
+  do NCM e do SH. Com os códigos do SIDRA, sem ponto, cada código do PEVS vira um "Grupo" próprio,
+  e os do PPM e da PAM caem em capítulos do NCM ("26 · Outros" para o 2670). Lido no código, não
+  na tela.
+- **Os nomes das metades vivem em dois lugares:** o `TABELA_OPTIONS` do painel ("Extração vegetal
+  (nativa)", "Silvicultura (plantada)", só o PEVS) e o `_CC_TABELAS` do Cadastro de produtos
+  ("Extração vegetal", "Silvicultura", e os do PPM). Juntá-los muda o texto de uma das duas telas,
+  então fica para uma decisão à parte.
+
+---
+
 ## [1.108.77] - 2026-12-22
 
 **As perspectivas cruzadas passam a declarar exatamente os bancos que o servidor lê.** A lista de
