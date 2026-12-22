@@ -39,6 +39,9 @@ const PERMITIDOS = [
   { arquivo: 'frontend/src/ui/glossary.js', trecho: 'não é o valor presente das finanças',
     razao: 'O verbete Deflacionar nomeia o conceito das finanças uma única vez, para NEGÁ-LO: quem '
       + 'procura "valor presente" no glossário precisa achar que a correção não aplica juros (v1.105.0).' },
+  { arquivo: 'frontend/src/ui/glossary.js', trecho: '(em inglês, CAGR)',
+    razao: 'O verbete Crescimento médio ao ano nomeia a sigla inglesa uma única vez: quem procura "CAGR" '
+      + 'no glossário (a busca lê a definição) precisa achar o conceito pelo nome que a tela usa (v1.108.76).' },
 ];
 
 // ── Casamento de palavra inteira, com acento ─────────────────────────────────
@@ -292,6 +295,17 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     ['Reporter = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)', 'reporter'],
     ['Nenhum reporter selecionado — o padrão (Brasil) será aplicado.', 'reporter'],
     ['Total mundial do produto (todos reporters)', 'reporter'],
+    // Os textos que a v1.108.76 trocou, congelados: a sigla inglesa onde o Comparativo entre
+    // territórios já dizia "Crescimento médio ao ano", e o produto que a Curadoria tira das leituras,
+    // que o Cadastro de produtos chama de "Oculto" e as notas da tela chamavam de "indisponível".
+    ['CAGR (a.a.)', 'CAGR'],
+    ['CAGR do rendimento', 'CAGR'],
+    ['2020 é o único ano da janela: a variação acumulada e o CAGR medem a mudança entre dois anos', 'CAGR'],
+    ['os códigos vêm de outro banco ou de produtos que a Curadoria marcou como indisponíveis.',
+      'indisponível (produto oculto)'],
+    ['Código indisponível em 2018', 'indisponível (produto oculto)'],
+    ['Exportação só em código indisponível em 2008–2017', 'indisponível (produto oculto)'],
+    ['exceto nos anos com código indisponível.', 'indisponível (produto oculto)'],
   ])('reprova: “%s”', (texto, termo) => {
     const vs = violacoesDeVocabulario(linha(texto));
     expect(vs.map((v) => v.regra.split(' → ')[0])).toContain(termo);
@@ -322,6 +336,20 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     // O nome de coluna é dado: a fronteira de palavra deixa reporter_iso de fora.
     'País declarante = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)',
     'As colunas reporter_iso e partner_iso da base analítica dizem o país de cada lado',
+    // Os textos que substituíram os de cima (v1.108.76), e "indisponível" nos seus outros
+    // sentidos, que ficam: o que não carregou, a fonte sem dado, o que um recorte não comporta.
+    'Crescimento médio ao ano',
+    'Crescimento médio do rendimento ao ano',
+    'a variação acumulada e o crescimento médio ao ano medem a mudança entre dois anos',
+    'os códigos vêm de outro banco ou de produtos que a Curadoria ocultou.',
+    'Código oculto em 2018: nesse ano houve operações com códigos que a Curadoria ocultou',
+    'Malha do IBGE indisponível: falha ao carregar.',
+    'Lista de municípios indisponível',
+    'Mapa indisponível neste navegador.',
+    'Fonte indisponível: UN Comtrade.',
+    'indisponível sob recorte sub-UF (não há denominador nacional nesta base)',
+    'Indicador indisponível para esta seleção',
+    'anos das fontes indisponíveis',
   ])('aprova: “%s”', (texto) => {
     expect(relatorio(violacoesDeVocabulario(linha(texto)))).toEqual([]);
   });

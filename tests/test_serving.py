@@ -4209,10 +4209,11 @@ def test_record_produto_catalog_accepts_pending_code(monkeypatch):
     monkeypatch.setattr(curation, "ensure_dataset", lambda *a, **k: None)
     monkeypatch.setattr(curation, "_is_active_entry", lambda *a, **k: False)  # a NEW entry
     # The source only has code '4403'; registering '9999' (not yet in Gold) must still succeed.
+    # The reader groups by (code, tabela), so its rows carry the table: 'hs' in COMTRADE.
     monkeypatch.setattr(
         curation.gateway,
         "fetch_source_code_stats",
-        lambda banco: pd.DataFrame([{"code": "4403", "n_rows": 1}]),
+        lambda banco: pd.DataFrame([{"code": "4403", "tabela": "hs", "n_rows": 1}]),
     )
     client = mock.Mock()
     client.query.return_value.result.return_value = []

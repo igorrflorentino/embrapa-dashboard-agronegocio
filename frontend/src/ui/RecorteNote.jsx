@@ -196,7 +196,7 @@ window.CestaPorUfNote = CestaPorUfNote;
 // one sentence:
 //   'none'           — nothing is selected;
 //   'not-in-banco'   — the codes are not this banco's (a link from another banco, or produtos the
-//                      Curadoria has marked unavailable since);
+//                      Curadoria has hidden since, "Oculto" in the Cadastro de produtos);
 //   'outside-origin' — none of them is the chosen origin's, named.
 // `acao` is what to do about it, finished by the screen with the button's name. Null when there is
 // a selection. Until v1.108.31 these screens drew the whole banco under "Produtos 0 / 14": the UF
@@ -209,7 +209,7 @@ window.emptySelectionText = function emptySelectionText(filtered, database, summ
   if (motivo === 'not-in-banco') {
     return {
       texto: 'Nenhum produto do filtro existe neste banco: os códigos vêm de outro banco ou de '
-        + 'produtos que a Curadoria marcou como indisponíveis.',
+        + 'produtos que a Curadoria ocultou.',
       acao: 'Escolha os produtos deste banco',
     };
   }

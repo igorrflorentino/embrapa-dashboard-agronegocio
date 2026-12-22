@@ -1104,11 +1104,12 @@ COMEX Gold has `reference_month`. Build `matrix[year][1..12]`, `monthlyAvg[12]`,
     import 2007–2022 and 2024 (2011–2013 and 2021 not drawn);
   - `zeroRule: true` says the payload follows the rule, and the view says, under the heat map,
     that an empty month is one the source has not published and a month with no operation is 0
-    and enters the average, "exceto nos anos com código indisponível" when `guardedYears` is
-    not empty. A note then names those years ("Código indisponível em ANOS: …"), says the panel
-    does not sum the hidden codes' operations and that a 0 would deny them, and which of the
-    years are out of the heat map. With a basket it speaks of "códigos do agrupamento de um
-    produto da cesta"; with none (no `codes` sent), of "códigos".
+    and enters the average, "exceto nos anos com código oculto" when `guardedYears` is not
+    empty. A note then names those years ("Código oculto em ANOS: …"), says the panel does not
+    sum the operations of the codes the Curadoria hid ("que a Curadoria ocultou", the Cadastro de
+    produtos' own word since v1.108.76) and that a 0 would deny them, and which of the years are
+    out of the heat map. With a basket it speaks of "códigos do agrupamento de um produto da
+    cesta"; with none (no `codes` sent), of "códigos".
 
   When either reader of the rule fails, or the published months cannot be read, or (in any
   convention but the declared US$) the years the column values no month of the banco cannot be
@@ -1429,12 +1430,13 @@ summed and what is checked for completeness are the same rows.
   - Both are `[]` without the rule (one of its readers down) and from a server before the fields
     (the serializer's default).
   - The view names them. Under the chart, `AnosComCodigoIndisponivel`: "Exportação só em código
-    indisponível em 2018–2025: nesses anos esta UF só exportou códigos do agrupamento que a
-    Curadoria marcou como indisponíveis, e o painel não soma essas operações. Um zero as negaria:
-    esses anos ficam como lacuna no gráfico." ("o país só exportou" in "Brasil", "as UFs do
-    recorte só exportaram" with several UFs). In every UF recorte `AnosDoPais` adds: "Em
-    2008–2017 o país só exportou códigos do agrupamento que a Curadoria marcou como
-    indisponíveis, e esses anos ficam fora da série."
+    oculto em 2018–2025: nesses anos esta UF só exportou códigos do agrupamento que a Curadoria
+    ocultou, e o painel não soma essas operações. Um zero as negaria: esses anos ficam como
+    lacuna no gráfico." ("o país só exportou" in "Brasil", "as UFs do recorte só exportaram"
+    with several UFs). In every UF recorte `AnosDoPais` adds: "Em 2008–2017 o país só exportou
+    códigos do agrupamento que a Curadoria ocultou, e esses anos ficam fora da série." Until
+    v1.108.76 both said "código indisponível" and "marcou como indisponíveis", a second name for
+    the gate the Cadastro de produtos calls "Oculto".
   - Measured on prod (2026-12-07) through the route of both trees:
     - "Brasil": carvão vegetal 2008–2017, `[]` in the other 18 agrupamentos, no other field moving;
     - the UF recortes: 62 points of carvão vegetal go from 0% to `null`, in 15 of the 27 (AL and
@@ -1709,3 +1711,38 @@ rename / new cadence / extended coverage / fresh load propagates to the whole UI
 `maturity` / `visible` are **not** in this table — they
 are runtime config (§9.1). `source`, `granularity/scope`, and the human source name
 are constants the BFF maps from `source` + this contract.
+
+---
+
+## 10. Researcher writes — the industrialization level (`POST /api/attributes/code-level`)
+
+The one write this contract covers, because its key is a produto's: `(source, code, tabela)`.
+The "Nível de industrialização" editor (`frontend/src/ui/ViewCuration.jsx`) stages a level per
+worklist row and `frontend/src/data/enrichment.js` posts one request per staged row; the
+writer is `serving/attribute_engineering.record_code_industrialization`. Typedef:
+`CodeLevelWrite` in `frontend/src/ui/contracts.js`.
+
+**Request** — `{source, code, tabela, level, change_id}`. `tabela` is the worklist row's own
+(`GET /api/attributes/worklist` carries it on every row, a single-table banco's default
+included), so the level lands on the half the row shows. Omitted on PEVS (`289`/`291`) or PPM
+(`3939`/`74`), the writer reads it from the catalog and answers **400** for a code the catalog
+has in both tables: either half would be a guess.
+
+**Response** — the row as stored:
+
+| key | meaning |
+|---|---|
+| `source`, `code` | the produto, as sent |
+| `tabela` | the table the level **landed on**, as the log stores it (v1.108.78): the SIDRA id on PEVS and PPM, `null` on a single-table banco — the worklist's `ncm`/`hs`/`5457` is that banco's default, stored as `null` |
+| `industrialization_level`, `note` | the values written |
+| `edited_by` | the author, from the IAP header |
+| `change_id` | the idempotency key |
+| `deduped` | `true` when the answer echoes a row stored earlier under the same `change_id` |
+
+**Idempotency** — a retry with the same `change_id` writes nothing and echoes the stored row,
+`tabela` included. The same `change_id` for another produto, a different table of the same code
+included, is **409**. Until v1.108.78 the echo read the stored row without its table, so every
+retry of a PEVS or PPM write was a 409 too.
+
+Other statuses: **401** (no IAP identity), **403** (an invalid IAP assertion, or not an
+allowlisted attribute editor).
