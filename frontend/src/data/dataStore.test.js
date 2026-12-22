@@ -133,9 +133,9 @@ describe('dataStore', () => {
   });
 
   it('niveis: lista entra na chave de cache E na requisição, e "todos" não é recorte', async () => {
-    // O eixo curado de industrialização. Multi-select, então a chave usa a lista
-    // ORDENADA: escolher [B,A] depois de [A,B] não pode refazer a consulta, e escolher
-    // um subconjunto diferente tem de refazer.
+    // The curated industrialization axis. Multi-select, so the key uses the SORTED
+    // list: choosing [B,A] after [A,B] must not redo the query, and choosing
+    // a different subset must.
     const f = vi.fn(() => jsonRes(validSnap()));
     const ds = await loadStore(f);
 
@@ -148,7 +148,7 @@ describe('dataStore', () => {
     expect(urls[0]).not.toContain('niveis=');
     expect(urls[1]).toContain('niveis=commodity_pura%2Csem_classificacao');
 
-    // Mesma seleção em outra ordem: mesma chave, sem consulta nova.
+    // Same selection in another order: same key, no new query.
     ds.setNiveis(['sem_classificacao', 'commodity_pura']);
     await settle();
     expect(snapCalls(f)).toBe(2);
@@ -182,14 +182,14 @@ describe('dataStore', () => {
 
       expect(snapCalls(f), `${eixo.nome} não mudou a chave de cache`).toBe(2);
       const urls = f.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('/snapshot'));
-      expect(urls[0]).not.toContain(`${eixo.nome}=`); // sem recorte → parâmetro omitido
+      expect(urls[0]).not.toContain(`${eixo.nome}=`); // no recorte → parameter omitted
       expect(urls[1]).toContain(eixo.param);
     });
   }
 
   it('reporters: o sentinela __all__ (mundo) viaja como tal, não como lista vazia', async () => {
-    // Reporter é TRI-estado — ausente = Brasil, '__all__' = mundo, lista = IN. Tratar o
-    // mundo como "sem filtro" devolveria o Brasil sob o rótulo "Mundo".
+    // Reporter is TRI-state — absent = Brasil, '__all__' = world, list = IN. Treating
+    // the world as "no filter" would return Brasil under the label "Mundo".
     const f = vi.fn(() => jsonRes(validSnap()));
     const ds = await loadStore(f);
     await ds.load('un_comtrade');

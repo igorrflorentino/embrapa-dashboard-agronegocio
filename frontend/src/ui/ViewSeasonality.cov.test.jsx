@@ -183,8 +183,8 @@ describe('ViewSeasonality — smoke + main branches', () => {
     expect(barChartProps).toBeTruthy();
     expect(dualAxisProps).toBeUndefined();
     expect(barChartProps.data).toHaveLength(12);
-    // O contrato manda milhões (30 = 30 mi); o gráfico recebe o valor cru, que é o que a
-    // régua de magnitude dele sabe ler.
+    // The contract sends millions (30 = 30 mi); the chart receives the raw value, which is what its
+    // magnitude ruler knows how to read.
     expect(barChartProps.data[2]).toEqual({ name: 'Mar', value: 30e6 });
   });
 
@@ -233,7 +233,7 @@ describe('ViewSeasonality — smoke + main branches', () => {
 
 describe('ViewSeasonality — escala e convenção', () => {
   it('lê o contrato em milhões: o cartão diz "mi", não um número solto', () => {
-    // O contrato manda 3,09 para US$ 3,09 mi. Até a v1.77.0 a tela mostrava "US$ 3,09".
+    // The contract sends 3,09 for US$ 3,09 mi. Until v1.77.0 the screen showed "US$ 3,09".
     stubGlobals({
       ...FULL_FIXTURE,
       monthlyAvg: [3.09, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -244,7 +244,7 @@ describe('ViewSeasonality — escala e convenção', () => {
     );
     const pico = container.querySelector('.kpi[data-label="Mês de pico"] .kpi-sub');
     expect(pico.textContent).toBe('US$ 3,09 mi (média)');
-    // O eixo de Capital recebe o valor cru, e a régua pt-BR dele escreve "mi".
+    // The Capital axis receives the raw value, and its pt-BR ruler writes "mi".
     expect(dualAxisProps.series[1].data[0].v).toBeCloseTo(3.09e6);
   });
 
@@ -261,8 +261,8 @@ describe('ViewSeasonality — escala e convenção', () => {
 });
 
 describe('ViewSeasonality — o mês que a convenção não alcança', () => {
-  // € sem correção não existe antes de 1999 (v1.78.0): o mês de 1998 chega null e fica
-  // null — um buraco no mapa de calor, não um zero desenhado.
+  // € without correction does not exist before 1999 (v1.78.0): the 1998 month arrives null and stays
+  // null — a hole in the heat map, not a drawn zero.
   it('a célula sem valor continua vazia, e a nota diz que ficou fora das médias', () => {
     window.fmtPct = (n, d = 1) => (n * 100).toFixed(d).replace('.', ',') + '%';
     stubGlobals({
@@ -278,8 +278,8 @@ describe('ViewSeasonality — o mês que a convenção não alcança', () => {
     const { container } = render(
       <ViewSeasonality summary={{}} conventions={{}} database="mdic_comex" />
     );
-    expect(heatmapProps.matrix['1998'][0]).toBeNull(); // um zero aqui seria dado inventado
-    expect(heatmapProps.matrix['1998'][1]).toBe(0);    // mês sem linha: comércio nenhum
+    expect(heatmapProps.matrix['1998'][0]).toBeNull(); // a zero here would be invented data
+    expect(heatmapProps.matrix['1998'][1]).toBe(0);    // month with no row: no trade at all
     expect(heatmapProps.matrix['1999'][0]).toBeCloseTo(94_000);
     expect(heatmapProps.formatValue(null)).toBe('sem valor nesta convenção');
     const nota = container.querySelector('.value-gap-note').textContent;

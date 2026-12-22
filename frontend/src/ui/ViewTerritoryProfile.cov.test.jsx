@@ -16,8 +16,8 @@ import { cleanup, fireEvent, render } from '@testing-library/react';
 // the share test of v1.108.24 reads the digits it prints.
 const REAL_FMT_PCT = window.fmtPct;
 
-// O registro REAL de origem + `labelProductRows`. Dublá-lo deixaria o teste concordar com
-// uma regra que o produto não tem — e a regra aqui é justamente qual rótulo cada barra leva.
+// The REAL origin registry + `labelProductRows`. Stubbing it would make the test agree with
+// a rule the product does not have — and the rule here is precisely which label each bar takes.
 import './filtersSchema.js';
 // The REAL period/price-base helpers (periodoDaSoma, mesBase, PriceBaseSkewNote): the screen
 // text under test is theirs, and a stub would agree with whatever the view passed it.
@@ -82,8 +82,8 @@ function stubGlobals(filtered, opts = {}) {
   window.BarChart = (props) => (
     <div className="bar-chart" data-points={(props.data || []).length}
          data-first={(props.data || [])[0] ? props.data[0].name : ''}
-         // As CATEGORIAS que chegam ao gráfico: é o que o Plotly funde quando se repetem,
-         // e era exatamente o que o defeito das barras borradas corrompia.
+         // The CATEGORIES that reach the chart: what Plotly merges when they repeat,
+         // and exactly what the blurred-bars defect corrupted.
          data-cats={(props.data || []).map((d) => d.uf || d.name).join('|')} />
   );
 }
@@ -253,10 +253,10 @@ describe('ViewTerritoryProfile — empty state', () => {
   });
 });
 
-// ── A composição só diz "sem produtos" quando MEDIU ─────────────────────────────────
-// Até a v1.107.0 o card de composição dizia "Sem produtos registrados para este território
-// na seleção atual." em três situações em que nada tinha sido medido: com o pedido ainda a
-// caminho, com o pedido falhado e — no PAM e no PPM por UF — sem leitor nenhum no servidor.
+// ── The composição only says "sem produtos" when it MEASURED ─────────────────────────────
+// Until v1.107.0 the composition card said "Sem produtos registrados para este território
+// na seleção atual." in three situations where nothing had been measured: with the request still on
+// its way, with the request failed and — in PAM and PPM by UF — with no reader at all on the server.
 describe('ViewTerritoryProfile — a composição só afirma o que mediu', () => {
   const SEM_PRODUTOS = 'Sem produtos registrados';
   const composicao = (c) => [...c.querySelectorAll('.sh')]
@@ -278,8 +278,8 @@ describe('ViewTerritoryProfile — a composição só afirma o que mediu', () =>
   });
 
   it('no nível município, com a malha do IBGE a caminho, também está carregando', () => {
-    // Sem a malha não há lista de cidades a perguntar; o produtor nem é chamado. Antes,
-    // esse "não perguntei" caía no mesmo "Sem produtos registrados".
+    // Without the mesh there is no city list to ask about; the producer is not even called. Before,
+    // that "did not ask" fell into the same "Sem produtos registrados".
     const productsByMunicipio = vi.fn(() => MEDIDO([]));
     stubGlobals(BASE, { mesh: null, productsByMunicipio });
     const { container } = render(<View summary={{}} database="ibge_ppm" conventions={CONV} />);
@@ -322,9 +322,9 @@ describe('ViewTerritoryProfile — a composição só afirma o que mediu', () =>
   });
 
   it('o rebanho do PPM fica fora das barras, nomeado e com o motivo', () => {
-    // measure_kind = 'stock': cabeças, sem valor de produção por construção. Uma barra de
-    // tamanho zero afirmaria uma medição que nunca houve; sumir com ele seria filtrar em
-    // silêncio. Nomear é o que resta.
+    // measure_kind = 'stock': heads, no production value by construction. A zero-size
+    // bar would assert a measurement that never happened; making it vanish would be filtering in
+    // silence. Naming it is what is left.
     stubGlobals(BASE, {
       productsByUf: () => MEDIDO([
         { code: '2670', name: 'Bovino', tabela: '3939', measure_kind: 'stock', value: null, q_count: 21 },
@@ -343,7 +343,7 @@ describe('ViewTerritoryProfile — a composição só afirma o que mediu', () =>
   });
 
   it('um produto sem valor nesta convenção é nomeado, não vira barra de zero', () => {
-    // PAM em IPCA antes de 1980: a soma da janela é NULL — ausência, não zero.
+    // PAM in IPCA before 1980: the window's sum is NULL — absence, not zero.
     stubGlobals(BASE, {
       productsByUf: () => MEDIDO([
         { code: '40124', name: 'Soja (em grão)', tabela: '5457', value: null },
@@ -359,8 +359,8 @@ describe('ViewTerritoryProfile — a composição só afirma o que mediu', () =>
   });
 
   it('com só o rebanho na seleção, não desenha gráfico vazio nem diz "sem produtos"', () => {
-    // Fora de ordem de propósito: o servidor ordena por valor, e o rebanho não tem valor —
-    // a lista chega em ordem arbitrária e a tela a põe em ordem alfabética.
+    // Out of order on purpose: the server orders by value, and the herd has no value —
+    // the list arrives in arbitrary order and the screen puts it in alphabetical order.
     stubGlobals(BASE, {
       productsByUf: () => MEDIDO([
         // q_count: the heads the API always sends (serialize_products_by_uf). Without them
@@ -470,12 +470,12 @@ describe('ViewTerritoryProfile — combining territories', () => {
   });
 
   it('as duas metades do PEVS viram barras SEPARADAS, não uma barra borrada', () => {
-    // O defeito: madeira, lenha e carvão existem nas duas metades com o MESMO nome, o
-    // BarChart usa o nome como categoria e o Plotly funde homônimas numa posição só —
-    // uma barra (a maior) com os dois rótulos impressos por cima um do outro.
+    // The defect: madeira, lenha and carvão exist in both halves with the SAME name, the
+    // BarChart uses the name as the category and Plotly merges homonyms into a single position —
+    // one bar (the largest) with both labels printed over each other.
     //
-    // A asserção é sobre as CATEGORIAS que chegam ao gráfico, não sobre o texto do sufixo:
-    // é a unicidade que o Plotly exige, e é ela que estava quebrada.
+    // The assertion is about the CATEGORIES that reach the chart, not about the suffix text:
+    // it is the uniqueness Plotly requires, and that is what was broken.
     stubGlobals(BASE, {
       productsByUf: () => ({
         loadError: null,
@@ -494,7 +494,7 @@ describe('ViewTerritoryProfile — combining territories', () => {
     expect(cats).toEqual([
       'Carvão vegetal · silvicultura',
       'Carvão vegetal · extração',
-      'Açaí (fruto)',   // nome único → sem sufixo
+      'Açaí (fruto)',   // unique name → no suffix
     ]);
   });
 
@@ -509,17 +509,17 @@ describe('ViewTerritoryProfile — combining territories', () => {
   });
 });
 
-// ── A trajetória não desce a zero onde a correção não alcança ───────────────────────
-// `(r.value || 0)` somava um ano sem NENHUM valor como zero, e a linha do lugar descia a
-// zero nos anos que a correção escolhida não cobre. E a variação do último ano, com ele
-// ausente, saía (null − prev) / prev = −100%.
+// ── The trajectory does not drop to zero where the correction does not reach ───────────────
+// `(r.value || 0)` summed a year with NO value as zero, and the place's line dropped to
+// zero in the years the chosen correction does not cover. And the last year's change, with it
+// absent, came out (null − prev) / prev = −100%.
 describe('ViewTerritoryProfile — ausência na trajetória e na variação', () => {
   const GAP = {
     ...BASE,
     ufYearlySeries: [
       { year: 2019, uf: 'PA', value: 100 },
       { year: 2020, uf: 'PA', value: 200 },
-      { year: 2021, uf: 'PA', value: null },   // a correção não alcança 2021
+      { year: 2021, uf: 'PA', value: null },   // the correction does not reach 2021
       { year: 2019, uf: 'SP', value: 100 },
       { year: 2020, uf: 'SP', value: 100 },
       { year: 2021, uf: 'SP', value: null },
@@ -544,21 +544,21 @@ describe('ViewTerritoryProfile — ausência na trajetória e na variação', ()
     );
     const { container } = render(<View summary={{}} database="ibge_pevs" conventions={CONV} />);
     const valor = kpi(container, 'Valor');
-    // 2020 tem valor e 2021 não: a versão anterior publicava −100% aqui.
-    expect(valor.querySelector('.kpi-delta').textContent).toBe('');   // sem variação a mostrar
+    // 2020 has a value and 2021 does not: the previous version published −100% here.
+    expect(valor.querySelector('.kpi-delta').textContent).toBe('');   // no change to show
   });
 });
 
-// ── Os anos de cada soma e o mês de cada leitura (v1.105.0) ─────────────────────────────────
-// Participação, posição e composição são somas de vários anos, e a tela não dizia de quais. O
-// período sai das linhas somadas — os anos da janela COM valor na convenção: um ano que a
-// correção não alcança fica fora da soma, e um rótulo que o incluísse diria que ela o cobre.
+// ── The years of each sum and the month of each reading (v1.105.0) ─────────────────────────
+// Participação, posição and composição are sums over several years, and the screen did not say which. The
+// period comes from the summed rows — the years of the window WITH a value in the convention: a year the
+// correction does not reach stays out of the sum, and a label that included it would say it covers it.
 describe('ViewTerritoryProfile — os anos de cada soma e o mês de cada leitura (v1.105.0)', () => {
   const MESH = [
     { cityCode: '1500107', cityName: 'Abaetetuba', uf: 'PA' },
     { cityCode: '3550308', cityName: 'São Paulo', uf: 'SP' },
   ];
-  // 2018 está na janela, mas a correção não o alcança: nenhuma UF tem valor ali.
+  // 2018 is in the window, but the correction does not reach it: no UF has a value there.
   const COM_LACUNA = {
     ...BASE,
     yearStart: 2018,
@@ -586,7 +586,7 @@ describe('ViewTerritoryProfile — os anos de cada soma e o mês de cada leitura
   });
 
   it('a composição diz os anos da trajetória do lugar, não os do país', () => {
-    // A grade nacional tem valor desde 2019 (SP); o Pará, só desde 2020.
+    // The national grid has a value since 2019 (SP); Pará only since 2020.
     stubGlobals({
       ...BASE,
       ufYearlySeries: BASE.ufYearlySeries.filter((r) => !(r.uf === 'PA' && r.year === 2019)),
@@ -599,8 +599,8 @@ describe('ViewTerritoryProfile — os anos de cada soma e o mês de cada leitura
   });
 
   it('no nível UF sob recorte sub-UF, a composição (a UF inteira) diz a janela pedida', () => {
-    // A trajetória é a soma dos municípios recortados; a composição, a UF inteira. Os anos
-    // com valor de uma não são os da outra, então vale só o que foi pedido.
+    // The trajectory is the sum of the cut municípios; the composition, the whole UF. The years
+    // with value of one are not the other's, so only what was asked for holds.
     stubGlobals({ ...COM_LACUNA, subUfActive: true });
     const { container } = render(<View summary={{}} database="ibge_pevs" conventions={CONV} />);
     expect(composicao(container)).toBe('Composição · soma de 2018 a 2021');
@@ -655,8 +655,8 @@ describe('ViewTerritoryProfile — os anos de cada soma e o mês de cada leitura
   });
 
   it('não repete o aviso que a tela principal já mostra', () => {
-    // O cubo do recorte (applyFilters) já diverge do snapshot: a MainScreen avisa. Esta
-    // perspectiva, com uma leitura própria num terceiro mês, não avisa de novo.
+    // The recorte's cube (applyFilters) already diverges from the snapshot: MainScreen warns. This
+    // perspectiva, with a reading of its own in a third month, does not warn again.
     snapshotEm(OUTUBRO);
     stubGlobals({ ...BASE, muniPriceBase: { column: null, month: '2026-09', fxDate: null } }, {
       mesh: MESH,
@@ -668,7 +668,7 @@ describe('ViewTerritoryProfile — os anos de cada soma e o mês de cada leitura
   });
 });
 
-// ── Carregando, falhou ou vazio: três respostas diferentes (v1.108.1) ────────────────────
+// ── Loading, failed or empty: three different answers (v1.108.1) ────────────────────
 // Until v1.108.1 the município cube and the IBGE mesh came back null both in flight and
 // after a failure: the trajectory said "Sem série" and the indicators "sem dados" for the
 // 1–3 s the cube takes on every change of município, and for good when it failed.
@@ -988,7 +988,7 @@ describe('ViewTerritoryProfile — a window of one year (v1.108.25)', () => {
 });
 
 // ── Every basket product lands in one place (v1.108.27) ──────────────────────────────────────
-// Portel + Breves, cesta açaí + carvão vegetal da silvicultura (prod, 2026-11-29): "O que 2
+// Portel + Breves, a basket of açaí + carvão vegetal da silvicultura (prod, 2026-11-29): "O que 2
 // municípios selecionados produzem" showed the açaí alone (R$ 193 mi, soma de 1986 a 2025), and
 // the charcoal nowhere. The readers return a row only for what the place records; the card now
 // names the rest of the basket, by the rule the Visão geral follows since v1.108.26.

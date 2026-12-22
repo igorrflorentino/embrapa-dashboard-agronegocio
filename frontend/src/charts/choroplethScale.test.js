@@ -162,7 +162,7 @@ describe('fillColorExpression', () => {
   });
 });
 
-// ── A legenda descreve as cores que o mapa de fato pinta (v1.93.1) ────────────
+// ── The legend describes the colours the map actually paints (v1.93.1) ────────────
 describe('quantileThresholds with tied values', () => {
   // Ties are common among small municípios (many report R$ 1 mil or R$ 2 mil). The legend
   // placed values by array POSITION while the colour came from indexOf, which gives every

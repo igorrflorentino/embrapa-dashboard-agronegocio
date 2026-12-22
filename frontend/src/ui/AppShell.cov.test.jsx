@@ -116,9 +116,9 @@ const baseProps = () => ({
 let AppShell;
 
 beforeEach(async () => {
-  // A janela de confirmação do CSV é montada PELO AppShell (window.CsvExportModal); sem
-  // este import ela seria `undefined` e o clique no export não abriria nada — o teste
-  // passaria por ausência de janela, não por comportamento.
+  // The CSV confirmation window is mounted BY the AppShell (window.CsvExportModal); without
+  // this import it would be `undefined` and clicking the export would open nothing — the test
+  // would pass through the absence of a window, not through behaviour.
   await import('./CsvExportModal.jsx');
   await import('./AppShell.jsx'); // registers window.AppShell
   AppShell = window.AppShell;
@@ -541,8 +541,8 @@ describe('AppShell — mobile topbar: util overflow menu (⋯)', () => {
     const menu = container.querySelector('.util-menu');
     expect(menu).toBeTruthy();
     const labels = [...menu.querySelectorAll('.util-menu-item')].map((b) => b.textContent.trim());
-    // "Exportar CSV" vem PRIMEIRO e separado: é condicional, e no meio do grupo empurrava
-    // "Enviar feedback" de lugar a cada troca de tela.
+    // "Exportar CSV" comes FIRST and separate: it is conditional, and in the middle of the group it pushed
+    // "Enviar feedback" out of place at every change of screen.
     expect(labels).toEqual(['Exportar CSV', 'Citar painel', 'Compartilhar', 'Enviar feedback']);
     expect(menu.querySelector('.util-menu-sep')).toBeTruthy();
     expect(container.querySelector('.util-more').getAttribute('aria-expanded')).toBe('true');
@@ -560,9 +560,9 @@ describe('AppShell — mobile topbar: util overflow menu (⋯)', () => {
   });
 
   it('esconde "Exportar CSV" (topbar e menu) numa view que não exporta', () => {
-    // O gate é `window.canExportView`, o MESMO que a faixa de filtros usava antes — uma view
-    // sem tabela por trás não tem o que baixar, e um botão que falha é pior que um ausente.
-    // A âncora vem de fora: quem decide é a função global, não uma lista repetida aqui.
+    // The gate is `window.canExportView`, the SAME one the filter strip used before — a view
+    // with no table behind it has nothing to download, and a button that fails is worse than an absent one.
+    // The anchor comes from outside: the global function decides, not a list repeated here.
     window.canExportView = (v) => v !== 'overview';
     try {
       const { container } = render(<AppShell {...baseProps()} />);   // view: 'overview'
@@ -575,29 +575,29 @@ describe('AppShell — mobile topbar: util overflow menu (⋯)', () => {
   });
 
   it('esconde "Exportar CSV" numa página de INFORMAÇÃO (não há dado em tela)', () => {
-    // Regressão real ao mover o botão para o topbar: a faixa de filtros só existia em views
-    // de dados, o que escondia o export nas páginas de informação sem ninguém precisar
-    // pensar nisso. No topbar — que é sempre visível — o gate passou a ser explícito, e
-    // vem de `isDataView`, calculado uma vez em main.jsx.
+    // A real regression when moving the button to the topbar: the filter strip only existed in data
+    // views, which hid the export on the information pages without anyone having to
+    // think about it. In the topbar — which is always visible — the gate became explicit, and
+    // comes from `isDataView`, computed once in main.jsx.
     const { container } = render(<AppShell {...baseProps()} dataView={false} infoPage="about" />);
     expect([...container.querySelectorAll('.util-action')]
       .map((b) => b.textContent.trim())).not.toContain('Exportar CSV');
     fireEvent.click(container.querySelector('.util-more'));
     expect([...container.querySelectorAll('.util-menu-item')]
       .map((b) => b.textContent.trim())).not.toContain('Exportar CSV');
-    // As outras três continuam: elas valem em qualquer página, o export não.
+    // The other three stay: they apply on any page, the export does not.
     expect([...container.querySelectorAll('.util-menu-item')].map((b) => b.textContent.trim()))
       .toEqual(['Citar painel', 'Compartilhar', 'Enviar feedback']);
   });
 
   it('"Exportar CSV" fica FORA do trio fixo, na primeira posição e com separador', () => {
-    // O pedido: o botão ao LADO dos três, não no meio deles. Como `.util` é alinhado à
-    // direita (`margin-left: auto`), um item no início cresce para a esquerda e os três
-    // não se movem quando o export aparece ou some — que é o ponto todo.
+    // The request: the button BESIDE the three, not in the middle of them. Since `.util` is aligned to
+    // the right (`margin-left: auto`), an item at the start grows to the left and the three
+    // do not move when the export appears or goes away — which is the whole point.
     const { container } = render(<AppShell {...baseProps()} />);
     const rotulos = [...container.querySelectorAll('.util .util-action')].map((b) => b.textContent.trim());
     expect(rotulos).toEqual(['Exportar CSV', 'Citar painel', 'Compartilhar', 'Enviar feedback']);
-    // O separador fica ENTRE o export e o trio, não em qualquer lugar.
+    // The separator sits BETWEEN the export and the trio, not anywhere else.
     const filhos = [...container.querySelector('.util').children];
     const iSep = filhos.findIndex((n) => n.classList.contains('util-sep'));
     const iCitar = filhos.findIndex((n) => n.textContent.trim() === 'Citar painel');
@@ -606,8 +606,8 @@ describe('AppShell — mobile topbar: util overflow menu (⋯)', () => {
   });
 
   it('o clique MONTA e confirma — não baixa direto', () => {
-    // A confirmação existe para o pesquisador conferir ANTES do download. Se o clique
-    // baixasse e só depois mostrasse a janela, ela não seria uma confirmação.
+    // The confirmation exists so the researcher can check BEFORE the download. If the click
+    // downloaded and only then showed the window, it would not be a confirmation.
     const montagens = [];
     let baixou = 0;
     window.prepareTableCSV = (arg) => {
@@ -620,30 +620,30 @@ describe('AppShell — mobile topbar: util overflow menu (⋯)', () => {
       fireEvent.click([...container.querySelectorAll('.util-action')]
         .find((b) => b.textContent.includes('Exportar CSV')));
 
-      // Montou com as MESMAS quatro entradas que o permalink do "Compartilhar" codifica —
-      // é por carregar exatamente esse estado que o botão pertence a este grupo.
+      // It mounted with the SAME four inputs that the "Compartilhar" permalink encodes —
+      // it is by carrying exactly that state that the button belongs to this group.
       expect(montagens).toEqual([{
         view: 'overview', database: 'ibge_pevs',
         summary: baseProps().summary, conventions: baseProps().conventions,
       }]);
       expect(baixou, 'o clique não pode baixar nada por si').toBe(0);
 
-      // A janela abriu com os números do descritor.
+      // The window opened with the descriptor's numbers.
       const janela = container.querySelector('.csv-modal');
       expect(janela).toBeTruthy();
       expect(janela.textContent).toContain('39');
 
-      // Só o "Baixar" grava — e grava o arquivo JÁ MONTADO, não um novo.
+      // Only "Baixar" writes — and it writes the file ALREADY BUILT, not a new one.
       fireEvent.click(janela.querySelector('.csv-baixar'));
       expect(baixou).toBe(1);
-      expect(montagens).toHaveLength(1);          // não remontou no download
+      expect(montagens).toHaveLength(1);          // it did not remount on download
       expect(container.querySelector('.csv-modal')).toBeNull();   // e fechou
     } finally { delete window.prepareTableCSV; }
   });
 
   it('no comparativo entre territórios, o arquivo leva os lugares escolhidos — e só lá', () => {
-    // Os lugares são escolhidos na tela, não no filtro: sem eles o CSV não saberia o que
-    // comparar. O permalink grava tc/tm/tx só nessa view, e o arquivo segue a mesma regra.
+    // The places are chosen on the screen, not in the filter: without them the CSV would not know what to
+    // compare. The permalink writes tc/tm/tx only in that view, and the file follows the same rule.
     const montagens = [];
     window.prepareTableCSV = (arg) => {
       montagens.push(arg);
@@ -709,7 +709,7 @@ describe('AppShell — mobile topbar: mode toggle relocated to the drawer', () =
     const opts = container.querySelectorAll('.side-mode-switch .mode-opt');
     fireEvent.click(opts[1]); // Multi-fonte
     expect(props.setMode).toHaveBeenCalledWith('multi');
-    fireEvent.click(opts[0]); // Banco único
+    fireEvent.click(opts[0]); // Single banco
     expect(props.setMode).toHaveBeenCalledWith('single');
   });
 });
@@ -823,9 +823,9 @@ describe('AppShell — reference detail levels', () => {
     expect(new Set(seen).size).toBe(3);   // and they really are three different texts
   });
 
-  // ── O mês-base na referência detalhada (v1.105.0) ──────────────────────────────
-  // Um valor corrigido está a preços de UM mês, que anda a cada construção da base. Uma
-  // referência colada num artigo tem de datar o dinheiro que cita.
+  // ── The base month in the detailed reference (v1.105.0) ──────────────────────────────
+  // A corrected value is at the prices of ONE month, which moves with each build of the base. A
+  // reference pasted into an article has to date the money it cites.
   describe('o mês-base na consulta detalhada', () => {
     const OUTUBRO = { column: 'val_real_ipca_brl', month: '2026-10', fxDate: null };
     const comSnapshot = (pb) => {
@@ -854,7 +854,7 @@ describe('AppShell — reference detail levels', () => {
     });
 
     it('não empresta o mês de outra correção', () => {
-      // O snapshot data o IPCA; a convenção ativa é o IGP-M (um snapshot defasado).
+      // The snapshot dates the IPCA; the active convention is IGP-M (a stale snapshot).
       comSnapshot(OUTUBRO);
       const props = baseProps();
       const { container } = render(
@@ -1156,15 +1156,15 @@ describe('AppShell — the Cruzamento reference reads what the screen draws (v1.
 });
 
 // ---------------------------------------------------------------------------------
-// A referência contra a NORMA, varrida — não um caso.
+// The reference against the STANDARD, swept — not a single case.
 //
-// A citação é o único artefato do painel que sai daqui e entra no trabalho de outra
-// pessoa: um defeito aqui não desalinha um gráfico, ele publica um erro. E a forma já
-// oscilou duas vezes (caixa alta no texto, v1.31.0 → revertida na v1.31.1), o que diz
-// que a memória do time não é o mecanismo certo para segurá-la.
+// The citation is the only artifact of the panel that leaves here and enters someone else's
+// work: a defect here does not misalign a chart, it publishes an error. And the form has already
+// oscillated twice (uppercase in the text, v1.31.0 → reverted in v1.31.1), which says
+// that the team's memory is not the right mechanism to hold it.
 //
-// Varre-se a matriz de estados do app × os três níveis de detalhe, porque os defeitos
-// desta família aparecem quando um campo VAZIO é concatenado — não no caminho feliz.
+// We sweep the matrix of app states × the three levels of detail, because the defects
+// of this family appear when an EMPTY field is concatenated — not on the happy path.
 const CITE_STATES = [
   ['padrão', {}],
   ['sem summary', { summary: null }],
@@ -1186,7 +1186,7 @@ const CITE_NIVEIS = ['Ferramenta geral', 'Por banco de dados', 'Consulta detalha
 const CITE_CASOS = CITE_STATES.flatMap(([nome, over]) => CITE_NIVEIS.map((nivel) => [nome, nivel, over]));
 
 describe('AppShell — a referência ABNT, varrida sobre a matriz de estados', () => {
-  // Abre o modal e devolve o texto da referência no nível pedido.
+  // Opens the modal and returns the reference text at the requested level.
   const referencia = (over, nivel) => {
     const { container, unmount } = render(<AppShell {...baseProps()} {...over} />);
     fireEvent.click([...container.querySelectorAll('.util-action')]
@@ -1212,9 +1212,9 @@ describe('AppShell — a referência ABNT, varrida sobre a matriz de estados', (
 
   it.each(CITE_CASOS)('N2: pontuação bem formada — sem ponto duplo, espaço duplo ou separador órfão (%s / %s)', (nome, nivel, over) => {
     const { texto } = referencia(over, nivel);
-    // `..` (campo vazio entre dois pontos), ` .`, `  `, `: .`, e um travessão de
-    // escopo sem nada entre ele e o próximo — todos são a mesma falha: um campo
-    // vazio concatenado como se estivesse preenchido.
+    // `..` (an empty field between two periods), ` .`, `  `, `: .`, and a scope dash
+    // with nothing between it and the next one — all are the same failure: an empty field
+    // concatenated as if it were filled in.
     const falhas = [['ponto duplo', /\.\./], ['espaço antes de ponto', / \./],
                     ['espaço duplo', /\s\s/], ['dois-pontos vazio', /:\s*\./],
                     ['travessão órfão', /—\s*—/]]
@@ -1231,15 +1231,15 @@ describe('AppShell — a referência ABNT, varrida sobre a matriz de estados', (
   it.each(CITE_STATES)('N4: o negrito cobre exatamente o título, e o título é o MESMO nos três níveis (%s)', (nome, over) => {
     const titulos = CITE_NIVEIS.map((nivel) => {
       const { negrito } = referencia(over, nivel);
-      // Exatamente um trecho em negrito: o subtítulo (a fonte, após os dois-pontos)
-      // fica de fora — é a distinção que a 6023:2025 faz entre título e subtítulo.
+      // Exactly one bold stretch: the subtitle (the source, after the colon)
+      // stays out — it is the distinction that 6023:2025 makes between title and subtitle.
       expect(`${nivel}: ${negrito.length}`).toBe(`${nivel}: 1`);
       return negrito[0];
     });
-    // Um único título. O nível detalhado já carregou uma variante própria, e as três
-    // referências discordavam sobre o nome da obra que citam.
+    // A single title. The detailed level had already carried a variant of its own, and the three
+    // references disagreed about the name of the work they cite.
     expect([...new Set(titulos)]).toEqual([titulos[0]]);
-    // Caixa de sentença, não caixa de título.
+    // Sentence case, not title case.
     const t = titulos[0];
     expect(t).toBe(t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
   });
@@ -1249,19 +1249,19 @@ describe('AppShell — a referência ABNT, varrida sobre a matriz de estados', (
   });
 
   it.each(CITE_STATES)('N6: a citação no texto usa inicial maiúscula, nunca caixa alta (NBR 10520:2023) (%s)', (nome, over) => {
-    // As duas normas divergem DE PROPÓSITO. Já foi "unificado" para caixa alta uma vez
-    // (v1.31.0) e revertido (v1.31.1); a varredura fecha a porta para a terceira.
+    // The two standards diverge ON PURPOSE. It was once "unificado" to uppercase
+    // (v1.31.0) and reverted (v1.31.1); the sweep closes the door on a third time.
     const { noTexto } = referencia(over, CITE_NIVEIS[0]);
     expect(noTexto).toBe(`(Embrapa, ${new Date().getFullYear()})`);
   });
 });
 
 // ---------------------------------------------------------------------------------
-// A referência de "consulta detalhada" descreve o RECORTE. Para um banco de comércio,
-// o recorte é definido por fluxo, regime, mercado, reporter e parceiro — e a lista de
-// escopo não mencionava nenhum dos cinco: um painel Brasil→China saía citado como
-// "Produtos: Todos (89). Território: Não se aplica.", ao lado de um permalink que
-// carregava rp=BRA&pt=CHN. A prosa contradizia o próprio link por omissão.
+// The "consulta detalhada" reference describes the RECORTE. For a trade banco,
+// the recorte is defined by flow, regime, market, reporter and partner — and the scope list
+// mentioned none of the five: a Brasil→China panel was cited as
+// "Produtos: Todos (89). Território: Não se aplica.", beside a permalink that
+// carried rp=BRA&pt=CHN. The prose contradicted its own link by omission.
 // ---------------------------------------------------------------------------------
 // ---------------------------------------------------------------------------------
 // `tabela`: which half of PEVS the panel covers. The survey has two (extraction from
@@ -1285,10 +1285,10 @@ describe('citação — o eixo origem da PEVS', () => {
     summary: { startDate: '2010', endDate: '2024', products: 'Todos (7)', ...over },
   });
 
-  // Sem stub: o registro REAL vem de `filtersSchema.js`, importado no topo. Dublá-lo
-  // deixaria a citação concordar com um vocabulário de tabelas que o produto não tem —
-  // e foi exatamente assim que este teste continuou verde com os valores antigos
-  // ('extrativa'/'silvicultura') depois que o dado passou a carregar o id da tabela.
+  // No stub: the REAL registry comes from `filtersSchema.js`, imported at the top. Stubbing it
+  // would let the citation agree with a table vocabulary the product does not have —
+  // and that is exactly how this test stayed green with the old values
+  // ('extrativa'/'silvicultura') after the data started carrying the table id.
 
   it('nomeia a metade escolhida', () => {
     const { container } = render(<AppShell {...pevsProps({ tabela: '291' })} />);
@@ -1301,17 +1301,17 @@ describe('citação — o eixo origem da PEVS', () => {
   });
 
   it('não aparece num banco que não tem a dimensão', () => {
-    window.tabelaOptionsFor = () => null;  // banco sem a dimensão
+    window.tabelaOptionsFor = () => null;  // banco without the dimension
     const { container } = render(<AppShell {...pevsProps({ tabela: '291' })} />);
     expect(openAndPick(container, 'Consulta detalhada')).not.toContain('Origem');
   });
 });
 
 // ---------------------------------------------------------------------------------
-// O recorte abaixo da UF vai INTEIRO na referência (v1.108.39). A referência citava o chip,
-// e o chip conta a partir de dois nomes: três mesorregiões saíam "3 recortes (PA)" num texto
-// de métodos, onde o leitor não tem mais nada. O chip publica ao lado dele a forma longa
-// (`geoLonga`), e é ela que a referência cita.
+// The recorte below the UF goes in WHOLE in the reference (v1.108.39). The reference cited the chip,
+// and the chip counts from two names: three mesorregiões came out as "3 recortes (PA)" in a text
+// of methods, where the reader has nothing else. The chip publishes beside itself the long form
+// (`geoLonga`), and that is what the reference cites.
 // ---------------------------------------------------------------------------------
 describe('citação — o recorte abaixo da UF por inteiro', () => {
   const openAndPick = (container, label) => {
@@ -1359,11 +1359,11 @@ describe('citação — o recorte abaixo da UF por inteiro', () => {
 });
 
 // ---------------------------------------------------------------------------------
-// Uma seleção de UFs vai pelas siglas na referência (v1.108.61). A referência citava o chip,
-// que conta: "Território: 1 nação · 3 UFs", sem dizer quais. Ela diz as siglas agora, como o
-// arquivo já diz, com a região inteira pelo nome. Com todas as UFs, nada muda. O resumo é
-// montado como os dois caminhos do chip o montam (filterSummary.geoChipText ao lado de
-// geoLongText, com um só conjunto de argumentos), e a referência é lida na tela.
+// A selection of UFs goes by its abbreviations in the reference (v1.108.61). The reference cited the chip,
+// which counts: "Território: 1 nação · 3 UFs", without saying which. It now says the abbreviations, as the
+// file already does, with the whole region by name. With all the UFs, nothing changes. The summary is
+// built the way the chip's two paths build it (filterSummary.geoChipText beside
+// geoLongText, with a single set of arguments), and the reference is read on the screen.
 // ---------------------------------------------------------------------------------
 describe('citação — uma seleção de UFs pelas siglas (v1.108.61)', () => {
   const openAndPick = (container, label) => {
@@ -1462,21 +1462,21 @@ describe('citação — o eixo comércio faz parte do recorte', () => {
   });
 
   it('um parceiro completo não vira recorte na referência', () => {
-    // "Todos (2)" é o universo inteiro — declarar isso como recorte seria ruído, e a
-    // regra da lista já é "só o que define ou restringe".
+    // "Todos (2)" is the whole universe — declaring it as a recorte would be noise, and the
+    // list's rule is already "só o que define ou restringe".
     const { container } = render(<AppShell {...tradeProps({ partners: ['CHN', 'USA'] })} />);
     expect(openAndPick(container, 'Consulta detalhada')).not.toContain('Parceiro:');
   });
 
-  // O território: dizer "Não se aplica" é uma AFIRMAÇÃO sobre o banco, e ela estava
-  // errada nos dois sentidos — num banco sem geografia era ruído ao lado de um par de
-  // países, e num banco ainda carregando transformava um estado transitório em fato.
+  // The territory: saying "Não se aplica" is an ASSERTION about the banco, and it was
+  // wrong both ways — in a banco with no geography it was noise beside a pair of
+  // countries, and in a banco still loading it turned a transient state into fact.
   it('cala sobre território quando a dimensão não se aplica (ou ainda não se sabe)', () => {
     const { container } = render(
       <AppShell {...tradeProps({ geo: 'Não se aplica', geoApplies: false, reporters: ['BRA'] })} />);
     const txt = openAndPick(container, 'Consulta detalhada');
     expect(txt).not.toContain('Território');
-    expect(txt).toContain('País declarante: Brasil');   // o resto do recorte continua lá
+    expect(txt).toContain('País declarante: Brasil');   // the rest of the recorte is still there
   });
 
   it('declara território quando a dimensão realmente se aplica', () => {

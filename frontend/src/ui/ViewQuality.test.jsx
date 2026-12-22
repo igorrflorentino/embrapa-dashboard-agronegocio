@@ -220,15 +220,15 @@ describe('ViewQuality — produtos that share a name across the two PEVS halves'
   });
 });
 
-// O corte de legibilidade do painel por produto: 20 barras. Ele tem de cair DEPOIS do
-// recorte por produto — no servidor caía antes, e um banco de 110 códigos devolvia 20,
-// de modo que escolher o 50º maior abria um painel vazio sem dizer por quê.
+// The legibility cut of the per-product panel: 20 bars. It must fall AFTER the
+// per-product recorte — on the server it fell before, and a banco of 110 codes returned 20,
+// so choosing the 50th largest opened an empty panel without saying why.
 function bancoGrande(selecionados) {
   const linhas = [];
   const produtos = [];
   for (let i = 1; i <= 40; i++) {
     const code = `N${String(i).padStart(2, '0')}`;
-    // Ordenadas por volume decrescente, como o servidor devolve.
+    // Sorted by descending volume, as the server returns them.
     linhas.push({ code, name: `NCM ${i}`, OK: 0.5, UNSCORED: 0.5 });
     produtos.push({ code, name: `NCM ${i}` });
   }
@@ -258,7 +258,7 @@ describe('ViewQuality — o corte por legibilidade age sobre a SELEÇÃO', () =>
     stubGlobals(bancoGrande(todos));
     const { container } = render(<ViewQuality summary={{}} database="mdic_comex" />);
     expect(flagBarsProps.rows).toHaveLength(20);
-    // O denominador é o universo do banco, não o corte; e o corte é nomeado.
+    // The denominator is the banco's universe, not the cut; and the cut is named.
     expect(container.textContent).toContain('20 de 40 produtos');
     expect(container.textContent).toContain('20 não exibidos');
   });
@@ -271,8 +271,8 @@ describe('ViewQuality — o corte por legibilidade age sobre a SELEÇÃO', () =>
   });
 });
 
-// A PEVS em produção (serving_quality_by_source, 2026-11-29): quatro marcas abaixo de 0,05%,
-// que o cartão de cada marca escrevia "0,0%" sobre a própria contagem.
+// PEVS in production (serving_quality_by_source, 2026-11-29): four tags below 0,05%,
+// for which each tag's card wrote "0,0%" over its own count.
 const PEVS_MARCAS = [
   { id: 'OK', label: 'Sem ressalva', color: 'var(--ok)', share: 0.2258701, count: 312426 },
   { id: 'OUTLIER_QUANTITY', label: 'Quantidade muito alta', color: 'var(--viz-3)', share: 0.00016194, count: 224 },

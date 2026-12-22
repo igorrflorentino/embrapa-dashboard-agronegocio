@@ -15,9 +15,9 @@ import './dataFilters.js';
 // four-line component, and stubbing it away would hide the very disclosure these views
 // exist to carry.
 import './RecorteNote.jsx';
-// O registro REAL de tabelas + `labelProductRows` (filtersSchema.js). A chamada na view é
-// DELIBERADAMENTE incondicional: um helper ausente tem de estourar, não voltar a rotular
-// duas metades do PEVS com o mesmo nome em silêncio.
+// The REAL registry of tables + `labelProductRows` (filtersSchema.js). The call in the view is
+// DELIBERATELY unconditional: a missing helper must blow up, not go back to silently labelling
+// two halves of PEVS with the same name.
 import './filtersSchema.js';
 // The REAL count rule: which counts may be added, and what each one is called.
 import './countUnits.js';
@@ -48,8 +48,8 @@ function stubGlobals(filtered) {
   window.isCanonicalUf = () => true;
   window.dataStore = { meta: () => null };
   // Widgets: KPI card renders its label + value so we can read them.
-  // `sub` incluído: desde a v1.56.0 ele carrega informação (a cobertura em VALOR),
-  // não só decoração — um stub que o descartasse tornaria o card não-testável.
+  // `sub` included: since v1.56.0 it carries information (the coverage in VALUE),
+  // not just decoration — a stub that discarded it would make the card untestable.
   window.KpiCardSpark = ({ label, value, sub }) => (
     <div className="kpi">
       <span className="kpi-label">{label}</span>
@@ -66,7 +66,7 @@ function stubGlobals(filtered) {
   window.UnitFamilyBanner = () => null;
   window.UnitFamilyTag = () => null;
   window.LineChart = () => null;
-  // Expõe os rótulos que o Donut recebeu: é o que o defeito das duas metades corrompia.
+  // Exposes the labels the Donut received: it is what the two-halves defect corrupted.
   window.Donut = (props) => (
     <div className="donut" data-rotulos={(props.data || []).map((d) => d.name).join('|')} />
   );
@@ -154,11 +154,11 @@ describe('ViewOverview — KPI strip + quality digest (H3 + P0 lock-in)', () => 
   });
 
   it('o card de qualidade mostra a cobertura em VALOR ao lado da de linhas', () => {
-    // Sem isso o card conta metade da história. Números reais do PEVS em produção
-    // (2026-09-07): 18,2% das LINHAS examinadas e 99,3% do VALOR — o que o detector pula
-    // são células vazias do cubo do IBGE e remessas abaixo do piso, numerosas e
-    // economicamente irrelevantes. Só a fração de linhas diria que dois terços do acervo
-    // não foram examinados: verdade sobre as LINHAS, falso sobre o ASSUNTO.
+    // Without this the card tells half the story. Real PEVS numbers in production
+    // (2026-09-07): 18,2% of the examined ROWS and 99,3% of the VALUE — what the detector skips
+    // are empty cells of IBGE's cube and consignments below the floor, numerous and
+    // economically irrelevant. The fraction of rows alone would say that two thirds of the acervo
+    // were not examined: true about the ROWS, false about the SUBJECT.
     stubGlobals({
       ...FIXTURE,
       qualityFlags: [
@@ -172,24 +172,24 @@ describe('ViewOverview — KPI strip + quality digest (H3 + P0 lock-in)', () => 
     const card = [...container.querySelectorAll('.kpi')].find(
       (e) => /examinadas sem ressalva/i.test(e.textContent));
     expect(card, 'card de qualidade não encontrado').toBeTruthy();
-    // O NÚMERO, não só o texto: "examinado" SOMA as flags que o detector rodou —
-    // OK + atípicas + problemáticas —, porque uma linha marcada também passou pelo
-    // exame. Usar só o valueShare do OK daria 99,3% → 79,1% e poria um número sob um
-    // rótulo que nomeia outra coisa. (Neste recorte, com só OK e UNSCORED presentes,
-    // a soma coincide com 1 − UNSCORED; o teste seguinte separa as duas contas.)
-    // (o stub de fmtPct neste arquivo arredonda para inteiro — 99%, não 99,3%)
+    // The NUMBER, not just the text: "examinado" SUMS the flags the detector ran —
+    // OK + atypical + problematic —, because a flagged row also went through the
+    // examination. Using only the OK valueShare would give 99,3% → 79,1% and put a number under a
+    // label that names something else. (In this recorte, with only OK and UNSCORED present,
+    // the sum coincides with 1 − UNSCORED; the next test separates the two computations.)
+    // (the fmtPct stub in this file rounds to an integer — 99%, not 99,3%)
     expect(card.textContent).toContain('99% do valor examinado');
     expect(card.textContent).toContain('82% das linhas sem base para avaliar');
-    // A asserção que realmente prende o defeito: 79% é o valueShare do OK, e usá-lo
-    // subestimaria a cobertura porque exclui as linhas EXAMINADAS e marcadas.
+    // The assertion that really pins the defect: 79% is the OK valueShare, and using it
+    // would understate the coverage because it excludes the EXAMINED and flagged rows.
     expect(card.textContent).not.toContain('79%');
   });
 
   it('"valor examinado" soma as flags EXAMINADAS — não é o complemento do não avaliado', () => {
-    // As duas contas divergem sempre que existe uma flag que não é UNSCORED e também
-    // nunca passou pelo detector: incompleto, valor/quantidade/peso ausente, área
-    // inconsistente. No COMTRADE em produção são 25.630 linhas com valor e sem
-    // quantidade — 0,893% do valor. O complemento as contava como examinadas.
+    // The two computations diverge whenever there is a flag that is not UNSCORED and also
+    // never went through the detector: incomplete, value/quantity/weight absent, area
+    // inconsistent. In COMTRADE in production there are 25.630 rows with value and no
+    // quantity — 0,893% of the value. The complement counted them as examined.
     stubGlobals({
       ...FIXTURE,
       qualityFlags: [
@@ -204,8 +204,8 @@ describe('ViewOverview — KPI strip + quality digest (H3 + P0 lock-in)', () => 
     );
     const card = [...container.querySelectorAll('.kpi')].find(
       (e) => /examinadas sem ressalva/i.test(e.textContent));
-    // 0,835 + 0,115 = 0,95 → 95%. O complemento (1 − 0,032 = 0,968) daria 97%, varrendo
-    // para dentro do "examinado" as 25.630 linhas que o detector nunca olhou.
+    // 0,835 + 0,115 = 0,95 → 95%. The complement (1 − 0,032 = 0,968) would give 97%, sweeping
+    // into the "examinado" the 25.630 rows the detector never looked at.
     expect(card.textContent).toContain('95% do valor examinado');
     expect(card.textContent).not.toContain('97% do valor examinado');
   });
@@ -321,10 +321,10 @@ describe('ViewOverview — KPI strip + quality digest (H3 + P0 lock-in)', () => 
   });
 
   it('o Donut não mostra duas fatias com o MESMO rótulo quando o nome se repete', () => {
-    // Madeira em tora existe nas DUAS tabelas do PEVS com o mesmo nome. O Donut usa índice
-    // como chave, então não FUNDE as fatias — mas mostrava "Madeira em tora 57%" e
-    // "Madeira em tora 7%", e o leitor não tinha como saber qual metade era qual.
-    // A desambiguação vem da tabela, que é o terceiro componente da identidade do produto.
+    // Madeira em tora exists in BOTH PEVS tables with the same name. The Donut uses the index
+    // as the key, so it does not MERGE the slices — but it showed "Madeira em tora 57%" and
+    // "Madeira em tora 7%", and the reader had no way to know which half was which.
+    // The disambiguation comes from the table, which is the third component of the product's identity.
     stubGlobals({
       ...FIXTURE,
       topProducts: [
@@ -341,7 +341,7 @@ describe('ViewOverview — KPI strip + quality digest (H3 + P0 lock-in)', () => 
     expect(rotulos).toEqual([
       'Madeira em tora · silvicultura',
       'Madeira em tora · extração',
-      'Açaí (fruto)',   // nome único → sem sufixo
+      'Açaí (fruto)',   // unique name → no suffix
     ]);
   });
 
@@ -356,7 +356,7 @@ describe('ViewOverview — KPI strip + quality digest (H3 + P0 lock-in)', () => 
   });
 });
 
-// ── Um recorte sub-UF a caminho ou que falhou segura os números (v1.108.1) ───────────────
+// ── A sub-UF recorte on its way or that failed holds the numbers (v1.108.1) ───────────────
 // While the narrowing loads, or after it failed, applyFilters' series is the NATIONAL one:
 // shown under the sub-UF chip, it would be data the filter excludes. Pending holds with
 // "…"; a failure holds with "—" and says why. Until v1.108.1 a failure read as pending,
@@ -424,7 +424,7 @@ describe('ViewOverview — a sub-UF narrowing on its way or failed holds the num
   });
 });
 
-// ── Sob um recorte sub-UF, a composição e o mapa são os do recorte (v1.108.2) ─────────────
+// ── Under a sub-UF recorte, the composition and the map are the recorte's (v1.108.2) ─────────────
 // Portel + Breves (PA) on PPM, as measured in production: the donut showed the COUNTRY's
 // Leite 70% / Ovos de galinha 28% while the recorte loaded, after it failed and once it had
 // loaded; the tile map was blank while it loaded and drew an "R$ 0 – 0" legend after it
@@ -707,7 +707,7 @@ describe('ViewOverview — the basket’s product × UF cube on its way or faile
   });
 });
 
-// ── Sob um subconjunto de UFs, a composição é a das UFs (v1.108.3) ────────────────────────
+// ── Under a subset of UFs, the composition is the UFs' (v1.108.3) ────────────────────────
 // Measured on prod 2026-11-18 (PPM, Pará): the donut sliced BRAZIL's latest year under a
 // "1 UF" chip. applyFilters now hands the UFs' own slices; while their read is on its way, or
 // after it failed, it hands none, and the card says which instead of "nenhum produto".
@@ -1061,9 +1061,9 @@ describe('ViewOverview — the composition is one year, and names what it leaves
   });
 });
 
-// A PEVS em produção (serving_quality_by_source, 2026-11-29), na ordem em que o servidor a
-// devolve. Quatro marcas têm menos de 500 linhas e menos de 0,05%, e o cartão as escrevia
-// "0k 0,0%", como se não tivessem nenhuma.
+// PEVS in production (serving_quality_by_source, 2026-11-29), in the order the server
+// returns it. Four tags have fewer than 500 rows and less than 0,05%, and the card wrote them as
+// "0k 0,0%", as if they had none.
 const PEVS_QUALIDADE = [
   { id: 'UNSCORED', label: 'Sem base para avaliar', color: 'var(--fg-4)', count: 1069068, share: 0.77288859, valueShare: 0.0032182 },
   { id: 'OK', label: 'Sem ressalva', color: 'var(--ok)', count: 312426, share: 0.2258701, valueShare: 0.72719194 },

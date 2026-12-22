@@ -92,12 +92,12 @@ describe('FilterTriggerBar — capability-driven chips', () => {
     }
   });
 
-  // ── a ação fica FIXA à direita, não importa quantos chips o banco expõe ──────────────
+  // ── the action stays FIXED on the right, no matter how many chips the banco exposes ──
   //
-  // O jsdom não aplica CSS, então o que prende o comportamento aqui é a ESTRUTURA que o
-  // produz: chips num contêiner que quebra, ação em outro que não. Enquanto os dois eram
-  // irmãos numa `flex-wrap`, o botão descia de linha junto com o último chip — logo a
-  // posição do "Editar filtros" dependia do banco (10 chips no PEVS, 4 no COMTRADE).
+  // jsdom applies no CSS, so what pins the behaviour here is the STRUCTURE that
+  // produces it: chips in a container that wraps, the action in another that does not. While the two were
+  // siblings in a `flex-wrap`, the button dropped a line together with the last chip — so the
+  // position of "Editar filtros" depended on the banco (10 chips in PEVS, 4 in COMTRADE).
   it('a ação vive numa área própria, sempre a última, com QUALQUER número de chips', () => {
     const bancos = [
       { id: 'ibge_pevs',   short: 'IBGE PEVS',   provides: ['product', 'geo', 'quality'] },
@@ -108,29 +108,29 @@ describe('FilterTriggerBar — capability-driven chips', () => {
     for (const banco of bancos) {
       const { container } = render(<FilterTriggerBar summary={SUMMARY} banco={banco} live />);
       const bar = container.querySelector('.fm-trigger-bar');
-      // A barra tem exatamente duas áreas, nessa ordem — nenhum chip solto entre elas.
+      // The bar has exactly two areas, in that order — no stray chip between them.
       const areas = [...bar.children].map((n) => n.className);
       expect(areas, `banco ${banco.id}`).toEqual(['fm-tb-chips', 'fm-tb-acoes']);
-      // O botão está DENTRO da área de ações, não na fila dos chips.
+      // The button is INSIDE the actions area, not in the chips row.
       expect(bar.querySelector('.fm-tb-acoes .fm-edit-btn')).toBeTruthy();
       expect(bar.querySelector('.fm-tb-chips .fm-edit-btn')).toBeNull();
       vistos.add(bar.querySelectorAll('.fm-chip-filter').length);
       cleanup();
     }
-    // Guarda o próprio teste: se os três bancos rendessem o mesmo número de chips, ele não
-    // estaria provando "com qualquer número".
+    // Guards the test itself: if the three bancos rendered the same number of chips, it would not
+    // be proving "com qualquer número".
     expect(vistos.size).toBeGreaterThan(1);
   });
 
   it('a faixa e a janela do CSV leem o recorte do MESMO resolvedor', () => {
-    // A lista de chips morava dentro desta faixa, o que fazia dela o único lugar capaz de
-    // dizer qual é o recorte. A confirmação do CSV precisa dizer a MESMA coisa; com duas
-    // cópias da regra, tela e arquivo passariam a descrever uma seleção só de dois jeitos —
-    // o modo de falha que `scopeChips.js` existe para evitar.
+    // The chip list used to live inside this strip, which made it the only place able to
+    // say what the recorte is. The CSV confirmation must say the SAME thing; with two
+    // copies of the rule, screen and file would describe one selection in two ways —
+    // the failure mode `scopeChips.js` exists to prevent.
     //
-    // A âncora é externa às duas: `window.activeFilterChips`. Se a faixa voltar a montar a
-    // lista por conta própria, o que ela desenha deixa de acompanhar o resolvedor e isto
-    // falha — é por isso que o teste TROCA o resolvedor em vez de comparar dois textos.
+    // The anchor is external to both: `window.activeFilterChips`. If the strip goes back to building the
+    // list on its own, what it draws stops following the resolver and this
+    // fails — that is why the test SWAPS the resolver instead of comparing two texts.
     const banco = { id: 'mdic_comex', short: 'MDIC COMEX', provides: ['product', 'flow', 'geo', 'quality'] };
     const real = window.activeFilterChips;
     window.activeFilterChips = () => [{ k: 'Marcador', v: 'só-do-resolvedor' }];
@@ -142,9 +142,9 @@ describe('FilterTriggerBar — capability-driven chips', () => {
   });
 
   it('não desenha mais o "Exportar CSV" — ele foi para o topbar', () => {
-    // Sair da faixa foi a decisão: aqui ele era o único botão sólido de um bloco que só
-    // descreve estado, e o export é montado de {view, banco, filtros, convenções}. Se
-    // alguém o trouxer de volta, isto avisa antes de a faixa ter duas ações de novo.
+    // Leaving the strip was the decision: here it was the only solid button of a block that only
+    // describes state, and the export is built from {view, banco, filtros, convenções}. If
+    // someone brings it back, this warns before the strip has two actions again.
     const banco = { id: 'mdic_comex', short: 'MDIC COMEX', provides: ['product', 'flow', 'geo', 'quality'] };
     const { container } = render(<FilterTriggerBar summary={SUMMARY} banco={banco} live />);
     expect(container.textContent).not.toContain('Exportar');

@@ -1,19 +1,19 @@
-// ViewValueAdded.test.jsx — o preço por nível de industrialização (v1.108.40).
+// ViewValueAdded.test.jsx — the price per level of industrialization (v1.108.40).
 //
-// O preço de cada nível divide o valor e o peso dos MESMOS embarques, e a parte do valor que o
-// sustenta (`pricedShare`) viaja com o ponto. Abaixo de window.PRICED_SHARE_MIN a tela nomeia o
-// nível e o ano, como "Preço: porteira vs. FOB" já fazia. Nenhum embarque do COMEX tem valor sem
-// peso hoje, então a nota não aparece na produção: estes testes prendem a regra para o dia em
-// que aparecer. Um nível sem embarque no ano não tem preço (null, uma lacuna na linha), e a
-// tela o entrega ao gráfico assim, sem trocar por US$ 0/kg.
+// The price of each level divides the value and the weight of the SAME shipments, and the part of the value that
+// backs it (`pricedShare`) travels with the point. Below window.PRICED_SHARE_MIN the screen names the
+// level and the year, as "Preço: porteira vs. FOB" already did. No COMEX shipment has a value with no
+// weight today, so the note does not appear in production: these tests pin the rule for the day it
+// does. A level with no shipment in the year has no price (null, a gap in the line), and the
+// screen hands it to the chart that way, without swapping in US$ 0/kg.
 //
-// Contraprova: contra o ViewCuratedAnalyses.jsx do main (40edbe3) o primeiro teste falha,
-// porque a nota não existe.
+// Counter-proof: against main's ViewCuratedAnalyses.jsx (40edbe3) the first test fails,
+// because the note does not exist.
 
 import * as React from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
-// A nota REAL (window.NominalSeriesNote) que o gráfico de valor desenha.
+// The REAL note (window.NominalSeriesNote) that the value chart draws.
 import './MonetaryNotes.jsx';
 // The REAL resource cache, which the real enrichment store reads the worklist through (v1.108.64).
 import { invalidate } from '../data/resource';
@@ -56,7 +56,7 @@ function stubs() {
 }
 
 beforeAll(async () => {
-  // ViewCuratedAnalyses liga numBR/pctBR e o React na CARGA do módulo.
+  // ViewCuratedAnalyses binds numBR/pctBR and React at module LOAD.
   globalThis.React = React;
   window.React = React;
   window.numBR = (v, d = 0) => (v == null ? '—' : Number(v).toFixed(d));
@@ -125,13 +125,13 @@ describe('ViewValueAdded · o preço por nível', () => {
 
   it('não nomeia um ano sem preço, nem uma parcela desconhecida', () => {
     window.valueAddedAnalysis = () => analise({
-      // Sem embarque em 2019: não há preço, e a parcela ao lado dele não qualifica nada.
+      // No shipment in 2019: there is no price, and the share beside it qualifies nothing.
       commodity_pura: [
         { y: 2019, v: null, pricedShare: 0.4 },
         { y: 2020, v: 0.11, pricedShare: 1 },
         { y: 2021, v: 0.12, pricedShare: 0.99 },
       ],
-      // Um payload de antes da v1.108.40 não traz a parcela: `undefined < 0.9` não é "baixa".
+      // A payload from before v1.108.40 does not carry the share: `undefined < 0.9` is not "baixa".
       manufaturado_industrial: [
         { y: 2019, v: 0.3 }, { y: 2020, v: 0.36 }, { y: 2021, v: 0.4 },
       ],

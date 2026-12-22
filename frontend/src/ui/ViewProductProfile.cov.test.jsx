@@ -245,11 +245,11 @@ describe('ViewProductProfile — flow product render', () => {
   });
 
   it('quantidade AUSENTE não vira "0" na tela', () => {
-    // `_product_ts` no serializer devolve `q: None` para as famílias energia/area/
-    // desconhecida ("no display scale") — e o ramo de FLUXO só exige valor positivo,
-    // então um produto assim chega aqui com valor e sem quantidade. O card fazia
-    // `(last.q * qtyMul).toLocaleString(...)`, e `null * fator === 0` em JS: a tela
-    // afirmaria "0" para uma quantidade que ninguém sabe exprimir.
+    // `_product_ts` in the serializer returns `q: None` for the families energia/area/
+    // unknown ("no display scale") — and the FLOW branch only requires a positive value,
+    // so a product like this arrives here with a value and no quantity. The card did
+    // `(last.q * qtyMul).toLocaleString(...)`, and `null * fator === 0` in JS: the screen
+    // would assert "0" for a quantity nobody knows how to express.
     //
     // Measured on prod 2026-09-08, none of the 142 products of the four bancos then fell in
     // those families. On 2026-11-27 one did: UN Comtrade serves 440335 as 'desconhecida' (its
@@ -332,10 +332,10 @@ describe('ViewProductProfile — no-geo banco', () => {
   });
 });
 
-// ── A variação anual do valor não atravessa uma reforma monetária ─────────────────────
-// Com a janela terminando no ano da reforma, o último par compara duas moedas. A mesma
-// recusa do Visão geral (deltaPctIn), com o MOTIVO no subtítulo: um traço sozinho não
-// diria se falta dado ou se a moeda mudou.
+// ── The annual change in value does not cross a monetary reform ─────────────────────
+// With the window ending in the reform year, the last pair compares two currencies. The same
+// refusal as Visão geral (deltaPctIn), with the REASON in the subtitle: a dash alone would not
+// say whether data is missing or the currency changed.
 describe('ViewProductProfile — variação anual e a era da moeda', () => {
   afterEach(() => { delete window.dataStore; });
 
@@ -366,13 +366,13 @@ describe('ViewProductProfile — variação anual e a era da moeda', () => {
   });
 
   it('dentro da mesma moeda a variação sai normalmente', () => {
-    const kpi = renderWithBreaks([2019]);    // 2019 já é a moeda nova: o par não atravessa
+    const kpi = renderWithBreaks([2019]);    // 2019 is already the new currency: the pair does not cross
     expect(kpi.querySelector('.kpi-delta').textContent).toBe('60%');   // 5 → 8
     expect(kpi.querySelector('.kpi-sub').textContent).toBe('2020 vs. 2019');
   });
 });
 
-// ── Um recorte sub-UF não se aplica aqui — e a tela diz, em todo estado (v1.108.2) ──────
+// ── A sub-UF recorte does not apply here — and the screen says so, in every state (v1.108.2) ──────
 // This perspective's series exist only for the whole country (or whole UFs): it can apply a
 // sub-UF recorte in no state of it. Until v1.108.2 it showed those numbers under the
 // recorte's chip without a word — while the recorte loaded, after it failed, and once it had
@@ -404,7 +404,7 @@ describe('ViewProductProfile — a sub-UF recorte does not apply, and the screen
   });
 });
 
-// ── Sob um subconjunto de UFs, o perfil é o das UFs (v1.108.3) ────────────────────────────
+// ── Under a subset of UFs, the profile is the UFs' (v1.108.3) ────────────────────────────
 // applyFilters hands the UFs' own series under a UF subset. While they are on its way, or after
 // the read failed, it hands none: the profile is withheld and the screen says which — never
 // "Nenhum produto disponível", which would blame the filters for a read that has not arrived.

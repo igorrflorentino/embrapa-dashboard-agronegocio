@@ -584,7 +584,7 @@ describe('applyFilters — basket-scoped (UF × year) cube drives the territoria
   });
 });
 
-// ── As séries por produto de um subconjunto de UFs (v1.108.3) ─────────────────────────────
+// ── Per-product series of a subset of UFs (v1.108.3) ─────────────────────────────
 // The snapshot's productTS is NATIONAL. Under a UF subset it put Brazil's figure under the UF
 // chip in every per-product number — Pará's Leite stacked at R$ 90 bi beside a Pará total of
 // R$ 1,6 bi (measured on prod 2026-11-18). The UFs' own read replaces it, and while that read
@@ -818,26 +818,26 @@ describe('applyFilters — regionData declares WHAT it summed (parcialidade)', (
     const applyFilters = await load2N();
     const f = applyFilters({ states: ['PA'] }, 'ibge_pevs');
     const n = f.regionData.find((r) => r.id === 'N');
-    // O número continua sendo só o do filtro (a regra de nunca exibir dado fora dele)...
+    // The number is still the filter's alone (the rule of never showing data outside it)...
     expect(n.value).toBe(100);
     expect(n.value).toBe(f.ufData.find((u) => u.uf === 'PA').value);
-    // ...mas agora a linha declara que 100 NÃO é o Norte.
+    // ...but now the row declares that 100 is NOT the Norte.
     expect(n.partial).toBe(true);
     expect(n.ufs).toBe(1);
-    expect(n.ufsTotal).toBe(2);         // o denominador é o MESMO caminho, sem o filtro
+    expect(n.ufsTotal).toBe(2);         // the denominator is the SAME path, without the filter
     expect(n.ufNames).toEqual(['Pará']);
   });
 
   it('nomeia as UFs somadas, maior primeiro, para a lista truncada não mentir', async () => {
     const applyFilters = await load2N();
     const n = applyFilters({ states: ['PA', 'AM'] }, 'ibge_pevs').regionData.find((r) => r.id === 'N');
-    expect(n.ufNames).toEqual(['Pará', 'Amazonas']);   // 100 antes de 55
-    expect(n.partial).toBe(false);      // as duas UFs do Norte estão presentes
+    expect(n.ufNames).toEqual(['Pará', 'Amazonas']);   // 100 before 55
+    expect(n.partial).toBe(false);      // both UFs of the Norte are present
   });
 
   it('o denominador é o do BANCO, não a geografia — não inventa UFs sem dado', async () => {
-    // O Sul tem 3 UFs no Brasil, mas só o RS existe neste banco. Selecioná-lo NÃO
-    // torna o Sul parcial: nada foi escondido do usuário.
+    // The Sul has 3 UFs in Brazil, but only RS exists in this banco. Selecting it does NOT
+    // make the Sul partial: nothing was hidden from the user.
     const applyFilters = await load2N();
     const s = applyFilters({ states: ['RS'] }, 'ibge_pevs').regionData.find((r) => r.id === 'S');
     expect(s.ufsTotal).toBe(1);
@@ -849,8 +849,8 @@ describe('applyFilters — regionData declares WHAT it summed (parcialidade)', (
 // own value never appears — so the seam has to hand the presenters the recorte's NAME,
 // or a map popup reading "Pará · R$ 655 mi" is read as the Pará.
 describe('applyFilters — o recorte sub-UF sai nomeado do seam', () => {
-  // DUAS mesos: selecionar uma só é um recorte de verdade. Com uma só, escolher "a
-  // única" não estreita nada — e o seam corretamente não chama isso de recorte.
+  // TWO mesos: selecting just one is a real recorte. With only one, choosing "the
+  // only one" narrows nothing — and the seam rightly does not call that a recorte.
   const MESH = [
     { cityCode: '1', cityName: 'C1', uf: 'PA', region: 'N',
       meso: { code: 'M1', name: 'Marajó' }, micro: { code: 'mi1', name: 'Mic 1' },

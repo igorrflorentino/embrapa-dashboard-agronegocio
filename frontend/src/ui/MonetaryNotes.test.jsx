@@ -25,12 +25,12 @@ describe('ValueGapNote', () => {
   });
 
   it('nomeia os anos, o motivo do euro e quanto comércio ficou de fora', () => {
-    // ÂNCORA EXTERNA, medida em produção 2026-09-13: Acre × castanha, € sem correção.
+    // EXTERNAL ANCHOR, measured in production 2026-09-13: Acre × castanha, € sem correção.
     const texto = nota({ gap: { years: [1997, 1998], share: 0.0038 }, unit: '€' }).textContent;
     expect(texto).toContain('Sem valor nesta convenção em 1997–1998');
     expect(texto).toContain('O euro só existe desde 1999');
     expect(texto).toContain('Esses anos ficam fora da soma');
-    // Uma fração pequena com zero casas virava "0%", que se lê como "não ficou nada de fora".
+    // A small fraction with zero decimal places became "0%", which reads as "nothing was left out".
     expect(texto).toContain('0,4% do comércio do recorte');
     expect(texto).not.toContain(' 0% ');
   });
@@ -38,13 +38,13 @@ describe('ValueGapNote', () => {
   it('na sazonalidade os anos saem das MÉDIAS, não de uma soma', () => {
     const texto = nota({ gap: { years: [1998], share: null }, unit: '€', alvo: 'médias' }).textContent;
     expect(texto).toContain('Esse ano fica fora das médias');
-    expect(texto).not.toContain('do comércio do recorte'); // sem base, sem fração inventada
+    expect(texto).not.toContain('do comércio do recorte'); // no base, no invented fraction
   });
 
   it('um ano que falta só EM PARTE não é chamado de "o ano" fora da soma', () => {
-    // ÂNCORA EXTERNA, medida em produção 2026-09-13: em US$ · IPCA, todas as 2.275 linhas
-    // de agosto de 2026 do COMEX estão sem valor corrigido (o IPCA do mês ainda não entrou).
-    // A primeira versão desta nota dizia "Esse ano fica fora da soma" — falso: saiu agosto.
+    // EXTERNAL ANCHOR, measured in production 2026-09-13: in US$ · IPCA, all 2.275 rows
+    // of August 2026 in COMEX have no corrected value (that month's IPCA has not come in yet).
+    // The first version of this note said "Esse ano fica fora da soma" — false: August was what dropped out.
     const texto = nota({ gap: { years: [2026], partial: [2026], share: 0.002 }, unit: 'US$' })
       .textContent;
     expect(texto).toContain('Parte do comércio de 2026 não tem valor nesta convenção');
@@ -65,7 +65,7 @@ describe('ValueGapNote', () => {
   it('anos não consecutivos são listados, não viram um intervalo falso', () => {
     const texto = nota({ gap: { years: [2003, 1997, 1999], share: 0.2 }, unit: 'R$' }).textContent;
     expect(texto).toContain('1997, 1999 e 2003');
-    expect(texto).not.toContain('O euro'); // o motivo do euro só vale para o euro antes de 1999
+    expect(texto).not.toContain('O euro'); // the euro reason only holds for the euro before 1999
     expect(texto).toContain('20% do comércio');
   });
 });
@@ -79,10 +79,10 @@ describe('NominalSeriesNote', () => {
   });
 });
 
-// A correção pela média do índice do ano (v1.103.0) deixa os anos até 1994 indicativos: com
-// inflação de dois dígitos por mês, o valor anual não diz como se distribuiu entre os meses. O
-// aviso só vale para R$ corrigido por índice brasileiro, e só quando o período começa em 1994 ou
-// antes — senão diria "indicativo" numa série de comércio que começa em 1997.
+// The correction by the average of the year's index (v1.103.0) makes the years up to 1994 indicative: with
+// double-digit inflation per month, the annual value does not say how it was distributed across the months. The
+// notice only applies to R$ corrected by a Brazilian index, and only when the period starts in 1994 or
+// earlier — otherwise it would say "indicativo" on a trade series that starts in 1997.
 describe('inflacaoAltaNoPeriodo / HighInflationNote', () => {
   const ipca = { currency: 'BRL', correction: 'IPCA' };
 
@@ -90,7 +90,7 @@ describe('inflacaoAltaNoPeriodo / HighInflationNote', () => {
     for (const c of ['IPCA', 'IGP-M', 'IGP-DI']) {
       expect(window.inflacaoAltaNoPeriodo({ currency: 'BRL', correction: c }, '1974-01-01')).toBe(true);
     }
-    // nominal: tem a regra própria das reformas monetárias; US$/€: só existem depois de 1994/1999
+    // nominal: it has its own rule for the monetary reforms; US$/€: they only exist after 1994/1999
     expect(window.inflacaoAltaNoPeriodo({ currency: 'BRL', correction: 'Nominal' }, '1974-01-01')).toBe(false);
     expect(window.inflacaoAltaNoPeriodo({ currency: 'USD', correction: 'CPI' }, '1974-01-01')).toBe(false);
     expect(window.inflacaoAltaNoPeriodo({ currency: 'EUR', correction: 'HICP' }, '1974-01-01')).toBe(false);

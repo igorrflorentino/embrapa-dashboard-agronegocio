@@ -50,8 +50,8 @@ function installDownloadCapture() {
   global.Blob = class {
     constructor(parts) {
       lastCsv = (parts || []).join('');
-      // `size` porque prepareTableCSV mede o arquivo REAL com `new Blob([csv]).size` para
-      // mostrar o tamanho na confirmação; sem isto ele sairia `undefined` no teste.
+      // `size` because prepareTableCSV measures the REAL file with `new Blob([csv]).size` in order to
+      // show the size in the confirmation; without it this would come out `undefined` in the test.
       this.size = lastCsv.length;
     }
   };
@@ -171,7 +171,7 @@ describe('exportActiveTableCSV — guards (no download)', () => {
   });
 });
 
-// ── prepareTableCSV: monta SEM baixar, e o baixar() grava o que foi montado ──
+// ── prepareTableCSV: assembles WITHOUT downloading, and baixar() writes what was assembled ──
 describe('prepareTableCSV — o descritor que a janela de confirmação mostra', () => {
   const FILTRADO = {
     products: PRODUCTS,
@@ -185,18 +185,18 @@ describe('prepareTableCSV — o descritor que a janela de confirmação mostra',
     stubRegistry(FILTRADO);
     const p = window.prepareTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
     expect(p.erro).toBe(false);
-    // Quem sinaliza "gravou" é o clique no <a download>, não o Blob: `prepareTableCSV`
-    // constrói um Blob de propósito, só para medir o tamanho real que a janela mostra.
+    // What signals "gravou" is the click on the <a download>, not the Blob: `prepareTableCSV`
+    // builds a Blob on purpose, just to measure the real size the window shows.
     expect(lastDownloadName, 'preparar não pode gravar arquivo').toBeUndefined();
-    expect(p.bytes).toBe(lastCsv.length);   // e o tamanho é o do arquivo montado
+    expect(p.bytes).toBe(lastCsv.length);   // and the size is that of the assembled file
   });
 
   it('descreve o que SERÁ gravado: linhas, colunas, banco e nome do arquivo', () => {
     stubRegistry(FILTRADO);
     const p = window.prepareTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
-    expect(p.linhas).toBe(2);                                   // uma por ano em `ts`
-    // abrangencia_geografica: de quem é a série (v1.108.38), como no arquivo por produto; e
-    // tabela_sidra, a metade do PEVS que a série lê, como nos arquivos da grade.
+    expect(p.linhas).toBe(2);                                   // one per year in `ts`
+    // abrangencia_geografica: whose the series is (v1.108.38), as in the per-product file; and
+    // tabela_sidra, the half of PEVS the series reads, as in the grid files.
     expect(p.colunas).toEqual(['ano', 'valor_BRL', 'qtd_massa_t', 'qtd_volume_m3',
       'abrangencia_geografica', 'tabela_sidra', 'correcao_monetaria']);
     expect(p.banco).toBe('IBGE PEVS');
@@ -204,16 +204,16 @@ describe('prepareTableCSV — o descritor que a janela de confirmação mostra',
     expect(p.arquivo).toBe('ibge_pevs_serie_agregada_2020-2021.csv');
   });
 
-  // ── o período do NOME vem dos dados, não da intenção ─────────────────────────────────
+  // ── the period in the NAME comes from the data, not from the intent ─────────────────────────────────
   it('o período no nome é o do ARQUIVO, mesmo sem filtro de período', () => {
-    // Antes o nome saía "…_completo.csv" enquanto o chip dizia "1986–2024" — coerente, mas
-    // lado a lado na janela de confirmação lê como contradição. A âncora é a coluna `ano`
-    // do próprio arquivo: é a única que não pode discordar do conteúdo.
+    // Before, the name came out "…_completo.csv" while the chip said "1986–2024" — consistent, but
+    // side by side in the confirmation window it reads as a contradiction. The anchor is the `ano` column
+    // of the file itself: it is the only one that cannot disagree with the content.
     stubRegistry(FILTRADO);                                       // ts: 2020 e 2021
     const p = window.prepareTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
     p.baixar();
     const anos = lastCsv.replace('\uFEFF', '').split('\n').slice(1).map((l) => l.split(';')[0]);
-    expect(anos).toEqual(['2020', '2021']);                       // o que o arquivo contém
+    expect(anos).toEqual(['2020', '2021']);                       // what the file contains
     expect(lastDownloadName).toContain('2020-2021');              // e o que o nome diz
     expect(lastDownloadName).not.toContain('completo');
   });
@@ -225,8 +225,8 @@ describe('prepareTableCSV — o descritor que a janela de confirmação mostra',
   });
 
   it('sem coluna `ano` (qualidade), cai no período do filtro — e nunca no travessão', () => {
-    // O chip da tela usa "–" (travessão), que não é caractere para nome de arquivo; o
-    // fallback normaliza. Sem nenhuma fonte, "completo" continua sendo a resposta honesta.
+    // The screen's chip uses "–" (en dash), which is not a character for a file name; the
+    // fallback normalizes it. With no source at all, "completo" remains the honest answer.
     stubRegistry({ products: PRODUCTS, qualityFlags: [{ id: 'OK', label: 'Íntegra', count: 5, share: 1 }] });
     const comChip = window.prepareTableCSV({
       view: 'quality', summary: { period: '1997–2024' }, database: 'ibge_pevs' });
@@ -237,33 +237,33 @@ describe('prepareTableCSV — o descritor que a janela de confirmação mostra',
   });
 
   it('o baixar() grava EXATAMENTE o que o descritor descreveu', () => {
-    // O ponto da confirmação: a janela mostra uma coisa e o arquivo é outra se o download
-    // remontar. Aqui a asserção é externa ao descritor — conta as linhas do CSV escrito e
-    // lê o cabeçalho dele, e confronta com o que o descritor prometeu.
+    // The point of the confirmation: the window shows one thing and the file is another if the download
+    // reassembles. Here the assertion is external to the descriptor — it counts the rows of the written CSV and
+    // reads its header, and compares it with what the descriptor promised.
     stubRegistry(FILTRADO);
     const p = window.prepareTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
     p.baixar();
     const linhas = lastCsv.replace('\uFEFF', '').split('\n');
     expect(lastDownloadName).toBe(p.arquivo);
     expect(linhas[0].split(';')).toEqual(p.colunas);
-    expect(linhas.length - 1).toBe(p.linhas);                   // menos o cabeçalho
+    expect(linhas.length - 1).toBe(p.linhas);                   // minus the header
   });
 
   it('a mudança do estado ENTRE preparar e baixar não altera o arquivo', () => {
-    // É o que "nada é recalculado no download" quer dizer. Se `baixar()` remontasse, o
-    // arquivo sairia com os dados novos e a janela teria mentido.
+    // It is what "nada é recalculado no download" means. If `baixar()` reassembled, the
+    // file would come out with the new data and the window would have lied.
     stubRegistry(FILTRADO);
     const p = window.prepareTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
     stubRegistry({ products: PRODUCTS, ts: [{ y: 1999, v: 9, q_mass: 9, q_vol: 9 }] });
     p.baixar();
     const linhas = lastCsv.replace('\uFEFF', '').split('\n');
-    expect(linhas.length - 1).toBe(2);            // os 2 anos preparados, não o 1 novo
+    expect(linhas.length - 1).toBe(2);            // the 2 prepared years, not the 1 new one
     expect(lastCsv).not.toContain('1999');
   });
 
   it('devolve o MOTIVO quando não há o que baixar, em vez de só avisar no console', () => {
-    // Antes isto era um console.warn: o botão simplesmente não fazia nada, e quem usava
-    // não tinha como saber por quê. A janela precisa do motivo para dizer o que houve.
+    // Before this was a console.warn: the button simply did nothing, and whoever used it
+    // had no way to know why. The window needs the reason to say what happened.
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     stubRegistry({ ts: [], products: PRODUCTS });
     expect(window.prepareTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' }))
@@ -304,9 +304,9 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
   });
 
   it('o ano sem valor na convenção escolhida sai com a célula VAZIA, nunca com 0', () => {
-    // O CSV é pior que a tela: um zero ali é citável, entra em planilha e vira média
-    // sem que ninguém veja a lacuna. Anos e valores da PAM em produção — 1974 sem IPCA
-    // (o índice começa em 1980), 1980 em R$ 0,4745 bi.
+    // The CSV is worse than the screen: a zero there is quotable, goes into a spreadsheet and becomes an average
+    // without anyone seeing the gap. PAM years and values in production — 1974 with no IPCA
+    // (the index starts in 1980), 1980 at R$ 0,4745 bi.
     stubRegistry({
       products: PRODUCTS,
       ts: [
@@ -330,7 +330,7 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
       products: PRODUCTS,
       ts: [
         { y: 2020, v: 1.5, q_mass: null, q_vol: 0 },
-        { y: 2021, v: 2.5, q_vol: 3.0 },            // sem q_mass
+        { y: 2021, v: 2.5, q_vol: 3.0 },            // without q_mass
       ],
     });
     window.exportActiveTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs' });
@@ -347,11 +347,11 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
   });
 
   it('o nome carrega o período do ARQUIVO, não o do filtro, quando os dois diferem', () => {
-    // Mudança deliberada (v1.44.1). O filtro pede 2005–2021, mas os dados só cobrem
-    // 2020–2021: nomear o arquivo "2005-2021" prometeria uma cobertura que o conteúdo não
-    // entrega — o rótulo nomeando o todo enquanto o número é a parte, que é a regra que
-    // este projeto já registrou. O filtro descreve a INTENÇÃO; a coluna `ano` descreve o
-    // que saiu, e é o arquivo que o pesquisador vai abrir seis meses depois.
+    // Deliberate change (v1.44.1). The filter asks for 2005–2021, but the data only cover
+    // 2020–2021: naming the file "2005-2021" would promise a coverage the content does not
+    // deliver — the label naming the whole while the number is the part, which is the rule
+    // this project already recorded. The filter describes the INTENT; the `ano` column describes
+    // what came out, and it is the file the researcher will open six months later.
     stubRegistry(FILTERED);
     window.exportActiveTableCSV({
       view: 'overview',
@@ -359,14 +359,14 @@ describe('exportActiveTableCSV — overview/value aggregate series', () => {
       database: 'ibge_pevs',
     });
     const anos = lastCsv.replace('\uFEFF', '').split('\n').slice(1).map((l) => l.split(';')[0]);
-    expect(anos[0]).toBe('2020');                          // o que o arquivo realmente tem
+    expect(anos[0]).toBe('2020');                          // what the file really has
     expect(anos[anos.length - 1]).toBe('2021');
     expect(lastDownloadName).toBe('ibge_pevs_serie_agregada_2020-2021.csv');
   });
 
   it("'completo' fica só para quando NENHUMA fonte de período existe", () => {
-    // Sem filtro, sem chip e sem coluna `ano` não há o que afirmar — e inventar seria pior
-    // que admitir. Com coluna `ano`, o nome passa a trazê-la (ver os testes de período).
+    // With no filter, no chip and no `ano` column there is nothing to assert — and inventing would be worse
+    // than admitting. With an `ano` column, the name starts carrying it (see the period tests).
     stubRegistry({ products: PRODUCTS, qualityFlags: [{ id: 'OK', label: 'Íntegra', count: 1, share: 1 }] });
     window.exportActiveTableCSV({ view: 'quality', summary: {}, database: 'ibge_pevs' });
     expect(lastDownloadName).toBe('ibge_pevs_qualidade_completo.csv');
@@ -473,11 +473,11 @@ describe('exportActiveTableCSV — per-product series with per-family units', ()
     stubRegistry(FILTERED);
     window.exportActiveTableCSV({ view: 'product_profile', summary: {}, database: 'ibge_pevs' });
     expect(lastCsv).toContain('series_por_produto'.slice(0, 0) || 'codigo'); // header present
-    // O nome traz o ano do arquivo (a série por produto tem coluna `ano`), não "completo".
+    // The name carries the year of the file (the per-product series has an `ano` column), not "completo".
     expect(lastDownloadName).toBe('ibge_pevs_series_por_produto_2020.csv');
   });
 
-  // ── v1.108.7: a contagem se nomeia pelo que conta, no arquivo também ──────────────
+  // ── v1.108.7: a count is named by what it counts, in the file too ──────────────
   // The `quantidade` of a count arrives in ONE of the thing (qty_base: Mil dúzias × 12.000,
   // Mil frutos × 1.000, from the seed unit_family_conversions), so the column names that
   // thing. A unit nobody named says so — never "un", which would claim a thing.
@@ -517,7 +517,7 @@ describe('exportActiveTableCSV — per-product series with per-family units', ()
   });
 });
 
-// ── v1.108.14: a família pelo nome do painel, e só a unidade que se sabe ──────────────────
+// ── v1.108.14: the family by the panel's name, and only the unit that is known ──────────────────
 // The `familia` column carried the internal ids (mass, volume, count), and the file is read by
 // the researcher: it carries the names the panel gives the families (window.UNIT_FAMILIES —
 // the REAL registry, loaded by vitest.setup.js). And a product of a family the per-product series
@@ -819,14 +819,14 @@ describe('exportActiveTableCSV — conventions default', () => {
   });
 });
 
-// ── correcao_monetaria: o que o número É viaja com o arquivo (v1.105.0) ──────────────
-// `valor_BRL` saía igual para o nominal e o corrigido: o cabeçalho nomeava a moeda e calava a
-// correção, e um CSV solto não tem a faixa de convenções ao lado. Um valor corrigido está a
-// preços de UM mês, e o arquivo tem de dizer qual.
+// ── correcao_monetaria: what the number IS travels with the file (v1.105.0) ──────────────
+// `valor_BRL` came out the same for nominal and corrected: the header named the currency and was silent about the
+// correction, and a loose CSV has no conventions strip beside it. A corrected value is at the
+// prices of ONE month, and the file has to say which.
 describe('exportActiveTableCSV — a correção monetária viaja com o arquivo', () => {
   const TS = [{ y: 2020, v: 1, q_mass: 1, q_vol: 1 }];
   const OUTUBRO = { column: 'val_real_ipca_brl', month: '2026-10', fxDate: null };
-  // O valor da última coluna da primeira linha de dados, sem as aspas do CSV.
+  // The value of the last column of the first data row, without the CSV quotes.
   const correcaoDoArquivo = (conventions) => {
     window.exportActiveTableCSV({ view: 'overview', summary: {}, database: 'ibge_pevs', conventions });
     const [cabecalho, primeira] = lastCsv.replace('﻿', '').split('\n');
@@ -854,8 +854,8 @@ describe('exportActiveTableCSV — a correção monetária viaja com o arquivo',
   });
 
   it('dois meses no mesmo arquivo: não nomeia nenhum, em vez de escolher um', () => {
-    // O cubo de municípios (base analítica direta) voltou a preços de setembro e o snapshot
-    // (tabelas pré-agregadas) a preços de outubro: um build entre as duas leituras.
+    // The municípios cube (direct analytical base) went back to September prices and the snapshot
+    // (pre-aggregated tables) to October prices: a build between the two reads.
     stubRegistry({ products: PRODUCTS, ts: TS, muniPriceBase: { column: null, month: '2026-09', fxDate: null } });
     window.dataStore = { get: () => ({ priceBase: OUTUBRO }) };
     expect(correcaoDoArquivo(CONV)).toBe(CORRECAO);
@@ -895,12 +895,12 @@ describe('exportActiveTableCSV — a correção monetária viaja com o arquivo',
 // has to say so in the table itself.
 describe('exportActiveTableCSV — a tabela SIDRA viaja junto com o arquivo', () => {
   const UF_ROW = [{ uf: 'SP', name: 'São Paulo', region: 'Sudeste', value: 5, q_mass: 1, q_vol: 2 }];
-  // O registro REAL (filtersSchema.js, importado no topo). Dublá-lo com valores próprios
-  // deixaria o CSV concordar com um vocabulário de tabelas que o produto não tem — foi
-  // assim que este teste seguiu verde com 'extrativa'/'silvicultura' depois que o dado
-  // passou a carregar o id da tabela.
-  // RESTAURA em vez de apagar: `delete` removia o resolvedor que o próprio
-  // `filtersSchema.js` registra, e os testes seguintes deste arquivo perdiam a coluna.
+  // The REAL registry (filtersSchema.js, imported at the top). Stubbing it with its own values
+  // would let the CSV agree with a table vocabulary the product does not have — that is how
+  // this test stayed green with 'extrativa'/'silvicultura' after the data
+  // started carrying the table id.
+  // RESTORES instead of deleting: `delete` removed the resolver that `filtersSchema.js`
+  // itself registers, and the following tests in this file lost the column.
   const _real = window.tabelaOptionsFor;
   afterEach(() => { window.tabelaOptionsFor = _real; });
 
@@ -917,8 +917,8 @@ describe('exportActiveTableCSV — a tabela SIDRA viaja junto com o arquivo', ()
   });
 
   it('diz "ambas as metades" por extenso quando não há recorte', () => {
-    // Célula vazia seria ambígua, e aqui a ambiguidade é cara: o leitor não teria como
-    // saber se o número é só nativa ou nativa + plantada.
+    // An empty cell would be ambiguous, and here the ambiguity is costly: the reader would have no way to
+    // know whether the number is native only or native + planted.
     expect(run({}).slice(1)[0]).toContain('ambas as metades');
   });
 
@@ -948,8 +948,8 @@ describe('exportActiveTableCSV — o recorte sub-UF viaja junto com o arquivo', 
   });
 
   it('diz explicitamente que NÃO há recorte, em vez de deixar a coluna vazia', () => {
-    // Uma célula vazia é ambígua: "sem recorte" ou "ninguém preencheu?". O leitor de
-    // um CSV solto, sem chip nem permalink ao lado, não tem como desempatar.
+    // An empty cell is ambiguous: "sem recorte" ou "ninguém preencheu?". The reader of
+    // a loose CSV, with no chip or permalink beside it, has no way to break the tie.
     stubRegistry({ products: PRODUCTS, ufData: UF_ROW, ufLatestYear: 2024 });
     window.geoMesh = () => MESH;
     window.exportActiveTableCSV({ view: 'geo', summary: {}, database: 'ibge_pevs' });
@@ -1042,7 +1042,7 @@ describe('exportActiveTableCSV — comparativo entre territórios', () => {
   });
 });
 
-// ── Um recorte sub-UF que não se resolveu não vira arquivo (v1.108.1) ────────────────────
+// ── A sub-UF recorte that did not resolve does not become a file (v1.108.1) ────────────────────────
 // While the narrowing loads, or after it failed, applyFilters has no numbers for it: the
 // series falls back to the national one. The file would carry that series beside its own
 // recorte_geografico column naming the mesorregião — a wrong number with a right label.
@@ -1088,7 +1088,7 @@ describe('exportActiveTableCSV — a sub-UF narrowing still loading or failed re
   });
 });
 
-// ── A grade por UF de uma cesta que ainda não chegou, ou falhou (v1.108.26) ───────────────
+// ── The UF grid of a basket that has not arrived yet, or failed (v1.108.26) ───────────────
 // An active basket owns the UF grid: until its cube lands, or after it failed, the grid is
 // EMPTY and the screens hold their maps and rankings. The files drawn from that grid used to
 // write the whole banco's grid with "todos os produtos" in escopo_produto, a caveat a
@@ -1135,7 +1135,7 @@ describe('exportActiveTableCSV — an active basket’s UF grid on its way or fa
   });
 });
 
-// ── As séries por produto sob um recorte sub-UF, e o cruzamento cesta × UF (v1.108.2) ──
+// ── The per-product series under a sub-UF recorte, and the basket × UF crossing (v1.108.2) ──
 // The per-product series are NATIONAL: under a sub-UF recorte the file carried the whole
 // country's numbers in rows its recorte_geografico column labelled with the mesorregião. No
 // state of the recorte changes that, so the file is refused in all three — waiting would not
@@ -1182,7 +1182,7 @@ describe('exportActiveTableCSV — per-product series under a sub-UF recorte, an
   });
 });
 
-// ── As séries por produto de um subconjunto de UFs (v1.108.3) ─────────────────────────────
+// ── The per-product series of a subset of UFs (v1.108.3) ─────────────────────────────
 // Under a UF subset the per-product series are the selected UFs' own (window.productTSByUf).
 // Until v1.108.3 they were Brazil's, and a file exported under a UF filter carried them without
 // a word: Pará's Leite at R$ 90 bi. While the UFs' read is on its way, or after it failed,

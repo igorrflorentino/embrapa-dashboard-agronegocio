@@ -114,17 +114,17 @@ describe('recorte sub-UF — nenhuma das duas resumidoras pode reivindicar o tod
   const RECORTE = 'Marajó (PA)';
 
   it('o chip diz o recorte, não "Brasil · 27 UFs"', () => {
-    expect(geoChipText(BRASIL_ALL)).toBe('Brasil · 27 UFs');          // sem recorte
+    expect(geoChipText(BRASIL_ALL)).toBe('Brasil · 27 UFs');          // no recorte
     expect(geoChipText({ ...BRASIL_ALL, subUf: RECORTE })).toBe(RECORTE);
   });
 
   it('a linha do menu diz o recorte, não "todo o território"', () => {
-    expect(geoHeaderText(ALL)).toBe('todo o território');             // sem recorte
+    expect(geoHeaderText(ALL)).toBe('todo o território');             // no recorte
     expect(geoHeaderText({ ...ALL, subUf: RECORTE })).toBe(RECORTE);
   });
 
-  // INVARIANTE: com um recorte ativo, nenhuma das duas pode produzir uma frase que
-  // nomeie o todo — em nenhuma combinação de contagens.
+  // INVARIANT: with an active recorte, neither of the two may produce a phrase that
+  // names the whole — under no combination of counts.
   it('INVARIANTE: com recorte ativo, nenhuma das duas nomeia o todo', () => {
     const TODO = /Brasil|todo o território|todos os estados|todos os munic/i;
     const combos = [

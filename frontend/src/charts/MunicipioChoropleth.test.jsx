@@ -423,12 +423,12 @@ describe('MunicipioChoropleth — the tally goes quiet when one município is fo
   });
 });
 
-// ── O texto do popup ────────────────────────────────────────────────────────
-// Não havia asserção nenhuma sobre o que o hover ESCREVE — o stub descartava o HTML. Foi
-// exatamente essa ausência que deixou o mapa do Brasil exibir "AM · Amazonas" ao lado do
-// valor do Norte inteiro por semanas (v1.33.25). Aqui o dado não mistura grão (a linha é do
-// município e o valor é dele), então o que se prende é justamente isso: o nome exibido é o
-// do polígono sob o cursor, e o número é o daquele município.
+// ── The popup text ──────────────────────────────────────────────────────────
+// There was no assertion at all on what the hover WRITES — the stub discarded the HTML. That
+// very absence let the Brazil map show "AM · Amazonas" beside the value of the whole North
+// for weeks (v1.33.25). Here the data does not mix grains (the row is the município's and the
+// value is its own), so what gets pinned is exactly that: the displayed name is the one of
+// the polygon under the cursor, and the number is that município's.
 describe('MunicipioChoropleth — o popup nomeia o município do próprio polígono', () => {
   const hover = async (cityCode, props = {}) => {
     await renderMap(props);
@@ -441,13 +441,13 @@ describe('MunicipioChoropleth — o popup nomeia o município do próprio políg
   it('mostra o nome e o valor do município sob o cursor', async () => {
     const html = await hover('1500107');
     expect(html).toContain('Abaetetuba');
-    expect(html).not.toContain('Abel Figueiredo');   // o vizinho não pode aparecer
+    expect(html).not.toContain('Abel Figueiredo');   // the neighbour must not appear
     expect(html).toMatch(/30\s*mi/);
   });
 
   it('cada município mostra o SEU valor, nunca o do outro', async () => {
-    // A invariante, varrida: para cada linha, o popup daquele polígono tem de trazer o
-    // nome dela e nenhum outro nome do conjunto.
+    // The invariant, swept: for each row, that polygon's popup must carry its own
+    // name and no other name of the set.
     const falhas = [];
     for (const alvo of DATA) {
       const html = await hover(alvo.cityCode);
@@ -462,11 +462,11 @@ describe('MunicipioChoropleth — o popup nomeia o município do próprio políg
   it('um município sem linha diz "sem produção registrada", não um traço mudo', async () => {
     const html = await hover('9999999');
     expect(html).toContain('sem produção registrada');
-    expect(html).not.toMatch(/\bmi\b|\bbi\b/);   // nenhum número atribuído a ele
+    expect(html).not.toMatch(/\bmi\b|\bbi\b/);   // no number attributed to it
   });
 });
 
-// ── Robustez e eficiência (v1.93.1) ──────────────────────────────────────────
+// ── Robustness and efficiency (v1.93.1) ──────────────────────────────────────
 describe('MunicipioChoropleth — robustez e eficiência', () => {
   it('mostra o aviso quando o navegador não cria o mapa (sem WebGL)', async () => {
     // The catch blocks called `setFailed`, which this component never declared: the

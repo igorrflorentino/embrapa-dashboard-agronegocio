@@ -8,8 +8,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-// O registro dos 8 níveis é do EDITOR (data/enrichment.js); o filtro os lê de lá para
-// que a escala não possa divergir do que o editor grava.
+// The registry of the 8 levels belongs to the EDITOR (data/enrichment.js); the filter reads them from there so
+// that the scale cannot diverge from what the editor writes.
 import '../data/enrichment.js';
 import './bancos.js';
 import './views.js';
@@ -45,9 +45,9 @@ describe('bancoFilterDims — only backed AND applicable dims (everything else h
     // t291 half was ingested. It sits right after produtos on purpose: it changes WHAT a
     // number covers, so it belongs beside the product choice rather than buried below the
     // period. See PLANS/silvicultura_source.md.
-    // `nivel` (industrialização) entrou em 2026-08-29: era a única dimensão que o
-    // dashboard classificava mas não deixava filtrar — o eixo existia no editor e na view
-    // "Valor agregado", e não no menu.
+    // `nivel` (industrialização) joined on 2026-08-29: it was the only dimension the
+    // dashboard classified but did not let you filter — the axis existed in the editor and in the
+    // "Valor agregado" view, but not in the menu.
     expect(ids('ibge_pevs')).toEqual([
       'produtos', 'nivel', 'tabela', 'periodo', 'geografia', 'qualidade',
     ]);
@@ -211,22 +211,22 @@ describe('DIM_TYPE_LABEL — every dim type in the researcher\'s words', () => {
 
 // ── nivelOptionsFor ──────────────────────────────────────────────────────────
 //
-// A primeira versão gateava por uma LISTA de bancos escrita à mão, e ela subiu sem o
-// IBGE PAM: eu a montei a partir de uma consulta cujo resultado truncei, e `ibge_pam`
-// ordena logo antes de `ibge_pevs` — a linha que o incluiria foi justamente a cortada.
-// Derivar da capacidade torna esse erro impossível de repetir.
+// The first version gated on a hand-written LIST of bancos, and it went up without
+// IBGE PAM: I built it from a query whose result I truncated, and `ibge_pam`
+// sorts right before `ibge_pevs` — the line that would include it was exactly the one cut.
+// Deriving from the capability makes that mistake impossible to repeat.
 describe('nivelOptionsFor — derivado da capacidade, não de uma lista', () => {
   it('oferece os níveis para TODO banco que tem produtos, PAM incluído', () => {
     for (const id of ['ibge_pevs', 'ibge_pam', 'ibge_ppm', 'mdic_comex', 'un_comtrade']) {
       const opts = window.nivelOptionsFor(id);
       expect(opts, `${id} ficou sem o filtro de industrialização`).toBeTruthy();
-      expect(opts.length).toBe((window.ENRICH_LEVELS || []).length + 1); // +1 = sem classificação
+      expect(opts.length).toBe((window.ENRICH_LEVELS || []).length + 1); // +1 = no classification
     }
   });
 
   it('a escala vem de ENRICH_LEVELS, que é o registro do editor', () => {
-    // Uma cópia da escala aqui poderia divergir do que o editor grava; o filtro
-    // ofereceria níveis que ninguém consegue atribuir, ou omitiria os que existem.
+    // A copy of the scale here could diverge from what the editor writes; the filter
+    // would offer levels nobody can assign, or omit those that exist.
     const ids = window.nivelOptionsFor('ibge_pevs').map((o) => o.value);
     for (const l of window.ENRICH_LEVELS) expect(ids).toContain(l.id);
     expect(ids).toContain('sem_classificacao');

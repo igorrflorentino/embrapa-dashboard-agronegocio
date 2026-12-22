@@ -10,7 +10,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 
 beforeAll(async () => {
-  await import('./data.js');        // fmtSigned/fmtPct reais — é a ponta que o usuário lê
+  await import('./data.js');        // the real fmtSigned/fmtPct — it is the end the user reads
   await import('./seriesUtils.js'); // deltaTitle
   await import('./MonetaryNotes.jsx');
 });
@@ -21,7 +21,7 @@ const texto = (props) => render(<window.ValueGapNote alvo="somas" {...props} />)
 
 describe('ValueGapNote — o motivo', () => {
   it('lacuna no INÍCIO numa correção: a série do índice não alcança esses anos', () => {
-    // ÂNCORA EXTERNA, medida em produção 2026-09-13: PAM em R$ · IPCA, 1974–2024.
+    // EXTERNAL ANCHOR, measured in production 2026-09-13: PAM in R$ · IPCA, 1974–2024.
     const gap = { years: [1974, 1975, 1976, 1977, 1978, 1979], partial: [], months: {},
       valuedRange: [1980, 2024], share: null };
     const t = texto({ gap, unit: 'R$', correcao: 'IPCA' });
@@ -31,15 +31,15 @@ describe('ValueGapNote — o motivo', () => {
   });
 
   it('NENHUM ano valorado: o índice inteiro ainda não foi ingerido', () => {
-    // O caso de um deflator recém-declarado cuja série ainda não existe na base — o CPI
-    // e o HICP, entre a v1.82.0 e o primeiro `embrapa ingest foreign-inflation`. Sem esta
-    // frase o aviso dizia "sem valor em 1997–2026" e calava o motivo, que aqui é o único
-    // acionável: não é um limite da fonte, é um passo de operação que falta.
+    // The case of a newly declared deflator whose series does not yet exist in the base — the CPI
+    // and the HICP, between v1.82.0 and the first `embrapa ingest foreign-inflation`. Without this
+    // sentence the warning said "sem valor em 1997–2026" and kept quiet about the reason, which here is the only
+    // actionable one: it is not a source limit, it is a missing operations step.
     const gap = { years: [1997, 1998, 1999], partial: [], months: {}, valuedRange: null, share: null };
     const t = texto({ gap, unit: 'US$', correcao: 'CPI' });
     expect(t).toContain('A série do CPI ainda não entrou na base');
     expect(t).toContain('nenhum ano tem valor nesta convenção');
-    // E não deve ser confundida com "a série começa depois", que é outro fato.
+    // And it must not be confused with "a série começa depois", which is another fact.
     expect(t).not.toContain('não alcança');
   });
 
@@ -71,7 +71,7 @@ describe('ValueGapNote — o motivo', () => {
   });
 
   it('sem fatos para o motivo, a nota não inventa um', () => {
-    // Sem valuedRange, nem a correção: diz o QUE falta e onde, sem afirmar o porquê.
+    // Without valuedRange, nor the correction: it says WHAT is missing and where, without claiming why.
     const t = texto({ gap: { years: [1990], partial: [], share: null }, unit: 'R$' });
     expect(t).toContain('Sem valor nesta convenção em 1990.');
     expect(t).not.toMatch(/série do|ainda não entrou|euro/);
@@ -103,10 +103,10 @@ describe('ValueGapNote — a correção que alcança (v1.81.0)', () => {
   });
 
   it('duas alternativas concordam no plural, na nota e na variação', () => {
-    // ÂNCORA EXTERNA, medida em dev contra a produção em 2026-10-21 (regra da média do ano,
-    // v1.103.0): PEVS em R$ · IGP-M não tem 1986–1989 — o IGP-M começa em junho de 1989 e um ano
-    // só é corrigido quando o índice cobre os doze meses (até a v1.102.0 eram 1986–1988); o
-    // IPCA e o IGP-DI têm.
+    // EXTERNAL ANCHOR, measured in dev against production on 2026-10-21 (year-average rule,
+    // v1.103.0): PEVS in R$ · IGP-M has no 1986–1989 — IGP-M starts in June 1989 and a year
+    // is only corrected when the index covers all twelve months (until v1.102.0 it was 1986–1988);
+    // IPCA and IGP-DI do have it.
     const gap = { years: [1986, 1987, 1988, 1989], partial: [], months: {}, valuedRange: [1990, 2024],
       coveredBy: ['IPCA', 'IGP-DI'], share: null };
     expect(texto({ gap, unit: 'R$', correcao: 'IGP-M' })).toContain('IPCA e IGP-DI alcançam esses anos.');
@@ -116,7 +116,7 @@ describe('ValueGapNote — a correção que alcança (v1.81.0)', () => {
 });
 
 describe('Variação acumulada — o motivo da recusa', () => {
-  // ÂNCORA EXTERNA: abacaxi na PAM, R$ · IPCA, serving_pam_annual (R$ bi) — 1974 sem valor.
+  // EXTERNAL ANCHOR: abacaxi in PAM, R$ · IPCA, serving_pam_annual (R$ bi) — 1974 has no value.
   const p1974 = { y: 1974, v: null };
   const p2024 = { y: 2024, v: 4.724 };
   const PAM_IPCA = { years: [1974, 1975, 1976, 1977, 1978, 1979], partial: [], months: {},
@@ -146,9 +146,9 @@ describe('Variação acumulada — o motivo da recusa', () => {
     const motivo = window.valueGapMotivo(PAM_IPCA, { currency: 'BRL', correction: 'IPCA' });
     expect(motivo(1990)).toBeNull();
     expect(window.valueGapMotivo(null, { currency: 'BRL', correction: 'IPCA' })).toBeNull();
-    // Sem motivo, a recusa volta à forma da v1.49.0.
+    // Without a reason, the refusal goes back to the v1.49.0 form.
     expect(window.deltaWhyNot(p1974, p2024, null, null)).toBe('sem valor em 1974 nesta convenção');
-    // Um ano do meio da série que a correção não explica (nem início, nem fim).
+    // A year in the middle of the series that the correction does not explain (neither start nor end).
     const meio = { years: [1990], partial: [], months: {}, valuedRange: [1980, 2024], share: null };
     expect(window.valueGapMotivo(meio, { currency: 'BRL', correction: 'IPCA' })(1990)).toBeNull();
   });

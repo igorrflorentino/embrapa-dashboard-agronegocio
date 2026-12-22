@@ -1,10 +1,10 @@
-// MaterialityFloorNote.test.jsx — a nota que impede a filtragem invisível.
+// MaterialityFloorNote.test.jsx — the note that prevents invisible filtering.
 //
-// Estes testes existem porque a suíte NÃO pegou os dois defeitos que a tela pegou: com
-// o piso de produção (só relativo, 0,01%) a nota saía dizendo "abaixo de 0,0% da
-// produção do recorte e de — mil t no total" — um limiar arredondado até virar zero, e
-// uma segunda prova que aquele piso não aplica. Nenhum teste exercitava um piso de UMA
-// prova só, nem um limiar abaixo de 0,1%.
+// These tests exist because the suite did NOT catch the two defects the screen caught: with
+// the production floor (relative only, 0,01%) the note came out saying "abaixo de 0,0% da
+// produção do recorte e de — mil t no total" — a threshold rounded down to zero, and
+// a second test that that floor does not apply. No test exercised a floor with a SINGLE
+// test, nor a threshold below 0,1%.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
@@ -44,8 +44,8 @@ describe('MaterialityFloorNote', () => {
   });
 
   it('nomeia TODAS as descartadas, da maior para a menor, com a grandeza de cada uma', () => {
-    // A lista curta é justamente a informação: um "e mais N" devolveria a filtragem
-    // invisível que esta nota existe para impedir.
+    // The short list is precisely the information: an "e mais N" would hand back the invisible
+    // filtering that this note exists to prevent.
     const { container } = renderNota();
     expect(container.textContent).toContain('AL (0,715 mil t), RJ (0,008 mil t)');
   });
@@ -58,9 +58,9 @@ describe('MaterialityFloorNote', () => {
   });
 
   it('lista longa recolhe em <details> SEM perder um nome sequer', () => {
-    // O piso de preço tira 38 países do COMEX; enumerá-los inline enterra a conclusão
-    // em oito linhas de nomes. Recolher não é omitir — e truncar em "e mais 30"
-    // quebraria a busca por um nome específico, que é a razão de a nota existir.
+    // The price floor removes 38 countries from COMEX; enumerating them inline buries the conclusion
+    // under eight lines of names. Collapsing is not omitting — and truncating at "e mais 30"
+    // would break the search for a specific name, which is the reason the note exists.
     const muitos = Array.from({ length: 38 }, (_, i) => ({
       name: `País ${i + 1}`, weight: (38 - i) / 1e6,
     }));
@@ -71,32 +71,32 @@ describe('MaterialityFloorNote', () => {
     expect(det, 'lista longa não recolheu').toBeTruthy();
     // A CONTAGEM e a regra ficam à vista, fora do <details>.
     expect(container.querySelector('p').textContent).toContain('38 parceiros');
-    // Concordância: 'parceiros' é masculino, e o átomo servia 'Cada uma' a todo mundo.
+    // Agreement: 'parceiros' is masculine, and the atom served 'Cada uma' to everyone.
     expect(container.querySelector('p').textContent).toContain('Cada um fica');
-    // E a lista inteira está lá dentro: o primeiro, o último e a contagem batem.
+    // And the whole list is in there: the first, the last and the count all match.
     expect(det.textContent).toContain('País 1 ');
     expect(det.textContent).toContain('País 38 ');
-    // Contar por vírgula contaria também as decimais em pt-BR ("0,000038"); o nome é
-    // a unidade que importa.
+    // Counting by comma would also count pt-BR decimals ("0,000038"); the name is
+    // the unit that matters.
     expect(det.textContent.match(/País \d+ /g)).toHaveLength(38);
     expect(container.textContent).not.toMatch(/e mais \d+/);
   });
 
   it('um limiar pequeno NÃO é arredondado até virar zero', () => {
-    // 0,01% com uma casa decimal vira "0,0%", que se lê como "abaixo de zero" — uma
-    // regra que não excluiria ninguém, ao lado de uma lista de excluídos.
+    // 0,01% with one decimal place becomes "0,0%", which reads as "below zero" — a
+    // rule that would exclude nobody, beside a list of the excluded.
     const { container } = renderNota();
     expect(container.textContent).toContain('0,01% da produção do recorte');
     expect(container.textContent).not.toContain('0,0% da produção');
   });
 
   it('um piso de UMA prova não anuncia a outra', () => {
-    // PRODUCAO_FLOOR não tem minAbs. `fmt(undefined)` rendia "— mil t no total": um
-    // limiar que ninguém aplicou, apresentado como se tivesse sido aplicado.
+    // PRODUCAO_FLOOR has no minAbs. `fmt(undefined)` rendered "— mil t no total": a
+    // threshold nobody applied, presented as if it had been applied.
     const { container } = renderNota();
     expect(container.textContent).not.toContain('no total');
-    // O travessão da pontuação é legítimo ("— produção pequena demais"); o defeito era
-    // um LIMIAR renderizado como travessão, que é outra coisa.
+    // The punctuation dash is legitimate ("— produção pequena demais"); the defect was
+    // a THRESHOLD rendered as a dash, which is another thing.
     expect(container.textContent).not.toContain('— mil t');
   });
 

@@ -141,8 +141,8 @@ describe('Glossary — per-banco scope', () => {
   });
 });
 
-// O glossário REAL, não a fixture: é ele que carrega as marcas *termo* (controle
-// editorial, v1.96.0). A marca tem de chegar à tela como itálico, nunca como asterisco.
+// The REAL glossary, not the fixture: it is the one that carries the *termo* marks (editorial
+// control, v1.96.0). The mark must reach the screen as italics, never as an asterisk.
 describe('Glossary — itálico dos conceitos estrangeiros (glossário real)', () => {
   let real;
   beforeAll(async () => {
@@ -155,7 +155,7 @@ describe('Glossary — itálico dos conceitos estrangeiros (glossário real)', (
     const { container } = render(<Glossary scope="global" />);
     const italicos = [...container.querySelectorAll('.gloss-short em')].map((e) => e.textContent);
     expect(italicos).toEqual(expect.arrayContaining(['drawback', 'Commodity']));
-    // A família val_real_* tem asterisco legítimo — só a MARCA (início de palavra) é defeito.
+    // The val_real_* family has a legitimate asterisk — only the MARK (start of a word) is a defect.
     const marcas = [...container.querySelectorAll('.gloss-short')]
       .map((e) => e.textContent).filter((t) => /(^|[\s(“])\*[^\s*]/.test(t));
     expect(marcas).toEqual([]);

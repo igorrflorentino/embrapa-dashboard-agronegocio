@@ -17,14 +17,14 @@ let postBody;
 let postUrl;
 
 /**
- * Espera o cadastro carregar e ABRE todos os agrupamentos.
+ * Waits for the catalog to load and OPENS every agrupamento.
  *
- * Desde v1.42.0 cada agrupamento nasce RECOLHIDO — com 31 cartões abertos a tela abria com
- * ~234 linhas. Quase todo teste aqui é sobre o conteúdo da tabela, então em vez de repetir o
- * clique em 20 lugares, este helper substitui o antigo `waitFor(.dt-table)`: ele espera o
- * cabeçalho do primeiro agrupamento (o sinal de que os dados chegaram), clica em "Expandir
- * todos" e só então espera a tabela. Um teste que queira verificar o estado RECOLHIDO não usa
- * o helper — chama `render` direto.
+ * Since v1.42.0 each agrupamento is born COLLAPSED — with 31 cards open the screen came up with
+ * ~234 rows. Almost every test here is about the table's content, so instead of repeating the
+ * click in 20 places, this helper replaces the old `waitFor(.dt-table)`: it waits for the
+ * header of the first agrupamento (the sign that the data arrived), clicks "Expandir
+ * todos" and only then waits for the table. A test that wants to check the COLLAPSED state does not use
+ * the helper — it calls `render` directly.
  */
 async function abrirAgrupamentos(container) {
   await waitFor(() => expect(container.querySelector('.cc-group-toggle')).toBeTruthy());
@@ -58,10 +58,10 @@ const GROUPS = {
   ],
   total: 2,
 };
-// Per-commodity Gold state (linhas na Gold + período + tem-dados), keyed "banco:code".
-// Chaveado pelo TRIO `banco:tabela:código` (v1.47.0). Era `banco:código`, e o catálogo é
-// único no trio — duas entradas legítimas (mesmo código, tabelas diferentes) colidiam numa
-// entrada só e as duas linhas do editor mostravam o mesmo total.
+// Per-commodity Gold state (rows in Gold + period + has-data), keyed "banco:code".
+// Keyed by the TRIO `banco:tabela:código` (v1.47.0). It used to be `banco:código`, and the catalog is
+// unique on the trio — two legitimate entries (same code, different tables) collided into a
+// single entry and the editor's two rows showed the same total.
 const STATUS = {
   status: {
     'comex:ncm:4403': { n_rows: 1234, year_start: 1997, year_end: 2023, has_data: true },
@@ -132,21 +132,21 @@ async function openAddForm(container, getByText) {
   return codeInput();
 }
 
-// ── Diagnóstico para um flake que NÃO conseguimos reproduzir ────────────────────
+// ── Diagnostics for a flake we could NOT reproduce ──────────────────────────────
 //
-// "shows the existing manual descrição pre-filled…" falhou duas vezes (CI num PR só de
-// documentação, 2026-08-28; e uma vez na suíte completa local) e passa em todo o resto.
-// Foram descartados, cada um por medição: estouro de prazo do waitFor (todas as esperas
-// deste arquivo passam com timeout de 1 ms — nada aqui precisa de relógio), chamadas de
-// fetch atravessando a fronteira entre testes (instrumentado: nenhuma), dependência de
-// ordem (--sequence.shuffle), o modo --coverage do CI, CPU saturada com 24 processos de
-// carga, e uma closure obsoleta no onBlur (construída de propósito: o POST sai correto
-// mesmo sem re-render entre o change e o blur).
+// "shows the existing manual descrição pre-filled…" failed twice (CI on a docs-only PR,
+// 2026-08-28; and once in the full local suite) and passes everywhere else.
+// Each of these was ruled out by measurement: waitFor deadline overrun (every wait
+// in this file passes with a 1 ms timeout — nothing here needs a clock), fetch calls
+// crossing the boundary between tests (instrumented: none), order dependence
+// (--sequence.shuffle), CI's --coverage mode, a CPU saturated with 24 load processes,
+// and a stale closure in onBlur (built on purpose: the POST goes out correct
+// even without a re-render between the change and the blur).
 //
-// Sem mecanismo identificado, o que ainda tem valor é não gastar outra hora na próxima
-// vez: estas asserções passam a dizer O QUE VIRAM. Um "Timed out in waitFor" não
-// distingue "a linha não chegou" de "o campo estava desabilitado" de "o POST saiu para
-// a URL errada" — e essa distinção é o diagnóstico inteiro.
+// With no mechanism identified, what is still worth doing is not spending another hour next
+// time: these assertions now say WHAT THEY SAW. A "Timed out in waitFor" does not
+// tell "the row did not arrive" from "the field was disabled" from "the POST went to
+// the wrong URL" — and that distinction is the whole diagnosis.
 const _diag = (container) => {
   const campo = container.querySelector('.cc-descricao-input[aria-label="Sua descrição de 4403"]');
   const chamadas = (global.fetch && global.fetch.mock ? global.fetch.mock.calls : [])
@@ -161,7 +161,7 @@ const _diag = (container) => {
     fetches: chamadas,
   }, null, 2);
 };
-// waitFor que, ao estourar, conta o que estava na tela em vez de só dizer que estourou.
+// waitFor that, when it times out, reports what was on screen instead of just saying it timed out.
 const esperar = (container, predicado, oQue) =>
   waitFor(() => expect(predicado()).toBe(true), {
     onTimeout: (err) => new Error(`${oQue}\n\nEstado no momento da falha:\n${_diag(container)}\n\n${err.message}`),
@@ -273,10 +273,10 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
 
   it('PEVS offers the two SIDRA halves, and the tag is REQUIRED there', async () => {
     // PEVS spans t289 (extração vegetal) + t291 (silvicultura), so it gets the same
-    // sub-select PPM has — e com a mesma exigência. A marca virou obrigatória quando a
-    // identidade de um produto passou a ser (banco, tabela, código): sem ela a entrada não
-    // cai em nenhuma das duas metades, cai numa TERCEIRA identidade que não corresponde a
-    // dado nenhum. Era opcional enquanto a chave a ignorava.
+    // sub-select PPM has — and with the same requirement. The tag became mandatory when the
+    // identity of a product became (banco, tabela, código): without it the entry falls in
+    // neither of the two halves, it falls in a THIRD identity that matches
+    // no data at all. It was optional while the key ignored it.
     const { container, getByText } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const codeInput = await openAddForm(container, getByText);
@@ -288,7 +288,7 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     expect([...meia.options].map((o) => o.value)).toEqual(['', '289', '291']);
     fireEvent.change(codeInput, { target: { value: '3457' } });
     fireEvent.change(container.querySelector('.cc-add-card .cc-group-select'), { target: { value: 'castanha' } });
-    // Sem metade escolhida, Salvar fica BLOQUEADO — igual ao PPM.
+    // With no half chosen, Salvar is BLOCKED — same as PPM.
     expect(getByText('Salvar produto').disabled).toBe(true);
     fireEvent.change(meia, { target: { value: '291' } });
     await waitFor(() => expect(getByText('Salvar produto').disabled).toBe(false));
@@ -338,8 +338,8 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     const { container } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const celula = container.querySelector('td[data-label="Tabela"]');
-    // O CÓDIGO da tabela SIDRA, não o nome por extenso; o nome fica no title, e é o do
-    // registro dos nomes das tabelas (sidraTables.js), que o filtro "Origem da produção" lê.
+    // The SIDRA table CODE, not the full name; the name goes in the title, and it is the one from
+    // the table-names registry (sidraTables.js), which the "Origem da produção" filter reads.
     expect(celula.textContent.trim()).toBe('291');
     expect(celula.getAttribute('title')).toBe(window.sidraTable('ibge_pevs', '291').label);
   });
@@ -530,10 +530,10 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('mostra a tabela SIDRA em COLUNA própria, não escondida na célula do banco', async () => {
-    // A identidade de um produto é banco + tabela + código, então o trio lê da esquerda para
-    // a direita em colunas próprias. O selo já esteve embaixo da anotação do pesquisador (onde
-    // lia como parte dela) e depois dentro da célula do banco — o que escondia um terço da
-    // chave dentro de outro terço.
+    // A product's identity is banco + tabela + código, so the trio reads left to
+    // right in columns of its own. The badge once sat under the researcher's note (where it
+    // read as part of it) and then inside the banco cell — which hid a third of the
+    // key inside another third.
     mockFetch({
       entries: {
         entries: [{
@@ -549,24 +549,24 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     const celula = container.querySelector('td[data-label="Tabela"]');
     expect(celula.textContent.trim()).toBe('3939');
     expect(celula.getAttribute('title')).toBe(window.sidraTable('ibge_ppm', '3939').label);
-    // Coluna própria — o código não voltou para dentro da célula do banco nem da Descrição.
+    // Own column — the code did not go back into the banco cell or the Descrição.
     expect(container.querySelector('td.cc-cell-title').textContent).not.toContain('3939');
     expect(container.querySelector('td[data-label="Descrição"]').textContent).not.toContain('3939');
-    // A coluna usa a mesma classe numérica do resto da tabela, não um selo próprio.
+    // The column uses the same numeric class as the rest of the table, not a badge of its own.
     expect(celula.className).toContain('tnum');
   });
 
   it('mostra a tabela em TODOS os bancos, inclusive nos de tabela única', async () => {
-    // Histórico: até a v1.47.6 esta célula ramificava — `_CC_TABELAS[banco] ? valor : '—'` —
-    // e desenhava travessão SEM OLHAR o dado, porque comex/comtrade/pam não tinham tabela.
-    // Desde a v1.47.0 têm, e o backend manda: as 234 entradas de prod chegam com a coluna
-    // preenchida. A tela estava apagando um valor que recebia. O travessão fica só para
-    // ausência de verdade.
+    // History: until v1.47.6 this cell branched — `_CC_TABELAS[banco] ? valor : '—'` —
+    // and drew a dash WITHOUT LOOKING at the data, because comex/comtrade/pam had no table.
+    // Since v1.47.0 they do, and the backend sends it: the 234 prod entries arrive with the column
+    // filled. The screen was erasing a value it received. The dash stays only for
+    // real absence.
     const { container } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const celulas = [...container.querySelectorAll('td[data-label="Tabela"]')];
     expect(celulas.length).toBeGreaterThan(0);
-    // O fixture traz comex (`ncm`) e comtrade (`hs`) — bancos de UMA tabela.
+    // The fixture has comex (`ncm`) and comtrade (`hs`) — single-table bancos.
     const textos = celulas.map((c) => c.textContent.trim());
     expect(textos).toContain('ncm');
     expect(textos).toContain('hs');
@@ -574,8 +574,8 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('explica no title que o id dos bancos sem SIDRA é convenção do projeto', async () => {
-    // `ncm` não existe como tabela no site do IBGE. Sem essa nota, mostrar o valor trocaria um
-    // problema (apagar o dado) por outro (mandar o leitor procurar um id que não existe lá).
+    // `ncm` does not exist as a table on IBGE's site. Without that note, showing the value would trade one
+    // problem (erasing the data) for another (sending the reader looking for an id that does not exist there).
     const { container } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
     const comex = [...container.querySelectorAll('td[data-label="Tabela"]')]
@@ -764,11 +764,11 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('a coluna Tabela existe, é documentada e as larguras somam 100%', async () => {
-    // Três coisas que só quebram juntas. As larguras da tabela são POSICIONAIS
-    // (`nth-child`), então inserir uma coluna desloca todas as seguintes: ao acrescentar
-    // "Tabela", "Código" herdou os 16% de "Descrição" e "Exibição" caiu para 42px, com o
-    // cabeçalho quebrando em "Ex/ib/iç/ão". O CSS não é exercitado pelo jsdom, então o que
-    // dá para prender aqui é a soma — que é justamente o que denuncia o deslocamento.
+    // Three things that only break together. The table's widths are POSITIONAL
+    // (`nth-child`), so inserting a column shifts all the following ones: when "Tabela" was
+    // added, "Código" inherited the 16% of "Descrição" and "Exibição" dropped to 42px, with the
+    // header breaking into "Ex/ib/iç/ão". CSS is not exercised by jsdom, so what
+    // can be pinned here is the sum — which is exactly what gives the shift away.
     const { container, getByText } = render(<ViewCadastroProdutos />);
     await abrirAgrupamentos(container);
 
@@ -776,15 +776,15 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
       .map((th) => th.textContent.trim()).filter(Boolean);
     expect(cabecalhos.slice(0, 3)).toEqual(['Banco', 'Tabela', 'Código']);
 
-    // A legenda é a referência em produto: coluna sem verbete vira cabeçalho inexplicado.
+    // The legend is the in-product reference: a column with no entry becomes an unexplained header.
     expect(getByText('Tabela', { selector: '.cc-help-k, dt, strong, b' })).toBeTruthy();
   });
 
-  // ── Agrupamentos recolhíveis + busca ──────────────────────────────────────────────────
+  // ── Collapsible agrupamentos + search ─────────────────────────────────────────────────
 
   it('abre com TODOS os agrupamentos recolhidos — nenhuma tabela na tela', async () => {
-    // A tela abria com ~234 linhas de uma vez. O que se prende aqui não é "existe um botão",
-    // é que a TABELA não está montada: um cartão que só esconde por CSS não resolve nada.
+    // The screen used to open with ~234 rows at once. What is pinned here is not "a button exists",
+    // it is that the TABLE is not mounted: a card that only hides by CSS solves nothing.
     const { container } = render(<ViewCadastroProdutos />);
     await waitFor(() => expect(container.querySelector('.cc-group-toggle')).toBeTruthy());
     expect(container.querySelector('.cc-table')).toBeNull();
@@ -801,7 +801,7 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
 
     fireEvent.click(madeira);
     await waitFor(() => expect(container.querySelector('.cc-table')).toBeTruthy());
-    // Só UM cartão abriu: o outro agrupamento continua sem tabela.
+    // Only ONE card opened: the other agrupamento still has no table.
     expect(container.querySelectorAll('.cc-table').length).toBe(1);
     expect(madeira.getAttribute('aria-expanded')).toBe('true');
 
@@ -814,34 +814,34 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     await waitFor(() => expect(container.querySelector('.cc-group-toggle')).toBeTruthy());
     fireEvent.change(container.querySelector('.cc-busca-input'), { target: { value: '4403' } });
 
-    // O resultado aparece SEM precisar expandir: um acerto escondido é o mesmo que nenhum.
+    // The result shows up WITHOUT having to expand: a hidden hit is the same as none.
     await waitFor(() => expect(container.querySelector('.cc-table')).toBeTruthy());
     const codigos = [...container.querySelectorAll('.cc-table td[data-label="Código"]')]
       .map((td) => td.textContent.trim());
-    expect(codigos).toEqual(['4403']);              // o 4407 do mesmo agrupamento saiu
-    // Restou UM cartão. (Olhar `textContent` não serve: "Castanha" também aparece nas
-    // <option> do seletor de agrupamento e no placeholder do campo de criar.)
+    expect(codigos).toEqual(['4403']);              // the 4407 of the same agrupamento is gone
+    // ONE card is left. (Looking at `textContent` will not do: "Castanha" also shows up in the
+    // <option> of the agrupamento selector and in the placeholder of the create field.)
     const cartoes = [...container.querySelectorAll('.cc-group-toggle')];
     expect(cartoes.length).toBe(1);
     expect(cartoes[0].textContent).toContain('Madeira');
-    expect(cartoes[0].textContent).toContain('1 de 2');   // quantos bateram, de quantos há
+    expect(cartoes[0].textContent).toContain('1 de 2');   // how many matched, out of how many there are
   });
 
   it('a busca acha pela DESCRIÇÃO ignorando acento, caixa e hífen', async () => {
-    // É assim que o pesquisador digita quando só quer saber se o produto já está cadastrado:
-    // sem acento, sem hífen, na caixa que der. A fixture PRECISA ter acento e hífen, senão o
-    // teste passa mesmo com a normalização removida — foi o que aconteceu na primeira versão
-    // deste teste, que buscava "MADEIRA em TORAS" contra "Madeira em toras" e só exercitava a
-    // caixa. Cada termo abaixo isola uma das três dobras.
+    // This is how the researcher types when they only want to know whether the product is already registered:
+    // no accent, no hyphen, in whatever case. The fixture MUST have an accent and a hyphen, otherwise the
+    // test passes even with the normalization removed — which is what happened in the first version
+    // of this test, which searched "MADEIRA em TORAS" against "Madeira em toras" and only exercised the
+    // case. Each term below isolates one of the three folds.
     mockFetch({
       entries: {
         entries: [{
           codigo_produto: '0801', banco: 'comex', agrupamento: 'Castanha',
           agrupamento_id: 'castanha', ingestao: 'ativa', visibilidade: 'visivel',
-          // SEM hífen de propósito: o caso que exige dobrar pontuação é o usuário digitar
-          // "castanha-do-pará" quando a fonte escreveu com espaços. No sentido contrário a
-          // busca acharia sozinha, porque os termos são casados por substring — foi por isso
-          // que a primeira versão deste teste passava com a normalização de hífen removida.
+          // WITHOUT a hyphen on purpose: the case that requires folding punctuation is the user typing
+          // "castanha-do-pará" when the source wrote it with spaces. In the opposite direction the
+          // search would find it on its own, because terms are matched by substring — which is why
+          // the first version of this test passed with the hyphen normalization removed.
           descricao_fonte: 'Castanha do Pará com casca',
         }],
         total: 1,
@@ -861,8 +861,8 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
   });
 
   it('busca sem resultado DIZ que não achou — é a resposta à pergunta', async () => {
-    // "0 produtos" responde "não, não está cadastrado". Uma área em branco não responde nada,
-    // e é indistinguível de uma falha de carregamento.
+    // "0 produtos" answers "no, it is not registered". A blank area answers nothing,
+    // and is indistinguishable from a load failure.
     const { container } = render(<ViewCadastroProdutos />);
     await waitFor(() => expect(container.querySelector('.cc-group-toggle')).toBeTruthy());
     fireEvent.change(container.querySelector('.cc-busca-input'), { target: { value: 'zzz-nao-existe' } });
@@ -873,9 +873,9 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
 
 describe('rolagem horizontal sincronizada entre cartões', () => {
   /**
-   * jsdom não faz layout: `scrollLeft` é sempre 0 e o setter não guarda nada. Sem esta
-   * prótese o teste passaria verde com o handler vazio — mediria a limitação do jsdom, não
-   * o código. Cada elemento ganha um `scrollLeft` de verdade.
+   * jsdom does no layout: `scrollLeft` is always 0 and the setter stores nothing. Without this
+   * prosthesis the test would pass green with an empty handler — it would measure jsdom's limitation, not
+   * the code. Each element gets a real `scrollLeft`.
    */
   function comScrollLeftReal(elementos) {
     for (const el of elementos) {
@@ -889,9 +889,9 @@ describe('rolagem horizontal sincronizada entre cartões', () => {
   }
 
   /**
-   * O fixture padrão tem DOIS agrupamentos, mas o segundo é vazio — e grupo vazio não
-   * renderiza tabela, então sobra um `.cc-dt-wrap` só e não há o que sincronizar. Aqui os
-   * dois precisam ter membro.
+   * The default fixture has TWO agrupamentos, but the second is empty — and an empty group does not
+   * render a table, so only one `.cc-dt-wrap` is left and there is nothing to synchronize. Here both
+   * must have a member.
    */
   function doisCartoesPovoados() {
     return {
@@ -922,28 +922,28 @@ describe('rolagem horizontal sincronizada entre cartões', () => {
     await abrirAgrupamentos(container);
 
     const wraps = [...document.querySelectorAll('.cc-dt-wrap')];
-    expect(wraps.length).toBeGreaterThan(1); // sem dois cartões não há o que sincronizar
+    expect(wraps.length).toBeGreaterThan(1); // no two cards, nothing to synchronize
     comScrollLeftReal(wraps);
 
     wraps[0].scrollLeft = 137;
     fireEvent.scroll(wraps[0]);
 
-    // Todos os outros seguem — é isso que preserva a grade de colunas compartilhada, o
-    // motivo pelo qual as larguras são fixas em primeiro lugar.
+    // All the others follow — that is what preserves the shared column grid, the
+    // reason the widths are fixed in the first place.
     for (const el of wraps.slice(1)) expect(el.scrollLeft).toBe(137);
   });
 
   /**
-   * ⚠ O que este teste NÃO prende, dito na cara: o guarda `sincronizandoRef` do handler. Ele
-   * existe porque num navegador de verdade atribuir `scrollLeft` DISPARA `scroll` nos
-   * outros cartões, e sem o flag cada um reagiria ao vizinho. O jsdom não emite `scroll`
-   * em atribuição programática, então esse laço não é reproduzível aqui — removi o flag
-   * numa injeção e a suíte ficou verde. Registrar isso vale mais que um teste que parece
-   * cobrir e não cobre.
+   * ⚠ What this test does NOT pin, stated plainly: the handler's `sincronizandoRef` guard. It
+   * exists because in a real browser assigning `scrollLeft` FIRES `scroll` on the
+   * other cards, and without the flag each would react to its neighbour. jsdom does not emit `scroll`
+   * on programmatic assignment, so that loop is not reproducible here — I removed the flag
+   * in an injection and the suite stayed green. Recording this is worth more than a test that seems to
+   * cover and does not.
    *
-   * O que ele prende de verdade: a origem não é reescrita. Hoje quem garante isso é a
-   * comparação `el.scrollLeft !== x` (o alvo já está em `x`), não o flag — e essa é
-   * justamente a propriedade que sobreviveria a alguém "simplificar" a condição.
+   * What it does pin: the origin is not rewritten. Today what guarantees that is the
+   * `el.scrollLeft !== x` comparison (the target is already at `x`), not the flag — and that is
+   * precisely the property that would survive someone "simplifying" the condition.
    */
   it('a origem da rolagem não é reescrita', async () => {
     mockFetch(doisCartoesPovoados());
@@ -960,11 +960,11 @@ describe('rolagem horizontal sincronizada entre cartões', () => {
       configurable: true,
     });
 
-    wraps[0].scrollLeft = 90;   // a rolagem do usuário
+    wraps[0].scrollLeft = 90;   // the user's scroll
     fireEvent.scroll(wraps[0]);
 
-    // Só a escrita do próprio usuário. Propagar de volta para a origem realimentaria o
-    // laço que o guarda `sincronizando` existe para cortar.
+    // Only the user's own write. Propagating back to the origin would feed the
+    // loop that the `sincronizando` guard exists to cut.
     expect(escritas).toBe(1);
   });
 });

@@ -10,12 +10,12 @@ import './seriesUtils.js';
 
 describe('corrColor — correlation-cell tint (token-driven color-mix)', () => {
   it('a correlação AUSENTE é neutra, não verde', () => {
-    // `null >= 0` é true em JS, então a célula sem base para correlacionar vinha
-    // pintada de verde — fraca, mas positiva. É o mesmo defeito de deltaUp, na matriz.
+    // `null >= 0` is true in JS, so the cell with no base to correlate against came out
+    // painted green — weak, but positive. It is the same defect as deltaUp, in the matrix.
     expect(window.corrColor(null)).toBe('var(--bg-surface-2)');
     expect(window.corrColor(undefined)).toBe('var(--bg-surface-2)');
     expect(window.corrColor(NaN)).toBe('var(--bg-surface-2)');
-    // E o contraste que dá sentido ao guarda: sem ele, o token seria o do positivo.
+    // And the contrast that gives the guard its meaning: without it, the token would be the positive one.
     expect(window.corrColor(0.5)).toContain('--ok');
     expect(window.corrColor(-0.5)).toContain('--err');
   });
@@ -55,9 +55,9 @@ describe('VIZ_SCALE — a rampa categórica compartilhada', () => {
 describe('accumPct — variação acumulada', () => {
   it('accumPct is the total percent change, NULL when the base cannot answer', () => {
     expect(window.accumPct(100, 150, 3)).toBeCloseTo(50, 6);
-    // Base ausente ou não-positiva: a razão é INDEFINIDA. Devolver 0 aqui (o que este
-    // teste afirmava até a v1.49.0) fazia a tela dizer "não variou" para uma série que
-    // saiu de R$ 0,47 bi para R$ 4,72 bi — o defeito estava fixado pelo próprio teste.
+    // Absent or non-positive base: the ratio is UNDEFINED. Returning 0 here (what this
+    // test asserted until v1.49.0) made the screen say "não variou" for a series that
+    // went from R$ 0,47 bi to R$ 4,72 bi — the defect was pinned by the test itself.
     expect(window.accumPct(0, 150, 3)).toBeNull();
     expect(window.accumPct(-5, 150, 3)).toBeNull();
     expect(window.accumPct(null, 150, 3)).toBeNull();
@@ -75,13 +75,13 @@ describe('accumPct — variação acumulada', () => {
 
 
   it('pearson RECUSA sem base (n<2), mas mantém o 0 da variância zero', () => {
-    // n<2 é falta de DADO, e devolver 0 ali afirmava descorrelação perfeita sobre um
-    // único ponto — medido na tela: com a janela em 2023–2024 a matriz inteira do PEVS
-    // mostrava "0,00" entre madeira, carvão e lenha.
+    // n<2 is a lack of DATA, and returning 0 there asserted perfect decorrelation over a
+    // single point — measured on screen: with the window at 2023–2024 the whole PEVS matrix
+    // showed "0,00" between madeira, carvão and lenha.
     expect(window.pearson([1], [1])).toBeNull();
     expect(window.pearson([], [])).toBeNull();
-    // A variância zero segue devolvendo 0, e isso é uma decisão DELIBERADA, registrada
-    // em absenceGuard.test.js: uma série plana é propriedade medida, não dado faltante.
+    // Zero variance keeps returning 0, and that is a DELIBERATE decision, recorded
+    // in absenceGuard.test.js: a flat series is a measured property, not missing data.
     expect(window.pearson([2, 2, 2], [1, 5, 9])).toBe(0);
   });
 });

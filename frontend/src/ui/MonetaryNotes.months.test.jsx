@@ -17,8 +17,8 @@ afterEach(() => cleanup());
 
 const texto = (props) => render(<window.ValueGapNote {...props} />).container.textContent;
 
-// ÂNCORA EXTERNA, medida em produção 2026-09-13: em IPCA, todas as 2.275 linhas de agosto
-// de 2026 sem valor; em € sem correção, todos os meses de 1997–1998.
+// EXTERNAL ANCHOR, measured in production 2026-09-13: in IPCA, all 2.275 rows of August
+// 2026 have no value; in € uncorrected, every month of 1997–1998.
 const IPCA = { years: [2026], partial: [2026], months: { 2026: [8] }, share: null };
 const EURO = { years: [1997, 1998], partial: [], months: {}, share: null };
 
@@ -27,7 +27,7 @@ describe('ValueGapNote — o mês nomeado', () => {
     const t = texto({ gap: IPCA, unit: 'R$', alvo: 'somas' });
     expect(t).toContain('Parte do comércio de 2026 (agosto) não tem valor nesta convenção');
     expect(t).toContain('Isso fica fora das somas');
-    expect(t).not.toContain('do comércio do recorte'); // sem fração inventada
+    expect(t).not.toContain('do comércio do recorte'); // no invented fraction
   });
 
   it('vários meses faltando viram uma lista pt-BR', () => {

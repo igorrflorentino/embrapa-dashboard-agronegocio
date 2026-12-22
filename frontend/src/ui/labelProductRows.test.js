@@ -25,23 +25,23 @@ describe('labelProductRows — desambiguar só quando é preciso', () => {
   beforeEach(() => expect(typeof window.labelProductRows).toBe('function'));
 
   it('um nome repetido ganha a metade; um nome único não', () => {
-    // A asserção que importa é o CONJUNTO de categorias ser único — é o que o Plotly
-    // exige e o que faltava. O sufixo é o meio, não o fim.
+    // The assertion that matters is that the SET of categories is unique — it is what Plotly
+    // requires and what was missing. The suffix goes in the middle, not at the end.
     const out = nomes([CARVAO_SILV, CARVAO_EXTR, ACAI]);
     expect(out).toEqual(['Carvão vegetal · silvicultura', 'Carvão vegetal · extração', 'Açaí (fruto)']);
     expect(new Set(out).size, 'categorias homônimas voltariam a fundir no gráfico').toBe(out.length);
   });
 
   it('filtrado a UMA metade, os nomes ficam limpos', () => {
-    // Cada nome é único, e o chip de Origem já diz qual metade está em tela — repetir isso
-    // em toda barra seria ruído.
+    // Each name is unique, and the Origem chip already says which half is on screen — repeating it
+    // on every bar would be noise.
     expect(nomes([CARVAO_SILV, ACAI])).toEqual(['Carvão vegetal', 'Açaí (fruto)']);
   });
 
   it('linha sem origem nunca ganha sufixo, mesmo com nome repetido', () => {
-    // Bancos sem metades (COMEX): não há o que dizer sobre a linha, e inventar um sufixo
-    // seria pior que a fusão. Elas continuam homônimas de propósito — o defeito ali, se
-    // existisse, seria outro (dois NCMs com a mesma descrição).
+    // Bancos with no halves (COMEX): there is nothing to say about the row, and inventing a suffix
+    // would be worse than the merge. They remain homonyms on purpose — the defect there, if it
+    // existed, would be another one (two NCMs with the same description).
     const semOrigem = [
       { code: '4403', name: 'Madeira em tora', value: 9 },
       { code: '4407', name: 'Madeira em tora', value: 3 },
@@ -51,16 +51,16 @@ describe('labelProductRows — desambiguar só quando é preciso', () => {
   });
 
   it('não muta as linhas recebidas', () => {
-    // O chamador ordena/fatia a mesma lista; mutar o `name` na origem faria o rótulo
-    // vazar para outras leituras da mesma referência.
+    // The caller sorts/slices the same list; mutating `name` at the source would make the label
+    // leak into other reads of the same reference.
     const entrada = [{ ...CARVAO_SILV }, { ...CARVAO_EXTR }];
     window.labelProductRows(entrada, 'ibge_pevs');
     expect(entrada.map((r) => r.name)).toEqual(['Carvão vegetal', 'Carvão vegetal']);
   });
 
   it('o rótulo curto vem do MESMO registro que o filtro usa', () => {
-    // Âncora externa: se alguém renomear uma metade no TABELA_OPTIONS, o sufixo do gráfico
-    // acompanha. Sem isso nasceria um segundo vocabulário da metade do PEVS.
+    // External anchor: if someone renames a half in TABELA_OPTIONS, the chart suffix
+    // follows. Without it a second vocabulary for the PEVS half would be born.
     const opts = window.TABELA_OPTIONS.ibge_pevs.filter((o) => o.short);
     expect(opts.length).toBe(2);
     for (const o of opts) {

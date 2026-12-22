@@ -1,23 +1,23 @@
-// rowsInView.test.js — o contador "Linhas" CONTA as linhas do recorte (v1.108.9).
+// rowsInView.test.js — the "Linhas" counter COUNTS the rows of the recorte (v1.108.9).
 //
-// Até a v1.108.8 ele estimava: o total do banco vezes a fração dos produtos, a dos anos e a
-// das UFs. A fração dos anos supõe que todo produto tem linhas em todo ano, e não tem: o açaí
-// da PAM começa em 2015, e o recorte açaí × 1990–2000 lia milhares de linhas num período em que
-// ele não tem linha alguma. Agora cada leitura por trás da série da tela devolve as linhas da
-// base analítica que cada ponto soma (`rows`), e applyFilters as soma sobre exatamente o que a
-// série soma.
+// Until v1.108.8 it estimated: the banco's total times the fraction of products, of years and
+// of UFs. The years fraction assumes every product has rows in every year, and it does not: PAM's
+// açaí starts in 2015, and the açaí × 1990–2000 recorte read thousands of rows in a period in which
+// it has no row at all. Now each read behind the screen's series returns the rows of the
+// analytical base that each point sums (`rows`), and applyFilters sums them over exactly what the
+// series sums.
 //
-// A fixture é uma base analítica em miniatura (GOLD, uma linha por registro), e as leituras são
-// DERIVADAS dela como o servidor as deriva: a série por produto, a grade UF × ano, o cubo da
-// cesta e o cubo por município, cada ponto com a sua contagem. Toda expectativa é um
-// `count(*)` sobre GOLD com o recorte — a mesma conta que se faz na produção para conferir.
+// The fixture is a miniature analytical base (GOLD, one row per record), and the reads are
+// DERIVED from it the way the server derives them: the series per product, the UF × year grid, the
+// basket cube and the cube per município, each point with its count. Every expectation is a
+// `count(*)` over GOLD with the recorte — the same query run in production to check.
 //
-// "Anos cobertos" sai das mesmas contagens (v1.108.15): `yearsWithRows`, os anos da série que
-// levam linhas, conferidos contra `count(distinct year)` sobre GOLD (os blocos do fim).
+// "Anos cobertos" comes from the same counts (v1.108.15): `yearsWithRows`, the series years that
+// carry rows, checked against `count(distinct year)` over GOLD (the blocks at the end).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// ── A base analítica em miniatura ────────────────────────────────────────────────────────────
+// ── The miniature analytical base ────────────────────────────────────────────────────
 const CIDADES = [
   { cityCode: 'c1', cityName: 'Portel', uf: 'PA', meso: { code: 'M1' }, micro: { code: 'mi1' },
     intermediaria: { code: 'I1' }, imediata: { code: 'im1' } },
@@ -34,29 +34,29 @@ const PRODUTOS = [
   { code: 'MILHO', name: 'Milho', family: 'mass', unit: 't', tabela: '5457' },
 ];
 
-// Uma linha por (produto, município, ano) em que o produto existe ali — com duas exceções que
-// a contagem tem de respeitar: um buraco (milho em Belém, 2014) e um registro duplo (milho em
-// Campinas, 2016), porque `count(*)` conta LINHAS, não grupos.
+// One row per (product, município, year) in which the product exists there — with two exceptions that
+// the count must respect: a hole (milho in Belém, 2014) and a double record (milho in
+// Campinas, 2016), because `count(*)` counts ROWS, not groups.
 const GOLD = [];
 for (const c of CIDADES) {
   for (const year of ANOS) {
     const linha = { city: c.cityCode, uf: c.uf, year };
     if (!(c.cityCode === 'c3' && year === 2014)) GOLD.push({ ...linha, code: 'MILHO' });
     if (c.cityCode === 'c4' && year === 2016) GOLD.push({ ...linha, code: 'MILHO' });
-    // O açaí só no Pará, e só de 2015 em diante.
+    // Açaí only in Pará, and only from 2015 on.
     if (c.uf === 'PA' && year >= 2015) GOLD.push({ ...linha, code: 'ACAI' });
   }
 }
 
 const anoDe = (d) => (d ? Number(String(d).slice(0, 4)) : null);
 
-// count(*) sobre GOLD com o recorte: o oráculo de cada teste.
+// count(*) over GOLD with the recorte: the oracle of each test.
 function linhasGold({ codes, y0 = -Infinity, y1 = Infinity, ufs = null, cities = null }) {
   return GOLD.filter((r) => codes.includes(r.code) && r.year >= y0 && r.year <= y1
     && (!ufs || ufs.includes(r.uf)) && (!cities || cities.includes(r.city)));
 }
 const contarGold = (recorte) => linhasGold(recorte).length;
-// count(distinct year) sobre GOLD com o recorte, em ordem: o oráculo de "Anos cobertos".
+// count(distinct year) over GOLD with the recorte, in order: the oracle of "Anos cobertos".
 const anosGold = (recorte) => [...new Set(linhasGold(recorte).map((r) => r.year))].sort((a, b) => a - b);
 
 function agrupar(linhas, chave) {
@@ -68,7 +68,7 @@ function agrupar(linhas, chave) {
   return [...m.values()];
 }
 
-// As leituras, como o servidor as monta. `semLinhas` reproduz uma resposta de antes da v1.108.9.
+// The reads, as the server builds them. `semLinhas` reproduces a response from before v1.108.9.
 function leituras(linhas, { semLinhas = false } = {}) {
   const n = (g) => (semLinhas ? {} : { rows: g.length });
   const productTS = {};
@@ -109,7 +109,7 @@ function snapshot({ semLinhas = false, semGradeUf = false } = {}) {
   };
 }
 
-// Os dois cubos sob demanda, servidos da mesma base (a cesta e as cidades do pedido).
+// The two on-demand cubes, served from the same base (the basket and the request's cities).
 function instalarCubos({ cubo = 'pronto', municipios = 'pronto', semLinhas = false } = {}) {
   const daCesta = (summary) => GOLD.filter((r) => summary.basket == null || summary.basket.includes(r.code));
   window.geoYearly = vi.fn((banco, summary) => {
@@ -159,7 +159,7 @@ afterEach(() => { Object.assign(window, guardados); });
 
 const TODOS = PRODUTOS.map((p) => p.code);
 
-// ── O caminho nacional: a série por produto ──────────────────────────────────────────────────
+// ── The national path: the series per product ────────────────────────────────────────────────
 describe('rowsInView — sem geografia, a soma da série por produto', () => {
   it('sem filtro algum, todas as linhas do banco', async () => {
     const f = (await carregar(snapshot()))({}, 'ibge_pam');
@@ -172,8 +172,8 @@ describe('rowsInView — sem geografia, a soma da série por produto', () => {
       { basket: ['ACAI'], startDate: '2013-01-01', endDate: '2014-12-01' }, 'ibge_pam');
     expect(f.rowsInView).toBe(0);
     expect(contarGold({ codes: ['ACAI'], y0: 2013, y1: 2014 })).toBe(0);
-    // Contraprova: a estimativa de antes (fração das linhas do açaí × fração dos anos) afirmava
-    // linhas num período em que o produto não tem nenhuma.
+    // Counter-proof: the earlier estimate (fraction of açaí's rows × fraction of years) asserted
+    // rows in a period in which the product has none.
     const estimativa = Math.round(GOLD.length * f._shares.productShare * f._shares.yearShare);
     expect(estimativa).toBeGreaterThan(0);
   });
@@ -199,7 +199,7 @@ describe('rowsInView — sem geografia, a soma da série por produto', () => {
   });
 });
 
-// ── As UFs: a grade UF × ano e o cubo da cesta ───────────────────────────────────────────────
+// ── The UFs: the UF × year grid and the basket cube ───────────────────────────────────────────
 describe('rowsInView — um subconjunto de UFs', () => {
   it('só UFs: a grade do snapshot, somada nas UFs escolhidas', async () => {
     const f = (await carregar(snapshot()))({ states: ['PA'] }, 'ibge_pam');
@@ -209,7 +209,7 @@ describe('rowsInView — um subconjunto de UFs', () => {
   it('UFs e período', async () => {
     const f = (await carregar(snapshot()))(
       { states: ['SP'], startDate: '2016-01-01', endDate: '2016-12-01' }, 'ibge_pam');
-    // Campinas 2016 tem o registro duplo: 2 linhas, não 1 grupo.
+    // Campinas 2016 has the double record: 2 rows, not 1 group.
     expect(f.rowsInView).toBe(2);
     expect(f.rowsInView).toBe(contarGold({ codes: TODOS, ufs: ['SP'], y0: 2016, y1: 2016 }));
   });
@@ -243,7 +243,7 @@ describe('rowsInView — um subconjunto de UFs', () => {
   });
 });
 
-// ── Abaixo da UF: o cubo por município ───────────────────────────────────────────────────────
+// ── Below the UF: the cube per município ──────────────────────────────────────────────────
 describe('rowsInView — um recorte abaixo da UF', () => {
   it('uma mesorregião: as linhas dos municípios dela', async () => {
     const f = (await carregar(snapshot()))({ mesos: ['M1'] }, 'ibge_pam');
@@ -275,10 +275,10 @@ describe('rowsInView — um recorte abaixo da UF', () => {
   });
 });
 
-// ── Uma resposta sem contagem ────────────────────────────────────────────────────────────────
+// ── A response with no count ────────────────────────────────────────────────────────────────
 describe('rowsInView — sem a contagem na resposta, a contagem é desconhecida, nunca menor', () => {
   it('uma resposta de antes da v1.108.9: nulo, e a estimativa segue disponível', async () => {
-    // A cesta pede o cubo também, e um servidor antigo o devolve igualmente sem contagem.
+    // The basket asks for the cube too, and an old server also returns it without a count.
     instalarCubos({ semLinhas: true });
     const applyFilters = await carregar(snapshot({ semLinhas: true }));
     for (const summary of [{}, { basket: ['MILHO'] }, { states: ['PA'] }]) {
@@ -309,10 +309,10 @@ describe('rowsInView — sem a contagem na resposta, a contagem é desconhecida,
   });
 });
 
-// ── A origem do PEVS ─────────────────────────────────────────────────────────────────────────
+// ── The PEVS origin ────────────────────────────────────────────────────────
 describe('rowsInView — sob uma origem do PEVS, as linhas da metade escolhida', () => {
-  // Sob `tb=291` o servidor lê a série por produto só da silvicultura (v1.108.4): os produtos da
-  // extração não têm série alguma ali, e a seleção não passa da origem (v1.108.5).
+  // Under `tb=291` the server reads the series per product for silvicultura only (v1.108.4): the extração products
+  // have no series at all there, and the selection does not go past the origin (v1.108.5).
   it('Silvicultura: só as linhas dos produtos dela', async () => {
     const pevs = [
       { code: 'X1', name: 'Açaí (fruto)', family: 'mass', unit: 't', tabela: '289' },
@@ -320,7 +320,7 @@ describe('rowsInView — sob uma origem do PEVS, as linhas da metade escolhida',
     ];
     const snap = snapshot();
     snap.products = pevs;
-    snap.productTS = { S1: snap.productTS.MILHO }; // a série da silvicultura, e só ela
+    snap.productTS = { S1: snap.productTS.MILHO }; // the silvicultura series, and only it
     snap.qualityByProduct = pevs.map((p) => ({ code: p.code, tabela: p.tabela, OK: 1, rows: 10 }));
     const f = (await carregar(snap))({ tabela: '291' }, 'ibge_pevs');
     expect(f.selectedProducts).toEqual(['S1']);
@@ -328,11 +328,11 @@ describe('rowsInView — sob uma origem do PEVS, as linhas da metade escolhida',
   });
 });
 
-// ── "Anos cobertos": os anos com linhas, das mesmas contagens (v1.108.15) ────────────────────
-// Até a v1.108.11 o contador de anos era `ts.length`: a série tem um ponto para cada ano do
-// banco dentro do período, com linhas ou sem. Na produção, o açaí da PAM em 1990–2000 lia
-// "Linhas 0" ao lado de "Anos cobertos 11 / 52". `yearsWithRows` são os anos dos pontos que
-// levam linhas, lidos das mesmas contagens que `rowsInView` soma.
+// ── "Anos cobertos": the years with rows, from the same counts (v1.108.15) ────────────────────
+// Until v1.108.11 the year counter was `ts.length`: the series has a point for every year of the
+// banco within the period, with rows or not. In production, PAM's açaí in 1990–2000 read
+// "Linhas 0" beside "Anos cobertos 11 / 52". `yearsWithRows` are the years of the points that
+// carry rows, read from the same counts that `rowsInView` sums.
 describe('yearsWithRows — os anos com linhas, das contagens de "Linhas"', () => {
   it('sem filtro algum, todo ano em que o banco tem linhas', async () => {
     const f = (await carregar(snapshot()))({}, 'ibge_pam');
@@ -346,7 +346,7 @@ describe('yearsWithRows — os anos com linhas, das contagens de "Linhas"', () =
     expect(f.yearsWithRows).toEqual([]);
     expect(anosGold({ codes: ['ACAI'], y0: 2013, y1: 2014 })).toEqual([]);
     expect(f.rowsInView).toBe(0);
-    // Contraprova: a série tem os dois anos do período, e o tamanho dela era a contagem de antes.
+    // Counter-proof: the series has the two years of the period, and its length was the earlier count.
     expect(f.ts.map((d) => d.y)).toEqual([2013, 2014]);
   });
 
@@ -386,8 +386,8 @@ describe('yearsWithRows — os anos com linhas, das contagens de "Linhas"', () =
   it('nenhum produto selecionado: nenhum ano, qualquer que seja a geografia', async () => {
     const applyFilters = await carregar(snapshot());
     expect(applyFilters({ basket: [] }, 'ibge_pam').yearsWithRows).toEqual([]);
-    // Com UFs a série somava a grade de todos os produtos, que tem linhas em todo ano. Desde a
-    // v1.108.31 a seleção sem produto tem a grade vazia, e a série também.
+    // With UFs the series summed the grid of all products, which has rows in every year. Since
+    // v1.108.31 a selection with no product has an empty grid, and so does the series.
     const comUf = applyFilters({ basket: [], states: ['PA'] }, 'ibge_pam');
     expect(comUf.emptySelection).toBe('none');
     expect(comUf.ts.some((d) => d.rows > 0)).toBe(false);
@@ -401,15 +401,15 @@ describe('yearsWithRows — os anos com linhas, das contagens de "Linhas"', () =
     ];
     const snap = snapshot();
     snap.products = pevs;
-    snap.productTS = { S1: snap.productTS.ACAI }; // a série da silvicultura, e só ela
+    snap.productTS = { S1: snap.productTS.ACAI }; // the silvicultura series, and only it
     snap.qualityByProduct = pevs.map((p) => ({ code: p.code, tabela: p.tabela, OK: 1, rows: 10 }));
     const f = (await carregar(snap))({ tabela: '291' }, 'ibge_pevs');
     expect(f.yearsWithRows).toEqual(anosGold({ codes: ['ACAI'] }));
   });
 });
 
-// Onde "Linhas" não tem número, "Anos cobertos" também não tem: os anos de uma contagem
-// desconhecida são desconhecidos, nunca os do período.
+// Where "Linhas" has no number, "Anos cobertos" has none either: the years of an
+// unknown count are unknown, never the period's.
 describe('yearsWithRows — sem contagem, sem anos', () => {
   it('cesta × UF com o cubo a caminho ou em falha', async () => {
     instalarCubos({ cubo: 'carregando' });
@@ -447,8 +447,8 @@ describe('yearsWithRows — sem contagem, sem anos', () => {
   });
 
   it('um único ponto sem contagem: os outros anos não bastam', async () => {
-    // O ponto sem contagem pode ser de um ano sem nenhuma outra linha; contar os demais daria
-    // um número menor que o verdadeiro, com cara de contado.
+    // A point with no count may be from a year with no other row; counting the others would give
+    // a number smaller than the true one, looking counted.
     const snap = snapshot();
     delete snap.productTS.MILHO[0].rows;
     const f = (await carregar(snap))({}, 'ibge_pam');
@@ -456,9 +456,9 @@ describe('yearsWithRows — sem contagem, sem anos', () => {
   });
 });
 
-// Os dois contadores vêm da mesma série e não podem se contradizer, em recorte nenhum: os
-// anos são nulos exatamente quando as linhas são, nenhum ano exatamente quando nenhuma linha,
-// e as linhas dos anos contados somam a contagem inteira.
+// The two counters come from the same series and cannot contradict each other, in any recorte: the
+// years are null exactly when the rows are, no year exactly when no row,
+// and the rows of the counted years sum to the whole count.
 describe('yearsWithRows e rowsInView nunca se contradizem', () => {
   const RECORTES = [
     {},
@@ -492,7 +492,7 @@ describe('yearsWithRows e rowsInView nunca se contradizem', () => {
       expect(f.yearsWithRows === null, JSON.stringify(summary)).toBe(f.rowsInView === null);
       if (f.rowsInView === null) continue;
       expect(f.yearsWithRows.length === 0, JSON.stringify(summary)).toBe(f.rowsInView === 0);
-      // Sem produto a série pode somar outros produtos (a grade por UF); ali os dois são zero.
+      // With no product the series may sum other products (the per-UF grid); there both are zero.
       if (!f.selectedProducts.length) continue;
       const linhasDosAnos = f.ts.filter((d) => f.yearsWithRows.includes(d.y))
         .reduce((s, d) => s + d.rows, 0);

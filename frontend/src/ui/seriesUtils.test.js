@@ -18,10 +18,10 @@ describe('pearsonByYear — aligns two series BY YEAR, not by array index (M2)',
     expect(window.pearsonByYear(a, b)).toBeCloseTo(1, 6);
   });
 
-  // O pareamento por ÍNDICE que `pearsonByYear` substituiu. Vivia em produção como
-  // `window.seriesGrowth`, lido só por testes; virou andaime local na v1.51.0. O contraste
-  // com ele É o ponto destes dois testes — sem uma referência, "alinha por ano" não se
-  // distingue de "alinha por índice" em séries que por acaso coincidem.
+  // The INDEX pairing that `pearsonByYear` replaced. It lived in production as
+  // `window.seriesGrowth`, read only by tests; it became a local scaffold in v1.51.0. The contrast
+  // with it IS the point of these two tests — without a reference, "aligns by year" cannot be
+  // told from "aligns by index" on series that happen to coincide.
   const crescimentoPorIndice = (pts, key = 'v') =>
     (pts || []).slice(1).map((d, i) => (pts[i][key] ? (d[key] - pts[i][key]) / pts[i][key] : 0));
 
@@ -48,11 +48,11 @@ describe('pearsonByYear — aligns two series BY YEAR, not by array index (M2)',
     const a = [{ y: 2000, v: 100 }, { y: 2001, v: 110 }, { y: 2003, v: 121 }];
     const b = [{ y: 2000, v: 100 }, { y: 2001, v: 90 }, { y: 2002, v: 80 }, { y: 2003, v: 70 }];
     const r = window.pearsonByYear(a, b);
-    // A lacuna 2001→2003 descarta aquele par, sobrando UM (2000→2001): abaixo do mínimo
-    // de dois, então a resposta honesta é a ausência. Antes saía 0 — descorrelação
-    // perfeita afirmada sobre um ponto só.
+    // The 2001→2003 gap discards that pair, leaving ONE (2000→2001): below the minimum
+    // of two, so the honest answer is absence. It used to come out 0 — perfect
+    // decorrelation asserted over a single point.
     expect(r).toBeNull();
-    // E com pares suficientes ela volta a existir, dentro do intervalo.
+    // And with enough pairs it exists again, within the interval.
     const c = [{ y: 2000, v: 100 }, { y: 2001, v: 110 }, { y: 2002, v: 121 }];
     const d = [{ y: 2000, v: 100 }, { y: 2001, v: 90 }, { y: 2002, v: 80 }];
     const r2 = window.pearsonByYear(c, d);
@@ -68,8 +68,8 @@ describe('pearsonByYear — aligns two series BY YEAR, not by array index (M2)',
     const a = [{ y: 2000, q: 10, v: 0 }, { y: 2001, q: 20, v: 0 }, { y: 2002, q: 15, v: 0 }, { y: 2003, q: 30, v: 0 }];
     const b = [{ y: 2000, q: 100, v: 0 }, { y: 2001, q: 200, v: 0 }, { y: 2002, q: 150, v: 0 }, { y: 2003, q: 300, v: 0 }];
     expect(window.pearsonByYear(a, b, 'q')).toBeCloseTo(1, 6);
-    // Valor todo zero ⇒ deltaPct recusa cada par (base não-positiva) ⇒ nenhum par
-    // sobra ⇒ n<2. Não é "variância zero", é falta de base — e a resposta é null.
+    // All-zero value ⇒ deltaPct refuses every pair (non-positive base) ⇒ no pair
+    // is left ⇒ n<2. It is not "zero variance", it is a lack of base — and the answer is null.
     expect(window.pearsonByYear(a, b, 'v')).toBeNull();
   });
 });
@@ -106,7 +106,7 @@ describe('cagrPct + spanYears — annualize over the calendar-YEAR span, not arr
   it('returns the analytic CAGR for a clean N-year span and NULL for a base that cannot answer', () => {
     // 100 → 200 over 10 years = 2^(1/10)-1 ≈ 7.18% a.a.
     expect(window.cagrPct(100, 200, 10)).toBeCloseTo((Math.pow(2, 0.1) - 1) * 100, 6);
-    // v0 <= 0 ou extremo ausente → indefinido → null ('—'), NUNCA 0 ("cresceu 0% a.a.").
+    // v0 <= 0 or missing endpoint → undefined → null ('—'), NEVER 0 ("cresceu 0% a.a.").
     expect(window.cagrPct(0, 200, 10)).toBeNull();
     expect(window.cagrPct(null, 200, 10)).toBeNull();
     expect(window.cagrPct(100, null, 10)).toBeNull();
@@ -171,16 +171,16 @@ describe('linearFit — OLS trend line (the "linha de tendência" overlay)', () 
   });
 });
 
-// ── materialityFloor — o piso de materialidade ─────────────────────────────
+// ── materialityFloor — the materiality floor ─────────────────────────────
 //
-// ÂNCORA EXTERNA: os números abaixo são a PAM 2024 em produção (medidos em
-// 2026-09-07 sobre serving_pam_annual), não uma fixture inventada. A pergunta que o
-// teste faz é a que o defeito respondia errado na tela: com 205 ha de cana, 0,002%
-// da área nacional, o DF encabeçava o ranking de "UFs mais produtivas".
+// EXTERNAL ANCHOR: the numbers below are PAM 2024 in production (measured on
+// 2026-09-07 over serving_pam_annual), not an invented fixture. The question the
+// test asks is the one the defect answered wrongly on screen: with 205 ha of cana, 0,002%
+// of the national area, the DF topped the ranking of "UFs mais produtivas".
 describe('materialityFloor — quem não tem base não compete pelo topo', () => {
-  // As 8 UFs de MAIOR rendimento em cana-de-açúcar na safra 2024, na ordem em que a
-  // fonte as devolve. Repare que a ordem por rendimento é quase o INVERSO da ordem
-  // por área: é isso que faz o piso ser necessário e não decorativo.
+  // The 8 UFs of HIGHEST yield in cana-de-açúcar in the 2024 harvest, in the order in which the
+  // source returns them. Note that the order by yield is almost the INVERSE of the order
+  // by area: that is what makes the floor necessary rather than decorative.
   const CANA_2024 = [
     { uf: 'DF', areaHa: 205, yieldKgHa: 85000 },
     { uf: 'TO', areaHa: 36105, yieldKgHa: 81663 },
@@ -195,45 +195,45 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
   it('tira do topo a UF de área desprezível e promove a primeira UF comparável', () => {
     const { kept, dropped } = window.materialityFloor(CANA_2024, 'areaHa', window.AREA_FLOOR);
     const lider = kept.slice().sort((a, b) => b.yieldKgHa - a.yieldKgHa)[0];
-    // TO é o líder que a consulta sobre as 27 UFs REAIS também devolve com o piso
-    // ligado — a fixture de 8 linhas reproduz a conclusão do conjunto inteiro.
+    // TO is the leader that the query over the 27 REAL UFs also returns with the floor
+    // on — the 8-row fixture reproduces the conclusion of the whole set.
     expect(lider.uf).toBe('TO');
     expect(dropped.map((u) => u.uf)).toEqual(['DF']);
   });
 
   it('a metade ABSOLUTA salva quem é coadjuvante nacional mas tem base sólida', () => {
-    // O TO tem 36.105 ha de cana: 0,42% do recorte, ABAIXO do piso relativo. Um piso
-    // só relativo o apagaria — e ele é o líder real da lavoura. Este teste é o que
-    // separa a regra entregue da que foi descartada por medição.
+    // TO has 36.105 ha of cana: 0,42% of the recorte, BELOW the relative floor. A
+    // relative-only floor would erase it — and it is the real leader of the crop. This test is what
+    // separates the delivered rule from the one discarded by measurement.
     const { kept, shareOf } = window.materialityFloor(CANA_2024, 'areaHa', window.AREA_FLOOR);
     const to = CANA_2024[1];
-    expect(shareOf(to)).toBeLessThan(window.AREA_FLOOR.minShare); // reprova no relativo
-    expect(to.areaHa).toBeGreaterThanOrEqual(window.AREA_FLOOR.minAbs); // passa no absoluto
+    expect(shareOf(to)).toBeLessThan(window.AREA_FLOOR.minShare); // fails the relative one
+    expect(to.areaHa).toBeGreaterThanOrEqual(window.AREA_FLOOR.minAbs); // passes the absolute one
     expect(kept.map((u) => u.uf)).toContain('TO');
-    // E some assim que a metade absoluta é desligada — a prova de que é ELA que o salva.
+    // And it disappears as soon as the absolute half is turned off — proof that it is THAT which saves it.
     const soRelativo = window.materialityFloor(CANA_2024, 'areaHa', { minShare: 0.005 });
     expect(soRelativo.kept.map((u) => u.uf)).not.toContain('TO');
   });
 
   it('a metade RELATIVA salva quem pesa na lavoura mesmo com pouca área absoluta', () => {
-    // Numa lavoura pequena, 400 ha podem ser 10% do país. O piso absoluto sozinho
-    // (1.000 ha) apagaria a UF mais relevante que existe para aquele produto.
+    // In a small crop, 400 ha can be 10% of the country. The absolute floor alone
+    // (1.000 ha) would erase the most relevant UF that exists for that product.
     const LAVOURA_PEQUENA = [
       { uf: 'CE', areaHa: 2600, yieldKgHa: 700 },
       { uf: 'PI', areaHa: 900, yieldKgHa: 650 },
       { uf: 'RN', areaHa: 400, yieldKgHa: 600 },
     ];
     const { kept, dropped } = window.materialityFloor(LAVOURA_PEQUENA, 'areaHa', window.AREA_FLOOR);
-    expect(kept.map((u) => u.uf).sort()).toEqual(['CE', 'PI', 'RN']); // 900 e 400 ha ficam
+    expect(kept.map((u) => u.uf).sort()).toEqual(['CE', 'PI', 'RN']); // 900 and 400 ha stay
     expect(dropped).toEqual([]);
     const soAbsoluto = window.materialityFloor(LAVOURA_PEQUENA, 'areaHa', { minAbs: 1000 });
     expect(soAbsoluto.dropped.map((u) => u.uf).sort()).toEqual(['PI', 'RN']);
   });
 
   it('com allowEmpty, o piso pode tirar todos: o veredito de um recorte é o do mapa (v1.108.41)', () => {
-    // Castanha-do-pará em MG, pesada contra a produção do PAÍS (936,1 mil t): 0,005 mil t é
-    // 0,0005%, abaixo de 0,01%. Sem a opção, o piso "não discrimina" e devolve MG inteira,
-    // e o recorte mostrava os 825,58% que o mapa do recorte Brasil deixa de fora.
+    // Castanha-do-pará in MG, weighed against the COUNTRY's production (936,1 mil t): 0,005 mil t is
+    // 0,0005%, below 0,01%. Without the option, the floor "não discrimina" and returns the whole of MG,
+    // and the recorte showed the 825,58% that the Brazil recorte's map leaves out.
     const MG = [{ uf: 'MG', production: 0.005 }];
     const base = { ...window.PRODUCAO_FLOOR, base: 936.1 };
     expect(window.materialityFloor(MG, 'production', base).kept).toEqual(MG);
@@ -245,8 +245,8 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
 
   it('devolve os descartados para que a tela possa NOMEÁ-LOS (nada some em silêncio)', () => {
     const { kept, dropped } = window.materialityFloor(CANA_2024, 'areaHa', window.AREA_FLOOR);
-    // A regra do projeto: filtrar sem dizer é proibido. O contrato do helper é
-    // devolver as duas metades, e kept ∪ dropped tem de ser a entrada INTEIRA.
+    // The project rule: filtering without saying so is forbidden. The helper's contract is
+    // to return both halves, and kept ∪ dropped must be the WHOLE input.
     expect(kept.length + dropped.length).toBe(CANA_2024.length);
     expect([...kept, ...dropped].map((u) => u.uf).sort())
       .toEqual(CANA_2024.map((u) => u.uf).sort());
@@ -256,11 +256,11 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
     const total = CANA_2024.reduce((a, u) => a + u.areaHa, 0);
     const { shareOf } = window.materialityFloor(CANA_2024, 'areaHa', window.AREA_FLOOR);
     expect(shareOf(CANA_2024[0])).toBeCloseTo(205 / total, 12);
-    expect(shareOf(CANA_2024[0])).toBeLessThan(0.0001); // o DF é 0,002% do recorte
+    expect(shareOf(CANA_2024[0])).toBeLessThan(0.0001); // the DF is 0,002% of the recorte
   });
 
   it('não discrimina quando não há base: sem a coluna, ou com total zero, tudo passa', () => {
-    // Um banco que não informa área não pode ter o ranking silenciosamente esvaziado.
+    // A banco that does not report area must not have its ranking silently emptied.
     const semArea = [{ uf: 'MT', yieldKgHa: 8 }, { uf: 'GO', yieldKgHa: 7 }];
     expect(window.materialityFloor(semArea, 'areaHa', window.AREA_FLOOR).kept).toHaveLength(2);
     expect(window.materialityFloor(semArea, 'areaHa', window.AREA_FLOOR).total).toBeNull();
@@ -290,8 +290,8 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
     expect(window.materialityFloor(undefined, 'areaHa', window.AREA_FLOOR).dropped).toEqual([]);
   });
 
-  // A base (v1.108.41): o coeficiente de exportação tira do ranking as UFs recusadas, mas a
-  // nota do piso fala em "% da produção do país" — e o país soma também o que elas produziram.
+  // The base (v1.108.41): the export coefficient drops the refused UFs from the ranking, but the
+  // floor note speaks of "% da produção do país" — and the country also sums what they produced.
   it('com base, a fração é da base e não da soma das linhas — e a decisão muda', () => {
     const UFS = [
       { uf: 'PA', production: 900 },
@@ -322,11 +322,11 @@ describe('materialityFloor — quem não tem base não compete pelo topo', () =>
   });
 });
 
-// ── deltaUp — a direção da seta do KPI ────────────────────────────────────────
+// ── deltaUp — the direction of the KPI arrow ────────────────────────────────────────
 describe('deltaUp — a ausência não aponta direção', () => {
   it('true quando subiu, false quando caiu, null quando não há variação', () => {
     expect(window.deltaUp(4.2)).toBe(true);
-    expect(window.deltaUp(0)).toBe(true);   // não caiu
+    expect(window.deltaUp(0)).toBe(true);   // did not fall
     expect(window.deltaUp(-3)).toBe(false);
     expect(window.deltaUp(null)).toBeNull();
     expect(window.deltaUp(undefined)).toBeNull();
@@ -334,47 +334,47 @@ describe('deltaUp — a ausência não aponta direção', () => {
   });
 
   it('recusa null EM VEZ de deixar o JS respondê-lo — as três formas erradas', () => {
-    // Cada linha é uma das respostas que estavam espalhadas pelos call sites. Todas
-    // concordam com deltaUp no número presente e divergem exatamente na ausência,
-    // que é o único lugar onde a resposta importava.
+    // Each row is one of the answers that were scattered across the call sites. All of them
+    // agree with deltaUp on the present number and diverge exactly on absence,
+    // which is the only place where the answer mattered.
     const d = null;
-    expect(d >= 0).toBe(true);                                  // virava VERDE ↑
-    expect(d != null && d >= 0).toBe(false);                    // virava VERMELHO ↓
-    expect(window.deltaUp(d)).toBeNull();                       // não aponta nada
-    // E o caso mais traiçoeiro: colorir pela MEDIDA CRUA em vez da variação.
+    expect(d >= 0).toBe(true);                                  // turned GREEN ↑
+    expect(d != null && d >= 0).toBe(false);                    // turned RED ↓
+    expect(window.deltaUp(d)).toBeNull();                       // points at nothing
+    // And the most treacherous case: colouring by the RAW MEASURE instead of the change.
     const [prev, last] = [{ q: null }, { q: null }];
-    expect(last.q >= prev.q).toBe(true);                        // dois ausentes "subiram"
+    expect(last.q >= prev.q).toBe(true);                        // two absences "went up"
     expect(window.deltaUp(window.deltaPct(prev.q, last.q))).toBeNull();
   });
 
   it('encadeia com deltaPct sem que a ausência vire direção', () => {
     expect(window.deltaUp(window.deltaPct(100, 120))).toBe(true);
     expect(window.deltaUp(window.deltaPct(120, 100))).toBe(false);
-    expect(window.deltaUp(window.deltaPct(0, 100))).toBeNull();    // base não-positiva
-    expect(window.deltaUp(window.deltaPct(null, 100))).toBeNull(); // base ausente
+    expect(window.deltaUp(window.deltaPct(0, 100))).toBeNull();    // non-positive base
+    expect(window.deltaUp(window.deltaPct(null, 100))).toBeNull(); // absent base
   });
 });
 
-// ── roundPresent — arredondar sem re-fabricar o zero ──────────────────────────
+// ── roundPresent — rounding without re-fabricating zero ──────────────────────────
 describe('roundPresent — Math.round(null) é 0, e isso apagava a ausência', () => {
   it('arredonda o que existe e devolve null para o que não existe', () => {
     expect(window.roundPresent(3500.6)).toBe(3501);
-    expect(window.roundPresent(0)).toBe(0);      // zero MEDIDO continua zero
+    expect(window.roundPresent(0)).toBe(0);      // a MEASURED zero stays zero
     expect(window.roundPresent(null)).toBeNull();
     expect(window.roundPresent(undefined)).toBeNull();
     expect(window.roundPresent(NaN)).toBeNull();
   });
 
   it('é o contraste com Math.round que dá sentido ao helper', () => {
-    // Sem esta linha, "arredonda preservando ausência" não se distingue de Math.round
-    // em nenhum caso que um teste ingênuo cobriria.
+    // Without this line, "rounds preserving absence" cannot be told from Math.round
+    // in any case a naive test would cover.
     expect(Math.round(null)).toBe(0);
     expect(window.roundPresent(null)).toBeNull();
   });
 
   it('encadeia com numBR: a ausência chega à tela como travessão, não como zero', () => {
     expect(window.numBR(window.roundPresent(null), 0)).toBe('—');
-    expect(window.numBR(Math.round(null), 0)).toBe('0'); // o que a tela mostrava antes
+    expect(window.numBR(Math.round(null), 0)).toBe('0'); // what the screen showed before
   });
 });
 

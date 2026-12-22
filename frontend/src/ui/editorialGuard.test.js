@@ -1,22 +1,22 @@
-// editorialGuard.test.js — a VARREDURA do controle editorial do texto de tela.
+// editorialGuard.test.js — the SWEEP of the editorial control of the on-screen text.
 //
-// As regras (CLAUDE.md § Code Style → Language, "Editorial control"): termo estrangeiro só
-// quando é padrão consagrado de interface ou lacuna conceitual; nada de jargão com
-// equivalente nativo, verbo aportuguesado inventado ou gíria; o termo escolhido é o mesmo
-// em toda parte; conceito estrangeiro mantido vai em itálico em texto longo, nunca em
-// rótulo. Sobre o texto da v1.95.4 esta varredura reprova 104 trechos em 20 arquivos —
-// "dashboard" ao lado de "painel", "URL" ao lado de "link", "Gold" ao lado de "Base final"
-// para a mesma tabela. Nenhuma revisão tinha visto, porque cada tela, lida sozinha,
-// parecia certa.
+// The rules (CLAUDE.md § Code Style → Language, "Editorial control"): a foreign term only
+// when it is a consolidated interface standard or a conceptual gap; no jargon with a
+// native equivalent, invented anglicized verb or slang; the chosen term is the same
+// everywhere; a foreign concept kept goes in italics in long text, never in a
+// label. Over the v1.95.4 text this sweep rejects 104 passages in 20 files —
+// "dashboard" beside "painel", "URL" beside "link", "Gold" beside "Base final"
+// for the same table. No review had seen it, because each screen, read alone,
+// looked right.
 //
-// Este arquivo extrai o texto que o pesquisador LÊ — JSX, literais de string e de template
-// que são prosa em português, e os atributos que viram texto —, pela ÁRVORE SINTÁTICA, não
-// por regex sobre a fonte: comentários, chaves de objeto, classes CSS e identificadores
-// ficam de fora por construção. O vocabulário vive em editorialVocabulary.json, que a
-// varredura Python (tests/test_editorial_guard.py) lê também.
+// This file extracts the text the researcher READS — JSX, string and template literals
+// that are prose in Portuguese, and the attributes that become text —, by the SYNTAX TREE, not
+// by regex over the source: comments, object keys, CSS classes and identifiers
+// stay out by construction. The vocabulary lives in editorialVocabulary.json, which the
+// Python sweep (tests/test_editorial_guard.py) reads too.
 //
-// Achou uma violação? Troque o texto pelo termo em `use`. Se o termo for legítimo AQUI,
-// registre em PERMITIDOS com a razão. Se a regra estiver errada, mude o vocabulário.
+// Found a violation? Swap the text for the term in `use`. If the term is legitimate HERE,
+// register it in PERMITIDOS with the reason. If the rule is wrong, change the vocabulary.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -32,9 +32,9 @@ const AQUI = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(AQUI, '..');
 const REPO = resolve(SRC, '..', '..');
 
-// ── O que é aceito, e POR QUÊ ────────────────────────────────────────────────
-// Cada entrada: o arquivo, um trecho literal do texto e a razão. "Sempre foi assim" NÃO é
-// razão; "é um nome próprio / um código que o pesquisador digita" é.
+// ── What is accepted, and WHY ────────────────────────────────────────────────
+// Each entry: the file, a literal stretch of the text and the reason. "Sempre foi assim" is NOT a
+// reason; "é um nome próprio / um código que o pesquisador digita" is.
 // An entry exempts a finding only when the finding's own match lies inside an occurrence of
 // `trecho` in the same string (`cobre`, below). Every other finding in that string still fails.
 // Matching the string as a whole let the Deflacionar entry hide a "(CAGR)" written into the
@@ -48,9 +48,9 @@ const PERMITIDOS = [
       + 'no glossário (a busca lê a definição) precisa achar o conceito pelo nome que a tela usa (v1.108.76).' },
 ];
 
-// ── Casamento de palavra inteira, com acento ─────────────────────────────────
-// `\b` do JavaScript é ASCII: "top" casaria em "Topázio". A fronteira aqui é qualquer
-// não-letra, não-dígito e não-sublinhado, em Unicode — o mesmo `\w` do re do Python.
+// ── Whole-word matching, with accents ─────────────────────────────────
+// JavaScript's `\b` is ASCII: "top" would match in "Topázio". The boundary here is any
+// non-letter, non-digit and non-underscore, in Unicode — the same `\w` as Python's re.
 const palavra = (p) => new RegExp(`(?<![\\p{L}\\p{N}_])(?:${p})(?![\\p{L}\\p{N}_])`, 'giu');
 const contaPalavras = (t) => t.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
@@ -61,23 +61,23 @@ const PROIBIDOS = [
 const CAMADAS = palavra(VOCAB.layerNames.pattern);
 const ITALICOS = VOCAB.italic.terms.map((t) => ({ re: palavra(t.pattern), termo: t.term }));
 const MIN_LONGO = VOCAB.italic.longTextMinWords;
-// A marca de itálico, com as mesmas fronteiras de window.comItalico.
+// The italics mark, with the same boundaries as window.comItalico.
 const MARCA = /(^|[\s(“"'‘—–-])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?=$|[\s.,;:!?)”"'’—–-])/;
 
-// ── Extração do texto de tela ────────────────────────────────────────────────
+// ── Extraction of the on-screen text ────────────────────────────────────────────
 const ATRIBUTOS_TECNICOS = new Set(['className', 'key', 'id', 'htmlFor', 'type', 'role', 'ref', 'style',
   'name', 'href', 'src', 'target', 'rel', 'viewBox', 'd', 'fill', 'stroke', 'xmlns', 'valueKey', 'sparkKey',
   'color', 'sparkColor', 'variant', 'size', 'icon', 'as', 'align', 'kind', 'mode', 'value', 'defaultValue',
   'strokeWidth', 'strokeLinecap', 'strokeLinejoin', 'transform', 'points', 'cx', 'cy', 'r', 'x', 'y',
   'width', 'height', 'x1', 'x2', 'y1', 'y2', 'rx', 'ry', 'opacity', 'loading']);
-// O navegador desenha estes como texto puro: itálico ali é impossível, não esquecido.
+// The browser draws these as plain text: italics there are impossible, not forgotten.
 const SAIDAS_TEXTO_PURO = new Set(['title', 'aria-label', 'placeholder', 'alt']);
 const CHAMADAS_TECNICAS = new Set(['querySelector', 'querySelectorAll', 'getItem', 'setItem', 'removeItem',
   'addEventListener', 'getPropertyValue', 'get', 'has', 'startsWith', 'endsWith', 'includes', 'split',
   'replace', 'match', 'test', 'getElementById', 'closest', 'log', 'warn', 'error', 'info', 'debug']);
 const INLINE = new Set(['strong', 'em', 'b', 'i', 'code', 'a', 'abbr', 'small', 'sup', 'sub', 'mark', 'kbd']);
 
-// Prosa em português, ou rótulo curto Capitalizado (um botão, um título de KPI).
+// Prose in Portuguese, or a short Capitalized label (a button, a KPI title).
 const PT = /[à-úÀ-Ú]|\b(de|do|da|dos|das|não|com|para|por|em|no|na|um|uma|os|as|ao|é|sem|ou)\b/i;
 const EN_FUNCAO = /\b(the|and|of|to|is|when|with|from|this|that|for|not|are|be|it|by|an|on|at|as)\b/gi;
 const PT_FUNCAO = /\b(de|do|da|dos|das|não|com|para|por|em|no|na|um|uma|os|as|ao|é|sem|ou|que|se|mais)\b/gi;
@@ -111,7 +111,7 @@ function textoJsx(no) {
   return (no.children || []).map(textoJsx).join(' ');
 }
 
-// Cada linha: { arquivo, linha, texto, tipo: 'str'|'jsx', chave, atributo, emItalico, palavrasDoBloco }.
+// Each line: { arquivo, linha, texto, tipo: 'str'|'jsx', chave, atributo, emItalico, palavrasDoBloco }.
 export function extrairTexto(codigo, arquivo) {
   const ast = parse(codigo, { sourceType: 'module', plugins: ['jsx'], errorRecovery: true });
   const linhas = [];
@@ -202,7 +202,7 @@ export function violacoesDeCamada(linha) {
 
 export function violacoesDeItalico(linha) {
   if (linha.tipo === 'str' && SAIDAS_TEXTO_PURO.has(linha.atributo)) return [];
-  if (linha.palavrasDoBloco < MIN_LONGO) return [];   // rótulo: sem itálico
+  if (linha.palavrasDoBloco < MIN_LONGO) return [];   // label: no italics
   if (linha.tipo === 'jsx' && linha.emItalico) return [];
   const out = [];
   for (const t of ITALICOS) {
@@ -252,7 +252,7 @@ describe('controle editorial — o texto que o pesquisador lê', () => {
   });
 
   it('a marca *termo* só aparece nos campos que a tela passa por window.comItalico', () => {
-    // Fora deles, a marca chegaria à tela como asteriscos literais.
+    // Outside them, the mark would reach the screen as literal asterisks.
     const vs = TEXTO.filter((l) => l.tipo === 'str' && MARCA.test(l.texto))
       .filter((l) => !VOCAB.italic.renderedRegistries.some((r) => r.file === l.arquivo && r.key === l.chave))
       .map((l) => ({ ...l, regra: 'marca de itálico num campo que não passa por comItalico' }));
@@ -301,28 +301,28 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     ['Marque uma call para discutir o deadline', 'call'],
     ['Recortes pré-agregados na granularidade exata de cada gráfico', 'recorte (tabela)'],
     ['até os recortes prontos para o painel', 'recorte (tabela)'],
-    // As frases da faixa de convenções até a v1.104, congeladas: um "hoje" sem data, para um
-    // mês que anda a cada atualização da base (v1.105.0).
+    // The convention-strip sentences up to v1.104, frozen: a "hoje" with no date, for a
+    // month that moves with each update of the base (v1.105.0).
     ['Corrigido pela inflação do Brasil (IPCA), em reais de hoje.', 'de hoje (moeda)'],
     ['Corrigido pela inflação dos EUA (CPI), em dólares de hoje. ', 'de hoje (moeda)'],
     ['Corrigido pela inflação do Brasil (IPCA) e convertido pelo câmbio de hoje. ', 'câmbio de hoje'],
     ['As colunas val_real_* trazem os valores a preços de hoje, para comparar anos diferentes.', 'de hoje (moeda)'],
     ['Os valores foram trazidos a valor presente pelo IPCA', 'valor presente'],
-    // Os textos que a v1.108.52 trocou, congelados: o jargão da cópia bruta e o "grão" do modelo
-    // de dados, que neste painel é palavra de produto ("Soja (em grão)").
+    // The texts v1.108.52 swapped, frozen: the jargon of the raw copy and the "grão" of the data
+    // model, which in this panel is a product word ("Soja (em grão)").
     ['Cópia fiel do IBGE/SIDRA (PEVS), append-only, todas as colunas como texto.', 'append-only'],
     ['Este banco tem grão geográfico apenas por UF, então não há raio-x municipal aqui.', 'grão (dados)'],
     ['Principais municípios (quando o banco tem grão municipal)', 'grão (dados)'],
     ['O Brasil declara hoje apenas no regime de totais C00, mas a coluna faz parte do grão.', 'grão (dados)'],
     ['Derivada — grão mensal (ano × mês × NCM × UF × fluxo) da perspectiva Sazonalidade.', 'grão (dados)'],
-    // E o filtro do UN COMTRADE até a v1.108.51: o conceito tinha dois nomes na tela.
+    // And the UN COMTRADE filter up to v1.108.51: the concept had two names on screen.
     ['País reporter', 'reporter'],
     ['Reporter = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)', 'reporter'],
     ['Nenhum reporter selecionado — o padrão (Brasil) será aplicado.', 'reporter'],
     ['Total mundial do produto (todos reporters)', 'reporter'],
-    // Os textos que a v1.108.76 trocou, congelados: a sigla inglesa onde o Comparativo entre
-    // territórios já dizia "Crescimento médio ao ano", e o produto que a Curadoria tira das leituras,
-    // que o Cadastro de produtos chama de "Oculto" e as notas da tela chamavam de "indisponível".
+    // The texts v1.108.76 swapped, frozen: the English acronym where the Comparativo entre
+    // territórios already said "Crescimento médio ao ano", and the product the Curadoria takes out of the readings,
+    // which the Cadastro de produtos calls "Oculto" and the screen notes called "indisponível".
     ['CAGR (a.a.)', 'CAGR'],
     ['CAGR do rendimento', 'CAGR'],
     ['2020 é o único ano da janela: a variação acumulada e o CAGR medem a mudança entre dois anos', 'CAGR'],
@@ -346,23 +346,23 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     'Status do banco',
     'O cachê do artista não é memória temporária',
     'o painel exatamente como exibido, com o recorte exato consultado',
-    // "Hoje" e "presente" sem afirmar unidade de medida: comparam épocas, ou dizem que há dado.
+    // "Hoje" and "presente" without asserting a unit of measure: they compare epochs, or say there is data.
     'Um dólar de 1997 não vale um de hoje.',
     'Os preços de 1986 não se comparam com os de hoje.',
     'Mensal, de 1997 ao presente.',
     'Níveis presentes',
     'Corrigido pela inflação do Brasil (IPCA), a preços de outubro de 2026.',
-    // "Grão" de produto passa: o nome no catálogo, a lavoura e o capítulo do Sistema Harmonizado.
+    // "Grão" of a product passes: the name in the catalog, the crop and the chapter of the Harmonized System.
     'Soja (em grão)',
     'Milho (em grão) e Café (em grão), de 1974 a 2024',
     'Lavoura temporária de grão; produção medida em casca (antes do beneficiamento).',
     'Sementes e frutos oleaginosos; grãos e plantas industriais',
     'Este banco só tem dados por UF, então não há raio-x municipal aqui.',
-    // O nome de coluna é dado: a fronteira de palavra deixa reporter_iso de fora.
+    // The column name is data: the word boundary leaves reporter_iso out.
     'País declarante = de quem é o comércio (padrão Brasil) · Parceiro = contraparte (padrão todos)',
     'As colunas reporter_iso e partner_iso da base analítica dizem o país de cada lado',
-    // Os textos que substituíram os de cima (v1.108.76), e "indisponível" nos seus outros
-    // sentidos, que ficam: o que não carregou, a fonte sem dado, o que um recorte não comporta.
+    // The texts that replaced the ones above (v1.108.76), and "indisponível" in its other
+    // senses, which stay: what did not load, the source with no data, what a recorte does not cover.
     'Crescimento médio ao ano',
     'Crescimento médio do rendimento ao ano',
     'a variação acumulada e o crescimento médio ao ano medem a mudança entre dois anos',

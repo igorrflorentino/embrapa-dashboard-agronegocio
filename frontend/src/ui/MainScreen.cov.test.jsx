@@ -247,9 +247,9 @@ describe('MainScreen — banco/view gating', () => {
   });
 });
 
-// O contador "Seleção ativa · Linhas" descreve o que está NA TELA. A seleção de
-// qualidade não recorta série alguma (nenhum mart de serving carrega a flag), então
-// incluí-la no produto fazia o cabeçalho afirmar um recorte que nenhum gráfico refletia.
+// The "Seleção ativa · Linhas" counter describes what is ON THE SCREEN. The quality
+// selection cuts no series (no serving mart carries the flag), so including it
+// in the product made the header claim a recorte that no chart reflected.
 describe('MainScreen — o contador de linhas ignora a seleção de qualidade', () => {
   function comShares(shares, extra = {}) {
     window.applyFilters = () => ({
@@ -278,7 +278,7 @@ describe('MainScreen — o contador de linhas ignora a seleção de qualidade', 
   it('na estimativa, flagShare 0,02 também NÃO encolhe o contador', () => {
     comShares({ flagShare: 0.02 });
     const { container } = render(<MainScreen />);
-    // 1000 linhas (a soma das flags), inteiras: com flagShare no produto seriam 20.
+    // 1000 rows (the sum of the flags), whole: with flagShare in the product they would be 20.
     expect(linhasLidas(container)).toContain('≈ 1000');
     expect(linhasLidas(container)).not.toContain('20 de');
   });
@@ -554,10 +554,10 @@ describe('MainScreen — "Linhas" sob um recorte sub-UF', () => {
   });
 });
 
-// O aviso de "valores corrigidos de anos até 1994 são indicativos" (v1.103.0) é montado aqui,
-// uma vez, em vez de em cada perspectiva. A regra de QUANDO aparece é de window.inflacaoAltaNoPeriodo
-// (MonetaryNotes.test.jsx); o que se prova aqui é a montagem: recebe a convenção ativa e o início
-// do período da tela, e as perspectivas sem valor em moeda não o recebem.
+// The "valores corrigidos de anos até 1994 são indicativos" notice (v1.103.0) is assembled here,
+// once, instead of in each perspectiva. The rule of WHEN it appears belongs to window.inflacaoAltaNoPeriodo
+// (MonetaryNotes.test.jsx); what is proved here is the assembly: it receives the active convention and the start
+// of the screen's period, and the perspectivas with no currency value do not receive it.
 describe('MainScreen — aviso de anos de inflação muito alta', () => {
   beforeEach(() => {
     window.HighInflationNote = ({ conventions, start }) => (
@@ -565,8 +565,8 @@ describe('MainScreen — aviso de anos de inflação muito alta', () => {
     );
   });
 
-  // A série filtrada começando em y0 (a de PAM/PPM na tela padrão começa em 1974): o stub padrão
-  // do arquivo, só com a série trocada.
+  // The filtered series starting at y0 (PAM/PPM's on the default screen starts in 1974): the file's
+  // default stub, with only the series swapped.
   const serieDesde = (y0, y1 = 2024) => {
     const padrao = window.applyFilters;
     return (...args) => ({
@@ -587,8 +587,8 @@ describe('MainScreen — aviso de anos de inflação muito alta', () => {
     expect(nota.getAttribute('data-start')).toBe('1974');
   });
 
-  // O defeito da v1.103.0: o painel abre sem filtro de período (`startDate` vazio = a cobertura
-  // inteira), e a nota lia o vazio como "não se sabe" — sumindo justamente na tela padrão, que
+  // The v1.103.0 defect: the panel opens with no period filter (empty `startDate` = the whole
+  // coverage), and the note read the empty as "unknown" — vanishing precisely on the default screen, which
   // mostra 1974–1994 corrigidos.
   it('sem filtro de período (a tela padrão), o início é o primeiro ano da série', () => {
     window.applyFilters = serieDesde(1974);
@@ -634,7 +634,7 @@ describe('MainScreen — aviso de anos de inflação muito alta', () => {
     });
 });
 
-// ── O mês das séries por produto das UFs entra no aviso de dois meses (v1.108.3) ─────────
+// ── The month of the UFs' per-product series enters the two-month notice (v1.108.3) ─────────
 // Under a UF subset the per-product series are a read of their own, cached on their own: across
 // a build they can come back a month apart from the snapshot, like the cubes. The note that
 // says so is mounted here, once, over every base applyFilters' reads carry.

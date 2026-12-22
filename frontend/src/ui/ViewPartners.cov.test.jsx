@@ -9,10 +9,10 @@
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-// A nota e a calibração REAIS. O piso é aplicado no SERVIDOR (o corte top-N mora lá),
-// então aqui o alvo é a outra metade da regra: a tela nomear quem ficou de fora, e
-// anunciar o MESMO limiar que o servidor usou — a paridade entre os dois números é
-// prendida por tests/test_partner_price_floor_parity.py.
+// The REAL note and calibration. The floor is applied on the SERVER (the top-N cut lives there),
+// so here the target is the other half of the rule: the screen naming who was left out, and
+// announcing the SAME threshold the server used — the parity between the two numbers is
+// pinned by tests/test_partner_price_floor_parity.py.
 import './seriesUtils.js';
 import './MaterialityFloorNote.jsx';
 import './MonetaryNotes.jsx';
@@ -90,23 +90,23 @@ const BY_METRIC = {
     flowLabel: 'destino',
     notApplicable: null,
     partners: [
-      // pricedShare = quanto do comércio do parceiro sustenta o preço exibido. O
-      // COMTRADE publica linhas com valor e sem peso, e o preço só existe onde as
-      // duas metades existem — abaixo de 90% a tela nomeia o parceiro.
-      { name: 'Suíça',  price: 42.5, pricedShare: 0.998 },  // cobre tudo → sem nota
-      { name: 'Japão',  price: 18,   pricedShare: 0.547 },  // metade sem peso → nota
-      { name: 'França', price: 6.25, pricedShare: 0.9 },    // NO limiar → sem nota
-      { name: 'Outro',  price: null, pricedShare: null },   // sem base → nunca nomeado
+      // pricedShare = how much of the partner's trade supports the displayed price. The
+      // COMTRADE publishes rows with value and no weight, and the price only exists where the
+      // two halves exist — below 90% the screen names the partner.
+      { name: 'Suíça',  price: 42.5, pricedShare: 0.998 },  // covers everything → no note
+      { name: 'Japão',  price: 18,   pricedShare: 0.547 },  // half without weight → note
+      { name: 'França', price: 6.25, pricedShare: 0.9 },    // AT the threshold → no note
+      { name: 'Outro',  price: null, pricedShare: null },   // no base → never named
     ],
   },
 };
 
 describe('ViewPartners — preço apoiado em parte do comércio', () => {
-  // O preço divide valor por peso, e as duas metades têm de cobrir as MESMAS linhas.
-  // Corrigido isso no SQL (v1.70.0), o número fica certo e MUDO: o preço da Suíça
-  // descreve 99,8% do que ela comercia e o do Japão, 54,7% — e a tela mostrava os dois
-  // do mesmo jeito. Exibir um valor calculado sobre um recorte sem dizer qual é
-  // exatamente a filtragem invisível que o projeto proíbe.
+  // The price divides value by weight, and the two halves must cover the SAME rows.
+  // With that fixed in the SQL (v1.70.0), the number is right and MUTE: Switzerland's price
+  // describes 99,8% of what it trades and Japan's, 54,7% — and the screen showed both
+  // the same way. Showing a value computed over a recorte without saying which is
+  // exactly the invisible filtering the project forbids.
   const abrir = () => {
     stubGlobals(BY_METRIC);
     const r = render(<ViewPartners summary={{}} conventions={{}} database="un_comtrade" />);
@@ -127,15 +127,15 @@ describe('ViewPartners — preço apoiado em parte do comércio', () => {
       (e) => e.textContent.includes('Preço apoiado em parte'));
     expect(nota).toBeTruthy();
     expect(nota.textContent).not.toContain('Suíça');
-    // 0,9 exato NÃO é "abaixo de 0,9": um limiar que engolisse o próprio valor
-    // nomearia como ressalva o caso que ele define como aceitável.
+    // Exactly 0,9 is NOT "abaixo de 0,9": a threshold that swallowed its own value
+    // would name as a caveat the case it defines as acceptable.
     expect(nota.textContent).not.toContain('França');
   });
 
   it('cobertura AUSENTE não vira cobertura baixa', () => {
-    // `c < 0.9` sozinho aceita null (null < 0.9 é true em JS), e a nota passaria a
-    // afirmar "o preço deste parceiro cobre pouco" sobre quem não sabemos nada — a
-    // ausência renderizada como afirmação, o defeito recorrente desta base.
+    // `c < 0.9` alone accepts null (null < 0.9 is true in JS), and the note would come to
+    // assert "o preço deste parceiro cobre pouco" about someone we know nothing about — the
+    // absence rendered as an assertion, the recurring defect of this base.
     const { container } = abrir();
     const nota = [...container.querySelectorAll('p.caption')].find(
       (e) => e.textContent.includes('Preço apoiado em parte'));
@@ -143,10 +143,10 @@ describe('ViewPartners — preço apoiado em parte do comércio', () => {
   });
 
   it('lista longa RECOLHE — 19 nomes num parágrafo enterram a conclusão', () => {
-    // O defeito que esta suíte não pegou na v1.70.0: a fixture tinha UM parceiro abaixo
-    // do limiar, e um nome inline está certo. Medido em produção depois: no agrupamento
-    // madeira a nota alcança 19 dos 30 parceiros exibidos — cinco linhas de nomes, com a
-    // nota irmã que JÁ recolhe logo abaixo na mesma tela.
+    // The defect this suite missed in v1.70.0: the fixture had ONE partner below
+    // the threshold, and an inline name is right. Measured in production afterwards: in the
+    // madeira agrupamento the note reaches 19 of the 30 partners displayed — five lines of names, with the
+    // sister note that ALREADY collapses just below it on the same screen.
     const muitos = Array.from({ length: 19 }, (_, i) => ({
       name: `País ${i + 1}`, price: 10 - i * 0.1, pricedShare: 0.5 + i * 0.01,
     }));
@@ -161,7 +161,7 @@ describe('ViewPartners — preço apoiado em parte do comércio', () => {
     expect(det, 'a nota de cobertura não recolheu').toBeTruthy();
     // A CONTAGEM e a regra ficam à vista, fora do <details>.
     expect(det.parentElement.querySelector('p').textContent).toContain('19 parceiros');
-    // E nenhum nome se perde: recolher não é truncar.
+    // And no name is lost: collapsing is not truncating.
     expect(det.textContent.match(/País \d+ /g)).toHaveLength(19);
     expect(container.textContent).not.toMatch(/e mais \d+/);
   });
@@ -190,8 +190,8 @@ describe('ViewPartners — preço apoiado em parte do comércio', () => {
   });
 
   it('a nota só existe no ranking de PREÇO', () => {
-    // Capital e Volume são aditivos: a soma cobre tudo o que o parceiro comercia, e
-    // não há parte de fora para enunciar.
+    // Capital and Volume are additive: the sum covers everything the partner trades, and
+    // there is no outside part to state.
     stubGlobals(BY_METRIC);
     const { container } = render(
       <ViewPartners summary={{}} conventions={{}} database="un_comtrade" />
@@ -248,8 +248,8 @@ describe('ViewPartners — smoke + metric-toggle branches', () => {
   });
 
   it('um parceiro sem peso líquido mostra "—" no Volume, não "0 t" (v1.93.3)', () => {
-    // COMTRADE tem 79 mil linhas com valor e sem peso. `_nf((v || 0) * 1000)` dizia que
-    // o parceiro não embarcou nada, quando ele só não declarou quanto.
+    // COMTRADE has 79 mil rows with value and no weight. `_nf((v || 0) * 1000)` said that
+    // the partner shipped nothing, when it had only not declared how much.
     stubGlobals({
       ...BY_METRIC,
       weight: { ...BY_METRIC.weight, partners: [
@@ -319,9 +319,9 @@ describe('ViewPartners — o piso de materialidade do preço médio', () => {
   beforeEach(() => { partnerDataCalls = []; });
   afterEach(() => cleanup());
 
-  // ÂNCORA EXTERNA: o que o servidor devolve depois do piso, medido em produção
-  // 2026-09-07 sobre o COMEX. O topo era o Lesoto com 1 kg — US$ 11,00 de comércio em
-  // toda a história — e `belowFloor` é o que a tela precisa para NOMEAR quem saiu.
+  // EXTERNAL ANCHOR: what the server returns after the floor, measured in production
+  // 2026-09-07 over COMEX. The top was Lesotho with 1 kg — US$ 11,00 of trade in
+  // the whole history — and `belowFloor` is what the screen needs to NAME who left.
   const COM_PISO = {
     unit: 'US$',
     flowLabel: 'destino',
@@ -356,28 +356,28 @@ describe('ViewPartners — o piso de materialidade do preço médio', () => {
   });
 
   it('a tela NOMEIA quem o piso tirou, com o comércio de cada um', () => {
-    // Sem isto o piso vira filtragem invisível: o Lesoto sumiria da tela sem que
-    // ninguém pudesse saber que ele existiu, nem por que saiu.
+    // Without this the floor becomes invisible filtering: Lesotho would vanish from the screen without
+    // anyone being able to know it existed, or why it left.
     const container = renderPreco();
     expect(container.textContent).toContain('Fora do ranking de preço');
     expect(container.textContent).toContain('Lesoto (1 kg)');
     expect(container.textContent).toContain('Mônaco (1.522 kg)');
-    // Em toneladas isso virava "2 t" — o arredondamento apagava justamente a
-    // informação pela qual Mônaco saiu do ranking.
+    // In tonnes this became "2 t" — the rounding erased precisely the
+    // information for which Mônaco left the ranking.
     expect(container.textContent).not.toContain('Mônaco (2 t)');
-    // E diz que eles continuam existindo nos outros dois rankings, onde o peso deles
-    // é o próprio dado — a exclusão é do PREÇO, não do parceiro.
+    // And it says they keep existing in the other two rankings, where their weight
+    // is the data itself — the exclusion is of the PRICE, not of the partner.
     expect(container.textContent).toContain('Capital e Volume');
   });
 
   it('anuncia o MESMO limiar que o servidor aplicou', () => {
-    // 0,1 mil t = 100 t: o número tem de casar com serializers._PARTNER_PRICE_FLOOR
-    // (test_partner_price_floor_parity.py prende a conversão de unidade).
+    // 0,1 mil t = 100 t: the number must match serializers._PARTNER_PRICE_FLOOR
+    // (test_partner_price_floor_parity.py pins the unit conversion).
     const container = renderPreco();
     expect(window.PARTNER_PRICE_FLOOR.minAbs).toBe(0.1);
     expect(container.textContent).toContain('100.000 kg no total');
-    // E o limiar relativo não pode sumir no arredondamento: 0,001% com duas casas
-    // vira "0,00%", que se lê como uma regra que não exclui ninguém.
+    // And the relative threshold cannot vanish in the rounding: 0,001% with two decimals
+    // becomes "0,00%", which reads as a rule that excludes nobody.
     expect(container.textContent).toContain('0,001% do peso do recorte');
     expect(container.textContent).not.toContain('0,00% do peso');
   });
@@ -389,9 +389,9 @@ describe('ViewPartners — o piso de materialidade do preço médio', () => {
 });
 
 describe('ViewPartners — a moeda é a que o servidor somou', () => {
-  // Até a v1.77.0 o ranking somava sempre US$ nominal sob uma faixa de convenções que
-  // dizia "IPCA", e o preço médio e a faixa de preço tinham "US$" escrito à mão — então
-  // mesmo com o servidor certo a tela continuaria afirmando dólar.
+  // Until v1.77.0 the ranking always summed nominal US$ under a conventions strip that
+  // said "IPCA", and the average price and the price band had "US$" written by hand — so
+  // even with the server right the screen would keep asserting dollars.
   const EM_REAIS = {
     unit: 'R$',
     valueLabel: 'Valor real (IPCA) — R$ · FOB',
@@ -428,8 +428,8 @@ describe('ViewPartners — a moeda é a que o servidor somou', () => {
   });
 
   it('diz quais anos cada total soma (v1.105.0)', async () => {
-    // Cada parceiro é UM número sobre muitos anos, e a tela dizia a moeda e a correção mas
-    // não o período. `sumRange` vem do servidor: os anos com valor na convenção.
+    // Each partner is ONE number over many years, and the screen said the currency and the correction but
+    // not the period. `sumRange` comes from the server: the years with a value in the convention.
     await import('./MonetaryNotes.jsx'); // window.periodoDaSoma
     const comPeriodo = {
       ...EM_REAIS,
@@ -444,8 +444,8 @@ describe('ViewPartners — a moeda é a que o servidor somou', () => {
 });
 
 describe('ViewPartners — a convenção que não alcança parte da janela', () => {
-  // € sem correção só existe desde 1999 e o COMEX começa em 1997 (v1.78.0): a soma cobria
-  // 1999–2026 sob um período que dizia 1997–2026, e um parceiro só daqueles anos saía como
+  // € without correction only exists since 1999 and COMEX starts in 1997 (v1.78.0): the sum covered
+  // 1999–2026 under a period that said 1997–2026, and a partner only of those years came out as
   // "€ 0,00 mi".
   const COM_LACUNA = {
     unit: '€',

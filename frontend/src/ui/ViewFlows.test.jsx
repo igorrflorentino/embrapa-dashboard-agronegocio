@@ -74,8 +74,8 @@ describe('ViewFlows fmt — the contract ships millions, and the label must say 
   });
 
   it('labels a millions-scale flow as "mi" — the Acre → Peru case', () => {
-    // ÂNCORA EXTERNA, medida em produção 2026-09-12: serialize_flow entrega 77,6481 para
-    // Acre → Peru (castanha-do-pará, US$ nominal, 1997–2026). A tela mostrava "US$ 77,6".
+    // EXTERNAL ANCHOR, measured in production 2026-09-12: serialize_flow delivers 77,6481 for
+    // Acre → Peru (castanha-do-pará, nominal US$, 1997–2026). The screen showed "US$ 77,6".
     stubProtoGlobals({
       unit: 'US$',
       originLabel: 'UF',
@@ -106,8 +106,8 @@ describe('ViewFlows fmt — the contract ships millions, and the label must say 
 });
 
 describe('ViewFlows — a convenção que o número carrega', () => {
-  // Até a v1.77.0 o Sankey somava US$ nominal sob qualquer escolha da faixa de
-  // convenções, e o canto do diagrama dizia só "US$".
+  // Until v1.77.0 the Sankey summed nominal US$ under any choice of the conventions
+  // strip, and the diagram's corner said only "US$".
   it('mostra valueLabel no diagrama e formata na moeda do servidor', () => {
     stubProtoGlobals({
       unit: 'R$',
@@ -128,8 +128,8 @@ describe('ViewFlows — a convenção que o número carrega', () => {
 });
 
 describe('ViewFlows — o total é de TODAS as rotas, e diz quais anos soma (v1.105.0)', () => {
-  // O cartão "Fluxo total" somava os nós desenhados: as 40 maiores rotas, que o servidor
-  // corta para o diagrama ficar legível, apresentadas como o total.
+  // The "Fluxo total" card summed the drawn nodes: the 40 largest routes, which the server
+  // cuts so the diagram stays legible, presented as the total.
   const sub = (container) =>
     container.querySelector('.kpi[data-label="Fluxo total"] .kpi-sub').textContent;
 
@@ -148,7 +148,7 @@ describe('ViewFlows — o total é de TODAS as rotas, e diz quais anos soma (v1.
       ],
     });
     const { container } = render(<ViewFlows summary={{}} conventions={{}} database="mdic_comex" />);
-    expect(total(container)).toBe('US$ 5 bi');           // não os US$ 3,4 bi desenhados
+    expect(total(container)).toBe('US$ 5 bi');           // not the US$ 3,4 bi drawn
     expect(sub(container)).toBe('soma de 1997 a 2026 · 2 de 512 rotas no diagrama');
   });
 
@@ -171,9 +171,9 @@ describe('ViewFlows — o total é de TODAS as rotas, e diz quais anos soma (v1.
   });
 
   it('maior origem e maior destino também são de todas as rotas, não do maior nó desenhado', () => {
-    // ÂNCORA EXTERNA, medida em 17/11/2026 (COMEX, exportações, US$ · CPI): o cartão mostrava
-    // Mato Grosso com US$ 292,7 bi, a soma das rotas desenhadas, contra US$ 373,9 bi de todas.
-    // Aqui o maior nó desenhado é o Pará; o servidor diz que, somadas todas as rotas, é MT.
+    // EXTERNAL ANCHOR, measured on 17/11/2026 (COMEX, exports, US$ · CPI): the card showed
+    // Mato Grosso with US$ 292,7 bi, the sum of the drawn routes, against US$ 373,9 bi for all of them.
+    // Here the largest drawn node is Pará; the server says that, summing all routes, it is MT.
     stubProtoGlobals({
       unit: 'US$', originLabel: 'UF', destLabel: 'País',
       total: 5000, routeCount: 512, sumRange: [1997, 2026],
@@ -188,7 +188,7 @@ describe('ViewFlows — o total é de TODAS as rotas, e diz quais anos soma (v1.
     const { container } = render(<ViewFlows summary={{}} conventions={{}} database="mdic_comex" />);
     const card = (rotulo) => container.querySelector(`.kpi[data-label="${rotulo}"]`);
     expect(card('Maior origem · UF').querySelector('.kpi-value').textContent).toBe('Mato Grosso');
-    // Acima de 100 o formatador não mostra casas decimais: 373,9 bi → "374 bi".
+    // Above 100 the formatter shows no decimal places: 373,9 bi → "374 bi".
     expect(card('Maior origem · UF').querySelector('.kpi-sub').textContent).toBe('US$ 374 bi');
     expect(card('Maior destino · País').querySelector('.kpi-value').textContent).toBe('China');
     expect(card('Maior destino · País').querySelector('.kpi-sub').textContent).toBe('US$ 537 bi');

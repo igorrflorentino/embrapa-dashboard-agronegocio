@@ -13,9 +13,9 @@
 import * as React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-// O registro REAL de tabelas + `labelProductRows` (filtersSchema.js). A chamada na view é
-// DELIBERADAMENTE incondicional: um helper ausente tem de estourar, não voltar a rotular
-// duas metades do PEVS com o mesmo nome em silêncio.
+// The REAL registry of tables + `labelProductRows` (filtersSchema.js). The call in the view is
+// DELIBERATELY unconditional: a missing helper must blow up, not go back to silently labelling
+// two halves of PEVS with the same name.
 import './filtersSchema.js';
 
 // The REAL growth helpers (seriesUtils.js and data.js, loaded by vitest.setup.js), kept before
@@ -144,11 +144,11 @@ describe('ViewProductCompare — smoke + default top-3 selection', () => {
   });
 
   it('desambigua duas metades do PEVS que dividem o nome, nos TRÊS lugares que o exibem', () => {
-    // Escolher as duas metades do mesmo produto é possível — o seletor de cesta mostra os
-    // códigos —, e a legenda, a tabela de métricas e o nome da série exibiam "Carvão
-    // vegetal" duas vezes, sem dizer qual é qual. (A matriz de correlação já mostrava o
-    // CÓDIGO e por isso nunca teve o problema.) A desambiguação vem da tabela, o terceiro
-    // componente da identidade do produto.
+    // Choosing both halves of the same product is possible — the basket picker shows the
+    // codes —, and the legend, the metrics table and the series name displayed "Carvão
+    // vegetal" twice, without saying which is which. (The correlation matrix already showed the
+    // CODE and so never had the problem.) The disambiguation comes from the table, the third
+    // component of the product's identity.
     const fx = flowFixture();
     fx.products = [
       { code: 'P1', name: 'Carvão vegetal', family: 'mass', tabela: '291' },
@@ -165,12 +165,12 @@ describe('ViewProductCompare — smoke + default top-3 selection', () => {
     expect(legenda).toEqual([
       'Carvão vegetal · silvicultura',
       'Carvão vegetal · extração',
-      'Açaí (fruto)',   // nome único → sem sufixo
+      'Açaí (fruto)',   // unique name → no suffix
     ]);
 
-    // A tabela de MÉTRICAS usa o mesmo rótulo — três superfícies, um cálculo só. Escopada
-    // à primeira tabela: a matriz de correlação logo abaixo é outra, e ela sempre mostrou
-    // o CÓDIGO (por isso nunca teve o defeito).
+    // The METRICS table uses the same label — three surfaces, one computation. Scoped
+    // to the first table: the correlation matrix just below is another one, and it has always shown
+    // the CODE (so it never had the defect).
     const metricas = container.querySelectorAll('table')[0];
     const primeiraColuna = [...metricas.querySelectorAll('tbody tr')]
       .map((r) => r.cells[0]?.textContent.trim()).filter(Boolean);
@@ -337,11 +337,11 @@ describe('ViewProductCompare — single-product + value-less herd branches', () 
   });
 });
 
-// ── Um fluxo sem valor na janela continua fluxo (v1.108.18) ──────────────────────────────
-// A natureza da medida vem de measure_kind, nunca da falta de valor. No main, a soja de
-// 1974–1979 sob o IPCA (a PAM só tem IPCA desde 1980) era tomada por rebanho: indexada pela
-// tonelagem sob o título "Evolução relativa do efetivo (cabeças)", e a tabela dizia que a
-// seleção misturava estoque e fluxo.
+// ── A flow with no value in the window is still a flow (v1.108.18) ──────────────────────────────
+// The nature of the measure comes from measure_kind, never from the lack of a value. On main, the soy of
+// 1974–1979 under the IPCA (PAM only has IPCA since 1980) was taken for a herd: indexed by
+// tonnage under the title "Evolução relativa do efetivo (cabeças)", and the table said that the
+// selection mixed stock and flow.
 describe('ViewProductCompare — a flow with no value in the window stays a flow', () => {
   const titulos = (c) => [...c.querySelectorAll('.sh-title')].map((n) => n.textContent);
   const PAM_SEM_VALOR = {
@@ -401,10 +401,10 @@ describe('ViewProductCompare — a flow with no value in the window stays a flow
   });
 });
 
-// ── Valor nominal atravessando uma reforma monetária ─────────────────────────────────
-// Medido na tela antes desta regra (PEVS, padrão sem correção): "Madeira em tora
-// +1.114.347.836.054% desde 1986, CAGR +83,8%", uma razão entre cruzados e reais. As
-// séries de VALOR partem do primeiro ano da moeda atual; um rebanho não tem moeda.
+// ── Nominal value crossing a monetary reform ─────────────────────────────────
+// Measured on screen before this rule (PEVS, default without correction): "Madeira em tora
+// +1.114.347.836.054% desde 1986, CAGR +83,8%", a ratio between cruzados and reais. The
+// VALUE series start from the first year of the current currency; a herd has no currency.
 describe('ViewProductCompare — a era da moeda', () => {
   afterEach(() => { delete window.dataStore; });
   const breaksAt = (anos) => { window.dataStore = { get: () => ({ valueEraBreaks: anos }) }; };
@@ -416,7 +416,7 @@ describe('ViewProductCompare — a era da moeda', () => {
     const { container } = render(
       <ViewProductCompare summary={{}} conventions={{}} database="ibge_pevs" />);
     expect(overlines(container)).toContain('Séries normalizadas · base 100 em 2019');
-    // P1: 150 em 2019 → 200 em 2020. A série indexada não carrega 2018 (outra moeda).
+    // P1: 150 in 2019 → 200 in 2020. The indexed series does not carry 2018 (another currency).
     const p1 = multiLineProps.series[0].data;
     expect(p1.map((d) => d.y)).toEqual([2019, 2020]);
     expect(p1[0].v).toBe(100);
@@ -460,9 +460,9 @@ describe('ViewProductCompare — a era da moeda', () => {
   });
 });
 
-// ── O ano mais recente incompleto ──────────────────────────────────────────────────
-// O COMEX em setembro cobre 8 meses do ano corrente, e a tabela o tratava como um ano
-// cheio. Mesma regra do Visão geral: a conta segue a janela, e a tela marca e explica.
+// ── The latest incomplete year ──────────────────────────────────────────────────
+// COMEX in September covers 8 months of the current year, and the table treated it as a full
+// year. Same rule as Visão geral: the computation follows the window, and the screen marks and explains.
 describe('ViewProductCompare — ano parcial', () => {
   afterEach(() => { delete window.dataStore; });
 
@@ -487,7 +487,7 @@ describe('ViewProductCompare — ano parcial', () => {
   });
 });
 
-// ── Um recorte sub-UF não se aplica aqui — e a tela diz, em todo estado (v1.108.2) ──────
+// ── A sub-UF recorte does not apply here — and the screen says so, in every state (v1.108.2) ──────
 // This perspective's series exist only for the whole country (or whole UFs): it can apply a
 // sub-UF recorte in no state of it. Until v1.108.2 it showed those numbers under the
 // recorte's chip without a word — while the recorte loaded, after it failed, and once it had
@@ -512,7 +512,7 @@ describe('ViewProductCompare — a sub-UF recorte does not apply, and the screen
   });
 });
 
-// ── Sob um subconjunto de UFs, a comparação é a das UFs (v1.108.3) ────────────────────────
+// ── Under a subset of UFs, the comparison is the UFs' (v1.108.3) ────────────────────────
 // Base 100, CAGR and correlation over Brazil's series under a "1 UF" chip compared the
 // country's products, not the state's. applyFilters now hands the UFs' own series; while they
 // are on their way, or after the read failed, it hands none, and the screen says which.

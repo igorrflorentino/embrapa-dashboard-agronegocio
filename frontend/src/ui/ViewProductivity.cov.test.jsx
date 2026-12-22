@@ -10,14 +10,14 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
-// O seriesUtils REAL — `materialityFloor` e a calibração `AREA_FLOOR` são o alvo do
-// teste do piso de área; com um stub, o teste examinaria o stub. Pelo mesmo motivo a
-// chamada na view é incondicional: o helper ausente tem de estourar, não voltar a pôr
-// uma UF de 205 ha no topo do ranking em silêncio.
+// The REAL seriesUtils — `materialityFloor` and the `AREA_FLOOR` calibration are the target of the
+// area-floor test; with a stub, the test would examine the stub. For the same reason the
+// call in the view is unconditional: the missing helper must blow up, not go back to silently putting
+// a 205 ha UF at the top of the ranking.
 import './seriesUtils.js';
-// A nota REAL, não um stub: ela é a metade "nada some em silêncio" do piso, e um stub
-// deixaria a varredura verde com a tela calada. É o mesmo motivo pelo qual
-// ViewOverview.test.jsx importa o RecorteNote de verdade.
+// The REAL note, not a stub: it is the "nada some em silêncio" half of the floor, and a stub
+// would leave the sweep green with the screen silent. It is the same reason why
+// ViewOverview.test.jsx imports the real RecorteNote.
 import './MaterialityFloorNote.jsx';
 
 // The REAL fmtSigned (data.js, loaded by vitest.setup.js), kept before any stubGlobals call
@@ -26,10 +26,10 @@ const REAL_FMT_SIGNED = window.fmtSigned;
 
 function stubGlobals(prodData) {
   window.productivityData = () => prodData;
-  // O stub tem de devolver '—' para ausente, como o numBR REAL: com
-  // `Number(null).toFixed()` ele imprimia "0", e um rendimento ausente aparecia como
-  // "0 kg/ha" no teste mesmo com o código correto — o stub escondia o defeito que o
-  // teste existe para pegar.
+  // The stub must return '—' for absent, like the REAL numBR: with
+  // `Number(null).toFixed()` it printed "0", and an absent yield appeared as
+  // "0 kg/ha" in the test even with the correct code — the stub hid the defect the
+  // test exists to catch.
   window.numBR = (v, d) => (v == null ? '—' : Number(v).toFixed(d == null ? 0 : d).replace('.', ','));
   window.fmtSigned = (v) => `${v >= 0 ? '+' : ''}${v}%`;
   // Widgets → readable DOM.
@@ -103,8 +103,8 @@ beforeEach(async () => {
 afterEach(() => cleanup());
 
 describe('ViewProductivity — cultura CONTADA (abacaxi, coco-da-baía)', () => {
-  // Contagem, não peso: o payload traz yieldUnit 'frutos/ha' e prodUnit 'mil frutos'. A produção
-  // chega em MIL frutos, então 1,57 milhão dela é 1,6 bilhão de frutos.
+  // A count, not a weight: the payload carries yieldUnit 'frutos/ha' and prodUnit 'mil frutos'. The production
+  // arrives in THOUSANDS of fruits, so 1,57 million of it is 1,6 billion fruits.
   const contada = () => makeData({
     crop: { code: 'C9', name: 'Abacaxi' },
     yieldUnit: 'frutos/ha',
@@ -123,11 +123,11 @@ describe('ViewProductivity — cultura CONTADA (abacaxi, coco-da-baía)', () => 
     const valores = [...container.querySelectorAll('.kpi-value')].map((e) => e.textContent);
     expect(valores.some((v) => v.includes('bi frutos'))).toBe(true);
     expect(valores.some((v) => v.includes('frutos/ha'))).toBe(true);
-    // Nenhuma unidade de peso na produção, nem no rendimento.
+    // No weight unit in the production, nor in the yield.
     expect(valores.some((v) => / (mi |mil )?t$/.test(v) || v.includes('kg/ha'))).toBe(false);
     const rotulos = [...container.querySelectorAll('.kpi-label')].map((e) => e.textContent);
     expect(rotulos.some((l) => l.includes('Rendimento nacional') && l.includes('frutos/ha'))).toBe(true);
-    // A etiqueta de unidade de MASSA não aparece: ela diria kg/ha.
+    // The MASS unit label does not appear: it would say kg/ha.
     expect(container.querySelector('.uf-tag')).toBeNull();
   });
 
@@ -242,12 +242,12 @@ describe('ViewProductivity — full render (PAM)', () => {
   });
 });
 
-// ── O piso de área (v1.57.0) ───────────────────────────────────────────────
+// ── The area floor (v1.57.0) ───────────────────────────────────────────────
 //
-// ÂNCORA EXTERNA: cana-de-açúcar, safra 2024, medida em serving_pam_annual em
-// 2026-09-07 — as 8 UFs de maior rendimento, na ordem real. Não é fixture inventada:
-// é exatamente o que a tela mostrava, com o DF (205 ha, 0,002% da área nacional)
-// encabeçando "UFs mais produtivas" por causa do arredondamento da fonte.
+// EXTERNAL ANCHOR: sugarcane (cana-de-açúcar), 2024 crop, measured in serving_pam_annual on
+// 2026-09-07 — the 8 UFs of highest yield, in their real order. Not an invented fixture:
+// it is exactly what the screen showed, with the DF (205 ha, 0,002% of the national area)
+// heading "UFs mais produtivas" because of the source's rounding.
 const CANA_2024 = [
   { uf: 'DF', name: 'Distrito Federal', areaHa: 205, yieldKgHa: 85000 },
   { uf: 'TO', name: 'Tocantins', areaHa: 36105, yieldKgHa: 81663 },
@@ -268,21 +268,21 @@ describe('ViewProductivity — piso de área no ranking e no mapa', () => {
   it('o ranking deixa de ser liderado pela UF de área desprezível', () => {
     const { container } = renderCana();
     const ufs = container.querySelector('.bar-chart').getAttribute('data-ufs').split(',');
-    // TO é o líder que a consulta sobre as 27 UFs reais também devolve com o piso ligado.
+    // TO is the leader that the query over the 27 real UFs also returns with the floor on.
     expect(ufs[0]).toBe('TO');
     expect(ufs).not.toContain('DF'); // 205 ha — reprova nas duas provas
-    // E as UFs comparáveis continuam TODAS lá, na ordem de rendimento. O TO está entre
-    // elas por causa da prova ABSOLUTA: 36.105 ha, apenas 0,42% do recorte.
+    // And the comparable UFs are ALL still there, in yield order. TO is among
+    // them because of the ABSOLUTE test: 36.105 ha, only 0,42% of the recorte.
     expect(ufs).toEqual(['TO', 'MT', 'GO', 'MS', 'SP', 'MG', 'BA']);
   });
 
   it('as UFs de fora permanecem no MAPA, sem cor de intensidade (não somem)', () => {
     const { container } = renderCana();
     const mapa = container.querySelector('.tile-map');
-    // Todas as 8 continuam no grid — sair do gradiente não é sair do mapa.
+    // All 8 stay in the grid — leaving the gradient is not leaving the map.
     expect(mapa.getAttribute('data-points')).toBe('8');
-    // A de fora chega com o valor NULO (índice -1 do quantil ⇒ célula neutra).
-    // Zero seria uma afirmação de rendimento zero; nulo é a recusa de comparar.
+    // The one left out arrives with a NULL value (quantile index -1 ⇒ neutral cell).
+    // Zero would be an assertion of zero yield; null is the refusal to compare.
     expect(mapa.getAttribute('data-sem-cor').split(',')).toEqual(['DF']);
   });
 
@@ -290,10 +290,10 @@ describe('ViewProductivity — piso de área no ranking e no mapa', () => {
     const { container } = renderCana();
     expect(container.textContent).toContain('Fora da comparação por área');
     expect(container.textContent).toContain('DF');
-    expect(container.textContent).toContain('205 ha'); // a área concreta, para o leitor julgar
-    // A nota enuncia a REGRA (as duas provas reprovadas), não uma causa que só valeria
-    // para parte da lista: "arredondamento da fonte" é verdade para 205 ha e mentira
-    // para 50 mil, e a mesma nota pode cobrir as duas.
+    expect(container.textContent).toContain('205 ha'); // the concrete area, for the reader to judge
+    // The note states the RULE (the two failed tests), not a cause that would only hold
+    // for part of the list: "arredondamento da fonte" is true for 205 ha and false
+    // for 50 mil, and the same note can cover both.
     expect(container.textContent).toContain('0,5% da área colhida do recorte');
     expect(container.textContent).toContain('1 mil ha no total');
     expect(container.textContent).not.toContain('arredondamento da fonte');
@@ -305,9 +305,9 @@ describe('ViewProductivity — piso de área no ranking e no mapa', () => {
   });
 
   it('rendimento AUSENTE não vira "0 kg/ha" na tela', () => {
-    // Uma UF sem área colhida não tem rendimento: a razão é indefinida, e o serializer
-    // manda `null` desde a v1.60.2. `Math.round(null) === 0` transformava isso em "0
-    // kg/ha" — uma afirmação sobre um estado que sequer planta a lavoura.
+    // A UF with no harvested area has no yield: the ratio is undefined, and the serializer
+    // sends `null` since v1.60.2. `Math.round(null) === 0` turned that into "0
+    // kg/ha" — an assertion about a state that does not even plant the crop.
     stubGlobals(makeData({
       series: [
         { y: 2023, yieldKgHa: null, areaHa: 0, prodT: 0 },
@@ -321,13 +321,13 @@ describe('ViewProductivity — piso de área no ranking e no mapa', () => {
     const { container } = render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />);
     const valores = [...container.querySelectorAll('.kpi-value')].map((e) => e.textContent);
     expect(valores.some((v) => /^0 kg\/ha/.test(v)), `KPI afirmou zero: ${valores}`).toBe(false);
-    // E no mapa a célula do RS chega NULA, não zerada — o quantil a pinta de neutro.
+    // And on the map the RS cell arrives NULL, not zeroed — the quantile paints it neutral.
     const semCor = container.querySelector('.tile-map').getAttribute('data-sem-cor').split(',');
     expect(semCor).toContain('RS');
   });
 
   it('sem coluna de área o piso não morde — o ranking não pode esvaziar', () => {
-    // makeData() padrão traz byUF SEM areaHa (um banco que não informa área).
+    // default makeData() carries byUF WITHOUT areaHa (a banco that does not report area).
     stubGlobals(makeData());
     const { container } = render(<ViewProductivity summary={{}} conventions={{}} database="ibge_pam" />);
     expect(container.querySelector('.bar-chart').getAttribute('data-ufs')).toBe('MT,PR');
@@ -335,7 +335,7 @@ describe('ViewProductivity — piso de área no ranking e no mapa', () => {
   });
 });
 
-// ── Um recorte sub-UF não se aplica aqui — e a tela diz, em todo estado (v1.108.2) ──────
+// ── A sub-UF recorte does not apply here — and the screen says so, in every state (v1.108.2) ──────
 // This perspective's series exist only for the whole country (or whole UFs): it can apply a
 // sub-UF recorte in no state of it. Until v1.108.2 it showed those numbers under the
 // recorte's chip without a word — while the recorte loaded, after it failed, and once it had

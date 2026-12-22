@@ -134,16 +134,16 @@ describe('ViewRebanho — the herd (efetivo) perspective', () => {
   });
 
   it('período FORA da cobertura não vira "0 cabeças" nem um pico de zero', () => {
-    // Medido na tela em 2026-09-08 com a janela em 1950–1960 (a PPM começa em 1974):
-    // "Efetivo = 0 un", "Pico histórico = 0 un em 1960" e "Espécies no efetivo = 8" —
-    // três afirmações sobre um período que a pesquisa não cobre. O rebanho não é zero
-    // ali, é desconhecido; e contar espécies "no efetivo" de um período sem dado nomeia
-    // uma coisa e conta outra.
+    // Measured on screen on 2026-09-08 with the window at 1950–1960 (PPM starts in 1974):
+    // "Efetivo = 0 un", "Pico histórico = 0 un em 1960" and "Espécies no efetivo = 8" —
+    // three claims about a period the survey does not cover. The herd is not zero
+    // there, it is unknown; and counting species "no efetivo" of a period with no data names
+    // one thing and counts another.
     stubGlobals({ ...FIXTURE, yearStart: 1950, yearEnd: 1960 });
     const { container } = render(<ViewRebanho summary={{}} database="ibge_ppm" conventions={conv()} />);
     expect(container.textContent).not.toMatch(/Efetivo · Bovino[\s\S]{0,40}\b0\b/);
     expect(container.textContent).not.toContain('Pico histórico');
-    // Sem espécie com ponto na janela, a view cai no estado vazio honesto.
+    // With no species with a point in the window, the view falls to the honest empty state.
     expect(container.textContent).toContain('Nenhum rebanho');
   });
 
@@ -158,7 +158,7 @@ describe('ViewRebanho — the herd (efetivo) perspective', () => {
   });
 });
 
-// ── Um recorte sub-UF não se aplica aqui — e a tela diz, em todo estado (v1.108.2) ──────
+// ── A sub-UF recorte does not apply here — and the screen says so, in every state (v1.108.2) ──────
 // This perspective's series exist only for the whole country (or whole UFs): it can apply a
 // sub-UF recorte in no state of it. Until v1.108.2 it showed those numbers under the
 // recorte's chip without a word — while the recorte loaded, after it failed, and once it had
@@ -184,7 +184,7 @@ describe('ViewRebanho — a sub-UF recorte does not apply, and the screen says s
   });
 });
 
-// ── Sob um subconjunto de UFs, o rebanho é o das UFs (v1.108.3) ───────────────────────────
+// ── Under a subset of UFs, the herd is the UFs' (v1.108.3) ───────────────────────────
 // The species series are applyFilters' per-product ones. Under a UF subset they were Brazil's,
 // under a title that said "Rebanho brasileiro" and a chip that said "1 UF". Now they are the
 // UFs' own, the title names whose herd it is, and while the read is on its way or after it
@@ -239,7 +239,7 @@ describe('ViewRebanho — under a UF subset the herd is the UFs’ own', () => {
   });
 });
 
-// ── Uma contagem se nomeia pelo que conta (v1.108.7) ──────────────────────────────────────
+// ── A count is named for what it counts (v1.108.7) ──────────────────────────────────────
 // Until v1.108.7 the cards, the evolution's axis and the UF map wrote the convention's unit
 // beside every herd: "234.000.000 un" for Bovino under the default, "cab" under the other.
 // The herd counts heads, and the screen now says so in every convention worth ONE of the

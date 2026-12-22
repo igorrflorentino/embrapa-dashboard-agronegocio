@@ -165,14 +165,14 @@ describe('ViewValueVolume — value-bearing basket (mass + volume)', () => {
   });
 
   it('o empilhado NÃO recria o zero ao reescalar um valor ausente', () => {
-    // A camada passa por scalePresent (preserva null) e depois pelo _scaleStack, que
-    // dividia direto: `null / factor === 0` em JS. O ano que a moeda não alcança
-    // voltava como uma faixa colada no zero, dentro da área empilhada — desfazendo o
-    // que o serializer e o scalePresent tinham acabado de preservar.
-    // Só o ponto muda: o resto é o fixture que o teste vizinho já usa com autoScale.
+    // The layer goes through scalePresent (preserves null) and then through _scaleStack, which
+    // divided directly: `null / factor === 0` in JS. The year the currency does not reach
+    // came back as a band stuck to zero, inside the stacked area — undoing what
+    // the serializer and scalePresent had just preserved.
+    // Only the point changes: the rest is the fixture the neighbouring test already uses with autoScale.
     const base = valueFixture();
     base.productTS.P1 = [
-      { y: 2018, v: null, q: 60, family: 'mass' },   // a moeda não alcança este ano
+      { y: 2018, v: null, q: 60, family: 'mass' },   // the currency does not reach this year
       { y: 2020, v: 3.0, q: 120, family: 'mass' },
     ];
     stubGlobals(base, { autoScale: true });
@@ -218,8 +218,8 @@ describe('ViewValueVolume — value-less herd + combo-pending branches', () => {
         { y: 2018, v: 0, q_mass: 0, q_vol: 0 },
         { y: 2020, v: 0, q_mass: 0, q_vol: 0 },
       ],
-      // O rebanho tem measure_kind 'stock', e é ELE que autoriza a nota do rebanho —
-      // não a mera ausência de valor, que uma lacuna de moeda também produz.
+      // The herd has measure_kind 'stock', and it is THAT which authorizes the herd note —
+      // not the mere absence of value, which a currency gap also produces.
       products: [{ code: 'B1', name: 'Bovino', measure_kind: 'stock' }],
       selectedProducts: ['B1'],
       productTS: {},
@@ -239,16 +239,16 @@ describe('ViewValueVolume — value-less herd + combo-pending branches', () => {
   });
 
   it('sem valor por LACUNA DE MOEDA não é "estoque sem valor monetário"', () => {
-    // Medido na tela em 2026-09-08: PEVS (madeira, carvão, lenha) em euro pré-1999
-    // recebia a nota do REBANHO — mandando o pesquisador ver "cabeças" e a perspectiva
-    // Rebanho, para produtos florestais. Toda cláusula era falsa. `valueMax > 0` é
-    // falso nos DOIS casos, e só `measure_kind` distingue.
+    // Measured on screen on 2026-09-08: PEVS (madeira, carvão, lenha) in euro pre-1999
+    // got the REBANHO note — sending the researcher to look at "cabeças" and at the
+    // Rebanho perspective, for forest products. Every clause was false. `valueMax > 0` is
+    // false in BOTH cases, and only `measure_kind` tells them apart.
     stubGlobals(valueFixture({
       ts: [
         { y: 1990, v: null, q_mass: 100, q_vol: 10 },
         { y: 1995, v: null, q_mass: 150, q_vol: 15 },
       ],
-      products: [{ code: 'P2', name: 'Madeira' }],  // sem measure_kind: NÃO é estoque
+      products: [{ code: 'P2', name: 'Madeira' }],  // no measure_kind: NOT a stock
       selectedProducts: ['P2'],
       productTS: {},
     }));
@@ -262,7 +262,7 @@ describe('ViewValueVolume — value-less herd + combo-pending branches', () => {
     );
     expect(container.textContent).not.toContain('estoque sem valor monetário');
     expect(container.textContent).not.toContain('cabeças');
-    // E diz o motivo verdadeiro, sem afirmar produção zero.
+    // And it gives the true reason, without claiming zero production.
     expect(container.textContent).toContain('não alcançam esta janela');
     expect(container.textContent).toContain('quantidades abaixo');
   });
@@ -397,7 +397,7 @@ describe('ViewValueVolume — value-less herd + combo-pending branches', () => {
   });
 });
 
-// ── Um recorte sub-UF, em qualquer estado, e o cubo produto × UF que falhou (v1.108.2) ───
+// ── A sub-UF recorte, in any state, and the product × UF cube that failed (v1.108.2) ───
 // The per-product compositions read productTS, which has no geography: under a sub-UF
 // recorte they put the whole country's products beneath its chip — while it loaded, after it
 // failed and once it had loaded. They are withheld in every state, and the screen says why.
@@ -455,7 +455,7 @@ describe('ViewValueVolume — under a sub-UF recorte, and a failed basket cube',
   });
 });
 
-// ── Sob um subconjunto de UFs, as composições são as das UFs (v1.108.3) ───────────────────
+// ── Under a subset of UFs, the compositions are the UFs' (v1.108.3) ───────────────────
 // Measured on prod 2026-11-18 (PPM, Pará): "Composição histórica · Valor" stacked Leite at
 // Brazil's ~R$ 90 bi under a "1 UF" chip, while the total beside it was Pará's R$ 1,6 bi.
 // applyFilters now hands the UFs' own productTS; while it is on its way, or after it failed,
@@ -520,12 +520,12 @@ describe('ViewValueVolume — under a UF subset the compositions are the UFs’ 
   });
 });
 
-// ── Variação anual e a troca de moeda ────────────────────────────────────────────
-// Em valores nominais, a barra de um par que atravessa uma reforma mediria a troca de
-// moeda. YoYBars não desenha essa barra, e o card NOMEIA os anos sem barra, para uma
-// lacuna nunca ser silenciosa.
+// ── Annual change and the currency switch ────────────────────────────────────────────
+// In nominal values, the bar of a pair that crosses a reform would measure the currency
+// change. YoYBars does not draw that bar, and the card NAMES the years without a bar, so a
+// gap is never silent.
 describe('ViewValueVolume — anos sem barra por troca de moeda', () => {
-  beforeEach(async () => { await import('./MonetaryNotes.jsx'); });   // window.listaAnosBR real
+  beforeEach(async () => { await import('./MonetaryNotes.jsx'); });   // the real window.listaAnosBR
   afterEach(() => { delete window.dataStore; });
 
   const renderWith = (breaks) => {
@@ -543,13 +543,13 @@ describe('ViewValueVolume — anos sem barra por troca de moeda', () => {
   });
 
   it('um corte fora da série, ou na primeira ponta, não tira barra nenhuma e não é citado', () => {
-    // 2018 é o primeiro ano (não tem barra de qualquer jeito); 1994 está fora da série.
+    // 2018 is the first year (it has no bar anyway); 1994 is outside the series.
     const { container } = renderWith([1994, 2018]);
     expect(container.textContent).not.toContain('Sem barra');
   });
 });
 
-// ── O cartão do recorte, e um banco que só tem dados por UF (v1.108.49) ──────────────────
+// ── The recorte card, and a banco that only has data by UF (v1.108.49) ──────────────────
 // Measured on prod 2026-12-07 (COMEX, Marajó + Breves): the município read answers nothing on a
 // banco whose finest grain is the UF, so every series was empty. The screen said the CONVENTION
 // had no value for the window and that "as quantidades abaixo seguem completas", over two empty
@@ -630,7 +630,7 @@ describe('ViewValueVolume — the recorte’s card, and a banco with UF data onl
   });
 });
 
-// ── Nada produzido não é lacuna de convenção (v1.108.49) ─────────────────────────────────
+// ── Nothing produced is not a convention gap (v1.108.49) ─────────────────────────────────
 // Measured on prod 2026-12-07: PAM's açaí × RS has 11 rows, 2015–2025, every one 0 (SIDRA's "-").
 // The screen said "Não é produção zero: as quantidades abaixo seguem completas" over a quantity
 // chart of zeros. The convention's note needs a quantity above zero to be true.
