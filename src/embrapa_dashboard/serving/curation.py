@@ -682,20 +682,35 @@ def _current_lifecycle(
 
 
 def _check_code_status(
-    bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str, *, is_active: bool
+    bq: bigquery.Client,
+    table_fqn: str,
+    codigo_produto: str,
+    banco: str,
+    *,
+    is_active: bool,
+    tabela: str | None = None,
+    settings: Settings | None = None,
 ) -> None:
-    """Validate the banco (HARD) and NOTE (advisorily) whether the code already has Gold data.
+    """Validate the banco (HARD) and NOTE (advisorily) whether the produto already has Gold data.
 
     Hard rejection — an UNKNOWN banco token: it would write a junk row that never joins in
     gold_produto_agrupamento (source ∈ pevs/pam/ppm/comex/comtrade) → silent orphaned data.
     No other layer validates the banco, so reject it loudly here.
 
-    Advisory only (does NOT raise) — a code with no Gold data yet: now that the Curadoria
+    Advisory only (does NOT raise) — a produto with no Gold data yet: now that the Curadoria
     catalog DRIVES ingestion (``catalog_authoritative_ingestion``), a researcher registers a
     product precisely so the next run fetches it, so a not-yet-ingested code is legitimately
     "pendente de ingestão" (the catalog status view's ``has_data`` surfaces it). An UPDATE to
     an already-active entry (``is_active``) is likewise fine. We only LOG the pending state —
-    the cheap numeric-format guard in ``_validate_catalog_edit`` is what catches gross typos."""
+    the cheap numeric-format guard in ``_validate_catalog_edit`` is what catches gross typos.
+
+    The question is about the PRODUTO, (banco, tabela, código), the key the status view
+    (``seam_curation.catalog_status``) answers it by. Until v1.108.78 it compared the code
+    alone, so a new half of a code whose rows are all in the OTHER table of PEVS or PPM was
+    taken as already ingested and never logged as pending. ``tabela`` is the table the new
+    entry is written with, in the log's form; a single-table banco's NULL becomes its default
+    table (``ncm``, ``hs``, ``5457``), the form every Gold row carries. A multi-table banco
+    with no table names no produto to look for, and the gate right after refuses the write."""
     if is_active:
         return  # update of an existing entry — not a new registration
     source = _BANCO_TO_SOURCE.get(banco)
@@ -707,13 +722,17 @@ def _check_code_status(
         return  # source Gold table not built yet — nothing to check against
     if stats is None or stats.empty:
         return
-    codes = {str(r.code) for r in stats.itertuples()}
-    if codigo_produto not in codes:
+    alvo = tabela or sqlbuild.tabela_padrao_por_banco(settings or get_settings()).get(banco)
+    if alvo is None:
+        return  # no table on a multi-table banco: no produto yet, and the gate refuses it
+    produtos = {(str(r.code), str(r.tabela)) for r in stats.itertuples()}
+    if (codigo_produto, str(alvo)) not in produtos:
         logger.info(
-            "Catalog: %s:%s has no Gold data yet — registering as pendente de ingestão "
-            "(the next ingestion run will attempt to fetch it).",
+            "Catalog: %s:%s (table %s) has no Gold data yet — registering as pendente de "
+            "ingestão (the next ingestion run will attempt to fetch it).",
             banco,
             codigo_produto,
+            alvo,
         )
 
 
@@ -904,9 +923,12 @@ def record_produto_catalog(
     alvo = _tabela_alvo(bq, table_fqn, codigo_produto, banco, tabela)
     # Whether this write UPDATES an already-active entry (vs a new registration).
     is_active = _is_active_entry(bq, table_fqn, codigo_produto, banco, tabela=alvo)
-    # Validate the banco and note whether the code already has Gold data (a not-yet-
-    # ingested code is accepted as *pendente de ingestão*). Read state AFTER ensure.
-    _check_code_status(bq, table_fqn, codigo_produto, banco, is_active=is_active)
+    # Validate the banco and note whether the produto already has Gold data (a not-yet-
+    # ingested one is accepted as *pendente de ingestão*). Read state AFTER ensure. A new
+    # entry is written with the table the request names, so that is the produto to look for.
+    _check_code_status(
+        bq, table_fqn, codigo_produto, banco, is_active=is_active, tabela=tabela, settings=cfg
+    )
     tabela, descricao_produto, ingestao, visibilidade = _preserve_omitted_fields(
         bq,
         table_fqn,

@@ -258,6 +258,20 @@
 // @property {number[]} years
 // @property {Object[]} series            One row per year; a key per ENRICH_MARKETS id.
 // @property {Object}   latest            Last series row.
+//
+// ── Researcher writes (src/data/enrichment.js → POST /api/attributes/code-level) ──
+//
+// @typedef {Object} CodeLevelWrite  the answer to one level write (docs/frontend_data_contract.md §10)
+// The request is {source, code, tabela, level, change_id}, `tabela` being the worklist row's
+// own, so the level lands on the half the row shows. enrichment.js reads only the status.
+// @property {string}  source
+// @property {string}  code
+// @property {?string} tabela        The table the level LANDED on, as the log stores it (v1.108.78): the SIDRA id on PEVS and PPM, null on a single-table banco (the worklist's `ncm`/`hs`/`5457` is its default, stored as null).
+// @property {string}  industrialization_level
+// @property {?string} note
+// @property {string}  edited_by     The author from the IAP header.
+// @property {string}  change_id     The idempotency key: a retry with the same one echoes the stored row; the same one for another produto, (source, code, tabela), is a 409.
+// @property {boolean} deduped       True when the answer is that echo, not a new write.
 
 (function () {
   // ── Machine-readable required-keys registry ──────────────────────────

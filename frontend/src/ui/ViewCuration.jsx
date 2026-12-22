@@ -80,17 +80,57 @@ function CurHint({ tag = 'div', tip, children, ...rest }) {
   );
 }
 
+// The table a row belongs to. A produto is (banco, tabela, código), and the PEVS puts the SAME
+// name in both halves (madeira em tora, lenha, carvão vegetal), so a row without its half
+// reads like its twin and its level lands on the other table. The name is DERIVED from the
+// table id through the vocabulary every other screen names the halves with
+// (window.tabelaOptionsFor, the "Origem da produção" names), never stored with the row. A
+// table that vocabulary does not name (PPM's, a single-table banco's) shows only when another
+// row of the same banco carries the same code in a different table, and then by its id: the
+// one case in which the two rows would read the same.
+function _rowHalf(c, codesInTwoTables) {
+  const options = (window.tabelaOptionsFor && window.tabelaOptionsFor(c.source)) || [];
+  const named = options.find((o) => o.short && o.value === String(c.tabela));
+  if (named) return { text: named.label, title: `Tabela ${c.tabela}` };
+  if (c.tabela != null && codesInTwoTables.has(`${c.source}:${c.code}`)) {
+    return { text: `tabela ${c.tabela}`, title: null };
+  }
+  return null;
+}
+
+// `${source}:${code}` of every code the worklist carries under more than one table.
+function _codesInTwoTables(rows) {
+  const tables = new Map();
+  rows.forEach((r) => {
+    const k = `${r.source}:${r.code}`;
+    tables.set(k, (tables.get(k) || new Set()).add(String(r.tabela ?? '')));
+  });
+  return new Set([...tables].filter(([, ts]) => ts.size > 1).map(([k]) => k));
+}
+
 // One code row in the industrialization worklist (the LEFT JOIN result).
-function EnrichmentCodeRow(c, nested) {
+function EnrichmentCodeRow(c, nested, codesInTwoTables = new Set()) {
   const todo = !c.level;
+  const half = _rowHalf(c, codesInTwoTables);
   return (
     <tr key={c.id} className={(nested ? 'cur-coderow-nested' : '') + (todo ? ' cur-coderow-todo' : '')}>
       <td className="cur-cell-src">{nested ? null : <span className="cur-src">{_bancoShort(c.source)}</span>}</td>
       <td className="tnum cur-cell-code" data-label="Código">{c.code}</td>
-      <td className="cur-cell-desc" data-label="Descrição">{c.desc}{todo && <span className="cur-todo-pill">a classificar</span>}</td>
+      <td className="cur-cell-desc" data-label="Descrição">
+        {c.desc}
+        {/* In the description, not in the banco chip: grouped by banco, a nested row has no
+            chip, and the half would vanish exactly there. */}
+        {half && (
+          <span className="cur-half" title={half.title || undefined}
+                style={{ color: 'var(--fg-3)', whiteSpace: 'nowrap' }}>
+            {' · '}{half.text}
+          </span>
+        )}
+        {todo && <span className="cur-todo-pill">a classificar</span>}
+      </td>
       <td className="cur-cell-level" data-label="Nível de industrialização">
         <select className={'xs-select cur-level' + (todo ? ' cur-level-empty' : '')} value={c.level || ''}
-                aria-label={`Nível de industrialização de ${c.code}`}
+                aria-label={`Nível de industrialização de ${c.code}${half ? `, ${half.text}` : ''}`}
                 title={c.level ? window.enrichment.levelDesc(c.level) : 'Selecione o nível de industrialização'}
                 onChange={(e) => window.enrichment.setCode(c.id, { level: e.target.value })}>
           <option value="">— a classificar —</option>
@@ -200,6 +240,10 @@ function ViewEnrichmentIndustrialization() {
   useEnrichmentTick();
   const [codesView, setCodesView] = React.useState('commodity');
   const stats = window.enrichment.stats();
+  // Read once per render (it also refreshes window.ENRICH_GROUPS); every row checks its code
+  // against the whole worklist, so the set is built here, not per row.
+  const codes = window.enrichment.codes();
+  const codesInTwoTables = _codesInTwoTables(codes);
 
   return (
     <>
@@ -249,17 +293,17 @@ function ViewEnrichmentIndustrialization() {
             <tbody>
               {codesView === 'commodity'
                 ? (window.ENRICH_GROUPS).map(g => {
-                    const rows = window.enrichment.codes().filter(c => c.group === g.id);
+                    const rows = codes.filter(c => c.group === g.id);
                     if (!rows.length) return null;
                     return (
                       <React.Fragment key={g.id}>
                         <tr className="cur-grouprow"><td colSpan={4}>{g.label}</td></tr>
-                        {rows.map(c => EnrichmentCodeRow(c))}
+                        {rows.map(c => EnrichmentCodeRow(c, false, codesInTwoTables))}
                       </React.Fragment>
                     );
                   })
-                : [...new Set(window.enrichment.codes().map(c => c.source))].map(src => {
-                    const srcCodes = window.enrichment.codes().filter(c => c.source === src);
+                : [...new Set(codes.map(c => c.source))].map(src => {
+                    const srcCodes = codes.filter(c => c.source === src);
                     const chapters = [...new Set(srcCodes.map(c => window.enrichment.chapterOf(src, c.code)))];
                     return (
                       <React.Fragment key={src}>
@@ -267,7 +311,7 @@ function ViewEnrichmentIndustrialization() {
                         {chapters.map(ch => (
                           <React.Fragment key={src + ':' + ch}>
                             <tr className="cur-chaprow"><td colSpan={4}>{ch}</td></tr>
-                            {srcCodes.filter(c => window.enrichment.chapterOf(src, c.code) === ch).map(c => EnrichmentCodeRow(c, true))}
+                            {srcCodes.filter(c => window.enrichment.chapterOf(src, c.code) === ch).map(c => EnrichmentCodeRow(c, true, codesInTwoTables))}
                           </React.Fragment>
                         ))}
                       </React.Fragment>

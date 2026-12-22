@@ -1709,3 +1709,38 @@ rename / new cadence / extended coverage / fresh load propagates to the whole UI
 `maturity` / `visible` are **not** in this table — they
 are runtime config (§9.1). `source`, `granularity/scope`, and the human source name
 are constants the BFF maps from `source` + this contract.
+
+---
+
+## 10. Researcher writes — the industrialization level (`POST /api/attributes/code-level`)
+
+The one write this contract covers, because its key is a produto's: `(source, code, tabela)`.
+The "Nível de industrialização" editor (`frontend/src/ui/ViewCuration.jsx`) stages a level per
+worklist row and `frontend/src/data/enrichment.js` posts one request per staged row; the
+writer is `serving/attribute_engineering.record_code_industrialization`. Typedef:
+`CodeLevelWrite` in `frontend/src/ui/contracts.js`.
+
+**Request** — `{source, code, tabela, level, change_id}`. `tabela` is the worklist row's own
+(`GET /api/attributes/worklist` carries it on every row, a single-table banco's default
+included), so the level lands on the half the row shows. Omitted on PEVS (`289`/`291`) or PPM
+(`3939`/`74`), the writer reads it from the catalog and answers **400** for a code the catalog
+has in both tables: either half would be a guess.
+
+**Response** — the row as stored:
+
+| key | meaning |
+|---|---|
+| `source`, `code` | the produto, as sent |
+| `tabela` | the table the level **landed on**, as the log stores it (v1.108.78): the SIDRA id on PEVS and PPM, `null` on a single-table banco — the worklist's `ncm`/`hs`/`5457` is that banco's default, stored as `null` |
+| `industrialization_level`, `note` | the values written |
+| `edited_by` | the author, from the IAP header |
+| `change_id` | the idempotency key |
+| `deduped` | `true` when the answer echoes a row stored earlier under the same `change_id` |
+
+**Idempotency** — a retry with the same `change_id` writes nothing and echoes the stored row,
+`tabela` included. The same `change_id` for another produto, a different table of the same code
+included, is **409**. Until v1.108.78 the echo read the stored row without its table, so every
+retry of a PEVS or PPM write was a 409 too.
+
+Other statuses: **401** (no IAP identity), **403** (an invalid IAP assertion, or not an
+allowlisted attribute editor).

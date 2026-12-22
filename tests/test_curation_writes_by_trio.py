@@ -86,6 +86,14 @@ def _sqlite_text(sql: str, params) -> str:
     return re.sub(r"\s+ignore\s+nulls", "", _para_sqlite(sql, params), flags=re.I)
 
 
+class _BqRow(SimpleNamespace):
+    """A result row read as BigQuery's ``Row`` is: by attribute (``r.code``) or by key
+    (``r["code"]``). The change_id read-backs use the second form."""
+
+    def __getitem__(self, key):
+        return getattr(self, key)
+
+
 class _SqliteBigQuery:
     """A ``bigquery.Client`` stand-in over one sqlite connection. Every statement the code
     sends runs there, reads and DML alike, so a write is visible to the next read exactly as
@@ -107,7 +115,7 @@ class _SqliteBigQuery:
             rows = []
         else:
             names = [d[0] for d in cur.description]
-            rows = [SimpleNamespace(**dict(zip(names, r, strict=True))) for r in cur.fetchall()]
+            rows = [_BqRow(**dict(zip(names, r, strict=True))) for r in cur.fetchall()]
         return SimpleNamespace(result=lambda: rows)
 
 
@@ -419,6 +427,118 @@ def test_the_code_level_route_names_the_half_or_answers_400(warehouse, monkeypat
     assert _levels(warehouse.con) == {("ibge_pevs", "4403", "291"): "commodity_pura"}
 
 
+def test_a_level_write_returns_the_table_it_landed_on(warehouse, monkeypatch):
+    """The response names the table, as the log stores it, on all three paths. Most useful
+    when the caller left the table out and the catalog chose it: without it in the answer, a
+    caller could not tell which half it wrote."""
+    _catalog(
+        warehouse.con,
+        *_BOTH_HALVES,
+        ("3404", "pevs", "289", "castanha", None, True),
+        ("4407", "comex", None, "madeira", None, True),
+    )
+    write = attribute_engineering.record_code_industrialization
+    kw = {"settings": warehouse.cfg, "client": warehouse.bq, "invalidate_cache": False}
+
+    named = write("ibge_pevs", "4403", "commodity_pura", {}, tabela="291", **kw)
+    assert (named["tabela"], named["deduped"]) == ("291", False)
+    # Omitted on a code with ONE entry: the catalog chose the table, and the answer says which.
+    assert write("ibge_pevs", "3404", "commodity_pura", {}, **kw)["tabela"] == "289"
+    # A single-table banco stores NULL, its default included, and answers what it stored.
+    assert write("mdic_comex", "4407", "commodity_pura", {}, tabela="ncm", **kw)["tabela"] is None
+
+    # The replay fallback (the stored row vanished between the two reads) answers it too.
+    monkeypatch.setattr(attribute_engineering, "_code_row_for_change_id", lambda *_a: None)
+    replay = write(
+        "ibge_pevs", "4403", "commodity_pura", {}, tabela="291", change_id=named["change_id"], **kw
+    )
+    assert (replay["tabela"], replay["deduped"]) == ("291", True)
+
+
+def test_a_retried_level_write_on_a_half_echoes_the_stored_row(warehouse, monkeypatch):
+    """A retry carries the same change_id, and the writer must echo the row it stored. The
+    replay guard compares (source, code, tabela) with that row, and the read-back did not
+    select the table: on PEVS and PPM, whose table is never None, every retry was a 409."""
+    client = _client(monkeypatch, dev_author="pesquisa@embrapa.br")
+    _catalog(warehouse.con, *_BOTH_HALVES)
+    body = {
+        "source": "ibge_pevs",
+        "code": "4403",
+        "tabela": "291",
+        "level": "commodity_pura",
+        "change_id": "chg-metade-291",
+    }
+
+    first = client.post("/api/attributes/code-level", json=body)
+    replay = client.post("/api/attributes/code-level", json=body)
+    # The statuses first: what the retry answered is the defect, whatever the body says.
+    assert (first.status_code, replay.status_code) == (200, 200), replay.get_json()
+    assert (first.get_json()["tabela"], first.get_json()["deduped"]) == ("291", False)
+    assert (replay.get_json()["tabela"], replay.get_json()["deduped"]) == ("291", True)
+
+    # The same change_id naming the OTHER half is another produto: that one is a conflict.
+    other_half = client.post("/api/attributes/code-level", json={**body, "tabela": "289"})
+    assert other_half.status_code == 409
+    assert warehouse.con.execute("select count(*) from code_industrialization_log").fetchone() == (
+        1,
+    )
+
+
+def _stats(by_banco):
+    """``gateway.fetch_source_code_stats`` as the reader answers: one row per (code, tabela),
+    the table in Gold's form (``ncm`` on COMEX), which every Gold row carries."""
+
+    def read(banco):
+        rows = [{"code": c, "tabela": t, "n_rows": 1} for c, t in by_banco.get(banco, ())]
+        return pd.DataFrame(rows, columns=["code", "tabela", "n_rows"])
+
+    return read
+
+
+def _pending_lines(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if "has no Gold data yet" in r.getMessage()]
+
+
+def test_a_new_half_is_pending_when_only_the_other_half_has_gold_rows(
+    warehouse, monkeypatch, caplog
+):
+    """Registering silvicultura's half of a code whose Gold rows are all extração's is a
+    produto with no data yet. Compared by the code alone, it read as ingested and the
+    pending-ingestion line never came."""
+    monkeypatch.setattr(
+        gateway, "fetch_source_code_stats", _stats({"pevs": [("4403", "289"), ("3404", "289")]})
+    )
+    caplog.set_level("INFO", logger=curation.logger.name)
+    _catalog(warehouse.con, ("4403", "pevs", "289", "madeira", None, True))
+    kw = {"settings": warehouse.cfg, "client": warehouse.bq, "invalidate_cache": False}
+
+    curation.record_produto_catalog(
+        "4403", "pevs", {}, tabela="291", agrupamento="Madeira", agrupamento_id="madeira", **kw
+    )
+    curation.record_produto_catalog(
+        "3404", "pevs", {}, tabela="289", agrupamento="Castanha", agrupamento_id="castanha", **kw
+    )
+    assert _pending_lines(caplog) == [
+        "Catalog: pevs:4403 (table 291) has no Gold data yet — registering as pendente de "
+        "ingestão (the next ingestion run will attempt to fetch it)."
+    ]
+
+
+def test_a_single_table_banco_is_checked_under_its_default_table(warehouse, monkeypatch, caplog):
+    """A single-table banco writes NULL to the log and ``ncm`` sits on every Gold row: the
+    check fills the default the way the readers do, so an ingested code is not pending."""
+    monkeypatch.setattr(gateway, "fetch_source_code_stats", _stats({"comex": [("4407", "ncm")]}))
+    caplog.set_level("INFO", logger=curation.logger.name)
+    kw = {"settings": warehouse.cfg, "client": warehouse.bq, "invalidate_cache": False}
+
+    for code in ("4407", "9999"):
+        curation.record_produto_catalog(
+            code, "comex", {}, agrupamento="Madeira", agrupamento_id="madeira", **kw
+        )
+    pending = _pending_lines(caplog)
+    assert len(pending) == 1 and "comex:9999" in pending[0]
+
+
 def test_the_catalog_remove_route_lands_on_the_half_the_screen_names(warehouse, monkeypatch):
     client = _client(monkeypatch, dev_author="pesquisa@embrapa.br")
     monkeypatch.setattr(seam, "catalog_editor_emails", lambda resource=None: set())
@@ -541,6 +661,18 @@ def test_the_purge_plan_will_not_guess_between_two_marked_halves(warehouse):
     assert [d.rsplit("WHERE ", 1)[1] for d in deletes] == [
         "product_code = '4403' AND tabela = '289';"
     ]
+
+
+def test_an_element_marked_with_no_table_on_a_two_table_banco_is_not_planned(warehouse):
+    """Kept on purpose (decided in v1.108.78): an element marked before the table was part of
+    the key names no half, and either guess would invent data. By code alone the DELETE would
+    take both halves' rows, so the plan refuses, and naming a half does not unlock it: the
+    marked element is the one without a table."""
+    _lifecycle(warehouse.con, ("pevs", "4403", None, "descontinuado"))
+    with pytest.raises(ValueError, match="DELETE by code alone would take both tables' rows"):
+        catalog_lifecycle.purge_plan("pevs", "4403", settings=warehouse.cfg)
+    with pytest.raises(ValueError, match="not marked Descontinuado"):
+        catalog_lifecycle.purge_plan("pevs", "4403", tabela="291", settings=warehouse.cfg)
 
 
 def test_a_single_table_purge_plan_is_a_delete_by_code(warehouse):
