@@ -427,21 +427,21 @@ describe('subUfLabel — never describes a wider recorte than the data', () => {
 });
 
 // ---------------------------------------------------------------------------------
-// As TRANSIÇÕES, não só os destinos.
+// The TRANSITIONS, not just the destinations.
 //
-// Os dois defeitos anteriores (v1.33.1, v1.33.2) foram achados olhando estados finais,
-// e ambos moravam no caminho até eles. Estas invariantes varrem o espaço alcançável por
-// sequências de gestos, em vez de mais um caso escolhido a dedo:
+// The two previous defects (v1.33.1, v1.33.2) were found by looking at final states,
+// and both lived in the path to them. These invariants sweep the space reachable by
+// sequences of gestures, instead of one more hand-picked case:
 //
-//   I1  nenhum gesto silencioso — se stepOut devolve um patch, a tela MUDA (nível ou
-//       trilha). Um clique que não muda nada lê como quebrado, e foi exatamente o que
-//       acontecia no caminho mais comum: clicar numa região e clicar fora para voltar.
-//   I2  stepOut sempre termina em Brasil, sem ciclo.
-//   I3  a trilha nunca descreve um conjunto MAIOR que o filtrado (a regra da v1.33.2,
-//       generalizada do degrau sub-UF para o degrau de UF).
-//   I4  num banco sem grão municipal, a trilha nunca oferece o degrau de município.
-//   I5  nenhum stepOut deixa uma região sem os seus estados: a trilha ficava na região e os
-//       números no país inteiro.
+//   I1  no silent gesture — if stepOut returns a patch, the screen CHANGES (level or
+//       trail). A click that changes nothing reads as broken, and that is exactly what
+//       happened on the most common path: clicking a region and clicking outside to go back.
+//   I2  stepOut always ends at Brasil, with no cycle.
+//   I3  the trail never describes a set LARGER than the filtered one (the v1.33.2 rule,
+//       generalized from the sub-UF step to the UF step).
+//   I4  in a banco with no município grain, the trail never offers the município step.
+//   I5  no stepOut leaves a region without its states: the trail stayed on the region and the
+//       numbers on the whole country.
 const UFS = {
   N:  ['AC', 'AM', 'AP', 'PA', 'RO', 'RR', 'TO'],
   NE: ['AL', 'BA', 'CE', 'MA', 'PB', 'PE', 'PI', 'RN', 'SE'],
@@ -454,8 +454,8 @@ const MESH = [
   { intermediaria: { code: '1501', name: 'Belém' } },
 ];
 const apply = (s, patch) => (patch ? { ...s, ...patch } : s);
-// A view sempre passa a MESMA lista para a trilha e para o stepOut; o teste faz igual,
-// porque a invariante é sobre os dois concordando.
+// The view always passes the SAME list to the trail and to stepOut; the test does the same,
+// because the invariant is about the two agreeing.
 const regionUfsOf = (s) => {
   const r = Array.isArray(s.regions) && s.regions.length === 1 ? s.regions[0] : null;
   return r ? UFS[r] || null : null;
@@ -475,7 +475,7 @@ const screen = (s, muniCapable = true) => {
   };
 };
 
-// Todo estado que uma sequência de gestos consegue produzir, até 4 gestos.
+// Every state a sequence of gestures can produce, up to 4 gestures.
 const reachable = () => {
   const gestos = [
     ['enterRegion N', () => enterRegion('N', UFS.N)],
@@ -483,8 +483,8 @@ const reachable = () => {
     ['enterUf PA', () => enterUf('PA')],
     ['enterUf SP', () => enterUf('SP')],
     ['enterCity', () => enterCity('1501402')],
-    // Do menu de filtros, não do mapa: o seletor de UF exige uma região antes, então
-    // "região + subconjunto de UFs" é o uso NORMAL do menu, não uma borda.
+    // From the filter menu, not from the map: the UF selector requires a region first, so
+    // "region + subset of UFs" is the NORMAL use of the menu, not an edge.
     ['menu 2 UFs', () => ({ states: ['PA', 'AM'] })],
     // Whole regions from the menu, which the trail names since v1.108.61 ("Nordeste e Sul",
     // "Nordeste e mais 1 UF"): the transitions must hold over a named crumb too.
@@ -511,7 +511,7 @@ describe('geoDrill — invariantes das transições', () => {
     for (const { estado, gestos } of estados) {
       const antes = screen(estado);
       const patch = stepOut(estado, regionUfsOf(estado));
-      if (!patch) continue;                       // já em Brasil — nada acima
+      if (!patch) continue;                       // already at Brasil — nothing above
       const depois = screen(apply(estado, patch));
       if (antes.level === depois.level && antes.trail === depois.trail) {
         falhas.push(`[${gestos.join(' → ') || 'Brasil'}]  ${antes.trail}  (nível ${antes.level})`);
@@ -545,14 +545,14 @@ describe('geoDrill — invariantes das transições', () => {
     for (const { estado, gestos } of estados) {
       const regionUfs = regionUfsOf(estado);
       const states = Array.isArray(estado.states) ? estado.states : [];
-      // Um estreitamento manual DENTRO da região: nem uma UF só (que ganha crumb
-      // próprio) nem a expansão inteira da região.
+      // A manual narrowing INSIDE the region: neither a single UF (which gets its
+      // own crumb) nor the whole expansion of the region.
       const estreitou = !!regionUfs && states.length > 1
         && !regionUfs.every((u) => states.includes(u));
       if (!estreitou) continue;
       const { trail } = screen(estado);
-      // Sem um crumb que denuncie o estreitamento, a trilha para na região — e nomear a
-      // região inteira enquanto se plota parte dela é afirmar um conjunto maior que o real.
+      // Without a crumb that gives the narrowing away, the trail stops at the region — and naming the
+      // whole region while plotting part of it asserts a set larger than the real one.
       if (!/uf:\d+ UFs/.test(trail)) {
         falhas.push(`[${gestos.join(' → ')}]  ${trail}  ← ${states.length} de ${regionUfs.length} UFs`);
       }
@@ -565,10 +565,10 @@ describe('geoDrill — invariantes das transições', () => {
     expect(screen(s).trail).toBe('region:Brasil › uf:região N');
   });
 
-  // A região só chega aos dados pelos estados (dataFilters: "cascade parents; their effect
-  // reaches the data through `states`"). Uma região sem estados põe a trilha na região e os
-  // números no país inteiro, e a URL passa a levar `rg` sem `st`. O caminho que a produzia era
-  // o mais comum de todos: entrar numa região, clicar numa UF, clicar fora para voltar.
+  // The region only reaches the data through the states (dataFilters: "cascade parents; their effect
+  // reaches the data through `states`"). A region with no states puts the trail on the region and the
+  // numbers on the whole country, and the URL comes to carry `rg` without `st`. The path that produced it was
+  // the most common of all: enter a region, click a UF, click outside to go back.
   it('I5: nenhum stepOut deixa uma região sem os seus estados', () => {
     const falhas = [];
     for (const { estado, gestos } of estados) {
@@ -625,8 +625,8 @@ describe('subUfChipText — the recorte as it leaves the screen', () => {
   });
 
   it('não inventa uma UF para um código que a malha não resolve', () => {
-    // Um código órfão (malha antiga, deep link velho) ainda deve dizer que HÁ recorte —
-    // vago é aceitável, inventar um estado não é.
+    // An orphan code (old mesh, stale deep link) must still say that there IS a recorte —
+    // vague is acceptable, inventing a state is not.
     expect(subUfChipText({ mesos: ['9999'] }, MESH)).toBe('9999');
   });
 
@@ -636,7 +636,7 @@ describe('subUfChipText — the recorte as it leaves the screen', () => {
   });
 });
 
-// ── Todas as regiões = Brasil (v1.93.8) ──────────────────────────────────────
+// ── All regions = Brasil (v1.93.8) ──────────────────────────────────────
 // Reported 2026-09-25: at Brasil, "Editar filtros → Aplicar" with nothing changed dropped the
 // map from regions to states. The menu handed back all five macrorregiões, and any region in
 // the filter meant "go to UF level".
