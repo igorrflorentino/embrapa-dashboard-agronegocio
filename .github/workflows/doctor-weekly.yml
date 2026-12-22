@@ -40,11 +40,11 @@
 #   The verdict and the text come from scripts/doctor_weekly_report.py.
 #
 # ─────────────────────────────────────────────────────────────────────────────
-# ONE-TIME GCP SETUP — NOT YET APPLIED (pending the maintainer's approval).
+# ONE-TIME GCP SETUP — applied on 2026-12-22, with the maintainer's approval.
 #   A dedicated READ-ONLY identity, sa-doctor-ci, per this repo's one-SA-per-purpose
 #   convention (sa-dbt-build-ci / sa-release-ci / sa-ingest-deploy-ci /
 #   sa-webapi-deploy-ci). The exact commands, and the reason for each role, are in
-#   docs/iam_setup.md § "sa-doctor-ci — NOT YET APPLIED". They end with:
+#   docs/iam_setup.md § "sa-doctor-ci". They end with:
 #
 #     gh variable set GCP_DOCTOR_SERVICE_ACCOUNT \
 #       --body "sa-doctor-ci@embrapa-dashboard-commodities.iam.gserviceaccount.com"

@@ -753,7 +753,7 @@ WHERE EXISTS (
 
 ## Weekly doctor — `.github/workflows/doctor-weekly.yml`
 
-**Inert until its identity exists.** The workflow (v1.108.81) runs `embrapa doctor` against production every Monday at 12:37 UTC, and on demand with `gh workflow run doctor-weekly.yml --ref main`. It authenticates as `sa-doctor-ci`, a read-only service account that does not exist yet: its commands await approval in [`iam_setup.md`](iam_setup.md#sa-doctor-ci--not-yet-applied). Until the repository variable `GCP_DOCTOR_SERVICE_ACCOUNT` is set, each run prints the notice *Weekly doctor skipped* and ends green without running the doctor.
+**Its identity was created on 2026-12-22.** The workflow (v1.108.81) runs `embrapa doctor` against production every Monday at 12:37 UTC, and on demand with `gh workflow run doctor-weekly.yml --ref main`. It authenticates as `sa-doctor-ci`, a read-only service account whose roles and commands are in [`iam_setup.md`](iam_setup.md#sa-doctor-ci). Without the repository variable `GCP_DOCTOR_SERVICE_ACCOUNT`, each run prints the notice *Weekly doctor skipped* and ends green without running the doctor.
 
 **Why Monday 12:37 UTC.**
 - It comes after the weekly ingestion (`embrapa-ingest-all-weekly`, 05:00 America/Sao_Paulo = 08:00 UTC; on 2026-12-21 it ran 08:01–08:05 UTC), so the heartbeat check reads this week's run.

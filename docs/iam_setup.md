@@ -42,7 +42,7 @@ dedicated identity **per purpose**. There is one SA per workflow rather than a s
 | `sa-release-ci` | `release.yml` | push the release image |
 | `sa-ingest-deploy-ci` | `ingestion-job-deploy.yml` | push + update the ingestion **Job** |
 | `sa-webapi-deploy-ci` | `webapi-deploy.yml` | push + update the webapi **Service** image |
-| `sa-doctor-ci` — **NOT YET APPLIED** | `doctor-weekly.yml` | read production to run `embrapa doctor` weekly ([below](#sa-doctor-ci--not-yet-applied)) |
+| `sa-doctor-ci` | `doctor-weekly.yml` | read production to run `embrapa doctor` weekly ([below](#sa-doctor-ci)) |
 
 > ✅ **`sa-dashboard-smoke-ci` — retired 2026-08-20, GCP half completed 2026-09-07.**
 > It belonged to the smoke test removed along with the Dash UI, and no workflow had
@@ -76,8 +76,8 @@ dedicated identity **per purpose**. There is one SA per workflow rather than a s
 **The exact `gcloud` commands for each live in the header comment of the workflow that
 uses it** — deliberately, so the grant and the thing it enables never drift apart. This
 table is the index; the workflow header is the source of truth. The one exception is
-`sa-doctor-ci`, whose commands are [below](#sa-doctor-ci--not-yet-applied) while they await
-approval; its workflow's header points here.
+`sa-doctor-ci`, whose commands are [below](#sa-doctor-ci), where they were reviewed before
+being applied; its workflow's header points here.
 
 Two recurring gotchas, both already documented in those headers:
 
@@ -88,14 +88,16 @@ Two recurring gotchas, both already documented in those headers:
   started immediately fails with a 403 on `iam.serviceAccounts.getAccessToken`; just re-run
   it — no config change is needed.
 
-### `sa-doctor-ci` — NOT YET APPLIED
+### `sa-doctor-ci`
 
-**Status: pending the maintainer's approval.** Proposed in v1.108.81 together with
-`.github/workflows/doctor-weekly.yml`. None of the commands below has been run, and the
-service account does not exist. Until the `GCP_DOCTOR_SERVICE_ACCOUNT` variable is set, the
-workflow's gate job prints a notice and the doctor does not run. Unlike the four identities
-above, the commands live here rather than in the workflow header, so that the pending state
-shows where IAM is reviewed. Once they are applied, write the date here.
+**Status: applied on 2026-12-22,** with the maintainer's approval, before v1.108.81 merged.
+Read back the same day from each resource's policy: the two project roles, the bucket role,
+the ten dataset grants (`gold`, `serving` and `research_inputs` list theirs as `READER`, the
+legacy name of `dataViewer`), the `workloadIdentityUser` binding, and the repository
+variable. The display name uses an ASCII hyphen, like `sa-release-ci`'s. Should the
+variable be deleted, the workflow's gate job prints a notice and the doctor does not run.
+Unlike the four identities above, the commands live here rather than in the workflow
+header, so that they sit where IAM is reviewed.
 
 **What it is for:** the whole of `embrapa doctor`, against production, once a week. It only
 reads. No role below writes anything, and none reaches a secret.
@@ -134,7 +136,7 @@ SA="sa-doctor-ci@${PROJECT_ID}.iam.gserviceaccount.com"
 
 gcloud iam service-accounts create sa-doctor-ci \
   --project="${PROJECT_ID}" \
-  --display-name="GitHub CI — weekly embrapa doctor (read-only)"
+  --display-name="GitHub CI - weekly embrapa doctor (read-only)"
 
 gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
   --member="serviceAccount:${SA}" --role="roles/bigquery.jobUser" --condition=None
@@ -172,7 +174,7 @@ gh variable set GCP_DOCTOR_SERVICE_ACCOUNT --body "${SA}"
 source checks have not yet been seen from a GitHub runner. Only the IBGE host has: the same
 `servicodados.ibge.gov.br` answers `geo-mesh-check.yml`.
 
-**Once applied, a repository rename touches six places, not five** (Step 7 below).
+**A repository rename now touches six places, not five** (Step 7 below).
 
 ---
 
@@ -809,16 +811,17 @@ Never bind GitHub to a runtime identity. `sa-data-pipeline-prod` runs the ingest
 and it holds no `workloadIdentityUser` binding (measured 2026-11-29). Until v1.108.32 the
 command in this block would have created one.
 
-**Live on 2026-11-29, and therefore everything a repository rename touches: five places.**
+**Live on 2026-12-22, and therefore everything a repository rename touches: six places.**
 
-- The four bindings, one member each, all on this repository's name: `sa-dbt-build-ci`,
-  `sa-release-ci`, `sa-ingest-deploy-ci` and `sa-webapi-deploy-ci`. No other service
-  account holds a `workloadIdentityUser` binding. A fifth, `sa-doctor-ci`, is proposed but
-  NOT YET APPLIED ([above](#sa-doctor-ci--not-yet-applied)). Once it is, a rename touches
-  six places.
+- The five bindings, one member each, all on this repository's name: `sa-dbt-build-ci`,
+  `sa-release-ci`, `sa-ingest-deploy-ci`, `sa-webapi-deploy-ci` and, since 2026-12-22,
+  `sa-doctor-ci` ([above](#sa-doctor-ci)). No other service account holds a
+  `workloadIdentityUser` binding.
 - The provider's attribute condition.
 - No WIF principal is granted directly anywhere else: not on the project, the two Artifact
-  Registry repositories, the Cloud Run service or Job, or the datalake bucket.
+  Registry repositories, the Cloud Run service or Job, or the datalake bucket. On
+  2026-12-22 a Cloud Asset search of every IAM policy in the project found WIF principals
+  on exactly those five service accounts.
 
 A rename goes in this order:
 

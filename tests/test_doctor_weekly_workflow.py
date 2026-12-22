@@ -168,12 +168,14 @@ def test_a_failure_still_reaches_the_issue_and_turns_the_run_red():
 
 
 def test_the_iam_doc_creates_the_identity_the_workflow_reads():
-    """The commands live in docs/iam_setup.md while they await approval; the variable they
-    set must be the one the gate and the auth step read."""
+    """The commands live in docs/iam_setup.md, applied on 2026-12-22; the variable they set
+    must be the one the gate and the auth step read, and the doc must not go back to
+    calling the identity pending."""
     doc = IAM_DOC.read_text(encoding="utf-8")
     assert f"gh variable set {IDENTITY_VAR}" in doc
     assert "sa-doctor-ci@" in doc
-    assert "NOT YET APPLIED" in doc
+    assert "NOT YET APPLIED" not in doc
+    assert "**Status: applied on 2026-12-22,**" in doc
     assert f"gh variable set {IDENTITY_VAR}" in WORKFLOW.read_text(encoding="utf-8")
 
 

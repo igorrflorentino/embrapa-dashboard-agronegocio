@@ -14,10 +14,11 @@ só de leitura, e mantém uma issue aberta enquanto alguma checagem falhar.** At
 rodava à mão, e a v1.108.74 registrou o custo: o faturamento ficou desligado de 19/12 a 20/12 sem
 que nada visse, e a cópia de segurança do Gold chegou a 33 dias, com limite de 14.
 
-**O workflow fica inerte até a identidade existir.** Ele autentica como `sa-doctor-ci`, uma conta de
-serviço que ainda não foi criada: os comandos estão em `docs/iam_setup.md`, marcados como NOT YET
-APPLIED, à espera da aprovação do mantenedor. Enquanto a variável `GCP_DOCTOR_SERVICE_ACCOUNT` não
-existir, cada execução avisa que pulou e termina verde. Nada muda em `src/`, `frontend/src/`, `dbt/`
+**A identidade foi criada em 22/12, antes do merge, com a aprovação do mantenedor.** O workflow
+autentica como `sa-doctor-ci`, uma conta de serviço só de leitura, com os papéis e os comandos de
+`docs/iam_setup.md`, conferidos depois um a um na política de cada recurso, e a variável
+`GCP_DOCTOR_SERVICE_ACCOUNT` também foi criada. Sem ela, cada execução avisa que pulou e termina
+verde. Nada muda em `src/`, `frontend/src/`, `dbt/`
 ou `deploy/`, então a versão não leva tag.
 
 **O que ele não pega, mesmo ligado:**
@@ -56,8 +57,8 @@ ou `deploy/`, então a versão não leva tag.
   comentários. O veredito é o código de saída do `doctor`, nunca a leitura da tabela; a tabela só é
   lida para citar as linhas que falharam. Usa só a biblioteca padrão e roda com o `python3` do
   runner, para funcionar mesmo quando a instalação falhou.
-- **`docs/iam_setup.md` § `sa-doctor-ci` — NOT YET APPLIED,** com os comandos e o motivo de cada
-  papel:
+- **`docs/iam_setup.md` § `sa-doctor-ci`,** com os comandos e o motivo de cada papel, aplicados
+  em 22/12:
   - `roles/bigquery.jobUser` no projeto;
   - `roles/bigquery.dataViewer` em `gold`, `serving` e `research_inputs`;
   - `roles/bigquery.metadataViewer` nos 7 datasets `bronze_*`;
@@ -105,7 +106,8 @@ ou `deploy/`, então a versão não leva tag.
 - **Uma consulta ao Gold em *dry run*,** sem custo: em `US` ela falha com "Dataset
   embrapa-dashboard-commodities:gold was not found in location US", e em `us-central1` é validada.
   Pelo cliente Python, a falha é um `NotFound`, que o `doctor` traduz em `skipped:`, verde.
-- **O resto não foi visto num runner,** porque a identidade não existe. O IBGE é a única fonte já
+- **O resto não foi visto num runner:** a identidade só passou a existir em 22/12, e o workflow
+  só roda depois do merge. O IBGE é a única fonte já
   alcançada de um runner, pelo `geo-mesh-check.yml`. O BCB, o BLS, o BCE, o MDIC e o COMTRADE nunca
   foram consultados de lá, e o endpoint do BLS sem chave tem uma cota diária por IP, que num runner
   compartilhado pode já ter acabado.
