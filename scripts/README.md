@@ -62,6 +62,7 @@ than committing point-in-time snapshots.
 | Script | Platform | What it does | When to run | Invoked by |
 |---|---|---|---|---|
 | [`dbt_build_fingerprint.py`](dbt_build_fingerprint.py) | Cross-platform (Python 3) | Reduces a compiled dbt project (`target/manifest.json`) to a fingerprint of what `dbt build` would produce — compiled SQL with comments normalized away, config, persisted descriptions, seed data, project macros, project/package files, dbt versions, the workflow — and compares two of them (`compare` exits 0 only when identical). | Never by hand; to inspect a skip decision locally, `dbt compile` two commits and `compare` their fingerprints. | `.github/workflows/dbt-build-prod.yml` (skips a push-triggered prod build that would change nothing). |
+| [`doctor_weekly_report.py`](doctor_weekly_report.py) | Cross-platform (Python 3, standard library only) | Turns one `embrapa doctor` run (its printed table, exit code and the workflow's step outcomes) into the run summary and the text of the weekly issue: open, update or close. The verdict is the exit code; the table is parsed only to quote the failing rows. | Never by hand; its tests render the real doctor table (`tests/test_doctor_weekly_report.py`). | `.github/workflows/doctor-weekly.yml`. |
 
 ---
 

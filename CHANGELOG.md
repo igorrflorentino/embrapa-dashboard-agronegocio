@@ -7,6 +7,126 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.81] - 2026-12-22
+
+**Um workflow novo roda o `embrapa doctor` contra a produção toda segunda-feira, com uma identidade
+só de leitura, e mantém uma issue aberta enquanto alguma checagem falhar.** Até aqui o `doctor` só
+rodava à mão, e a v1.108.74 registrou o custo: o faturamento ficou desligado de 19/12 a 20/12 sem
+que nada visse, e a cópia de segurança do Gold chegou a 33 dias, com limite de 14.
+
+**A identidade foi criada em 22/12, antes do merge, com a aprovação do mantenedor.** O workflow
+autentica como `sa-doctor-ci`, uma conta de serviço só de leitura, com os papéis e os comandos de
+`docs/iam_setup.md`, conferidos depois um a um na política de cada recurso, e a variável
+`GCP_DOCTOR_SERVICE_ACCOUNT` também foi criada. Sem ela, cada execução avisa que pulou e termina
+verde. Nada muda em `src/`, `frontend/src/`, `dbt/`
+ou `deploy/`, então a versão não leva tag.
+
+**O que ele não pega, mesmo ligado:**
+- o que começa e termina entre duas segundas. Semanal, ele não teria visto a queda de faturamento
+  de 19/12 a 20/12, que foi de sábado à noite a domingo à noite;
+- avisos. Uma linha ✓ com ⚠ (uma cópia velha, uma fonte atrasada) não reprova o `doctor`, e por isso
+  não abre a issue; o resumo de cada execução lista essas linhas;
+- o ambiente do Job de ingestão. O runner não tem `.env`, então as checagens de configuração provam
+  os padrões do `config.py`, não o que o `deploy/ingestion/deploy.sh` pôs no Job.
+
+### Adicionado
+- **`.github/workflows/doctor-weekly.yml`:**
+  - roda às segundas, às 12h37 UTC, e sob demanda. Fica depois da ingestão semanal (08h00 UTC; em
+    21/12 ela rodou das 08h01 às 08h05) e fora da hora cheia, que a documentação do GitHub aponta
+    como o pico que atrasa execuções agendadas e pode descartá-las;
+  - um primeiro job lê `GCP_DOCTOR_SERVICE_ACCOUNT`. Vazia, ele avisa com um `::notice::`, sai com
+    0, e o job do `doctor` não começa;
+  - `BQ_LOCATION=us-central1`, onde ficam os datasets. O padrão do `config.py` é `US`, onde uma
+    consulta não os acha, e o `doctor` lê esse `NotFound` como um `skipped:` verde: toda checagem
+    que consulta o BigQuery ficaria calada;
+  - permissões mínimas: nenhuma no nível do workflow, e o job do `doctor` pede só `contents: read`,
+    `id-token: write` (para a federação de identidade) e `issues: write`;
+  - nenhum segredo. Sem chave do BLS, a checagem da inflação estrangeira consulta o endpoint sem
+    chave; sem chave do COMTRADE, a checagem avisa;
+  - instala o extra `webapi`, sem o qual a checagem `curation-integrity` não importa o que precisa e
+    fica vermelha.
+- **A issue, uma só** ("🩺 Weekly doctor: checks failing in production"), atribuída ao dono do
+  repositório:
+  - abre quando o `doctor` não sai com 0: uma linha ✗, um `doctor` que quebrou antes da tabela, ou
+    um passo anterior que falhou, como a autenticação. Uma identidade quebrada não pode silenciar;
+  - enquanto ela está aberta, cada execução que falha reescreve o corpo com as linhas que falharam,
+    inteiras, e acrescenta um comentário;
+  - a primeira execução em que o `doctor` sai com 0 a fecha, com um comentário;
+  - avisos nunca a abrem nem a mantêm aberta.
+- **`scripts/doctor_weekly_report.py`:** decide o veredito e escreve o resumo, o corpo e os
+  comentários. O veredito é o código de saída do `doctor`, nunca a leitura da tabela; a tabela só é
+  lida para citar as linhas que falharam. Usa só a biblioteca padrão e roda com o `python3` do
+  runner, para funcionar mesmo quando a instalação falhou.
+- **`docs/iam_setup.md` § `sa-doctor-ci`,** com os comandos e o motivo de cada papel, aplicados
+  em 22/12:
+  - `roles/bigquery.jobUser` no projeto;
+  - `roles/bigquery.dataViewer` em `gold`, `serving` e `research_inputs`;
+  - `roles/bigquery.metadataViewer` nos 7 datasets `bronze_*`;
+  - `roles/storage.objectViewer` no bucket;
+  - `roles/cloudscheduler.viewer` no projeto, para a checagem de faturamento;
+  - `roles/iam.workloadIdentityUser` para este repositório.
+
+  Fica de fora, de propósito, o `bigquery.jobs.listAll`, e a checagem de gasto (`bq-spend`) diz
+  `skipped:`: a view que ela lê traz o SQL e o autor de cada job, e o log de um repositório público
+  é público.
+- **`docs/operations_runbook.md` § Weekly doctor:** o que cada uma das 34 checagens precisa no
+  runner, o que deve dizer lá, e como ler a primeira execução.
+
+### Corrigido
+- **O `ARCHITECTURE.md` passa a citar os dez workflows.** A árvore de pastas e a seção de CI/CD
+  omitiam `geo-mesh-check.yml`, `ingestion-job-deploy.yml` e `webapi-deploy.yml`, e os dois
+  últimos são os que levam à produção o que entra no `main`. Nada reprovava, porque nada comparava
+  as listas com `.github/workflows/`. A lacuna apareceu ao acrescentar o `doctor-weekly.yml` a elas.
+
+### Testes
+- **37 testes novos:**
+  - `tests/test_doctor_weekly_workflow.py`, 20: o agendamento, o `BQ_LOCATION`, o job que pula sem a
+    identidade, as permissões, o comando, a ausência de segredo, e os scripts dos passos rodados no
+    bash com `gh` e `uv` substituídos: abrir a issue, atualizá-la, fechá-la, não abrir por aviso e
+    abrir quando o `doctor` nem rodou. Os 10 que rodam o bash são pulados no Windows, como os de
+    `tests/test_dbt_prod_vars.py`, e rodam no CI;
+  - `tests/test_doctor_weekly_report.py`, 15: a tabela do comando real, renderizada pelo Typer e
+    lida de volta inteira na largura do workflow e em 80 colunas, o veredito pelo código de saída e
+    o corpo abaixo do limite do GitHub;
+  - `tests/test_architecture_workflows.py`, 2: a árvore de pastas e a seção de CI/CD do
+    `ARCHITECTURE.md` contra `.github/workflows/`, nos dois sentidos. Reprovam o workflow que
+    faltar, o nome cujo arquivo não existir e o nome repetido.
+- **Mutações:** 35, uma regra quebrada por vez numa cópia, 28 no workflow e 7 no script, e cada uma
+  derruba ao menos um teste. Para isso os 10 testes de bash rodaram no Git Bash.
+- **Contraprova do teste do `ARCHITECTURE.md`:** o arquivo de antes da correção reprova os dois
+  testes, com os três nomes que faltavam. Um nome inexistente na árvore, um workflow tirado da seção
+  e um repetido nela derrubam cada um o seu teste.
+- **Suíte Python completa:** 3.080 testes passaram e 25 foram pulados, com 243 avisos, contra 3.053,
+  15 e 243 no `main` (medido no `b770b417`). A diferença são os testes novos: 27 rodam no Windows, e
+  os 10 de bash são pulados aqui.
+
+### Validação
+- **As oito checagens de configuração,** rodadas num diretório sem `.env` e só com `GCP_PROJECT_ID`
+  e `BQ_LOCATION`, como no runner: as oito passam.
+- **Uma consulta ao Gold em *dry run*,** sem custo: em `US` ela falha com "Dataset
+  embrapa-dashboard-commodities:gold was not found in location US", e em `us-central1` é validada.
+  Pelo cliente Python, a falha é um `NotFound`, que o `doctor` traduz em `skipped:`, verde.
+- **O resto não foi visto num runner:** a identidade só passou a existir em 22/12, e o workflow
+  só roda depois do merge. O IBGE é a única fonte já
+  alcançada de um runner, pelo `geo-mesh-check.yml`. O BCB, o BLS, o BCE, o MDIC e o COMTRADE nunca
+  foram consultados de lá, e o endpoint do BLS sem chave tem uma cota diária por IP, que num runner
+  compartilhado pode já ter acabado.
+- **Os atrasos de execução agendada,** medidos no lembrete de reconciliação, marcado para 12h00 UTC:
+  6h18, 5h49 e 22h33, de outubro a dezembro de 2026.
+- **O filtro do workflow,** que lê o título de `env.ISSUE_TITLE` dentro do `--jq`, rodado no `gh`
+  2.92.0 desta máquina e listando também as fechadas: achou a issue #624 pelo título dela e devolveu
+  vazio para o título desta issue, que nunca existiu.
+
+### Notas
+- **Para ligar, depois da aprovação:** rodar os comandos de `docs/iam_setup.md`, esperar uns
+  2 minutos e disparar `gh workflow run doctor-weekly.yml --ref main`.
+- **Depois disso, renomear o repositório toca seis lugares no GCP, não cinco:** a conta nova ganha
+  um vínculo `workloadIdentityUser` pelo nome do repositório, como as outras quatro.
+- **Dois comentários do `doctor.py` ainda dizem que ele só roda à mão** (linhas 101 e 1208).
+  Continuam verdadeiros até a identidade existir, e mudá-los levaria tag, então ficaram.
+
+---
+
 ## [1.108.80] - 2026-12-22
 
 **As cinco tabelas do Silver que eram incrementais passam a ser reconstruídas inteiras a cada build,

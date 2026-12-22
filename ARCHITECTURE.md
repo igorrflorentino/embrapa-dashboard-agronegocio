@@ -282,9 +282,13 @@ embrapa-dashboard-commodities/
 │   ├── ci.yml                        # PR gate: lint + pytest + dbt parse + Vitest + SQLFluff
 │   ├── dbt-build-prod.yml            # Prod build: push to main + Mon/Thu schedule + manual
 │   ├── dbt-source-freshness.yml      # Daily Bronze staleness check
+│   ├── doctor-weekly.yml             # Weekly `embrapa doctor` on prod, as the read-only sa-doctor-ci
+│   ├── geo-mesh-check.yml            # Quarterly: is the vendored IBGE municipal mesh still current?
 │   ├── gitleaks.yml                  # Server-side secret scanning on every push/PR
+│   ├── ingestion-job-deploy.yml      # Merge to main touching the Job's code → build + deploy it
 │   ├── reconcile-reminder.yml        # Monthly issue: nudge an operator-run reconcile
-│   └── release.yml                   # GitHub Release notes from the CHANGELOG on v* tags
+│   ├── release.yml                   # GitHub Release notes from the CHANGELOG on v* tags
+│   └── webapi-deploy.yml             # Merge to main touching the panel's code → build + deploy it
 │
 ├── .claude/                          # Claude Code configuration
 │   ├── settings.json
@@ -648,9 +652,13 @@ A push to `main` that touches `dbt/**`, `config.py` or the workflow file itself 
 ### Other workflows
 
 - `dbt-source-freshness.yml` — daily Bronze staleness check against the dbt freshness thresholds.
+- `doctor-weekly.yml` — `embrapa doctor` against production every Monday, as the read-only `sa-doctor-ci`; keeps one issue open while a check fails. Without the `GCP_DOCTOR_SERVICE_ACCOUNT` variable it skips with a notice ([docs/operations_runbook.md](docs/operations_runbook.md) § Weekly doctor).
+- `geo-mesh-check.yml` — quarterly; one request to IBGE's Localidades roster checks that the vendored municipal mesh (`dbt/seeds/ibge_municipio_mesh.csv` + the per-UF GeoJSON under `frontend/public/geo/municipios/`) is still current, and opens an issue only when it diverged.
 - `gitleaks.yml` — server-side secret scanning on every push/PR (full history).
+- `ingestion-job-deploy.yml` — on a push to `main` that touches `src/embrapa_dashboard/**`, `pyproject.toml`, `uv.lock` or `deploy/ingestion/**`, builds the image and points the ingestion Cloud Run Job (`embrapa-ingest-all`) at it with `gcloud run jobs update --image`; before it, the Job ran a month-old image (the workflow's header has the incident).
 - `release.yml` — on a `v*` tag, builds a versioned image to Artifact Registry; deploy without rebuild via `WEBAPI_SKIP_BUILD=1 WEBAPI_TAG=vX deploy/webapi/deploy.sh`.
 - `reconcile-reminder.yml` — monthly reminder issue; reconcile is operator-triggered, not a scheduled run.
+- `webapi-deploy.yml` — on a push to `main` that touches `src/embrapa_dashboard/**`, `frontend/**`, `pyproject.toml`, `uv.lock` or `deploy/webapi/**`, builds the image and points the webapi Cloud Run Service (`embrapa-dashboard`) at it with `gcloud run services update --image`; env, secrets and the IAP annotations persist.
 
 ---
 
