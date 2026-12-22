@@ -306,9 +306,9 @@ def _registered_group_ids(cfg: Settings, bq: bigquery.Client) -> set[str]:
         return set()
 
 
-# `ibge_pevs` (o token de FONTE, usado pelos registros por-código) → `pevs` (o token de
-# BANCO, usado pelo catálogo). Derivado do vocabulário único em `sql`, não redigitado: esta
-# era uma de QUATRO cópias à mão do mesmo mapeamento, e a inversa de outra logo abaixo.
+# `ibge_pevs` (the SOURCE token, used by the per-code registries) → `pevs` (the BANCO token, used by
+# the catalog). Derived from the single vocabulary in `sql`, not retyped: this was one of FOUR
+# hand-written copies of the same mapping, and the inverse of another just below.
 _SOURCE_PARA_BANCO = sqlbuild.SOURCE_TO_BANCO
 
 
@@ -384,7 +384,7 @@ def _validate_catalog_edit(codigo_produto: str, banco: str, ciclo_de_vida: str |
 
 # Catalog banco token → the long source id. Doubles as the allowlist of the 5 valid catalog
 # banco tokens (its keys) that _assert_code_exists validates against before the Gold read.
-# Alias do vocabulário único em `sql` — mesmo objeto, não uma cópia que possa divergir.
+# Alias of the single vocabulary in `sql` — the same object, not a copy that could diverge.
 _BANCO_TO_SOURCE = sqlbuild.BANCO_TO_SOURCE
 
 
@@ -438,8 +438,8 @@ def _is_active_entry(
     return bool(rows) and bool(rows[0].active)
 
 
-# Os bancos que unem DUAS tabelas SIDRA sob um token só. Uma constante e não um literal
-# espalhado: `banco == "ppm"` era exatamente a forma que deixou o pevs de fora da regra.
+# The bancos that union TWO SIDRA tables under a single token. A constant, not a literal scattered
+# about: `banco == "ppm"` was exactly the form that left pevs out of the rule.
 _BANCOS_MULTI_TABELA = ("ppm", "pevs")
 
 

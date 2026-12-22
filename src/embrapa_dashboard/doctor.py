@@ -141,10 +141,10 @@ class CheckResult:
     detail: str
 
 
-# Exceções que significam "não há dado para julgar" — instalação fria, máquina sem acesso
-# ao prod, BigQuery fora do ar. Qualquer OUTRA exceção significa que o próprio check está
-# quebrado. `google.auth` é importado no topo; as demais são as classes canônicas do
-# api_core (`google.cloud.exceptions.NotFound` É `api_core.NotFound`, verificado).
+# Exceptions that mean "there is no data to judge" — a cold install, a machine with no access to
+# prod, BigQuery down. Any OTHER exception means the check itself is broken. `google.auth` is
+# imported at the top; the rest are the canonical api_core classes
+# (`google.cloud.exceptions.NotFound` IS `api_core.NotFound`, verified).
 _SEM_DADO_PARA_JULGAR: tuple[type[BaseException], ...] = (
     NotFound,  # tabela/dataset não existe
     Forbidden,  # sem permissão de leitura
