@@ -36,6 +36,8 @@ pela política de release).
 - Vitest: 131 arquivos e 3.501 testes aprovados, como no `main`, numa árvore com os três PRs do
   painel juntos; a cobertura (92,11% / 84,95% / 91,3% / 94,17%) passa os limites. ESLint limpo.
 
+---
+
 ## [1.108.86] - 2026-12-22
 
 **O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda
