@@ -10,10 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 ## [1.108.82] - 2026-12-22
 
 **O `CLAUDE.md` passa a chamar de "oculto" o produto que a Curadoria tira das leituras, registra a
-troca de CAGR por "crescimento médio ao ano" e conta seis lugares num renome do repositório.** São
-as duas edições que a v1.108.76 deixou para depois do merge, aprovadas pelo mantenedor em 22/12, e
-a contagem que a conta do doctor semanal, criada no mesmo dia, mudou. Só o `CLAUDE.md` muda, então
-a versão não leva tag.
+troca de CAGR por "crescimento médio ao ano" e conta seis lugares num renome do repositório, e o
+runbook registra a primeira execução do doctor semanal num runner.** As duas primeiras edições são
+as que a v1.108.76 deixou para depois do merge, aprovadas pelo mantenedor em 22/12. A contagem
+mudou com a conta do doctor semanal, criada no mesmo dia, e a primeira execução é a prova que o
+`docs/iam_setup.md` pede. Só a documentação muda, então a versão não leva tag.
 
 ### Alterado
 - **A trava de visibilidade (item F7)** dizia que o pesquisador "marcou como indisponível" o
@@ -29,9 +30,19 @@ a versão não leva tag.
   principais do WIF exatamente nas cinco contas, e a condição do provedor fixa o nome do
   repositório.
 
+- **A primeira execução do doctor semanal num runner**, em 22/12, deu o que a tabela do runbook
+  prevê em 33 das 34 linhas. A exceção foi `Foreign inflation reachable`: o endpoint de dados do
+  BCE não respondeu em 10 segundos, nem na primeira tentativa nem na repetição, e a execução abriu
+  a issue #692. A nova execução da tarefa que falhou, três minutos depois, deu 34 ✓ e fechou a
+  issue. A falha foi do BCE, não do runner: o endpoint de metadados dele respondeu o tempo todo, e
+  a mesma consulta, feita de fora do GitHub às 13h19 UTC, recebeu um 504. O runbook passa a dizer
+  que um ✗ só numa linha de alcance de fonte pede uma nova execução antes de qualquer
+  investigação: sem ela, a issue aberta numa segunda-feira fica aberta até a segunda seguinte.
+
 ### Validação
-- Os 11 arquivos de teste que leem o `CLAUDE.md` passam, com as conferências de versão e de
-  referências a arquivos: 342, e 1 pulado (precisa do make do Linux).
+- Os 13 arquivos de teste que leem o `CLAUDE.md`, o runbook ou o `docs/iam_setup.md` passam, com
+  as conferências de versão e de referências a arquivos: 367, e 11 pulados (10 rodam o bash, que o
+  Windows pula, e 1 precisa do make do Linux).
 
 ---
 
