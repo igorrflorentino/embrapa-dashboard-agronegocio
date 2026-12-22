@@ -36,6 +36,8 @@ português, palavra por palavra. Muda só comentário, e o pacote que o navegado
   disperso", "pico ÷ 1"), e nenhum aparece no código fora de comentário.
 - Vitest: 131 arquivos e 3.501 testes aprovados, como no `main`, e ESLint limpo.
 
+---
+
 ## [1.108.86] - 2026-12-22
 
 **O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda
