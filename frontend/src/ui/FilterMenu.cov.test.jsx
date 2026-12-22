@@ -669,7 +669,7 @@ describe('FilterMenu — product tree (multi-tree banco)', () => {
   });
 });
 
-// ── "Aplicar" sem nenhuma mudança não pode mexer na geografia (v1.93.7) ───────────
+// ── "Aplicar" with no change at all must not touch the geography (v1.93.7) ───────────
 // A sub-UF facet was judged against the whole of Brazil, so every mesorregião of the
 // selected state looked like a narrowing: in production "Editar filtros → Aplicar" turned
 // "Brasil › Norte › Pará" into "… › 56 recortes › 144 municípios". In this 2-município mesh
@@ -722,7 +722,7 @@ describe('FilterMenu — Aplicar sem mudanças devolve a mesma geografia', () =>
   });
 });
 
-// ── País declarante (v1.108.52) ──────────────────────────────────────────────────────────
+// ── "País declarante" (v1.108.52) ──────────────────────────────────────────────────────────
 // The UN COMTRADE country filter said "País reporter" and counted "2 reporters" until
 // v1.108.52, when Igor chose "país declarante", one term everywhere. The count is a template
 // literal with no Portuguese marker, which the editorial sweep's extraction skips: this
@@ -751,7 +751,7 @@ describe('FilterMenu — o país declarante do UN COMTRADE', () => {
   it.each([
     [{ reporters: ['BRA', 'ARG'] }, '2 países declarantes · todos os parceiros'],
     [{ reporters: ['ARG'] }, '1 país declarante · todos os parceiros'],
-    // Controle: o mundo inteiro já se dizia "mundo".
+    // Control: the whole world already called itself "mundo".
     [{ reporters: '__all__' }, 'mundo · todos os parceiros'],
   ])('conta o que foi escolhido: %j → “%s”', (value, meta) => {
     expect(secaoPaises(value).querySelector('.fm-section-meta').textContent).toBe(meta);
@@ -766,7 +766,7 @@ describe('FilterMenu — o país declarante do UN COMTRADE', () => {
   });
 });
 
-// ── A malha do IBGE em três estados (v1.108.1) ───────────────────────────────────────────
+// ── The IBGE mesh in three states (v1.108.1) ───────────────────────────────────────────
 // Until v1.108.1 the mesh came back null both in flight and after it failed, so the sub-UF
 // columns said "Carregando malha do IBGE…" for good after a failure, and the section header
 // said "municípios em breve" in all three cases.
@@ -835,10 +835,10 @@ describe('FilterMenu — the IBGE mesh loading, failed or empty', () => {
   });
 });
 
-// ── Sob uma origem do PEVS, o seletor oferece só os produtos dela (v1.108.5) ─────────────────
-// Até a v1.108.4 o seletor listava os 10 produtos sob qualquer metade e o resumo dizia "10
-// produtos (todos)", ao lado de números que já eram os da metade escolhida. Um produto é
-// (banco, tabela, código): a origem estreita a LISTA, não só os números.
+// ── Under a PEVS origin, the picker offers only its own products (v1.108.5) ─────────────────
+// Until v1.108.4 the picker listed the 10 products under either half and the summary said "10
+// produtos (todos)", beside numbers that were already the chosen half's. A product is
+// (banco, tabela, código): the origin narrows the LIST, not just the numbers.
 describe('FilterMenu — sob uma origem, o seletor oferece só os produtos dela', () => {
   const EXTRACAO = [
     ['3403', 'Açaí (fruto)'], ['3404', 'Castanha-de-caju'], ['3405', 'Castanha-do-pará'],
@@ -903,7 +903,7 @@ describe('FilterMenu — sob uma origem, o seletor oferece só os produtos dela'
     fireEvent.click(container.querySelector('.btn-primary'));
     const payload = onApply.mock.calls[0][0];
     expect(payload.products).toBe('6 de 7');
-    // Só códigos da extração: os 3 da silvicultura, marcados no estado, não vão junto.
+    // Extração codes only: the 3 silvicultura ones, ticked in the state, do not come along.
     expect(payload.basket).toEqual(codigos(EXTRACAO).filter((c) => c !== '3403'));
   });
 

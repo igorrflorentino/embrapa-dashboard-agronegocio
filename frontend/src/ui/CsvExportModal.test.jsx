@@ -126,7 +126,7 @@ describe('CsvExportModal — the reason for "Nada para baixar"', () => {
   });
 });
 
-// ── As unidades que a janela diz são as do arquivo (v1.108.7) ─────────────────────────────
+// ── The units the window states are the file's (v1.108.7) ─────────────────────────────
 // No CSV follows the strip's units: every file is in t, m³ and ONE of the thing counted. Until
 // v1.108.7 this window listed the strip's units under "Convenções métricas" — "kg · dz" beside a
 // file in tonnes and eggs. The units it lists now come off the built rows (preview.unidades),

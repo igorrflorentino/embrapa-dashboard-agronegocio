@@ -1,14 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 
-// `colorbarAnchors`/`ptBrMagnitude` são funções PURAS — este arquivo não quer o Plotly,
-// só o alcança de carona pelo import de `_base.jsx`. Mockar é o padrão de todo teste de
-// gráfico aqui (BarChart, Heatmap, StackedArea, …); esta era a única exceção.
+// `colorbarAnchors`/`ptBrMagnitude` are PURE functions — this file does not want Plotly,
+// it only reaches it as a side effect of importing `_base.jsx`. Mocking is the pattern of every
+// chart test here (BarChart, Heatmap, StackedArea, …); this was the only exception.
 //
-// Deixou de ser opcional na plotly.js v4: os `lib/*` são fachadas `require('../src/*')`,
-// e esse fonte está migrando para TypeScript — `src/lib/index.js` faz `require('./mod')`
-// onde só existe `mod.ts`. O Vite/Rolldown resolve (o build de produção passa); o Vitest
-// carrega em CommonJS e morre com "Cannot find module './mod'". `server.deps.inline`
-// não cobre, porque o require acontece fora do resolvedor do Vite.
+// It stopped being optional in plotly.js v4: the `lib/*` are facades over `require('../src/*')`,
+// and that source is migrating to TypeScript — `src/lib/index.js` does `require('./mod')`
+// where only `mod.ts` exists. Vite/Rolldown resolves it (the production build passes); Vitest
+// loads it as CommonJS and dies with "Cannot find module './mod'". `server.deps.inline`
+// does not cover it, because the require happens outside Vite's resolver.
 vi.mock('./plotlyBundle', () => ({
   default: { react: () => {}, purge: () => {}, Plots: { resize: () => {} } },
 }));
@@ -59,10 +59,10 @@ describe('colorbarAnchors — rótulos', () => {
   });
 
   it('casos REAIS do acervo PEVS, não sintéticos', () => {
-    // Medidos sobre /api/geo-yearly (ibge_pevs): 45 combinações de (região × janela de
-    // anos) colapsavam os três rótulos. Duas delas, para não perder o alcance real:
-    // Centro-Oeste 2018–2019 (t) exibia ['1 mil', '1 mil', '1 mil'], e 2004–2005
-    // ['1,5 mil', '1,5 mil', '1,5 mil'] — seleções que qualquer pesquisador faz.
+    // Measured over /api/geo-yearly (ibge_pevs): 45 combinations of (região × year
+    // window) collapsed the three labels. Two of them, so the real reach is not lost:
+    // Centro-Oeste 2018–2019 (t) showed ['1 mil', '1 mil', '1 mil'], and 2004–2005
+    // ['1,5 mil', '1,5 mil', '1,5 mil'] — selections any researcher makes.
     for (const [lo, hi] of [[1029, 1033], [1473, 1481]]) {
       const r = colorbarAnchors(lo, hi);
       expect(r).not.toBeNull();
@@ -76,7 +76,7 @@ describe('colorbarAnchors — rótulos', () => {
   });
 
   it('a faixa larga comum não mudou de formato', () => {
-    // O caminho quente não pode ganhar decimais: continua na escada bi/mi/mil.
+    // The hot path must not gain decimals: it stays on the bi/mi/mil ladder.
     expect(colorbarAnchors(100, 9_000_000).ticktext).toEqual(['100', '4,5 mi', '9 mi']);
   });
 

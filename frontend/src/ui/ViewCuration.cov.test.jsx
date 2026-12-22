@@ -336,7 +336,7 @@ describe('ViewValueAdded', () => {
     // commodity chips (Todas curadas + ENRICH_GROUPS)
     expect(container.textContent).toContain('Todas curadas');
     expect(container.textContent).toContain('Açaí');
-    // KPI: códigos na análise = nCodes; níveis presentes = levels.length
+    // KPI: codes in the analysis = nCodes; levels present = levels.length
     expect(container.querySelector('.kpi[data-label="Códigos na análise"] .kpi-value')?.textContent).toBe('5');
     expect(container.querySelector('.kpi[data-label="Níveis presentes"] .kpi-value')?.textContent).toBe('2');
     // value + volume stacked areas + the per-level price multiline (nCodes >= 1)
