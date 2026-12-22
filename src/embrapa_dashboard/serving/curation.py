@@ -302,7 +302,7 @@ def _registered_group_ids(cfg: Settings, bq: bigquery.Client) -> set[str]:
 
     try:
         return set(agrupamentos._current_groups(bq, agrupamentos._group_log_ref(cfg)))
-    except Exception:  # uma leitura do registro nunca pode bloquear uma edição
+    except Exception:  # a registry read must never block an edit
         return set()
 
 
@@ -511,7 +511,7 @@ def _validate_tabela(
                 f"{sorted(valid)}. Ela faz parte da identidade do produto: sem ela a "
                 "entrada não pertence a nenhuma das duas tabelas do banco."
             )
-        return  # UPDATE — o chamador preserva a tag já guardada
+        return  # UPDATE — the caller keeps the tag already stored
     if tabela not in valid:
         raise ValueError(
             f"tabela {tabela!r} inválida para o banco {banco!r} — use um de {sorted(valid)}."

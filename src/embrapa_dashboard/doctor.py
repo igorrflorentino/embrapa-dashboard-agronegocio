@@ -146,9 +146,9 @@ class CheckResult:
 # imported at the top; the rest are the canonical api_core classes
 # (`google.cloud.exceptions.NotFound` IS `api_core.NotFound`, verified).
 _SEM_DADO_PARA_JULGAR: tuple[type[BaseException], ...] = (
-    NotFound,  # tabela/dataset não existe
-    Forbidden,  # sem permissão de leitura
-    google.auth.exceptions.DefaultCredentialsError,  # sem ADC
+    NotFound,  # table/dataset does not exist
+    Forbidden,  # no read permission
+    google.auth.exceptions.DefaultCredentialsError,  # no ADC
     google.auth.exceptions.RefreshError,  # credencial expirada
 )
 
@@ -547,7 +547,7 @@ def _check_catalog_resolver_parity(settings: Settings) -> CheckResult:
         return CheckResult(
             "Catalog↔env product codes", True, f"[authoritative={flag}] {prefix}{' · '.join(parts)}"
         )
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; broken check → red
         return _skip_ou_quebra("Catalog↔env product codes", exc)
 
 
@@ -1357,7 +1357,7 @@ def _check_quality_drift(settings: Settings) -> CheckResult:
                 "detector or the data — say so in the CHANGELOG; it ages out of the window.",
             )
         return CheckResult(name, True, f"no tag moved across {compared} build pair(s) ({janela})")
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; broken check → red
         return _skip_ou_quebra(name, exc)
 
 
@@ -1451,7 +1451,7 @@ def _check_bq_spend(settings: Settings) -> CheckResult:
         by_principal = [(r.principal or "?", int(r.billed or 0)) for r in rows]
         _warn, detail = _bq_spend_summary(by_principal)
         return CheckResult(name, True, detail)
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; broken check → red
         return _skip_ou_quebra(name, exc)
 
 
@@ -1808,7 +1808,7 @@ def _check_source_data_freshness(settings: Settings) -> CheckResult:
             True,
             f"every expected source current: {' · '.join(sorted(fresh))} ({janelas})",
         )
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; broken check → red
         return _skip_ou_quebra("Source data freshness", exc)
 
 
@@ -1950,7 +1950,7 @@ def _check_ingest_heartbeat(settings: Settings) -> CheckResult:
             msg += " · sem primeiro registro, ainda dentro da janela: "
             msg += " · ".join(sorted(pending))
         return CheckResult("Ingest heartbeat", True, msg)
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; broken check → red
         return _skip_ou_quebra("Ingest heartbeat", exc)
 
 
@@ -2175,7 +2175,7 @@ def _check_curation_referential_integrity(settings: Settings) -> CheckResult:
             True,
             "every agrupamento_id registered, every level within the scale",
         )
-    except Exception as exc:  # sem dado → verde; check quebrado → vermelho
+    except Exception as exc:  # no data → green; broken check → red
         return _skip_ou_quebra("Curation referential integrity", exc)
 
 
