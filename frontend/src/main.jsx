@@ -109,7 +109,7 @@ import './ui/ViewCrossSource.jsx';
 import './ui/ViewsMultiSource.jsx';
 import './ui/ViewsChain.jsx';
 // Engenharia de Atributos: the industrialization editor (ViewCuration) + the two curated
-// analyses (ViewCuratedAnalyses — Valor agregado editável, Finalidade econômica seed-driven).
+// analyses (ViewCuratedAnalyses — Valor agregado, editable; Finalidade econômica, seed-driven).
 import './ui/ViewCuration.jsx';
 import './ui/ViewCuratedAnalyses.jsx';
 import './ui/ViewAbout.jsx';
