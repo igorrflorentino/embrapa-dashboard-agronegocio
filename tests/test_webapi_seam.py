@@ -1285,12 +1285,12 @@ def test_price_spread_empty_for_commodity_without_comex_codes(monkeypatch):
 
 
 def test_export_coefficient_sem_codigos_recusa_sem_consultar_os_totais(monkeypatch):
-    """Sem códigos, a recusa é honesta E barata.
+    """With no codes, the refusal is honest AND cheap.
 
-    A GUARDA que importa continua a mesma: uma lista de códigos vazia significa "sem
-    filtro" nos leitores, então consultar assim somaria os bancos INTEIROS. O que mudou
-    na v1.58.0 é a forma da recusa — carga vazia deixava "—" em todos os KPIs, sem dizer
-    se faltava dado ou se algo quebrou; agora sai com o motivo.
+    The GUARD that matters stays the same: an empty code list means "no filter" to the
+    readers, so querying that way would sum the WHOLE bancos. What changed in v1.58.0 is the
+    shape of the refusal — an empty payload left "—" in every KPI, without saying whether
+    data was missing or something broke; now it comes out with the reason.
     """
     seam = _seam()
     _no_codes_catalog(_base(), monkeypatch)
@@ -1313,13 +1313,12 @@ def test_export_coefficient_sem_codigos_recusa_sem_consultar_os_totais(monkeypat
 
 
 def test_export_coefficient_sem_ncm_recusa_com_motivo(monkeypatch):
-    """Agrupamento só-PAM sem correspondência aduaneira: recusa COM MOTIVO.
+    """PAM-only agrupamento with no customs match: a refusal WITH A REASON.
 
-    O gate de família passou a ler as duas pesquisas de produção, então café e
-    cana-de-açúcar — que existem só na PAM (o abacaxi era um terceiro até a v1.100.0) —
-    chegam a esta view. Nenhum deles tem NCM no
-    cruzamento: sem numerador não há coeficiente, e devolver a carga vazia deixava a tela
-    com "—" em tudo, indistinguível de uma falha.
+    The family gate now reads both production surveys, so café and cana-de-açúcar — which
+    exist only in PAM (abacaxi was a third until v1.100.0) — reach this view. Neither has an
+    NCM in the cross-reference: with no numerator there is no coefficient, and returning the
+    empty payload left the screen with "—" everywhere, indistinguishable from a failure.
     """
     seam = _seam()
     monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
@@ -1341,12 +1340,12 @@ def test_export_coefficient_sem_ncm_recusa_com_motivo(monkeypatch):
 
 
 def test_trade_mirror_parceiros_ausentes_alem_do_teto_de_cobertura(monkeypatch):
-    """Os parceiros atrasam 1–2 anos; além do teto a linha é AUSENTE, não baixa.
+    """Partners lag by 1–2 years; past the ceiling the row is ABSENT, not low.
 
-    ÂNCORA EXTERNA, medida em produção 2026-09-08: 2025 trazia US$ 21,3 bi de parceiros
-    contra US$ 63,2 bi do MDIC — um terço, desenhado como colapso ao lado de duas linhas
-    completas. Não é queda de comércio, é reporte que ainda não chegou. É o mesmo teto
-    que `market_share` já aplicava, na perspectiva ao lado.
+    EXTERNAL ANCHOR, measured in production 2026-09-08: 2025 carried US$ 21,3 bi from partners
+    against US$ 63,2 bi from MDIC — a third, drawn as a collapse beside two complete lines.
+    It is not a drop in trade, it is a report that has not arrived yet. It is the same ceiling
+    that `market_share` already applied, in the neighbouring perspectiva.
     """
     seam = _seam()
     monkeypatch.setattr(
@@ -1378,12 +1377,12 @@ def test_trade_mirror_parceiros_ausentes_alem_do_teto_de_cobertura(monkeypatch):
 
 
 def test_value_added_predominant_recusa_sem_valor_total():
-    """`total = point["totalV"] or 1` mascarava o denominador.
+    """`total = point["totalV"] or 1` masked the denominator.
 
-    Com o `or 1`, a fração virava uma MULTIPLICAÇÃO por 100: um ano com níveis
-    presentes e valor todo zerado saía como "Nível predominante: X · 0,0% do valor",
-    declarando um vencedor sobre nada. É o gêmeo Python do `|| 1` varrido no frontend,
-    na forma que a regex não cobria — atribuição numa linha, divisão na seguinte.
+    With the `or 1`, the fraction became a MULTIPLICATION by 100: a year with levels present
+    and the value all zeroed came out as "Nível predominante: X · 0,0% do valor", declaring a
+    winner over nothing. It is the Python twin of the `|| 1` swept out of the frontend, in
+    the form the regex did not cover — an assignment on one line, the division on the next.
     """
     from embrapa_dashboard.webapi import seam_attribute_engineering as sae
 
@@ -1404,14 +1403,14 @@ def test_value_added_predominant_recusa_sem_valor_total():
 
 
 def test_market_share_sem_filtro_usa_so_os_agrupamentos_pareados(monkeypatch):
-    """Sem filtro, dividia TODO o COMEX por TODO o COMTRADE.
+    """With no filter, it divided ALL of COMEX by ALL of COMTRADE.
 
-    A razão é entre duas FONTES, e só significa algo sobre o mesmo universo de produtos
-    nas duas pontas. O laço de `by_product` logo abaixo já aplicava essa regra por
-    agrupamento; a série sem filtro não. Medido em produção 2026-09-08: açaí e cupuaçu
-    têm NCM sem correspondência HS, e as exportações deles iam ao numerador sem nada no
-    denominador — 0,0015% dele em 2021, IMATERIAL hoje. A regra vale para o dia em que
-    um agrupamento sem lado HS for grande.
+    The ratio is between two SOURCES, and only means something over the same universe of
+    produtos at both ends. The `by_product` loop just below already applied that rule per
+    agrupamento; the unfiltered series did not. Measured in production 2026-09-08: açaí and
+    cupuaçu have an NCM with no HS match, and their exports went into the numerator with
+    nothing in the denominator — 0,0015% of it in 2021, IMMATERIAL today. The rule matters
+    for the day an agrupamento with no HS side is large.
     """
     seam = _seam()
     monkeypatch.setattr(
@@ -1444,17 +1443,17 @@ def test_market_share_sem_filtro_usa_so_os_agrupamentos_pareados(monkeypatch):
 def test_price_spread_sem_codigos_de_producao_recusa_em_vez_de_ler_o_banco_inteiro(
     monkeypatch,
 ):
-    """O defeito que a v1.58.0 tornou alcançável, e que a v1.60.0 fecha.
+    """The defect that v1.58.0 made reachable, and that v1.60.0 closes.
 
-    O lado FOB era guardado contra "códigos vazios = sem filtro"; o lado da porteira,
-    não. Quando o gate de família passou a ler as duas pesquisas de produção, soja e
-    milho — que não têm lado PEVS — chegaram a esta view e passaram a exibir o preço
-    implícito da PEVS INTEIRA como se fosse o seu.
+    The FOB side was guarded against "empty codes = no filter"; the farm-gate side was not.
+    When the family gate started reading both production surveys, soja and milho — which have
+    no PEVS side — reached this view and began to show the implied price of ALL of PEVS as
+    if it were their own.
 
-    ÂNCORA EXTERNA, medida em produção 2026-09-07: soja e milho mostravam o MESMO
-    "preço de porteira" (US$ 0,019/kg em 2020, 0,021 em 2021, 0,024 em 2022) — dois
-    produtos diferentes com o mesmo número é a assinatura da leitura sem filtro — e daí
-    saía um markup de 18,85× para a soja, inteiramente fabricado.
+    EXTERNAL ANCHOR, measured in production 2026-09-07: soja and milho showed the SAME
+    "preço de porteira" (US$ 0,019/kg in 2020, 0,021 in 2021, 0,024 in 2022) — two different
+    products with the same number is the signature of the unfiltered read — and from it came
+    a markup of 18,85× for soja, entirely fabricated.
     """
     seam = _seam()
     monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
@@ -1481,7 +1480,7 @@ def test_price_spread_sem_codigos_de_producao_recusa_em_vez_de_ler_o_banco_intei
 
 
 def test_price_spread_le_a_PAM_quando_o_agrupamento_e_de_lavoura(monkeypatch):
-    """Soja tem lado PAM e não tem PEVS: o preço de porteira dela existe, e vem da PAM."""
+    """Soja has a PAM side and no PEVS one: its farm-gate price exists, and comes from PAM."""
     seam = _seam()
     monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
     monkeypatch.setattr(
@@ -1725,14 +1724,14 @@ def _comex(monkeypatch, por_uf_ano):
 
 
 def test_export_coefficient_soma_pevs_e_pam_no_denominador(monkeypatch):
-    """O defeito: todas as exportações divididas por uma FRAÇÃO da produção.
+    """The defect: all exports divided by a FRACTION of the production.
 
-    ÂNCORA EXTERNA, medida em produção 2026-09-07: a castanha-de-caju tem 204.065 t na
-    PEVS (extração de mata nativa) e 5.291.686 t na PAM (lavoura) — 96% da produção
-    ficava de fora. O numerador não pode ser dividido junto: os NCMs do caju são
-    08013100 "com casca" e 08013200 "sem casca", uma distinção de BENEFICIAMENTO, e
-    `serving_comex_annual` não tem nenhuma coluna de origem produtiva. Resultado na
-    tela: 736,2% nacionais e 1.408.727,8% no Ceará, que planta 409 mil t e extrai ~0.
+    EXTERNAL ANCHOR, measured in production 2026-09-07: castanha-de-caju has 204.065 t in
+    PEVS (extraction from native forest) and 5.291.686 t in PAM (lavoura) — 96% of the
+    production was left out. The numerator cannot be split the same way: the cashew NCMs are
+    08013100 "com casca" and 08013200 "sem casca", a distinction of PROCESSING, and
+    `serving_comex_annual` has no column for productive origin. Result on the screen: 736,2%
+    nationally and 1.408.727,8% in Ceará, which plants 409 mil t and extracts ~0.
     """
     _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
     chamadas = _gold_producao(
@@ -1758,11 +1757,11 @@ def test_export_coefficient_soma_pevs_e_pam_no_denominador(monkeypatch):
 
 
 def test_export_coefficient_agrupamento_sem_lado_pam_nao_consulta_a_pam(monkeypatch):
-    """Carvão vegetal e castanha-do-pará só existem na PEVS (`pam: []` no catálogo).
+    """Carvão vegetal and castanha-do-pará exist only in PEVS (`pam: []` in the catalog).
 
-    Uma lista de códigos VAZIA significa "sem filtro" nos leitores, então consultar a
-    PAM assim somaria as 11 lavouras inteiras ao denominador de um produto extrativo —
-    trocar um denominador incompleto por um inflado não é conserto.
+    An EMPTY code list means "no filter" to the readers, so querying PAM that way would sum
+    all 11 lavouras into the denominator of an extractive produto — swapping an incomplete
+    denominator for an inflated one is no fix.
     """
     _catalogo_coef(monkeypatch, pevs=["3433"], pam=[], comex=["44021000"])
     chamadas = _gold_producao(monkeypatch, {("3433", "289"): {"PA": {2000: 10.0}}})
@@ -1775,10 +1774,10 @@ def test_export_coefficient_agrupamento_sem_lado_pam_nao_consulta_a_pam(monkeypa
 
 
 def test_export_coef_by_uf_devolve_as_duas_metades_que_somam_o_total(monkeypatch):
-    """A composição é separável e vai para a tela; a RAZÃO não é e fica uma só.
+    """The composition is separable and goes to the screen; the RATIO is not and stays one.
 
-    Dividir o denominador em duas razões daria "todas as exportações ÷ só a extração"
-    e "todas ÷ só a lavoura" — as duas são o próprio defeito, com outro rótulo.
+    Splitting the denominator into two ratios would give "all exports ÷ only the extração"
+    and "all ÷ only the lavoura" — both are the defect itself, under another label.
     """
     cross = _cross()
     componentes = [
@@ -1910,11 +1909,12 @@ def test_export_coefficient_aligns_by_uf_window_to_common_years(monkeypatch):
 
 
 def test_export_coefficient_recusa_o_ano_que_uma_pesquisa_com_codigo_nao_publicou(monkeypatch):
-    """O ano mais recente, quando uma pesquisa sai antes da outra.
+    """The latest year, when one survey publishes before the other.
 
-    ÂNCORA EXTERNA, medida em produção 2026-09-07: a castanha de caju tem 0,20 mi t na PEVS
-    e 5,29 mi t na PAM. Num ano que só a PEVS publicou, somar o que há dividiria toda a
-    exportação pela extração sozinha: o 736% que a v1.58.0 corrigiu, de volta num ano só.
+    EXTERNAL ANCHOR, measured in production 2026-09-07: castanha de caju has 0,20 mi t in
+    PEVS and 5,29 mi t in PAM. In a year that only PEVS has published, summing what exists
+    would divide all of the exports by the extração alone: the 736% that v1.58.0 fixed, back
+    in a single year.
     """
     _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
     _gold_producao(
@@ -1936,9 +1936,9 @@ def test_export_coefficient_recusa_o_ano_que_uma_pesquisa_com_codigo_nao_publico
 
 
 def test_export_coefficient_recusa_os_anos_antes_de_uma_pesquisa_comecar(monkeypatch):
-    """O açaí entrou na PAM em 2015 e está na PEVS desde 1986 (medido em produção
-    2026-12-04). O COMEX só o traz desde 2018, então hoje nada é recusado; se trouxesse
-    antes, os anos até 2014 dividiriam a exportação pela extração sozinha."""
+    """Açaí entered PAM in 2015 and has been in PEVS since 1986 (measured in production
+    2026-12-04). COMEX only carries it since 2018, so nothing is refused today; if it carried
+    it earlier, the years up to 2014 would divide the exports by the extração alone."""
     _catalogo_coef(monkeypatch, pevs=["3403"], pam=["45982"])
     _gold_producao(
         monkeypatch,
@@ -1956,13 +1956,13 @@ def test_export_coefficient_recusa_os_anos_antes_de_uma_pesquisa_comecar(monkeyp
 
 
 def test_export_coefficient_por_codigo_recusa_o_ano_antes_de_um_componente_entrar(monkeypatch):
-    """O critério é por CÓDIGO e por tabela, não por pesquisa (v1.108.41).
+    """The criterion is per CODE and per table, not per survey (v1.108.41).
 
-    Os dois códigos do carvão vegetal estão na MESMA pesquisa, em tabelas diferentes: o
-    3433 na extração (289), o 3455 na silvicultura (291). Se a silvicultura só trouxesse o
-    carvão a partir de 2005, "a PEVS tem o ano" valeria de 1997 a 2004, e o coeficiente
-    desses anos dividiria a exportação inteira só pela extração. Por código, esses anos
-    faltam ao 3455 e são recusados com o id da tabela, que a tela traduz.
+    The two carvão vegetal codes are in the SAME survey, in different tables: 3433 in the
+    extração (289), 3455 in the silvicultura (291). If the silvicultura only carried carvão
+    from 2005 on, "PEVS has the year" would hold from 1997 to 2004, and the coefficient of
+    those years would divide the whole export by the extração alone. Per code, those years
+    are missing from 3455 and are refused with the table id, which the screen translates.
     """
     _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44021000"])
     _gold_producao(
@@ -1982,9 +1982,10 @@ def test_export_coefficient_por_codigo_recusa_o_ano_antes_de_um_componente_entra
 
 
 def test_export_coefficient_o_acumulado_para_no_ano_que_falta_mesmo_sem_exportacao(monkeypatch):
-    """Um ano sem exportação ainda põe a produção no denominador do acumulado: sem a
-    pesquisa naquele ano, o acumulado encolheria igual. O ano corta a janela e vira lacuna
-    na série, para a tela dizer por que o acumulado começa depois dele."""
+    """A year with no export still puts the production in the cumulative's denominator:
+    without the survey in that year, the cumulative would shrink just the same. The year cuts
+    the window and becomes a gap in the series, so the screen can say why the cumulative
+    starts after it."""
     _catalogo_coef(monkeypatch, pevs=["3405"], pam=[])
     anos = [y for y in range(1997, 2006) if y != 2001]
     _gold_producao(monkeypatch, {("3405", "289"): {"PA": {y: 10.0 for y in anos}}})
@@ -1997,8 +1998,9 @@ def test_export_coefficient_o_acumulado_para_no_ano_que_falta_mesmo_sem_exportac
 
 
 def test_export_coefficient_agrupamento_sem_lado_nao_recusa_ano_nenhum(monkeypatch):
-    """A outra ausência, que não é recusa: o agrupamento sem código numa pesquisa (carvão
-    vegetal não tem PAM) não tem aquele lado, e a pesquisa que tem é o denominador todo."""
+    """The other absence, which is not a refusal: the agrupamento with no code in a survey
+    (carvão vegetal has no PAM) has no such side, and the survey it does have is the whole
+    denominator."""
     _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44021000"])
     chamadas = _gold_producao(
         monkeypatch,
@@ -2017,9 +2019,9 @@ def test_export_coefficient_agrupamento_sem_lado_nao_recusa_ano_nenhum(monkeypat
 
 
 def test_export_coefficient_linha_sem_quantidade_no_recorte_e_recusa_nao_zero(monkeypatch):
-    """A pesquisa publicou o ano no país, mas a linha do recorte não traz quantidade.
-    O Gold guarda a linha que tem valor e não tem quantidade; somá-la como zero diria que
-    o estado não produziu, e o coeficiente dele sairia maior.
+    """The survey published the year for the country, but the recorte's row has no quantity.
+    Gold keeps the row that has a value and no quantity; summing it as zero would say the
+    state did not produce, and its coefficient would come out larger.
 
     Since v1.108.41 (decided 2026-12-05) the recorte keeps the country's window, which the year
     does not cut (CE has it): the recorte's production over it is incomplete, refused in its row
@@ -2047,9 +2049,10 @@ def test_export_coefficient_linha_sem_quantidade_no_recorte_e_recusa_nao_zero(mo
 
 
 def test_export_coefficient_sem_ano_completo_nao_le_o_acumulado(monkeypatch):
-    """Todo ano recusado: não há janela, e o acumulado nem é lido. A série e a lista de
-    recusados seguem na carga, para a tela dizer por que não há coeficiente. Um código sem
-    linha em tabela nenhuma falta com o nome da pesquisa, o único que se pode dar."""
+    """Every year refused: there is no window, and the cumulative is not even read. The
+    series and the list of refused years stay in the payload, so the screen can say why there
+    is no coefficient. A code with no row in any table is missing under the survey's name,
+    the only one that can be given."""
     _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
     _gold_producao(monkeypatch, {("3404", "289"): {"CE": {2026: 0.2}}})
     janelas = _gold_exportacao(monkeypatch, {2026: 1e6}, {"CE": 1e6})
@@ -2064,13 +2067,13 @@ def test_export_coefficient_sem_ano_completo_nao_le_o_acumulado(monkeypatch):
 
 
 def test_export_coefficient_recusa_a_uf_sem_um_componente_e_diz_o_que_falta(monkeypatch):
-    """A regra das metades de uma razão, no tempo, por UF.
+    """The rule of the two halves of a ratio, over time, per UF.
 
-    ÂNCORA, medida em produção 2026-12-04: o SIDRA marca '...' (sem dado) a extração da
-    castanha-de-caju no Rio de Janeiro em 2013–2015, e a UF sem linha "produzia ZERO" —
-    18,07% de coeficiente sobre um denominador a que faltavam três anos. Agora a UF sai sem
-    produção e sem coeficiente, e diz o que lhe falta. O país segue somando o que o IBGE
-    publicou: ali o ano não falta, porque outras UFs o têm.
+    ANCHOR, measured in production 2026-12-04: SIDRA marks '...' (no data) on the extração of
+    castanha-de-caju in Rio de Janeiro in 2013–2015, and the UF with no row "produced ZERO" —
+    an 18,07% coefficient over a denominator that was missing three years. Now the UF comes out
+    with no production and no coefficient, and says what it lacks. The country keeps summing
+    what IBGE published: there the year is not missing, because other UFs have it.
     """
     _catalogo_coef(monkeypatch, pevs=["3404"], pam=["40143"])
     _gold_producao(
@@ -2257,9 +2260,9 @@ def test_export_coefficient_a_uf_com_0_exato_chega_ao_payload(monkeypatch):
 
 
 def test_export_coef_by_uf_pseudo_uf_nao_tem_producao_nem_falta(monkeypatch):
-    """ND (origem não declarada) exporta sem ser UF: a pesquisa não a mede. A produção dela
-    é ausente, não 0,0, e não lhe falta nada, então a tela não a nomeia. A exportação
-    entra no numerador do país, como sempre."""
+    """ND (origem não declarada) exports without being a UF: the survey does not measure it.
+    Its production is absent, not 0,0, and nothing is missing from it, so the screen does not
+    name it. The export goes into the country's numerator, as always."""
     cross = _cross()
     componentes = [cross._Componente("pevs", "289", {"PA": {2000: 10.0}}, {"PA": ("Pará", "N")})]
     _gold_exportacao(monkeypatch, {}, {"PA": 1e6, "ND": 5e6})
@@ -2284,9 +2287,9 @@ def test_export_coef_by_uf_pseudo_uf_nao_tem_producao_nem_falta(monkeypatch):
 
 
 def test_export_coef_national_conta_as_ufs_que_a_producao_soma(monkeypatch):
-    """A contagem ao lado da produção do país conta quem ela soma: a UF recusada com
-    quantidade publicada entra (carvão vegetal: 27, e não as 14 com coeficiente), a que só
-    tem zeros não entra, nem a de fora do recorte."""
+    """The count beside the country's production counts whoever it sums: the UF refused with
+    a published quantity is included (carvão vegetal: 27, and not the 14 with a coefficient),
+    the one with only zeros is not, nor is one outside the recorte."""
     cross = _cross()
     n = {"AC": ("Acre", "N"), "PA": ("Pará", "N"), "SP": ("São Paulo", "SE")}
     componentes = [
@@ -2889,10 +2892,10 @@ def test_export_coefficient_brasil_nao_traz_anos_sem_operacao(monkeypatch):
 
 
 def test_code_presence_le_um_codigo_numa_tabela_e_toda_a_historia(monkeypatch):
-    """Uma leitura por (código, tabela), sem janela de anos: a mesma serve o país, o
-    recorte e cada UF, e o que se soma e o que se confere são as mesmas linhas. A linha
-    sem quantidade fica de fora — o pandas a somaria como 0,0 —, e o '-' do SIDRA, um
-    zero MEDIDO, fica."""
+    """One read per (code, table), with no year window: the same one serves the country, the
+    recorte and each UF, and what is summed and what is checked are the same rows. The row
+    with no quantity is left out — pandas would sum it as 0,0 —, and SIDRA's '-', a MEASURED
+    zero, stays."""
     cross = _cross()
     chamadas = []
 
@@ -2979,9 +2982,9 @@ def test_componentes_um_por_codigo_e_tabela_com_linha(monkeypatch):
 
 
 def test_side_tables_lista_as_tabelas_de_cada_lado_sem_repetir():
-    """As tabelas em que cada pesquisa tem código, das quais a tela tira o nome das metades.
-    Dois códigos na mesma tabela contam uma vez; o código sem linha entra com o nome da
-    pesquisa, como em ``missing``; a pesquisa sem código fica com a lista vazia."""
+    """The tables in which each survey has a code, from which the screen takes the names of
+    the halves. Two codes in the same table count once; the code with no row enters with the
+    survey's name, as in ``missing``; the survey with no code gets an empty list."""
     cross = _cross()
     c = cross._Componente
     componentes = [
@@ -3022,10 +3025,10 @@ def test_side_tables_lista_as_tabelas_de_cada_lado_sem_repetir():
     ],
 )
 def test_export_coefficient_diz_as_tabelas_de_cada_lado(monkeypatch, pevs, pam, linhas, esperado):
-    """A tela nomeava a metade PEVS de "extração nativa" em todo agrupamento e desenhava uma
-    metade PEVS onde não há nenhuma: no carvão vegetal ela é a extração E a silvicultura, e
-    nos oito agrupamentos só da PAM o indicador dizia "extração 0,0". O servidor manda as
-    tabelas de cada lado, tiradas dos mesmos componentes que as somas leem (v1.108.41)."""
+    """The screen named the PEVS half "extração nativa" in every agrupamento and drew a PEVS
+    half where there is none: in carvão vegetal it is the extração AND the silvicultura, and
+    in the eight PAM-only agrupamentos the indicator said "extração 0,0". The server sends the
+    tables of each side, taken from the same components the sums read (v1.108.41)."""
     _catalogo_coef(monkeypatch, pevs=pevs, pam=pam)
     _gold_producao(monkeypatch, linhas)
     _gold_exportacao(monkeypatch, {2000: 1e6}, {"PA": 1e6})
@@ -3033,8 +3036,8 @@ def test_export_coefficient_diz_as_tabelas_de_cada_lado(monkeypatch, pevs, pam, 
 
 
 def test_export_coefficient_sem_ano_nenhum_ainda_diz_as_tabelas(monkeypatch):
-    """A carga sem ano nenhum (nada exportado com produção) também nomeia as metades: a
-    tela as escreve no indicador e na legenda mesmo sem número."""
+    """The payload with no year at all (nothing exported with production) also names the
+    halves: the screen writes them on the indicator and the legend even with no number."""
     _catalogo_coef(monkeypatch, pevs=["3433", "3455"], pam=[], comex=["44021000"])
     _gold_producao(
         monkeypatch,

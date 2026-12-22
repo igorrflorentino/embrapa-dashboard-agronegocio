@@ -1,22 +1,23 @@
-"""O preço por parceiro divide valor por peso — e as duas metades têm de cobrir as MESMAS linhas.
+"""The price per partner divides value by weight, and the two halves must cover the SAME rows.
 
-O COMTRADE publica linhas com valor e SEM peso líquido: o declarante registrou a
-transação sem quantidade. Somar TODO o valor contra o peso de apenas parte dessas linhas
-não produz um preço — produz o preço inflado pela fração que ficou fora do denominador.
+COMTRADE publishes rows with a value and NO net weight: the reporter recorded the
+transaction without a quantity. Summing ALL the value against the weight of only part of
+those rows does not produce a price; it produces the price inflated by the fraction left
+out of the denominator.
 
-Medido em produção 2026-09-07 (``serving.serving_comtrade_annual``): 79.528 linhas (3,87%)
-sem peso, carregando 3,83% do valor. No agrupamento *madeira* o efeito não era um erro de
-arredondamento e sim uma resposta trocada — **cinco dos dez primeiros** do ranking de preço
-eram artefato da própria lacuna que mediam:
+Measured in production 2026-09-07 (``serving.serving_comtrade_annual``): 79.528 rows (3,87%)
+without weight, carrying 3,83% of the value. In the *madeira* agrupamento the effect was not
+a rounding error but a swapped answer: **five of the top ten** of the price ranking were
+artifacts of the very gap they measured:
 
-    Guam                  6º  US$ 1,251/kg   →  41º  US$ 0,567/kg   (+121%, 54,7% sem peso)
-    Oceania, nep          2º  US$ 1,567/kg   →  13º  US$ 0,715/kg   (+119%, 54,4% sem peso)
-    São Tomé e Príncipe   3º  US$ 1,461/kg   →  14º  US$ 0,682/kg   (+114%, 53,3% sem peso)
+    Guam                  6th  US$ 1,251/kg   →  41st  US$ 0,567/kg   (+121%, 54,7% no weight)
+    Oceania, nep          2nd  US$ 1,567/kg   →  13th  US$ 0,715/kg   (+119%, 54,4% no weight)
+    São Tomé e Príncipe   3rd  US$ 1,461/kg   →  14th  US$ 0,682/kg   (+114%, 53,3% no weight)
 
-O ranking existe para responder "quem paga mais por quilo" e respondia "quem reporta peso
-para a menor fatia do que comercia". O COMEX é imune por DADO, não por construção (zero
-linhas sem peso), e é justamente por isso que a guarda tem de ser sobre o SQL: o dia em que
-o MDIC publicar uma linha sem peso, a fórmula errada volta a mentir sozinha.
+The ranking exists to answer "who pays most per kilo" and was answering "who reports weight
+for the smallest slice of what it trades". COMEX is immune by DATA, not by construction
+(zero rows without weight), and that is precisely why the guard has to be on the SQL: the day
+MDIC publishes a row without weight, the wrong formula starts lying again on its own.
 """
 
 from __future__ import annotations
@@ -33,14 +34,14 @@ _SQL, _ = sqlmod.trade_by_partner(
 
 
 def _projecoes() -> dict[str, str]:
-    """alias → a expressão que o produz, recortada da lista do ``select``.
+    """alias → the expression that produces it, cut out of the ``select`` list.
 
-    Uma regex do tipo ``(.+?) as <alias>`` parece resolver e não resolve: ela casa a
-    partir do ``select`` e devolve a lista inteira, então TODA asserção sobre "o que há
-    no numerador" passa, porque o numerador de todo mundo contém tudo. (Foi o que este
-    arquivo fez na primeira versão — verde em três asserções sobre um texto errado.)
-    Aqui a lista é varrida de verdade: comentários fora, vírgulas de topo separando os
-    campos, parênteses contados.
+    A regex of the ``(.+?) as <alias>`` kind looks like it solves this and does not: it
+    matches from the ``select`` and returns the whole list, so EVERY assertion about "what
+    is in the numerator" passes, because everyone's numerator contains everything. (That is
+    what this file did in its first version: green on three assertions about the wrong
+    text.) Here the list is really scanned: comments out, top-level commas separating the
+    fields, parentheses counted.
     """
     corpo = _SQL.split("select", 1)[1].split("from `", 1)[0]
     limpo = " ".join(linha.split("--")[0] for linha in corpo.splitlines())
@@ -73,27 +74,27 @@ def _linha_do(alias: str) -> str:
 
 
 def test_o_extrator_recorta_um_campo_de_cada_vez():
-    """Guarda do próprio instrumento: sem isto os testes abaixo medem a lista inteira."""
+    """A guard on the instrument itself: without it the tests below measure the whole list."""
     assert _linha_do("total_weight_kg") == "sum(net_weight_kg)"
     assert "exp_value" not in _linha_do("total_value")
 
 
 def test_o_denominador_do_preco_e_o_peso_de_quem_tem_valor():
-    """O peso somado — mas só onde há VALOR (v1.78.0).
+    """The summed weight, but only where there is a VALUE (v1.78.0).
 
-    O euro sem correção falta antes de 1999, e o COMEX começa em 1997: com o peso de
-    1997–1998 no denominador e o valor só de 1999 em diante, o preço de todo parceiro
-    antigo sairia barateado. As duas metades condicionam-se uma à outra.
+    The uncorrected euro is missing before 1999, and COMEX starts in 1997: with the weight
+    of 1997–1998 in the denominator and the value only from 1999 on, the price of every old
+    partner would come out cheapened. The two halves are conditioned on each other.
     """
     assert "sum(if(val_yearfx_usd is null, null, net_weight_kg))" in _linha_do("price_per_kg")
 
 
 def test_o_numerador_do_preco_ignora_a_linha_sem_peso():
-    """O coração do defeito: `sum(val_yearfx_usd)` cru no numerador.
+    """The heart of the defect: a raw `sum(val_yearfx_usd)` in the numerator.
 
-    A asserção não procura um texto decorado — exige que a expressão do numerador
-    CONDICIONE o valor à presença do peso. Qualquer forma que faça isso passa; a forma
-    que soma o valor inteiro, não.
+    The assertion does not look for a memorized text; it requires the numerator expression
+    to CONDITION the value on the presence of weight. Any form that does so passes; the form
+    that sums the whole value does not.
     """
     numerador = _linha_do("price_per_kg")
     # Cuts out what is INSIDE safe_divide, before the comma that separates it from the weight.
@@ -105,19 +106,19 @@ def test_o_numerador_do_preco_ignora_a_linha_sem_peso():
 
 
 def test_a_cobertura_viaja_junto_para_a_tela():
-    """Sem `priced_value` o número fica certo e MUDO.
+    """Without `priced_value` the number stays right and MUTE.
 
-    Um preço apoiado em 56% do comércio do parceiro é um preço legítimo de uma PARTE — e
-    a regra do projeto proíbe exibir um valor calculado sobre um recorte sem dizer qual.
+    A price resting on 56% of the partner's trade is a legitimate price of a PART, and the
+    project's rule forbids showing a value computed over a subset without saying which.
     """
     expr = _linha_do("priced_value")
     assert "net_weight_kg is null" in expr and "val_yearfx_usd" in expr
 
 
 def test_o_valor_total_continua_inteiro():
-    """A correção não pode encolher o ranking de Capital.
+    """The correction must not shrink the Capital ranking.
 
-    `total_value` responde "quanto se comerciou" e a linha sem peso comerciou de verdade:
-    ela sai do PREÇO por não ter denominador, não do valor.
+    `total_value` answers "how much was traded" and the row without weight did trade for
+    real: it leaves the PRICE for lacking a denominator, not the value.
     """
     assert _linha_do("total_value") == "sum(val_yearfx_usd)"

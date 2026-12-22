@@ -1,29 +1,31 @@
-"""Os preços da Análise cruzada dividem valor e quantidade das MESMAS linhas — provado no SQL real.
+"""The Análise cruzada prices divide value and quantity over the SAME rows, proved in real SQL.
 
-Três preços dividem valor por quantidade, por agrupamento e ano: os dois de "Preço: porteira
-vs. FOB" (``seam_cross.price_spread``) e o preço de exportação do Cruzamento entre fontes
-(``mdic_comex:exp_price``). Até a v1.108.11 cada metade era uma soma sobre as PRÓPRIAS
-linhas — o FOB e o preço de exportação dividiam a série ``exp_value`` pela ``exp_weight``, a
-porteira dividia ``total_value`` por ``total_qty_native`` —, e uma linha com valor e sem
-quantidade entrava só no numerador. Hoje nenhuma linha do COMEX tem valor sem peso, e nenhuma
-do IBGE tem valor sem quantidade (medido na produção em 2026-11-23): os números estavam certos
-por DADO. Desde a v1.108.13 as duas metades vêm sob uma só condição (``sql._priced_pair``), e
-ficam certos por construção.
+Three prices divide value by quantity, per agrupamento and year: the two of "Preço: porteira
+vs. FOB" (``seam_cross.price_spread``) and the export price of Cruzamento entre fontes
+(``mdic_comex:exp_price``). Until v1.108.11 each half was a sum over its OWN rows (the FOB
+and the export price divided the ``exp_value`` series by ``exp_weight``, the farm-gate price
+divided ``total_value`` by ``total_qty_native``), and a row with a value and no quantity
+entered only the numerator. Today no COMEX row has a value without weight, and no IBGE row
+has a value without quantity (measured in production on 2026-11-23): the numbers were right
+by DATA. Since v1.108.13 the two halves come under a single condition (``sql._priced_pair``),
+and are right by construction.
 
-Aqui só o armazém é trocado: ``gateway.run_query`` executa num sqlite o SQL que os próprios
-construtores montam, e todo o resto — leitores, memoização, costura — é o código de produção.
-Cada tabela tem UMA linha com valor e sem quantidade, e o preço certo sai de conta feita à mão
-sobre a fixture. Contraprova: rodados contra o ``src/`` do main (fe1aa51), os três testes de
-preço falham com FOB 13,85, porteira 2,2 e preço de exportação 13,85 US$/kg.
+Only the warehouse is swapped here: ``gateway.run_query`` runs in a sqlite the SQL that the
+builders themselves assemble, and everything else (readers, memoization, seam) is the
+production code. Each table has ONE row with a value and no quantity, and the right price
+comes from a hand calculation over the fixture. Counter-proof: run against main's ``src/``
+(fe1aa51), the three price tests fail with FOB 13,85, farm-gate 2,2 and export price 13,85
+US$/kg.
 
-Desde a v1.108.40 o arquivo prova também as duas razões que ainda somavam cada metade sobre as
-próprias linhas: o preço de cada nível de industrialização no Valor agregado (o valor exportado
-dividido pelo peso, duas séries) e o rendimento da Produtividade (produção ÷ área colhida).
+Since v1.108.40 the file also proves the two ratios that still summed each half over its own
+rows: the price of each industrialization level in Valor agregado (the exported value divided
+by the weight, two series) and the yield in Produtividade (production ÷ harvested area).
 
-Desde a v1.108.44 o preço de exportação do Cruzamento é corrigido pelo CPI-U americano
-(``val_real_cpi_usd``), e o FOB e o Valor agregado continuam no US$ declarado: a fixture põe o
-valor corrigido no DOBRO do declarado, e cada preço sai na sua coluna. O par continua o mesmo:
-um embarque entra nas duas metades só com o peso E o valor corrigido.
+Since v1.108.44 the Cruzamento export price is corrected by the American CPI-U
+(``val_real_cpi_usd``), while the FOB and Valor agregado stay in the declared US$: the fixture
+puts the corrected value at DOUBLE the declared one, and each price comes out in its own
+column. The pair is still the same: a shipment enters both halves only with the weight AND
+the corrected value.
 """
 
 from __future__ import annotations
@@ -74,12 +76,13 @@ def _literal(v) -> str:
 
 
 def _para_sqlite(sql: str, params) -> str:
-    """O SQL do BigQuery que estes leitores montam, no dialeto do sqlite: tabela sem projeto e
-    dataset, parâmetros escritos no texto, o ``array_agg(… limit 1)[offset(0)]`` da família
-    trocado por ``min(family)`` (a fixture tem uma família por produto) e o ``any_value``, que o
-    sqlite não tem, por ``min`` (envolve só colunas constantes no grupo). O ``if(`` vira ``iif(``:
-    o sqlite da CI é anterior ao ``if()`` (o 3.47.1 ainda não o tem; o 3.50.4, sim), e a recusa
-    no fim faz o teste reprovar num sqlite novo como reprova lá."""
+    """The BigQuery SQL these readers assemble, in sqlite's dialect: table without project and
+    dataset, parameters written into the text, the family's ``array_agg(… limit 1)[offset(0)]``
+    replaced by ``min(family)`` (the fixture has one family per product) and ``any_value``,
+    which sqlite lacks, by ``min`` (it wraps only columns constant in the group). ``if(``
+    becomes ``iif(``: CI's sqlite predates ``if()`` (3.47.1 does not have it yet; 3.50.4
+    does), and the refusal at the end makes the test fail on a new sqlite just as it fails
+    there."""
     por_nome = {p.name: p for p in params}
     sql = re.sub(r"`[^`]*\.([A-Za-z0-9_]+)`", r"\1", sql)
     sql = re.sub(
@@ -104,7 +107,7 @@ def _para_sqlite(sql: str, params) -> str:
 
 @pytest.fixture
 def armazem(monkeypatch):
-    """As três tabelas pré-agregadas que os preços leem, cada uma com UMA linha desemparelhada."""
+    """The three pre-aggregated tables the prices read, each with ONE unpaired row."""
     con = sqlite3.connect(":memory:")
     con.executescript(
         """
@@ -191,8 +194,8 @@ def test_o_preco_de_exportacao_divide_valor_e_peso_dos_mesmos_embarques(armazem)
 
 
 def test_cada_preco_diz_quanto_do_valor_o_sustenta(armazem):
-    """A cobertura que a tela nomeia abaixo de 90%: o valor das linhas com as duas medidas
-    sobre o valor de todas. FOB e exportação: 1300 de 1800 US$; porteira: 400 de 440 mil."""
+    """The coverage the screen names below 90%: the value of the rows with both measures over
+    the value of all of them. FOB and export: 1300 of 1800 US$; farm-gate: 400 of 440 mil."""
     ponto = _ponto_2020()
     assert ponto["fobPricedShare"] == pytest.approx(1300 / 1800)
     assert ponto["gatePricedShare"] == pytest.approx(400_000 / 440_000)
@@ -201,8 +204,8 @@ def test_cada_preco_diz_quanto_do_valor_o_sustenta(armazem):
 
 
 def test_um_ano_sem_linha_inteira_nao_tem_preco(armazem):
-    """Sem nenhuma linha com as duas medidas, o ano não tem preço — nem divisão por 1, nem
-    US$ 0/kg —, e também não tem cobertura a declarar."""
+    """With no row carrying both measures, the year has no price (neither a division by 1 nor
+    US$ 0/kg) and no coverage to declare either."""
     armazem.execute(
         "insert into serving_comex_annual values "
         "(2021, '08012200', 'export', 'PA', 700.0, null, 1400.0)"
@@ -212,10 +215,11 @@ def test_um_ano_sem_linha_inteira_nao_tem_preco(armazem):
 
 
 def test_um_mes_sem_cpi_sai_das_duas_metades_e_a_lacuna_o_nomeia(armazem):
-    """Um mês do COMEX chega antes do CPI-U dele: o Gold o deixa com peso, valor declarado e
-    SEM valor corrigido. No preço do Cruzamento ele não entra em metade nenhuma — o preço segue
-    sendo 20 US$/kg, sobre os embarques que divide —, e a lacuna diz quanto do US$ declarado do
-    ano ficou de fora: 200 de 2000. O FOB, no US$ declarado, o inclui: (1300 + 200) ÷ 150."""
+    """A COMEX month arrives before its CPI-U: Gold leaves it with weight, declared value and
+    NO corrected value. In the Cruzamento price it enters neither half (the price stays at
+    20 US$/kg, over the shipments it divides), and the gap says how much of the year's
+    declared US$ was left out: 200 of 2000. The FOB, in declared US$, includes it:
+    (1300 + 200) ÷ 150."""
     armazem.execute(
         "insert into serving_comex_annual values "
         "(2020, '08012200', 'export', 'PA', 200.0, 20.0, null)"
@@ -234,8 +238,8 @@ def test_um_mes_sem_cpi_sai_das_duas_metades_e_a_lacuna_o_nomeia(armazem):
 
 
 def test_o_valor_exportado_do_cruzamento_soma_a_coluna_corrigida(armazem):
-    """A série de valor do Cruzamento lê a mesma coluna do preço ao lado: 2000 + 1000 + 600
-    US$ corrigidos, não os 1800 declarados."""
+    """The Cruzamento value series reads the same column as the price beside it: 2000 + 1000 +
+    600 corrected US$, not the 1800 declared."""
     pontos, _, lacuna = seam_cross._cross_points(
         "mdic_comex", "exp_value", 2020, 2020, "US$ bi", (), "val_real_cpi_usd"
     )
@@ -247,7 +251,7 @@ def test_o_valor_exportado_do_cruzamento_soma_a_coluna_corrigida(armazem):
 
 
 def _valor_agregado(monkeypatch, niveis):
-    """``value_added`` com a classificação dada, sobre o armazém; sem agrupamento."""
+    """``value_added`` with the given classification, over the warehouse; no agrupamento."""
     from embrapa_dashboard.webapi import seam_attribute_engineering as atributos
 
     monkeypatch.setattr(atributos, "_current_code_levels", lambda: niveis)
@@ -255,9 +259,10 @@ def _valor_agregado(monkeypatch, niveis):
 
 
 def test_o_preco_do_nivel_divide_valor_e_peso_dos_mesmos_embarques(armazem, monkeypatch):
-    """Até a v1.108.40 o Valor agregado dividia a série do valor exportado pela do peso, cada
-    uma somando os próprios embarques: 1800 US$ ÷ 130 kg = 13,85 US$/kg, com o embarque sem
-    peso só no numerador. Agora é o par do preço FOB: 1300 ÷ 130 = 10 US$/kg."""
+    """Until v1.108.40 Valor agregado divided the exported-value series by the weight one,
+    each summing its own shipments: 1800 US$ ÷ 130 kg = 13,85 US$/kg, with the shipment
+    without weight only in the numerator. Now it is the FOB price's pair: 1300 ÷ 130 =
+    10 US$/kg."""
     va = _valor_agregado(monkeypatch, {("mdic_comex", "ncm", "08012200"): "commodity_pura"})
     (ponto,) = va["series"]
     nivel = ponto["levels"]["commodity_pura"]
@@ -272,10 +277,11 @@ def test_o_preco_do_nivel_divide_valor_e_peso_dos_mesmos_embarques(armazem, monk
 
 
 def test_um_nivel_sem_embarque_no_ano_nao_tem_preco(armazem, monkeypatch):
-    """Um nível presente na seleção e sem exportação num ano tem valor e peso 0 (o COMEX
-    registra toda exportação: a falta de linha é um zero medido) e preço NENHUM. Até a
-    v1.108.40 o pivô escrevia US$ 0/kg, e a linha do preço caía ao chão num ano em que nada
-    foi vendido (4.172 nível-anos nos recortes da tela, medido em 2026-12-04)."""
+    """A level present in the selection and with no export in a year has value and weight 0
+    (COMEX registers every export: a missing row is a measured zero) and NO price. Until
+    v1.108.40 the pivot wrote US$ 0/kg, and the price line fell to the floor in a year in
+    which nothing was sold (4.172 level-years in the screen's recortes, measured on
+    2026-12-04)."""
     armazem.execute(
         "insert into serving_comex_annual values "
         "(2021, '08013100', 'export', 'CE', 800.0, 400.0, 1600.0)"
@@ -302,11 +308,11 @@ def test_um_nivel_sem_embarque_no_ano_nao_tem_preco(armazem, monkeypatch):
 
 
 def test_o_rendimento_divide_producao_e_area_das_mesmas_linhas(armazem):
-    """Duas linhas da tabela pré-agregada na mesma UF e ano, que a coluna ``absent_measures``
-    (v1.108.33) separa: uma com produção e área, outra com produção e sem área. O rendimento é
-    o da primeira, 300 t ÷ 100 ha = 3.000 kg/ha. Até a v1.108.40 o SQL somava cada metade
-    sobre as próprias linhas, e o serializador pareava só por UF: 1.500 t ÷ 100 ha = 15.000
-    kg/ha, um rendimento que linha nenhuma tem."""
+    """Two rows of the pre-aggregated table in the same UF and year, which the
+    ``absent_measures`` column (v1.108.33) keeps apart: one with production and area, the
+    other with production and no area. The yield is the first one's, 300 t ÷ 100 ha =
+    3.000 kg/ha. Until v1.108.40 the SQL summed each half over its own rows, and the
+    serializer paired only by UF: 1.500 t ÷ 100 ha = 15.000 kg/ha, a yield no row has."""
     armazem.executescript(
         """
         alter table serving_pam_annual add column state_name text;

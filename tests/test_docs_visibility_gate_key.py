@@ -1,16 +1,16 @@
-"""A chave do gate de visibilidade, como a documentação a descreve, tem de bater com a
-chave que o dbt realmente impõe.
+"""The visibility gate's key, as the documentation describes it, must match the key that
+dbt actually enforces.
 
-Esta deriva aconteceu de verdade: a v1.46.5 acrescentou `tabela` à
-`dim_produto_visibility` e ao predicado que a consome, o spec em `PLANS/` foi atualizado
-no mesmo PR — e `CLAUDE.md` e `ARCHITECTURE.md` ficaram dizendo `(source, code)` por mais
-duas versões. `CLAUDE.md` é o arquivo carregado no contexto de toda sessão futura, então
-uma linha errada ali não fica parada: ela se propaga para decisões.
+This drift really happened: v1.46.5 added `tabela` to `dim_produto_visibility` and to the
+predicate that consumes it, the spec in `PLANS/` was updated in the same PR — and
+`CLAUDE.md` and `ARCHITECTURE.md` kept saying `(source, code)` for two more versions.
+`CLAUDE.md` is the file loaded into the context of every future session, so a wrong line
+there does not sit still: it propagates into decisions.
 
-A âncora é o teste `unique_combination_of_columns` do próprio modelo, em `_core.yml` —
-mantido para impor o grão da view, não para este teste. Segue o padrão de
-`test_claude_md_ingest_batch.py`, que guarda outra afirmação do CLAUDE.md contra o
-registro que a decide.
+The anchor is the model's own `unique_combination_of_columns` test, in `_core.yml` —
+maintained to enforce the view's grain, not for this test. It follows the pattern of
+`test_claude_md_ingest_batch.py`, which guards another CLAUDE.md claim against the
+registry that decides it.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ _DOCS = ("CLAUDE.md", "ARCHITECTURE.md")
 
 
 def _chave_imposta_pelo_dbt() -> list[str]:
-    """As colunas do `unique_combination_of_columns` de `dim_produto_visibility`."""
+    """The columns of the `unique_combination_of_columns` of `dim_produto_visibility`."""
     modelos = yaml.safe_load(
         (_RAIZ / "dbt" / "models" / "core" / "_core.yml").read_text(encoding="utf-8")
     )
@@ -43,9 +43,9 @@ def _chave_imposta_pelo_dbt() -> list[str]:
 
 
 def test_o_extrator_enxerga_a_chave() -> None:
-    """Guarda o teste abaixo. Um extrator que devolvesse lista vazia faria a asserção de
-    substring passar para sempre — o modo de falha que este repositório já viu cinco
-    vezes em varreduras minhas."""
+    """Guards the test below. An extractor that returned an empty list would make the
+    substring assertion pass forever — the failure mode this repository has already seen
+    five times in sweeps of mine."""
     chave = _chave_imposta_pelo_dbt()
 
     assert chave, (
@@ -57,9 +57,9 @@ def test_o_extrator_enxerga_a_chave() -> None:
 
 @pytest.mark.parametrize("doc", _DOCS)
 def test_a_documentacao_descreve_a_chave_que_o_dbt_impoe(doc: str) -> None:
-    """`CLAUDE.md` e `ARCHITECTURE.md` descrevem a view por uma tupla de colunas; ela tem
-    de ser a que o dbt impõe. Não confere prosa — confere que a tupla escrita nos docs
-    contém exatamente os mesmos nomes, na mesma ordem."""
+    """`CLAUDE.md` and `ARCHITECTURE.md` describe the view by a tuple of columns; it must be
+    the one dbt enforces. It does not check prose — it checks that the tuple written in the
+    docs holds exactly the same names, in the same order."""
     chave = _chave_imposta_pelo_dbt()
     esperado = f"({', '.join(chave)})"
     texto = (_RAIZ / doc).read_text(encoding="utf-8")

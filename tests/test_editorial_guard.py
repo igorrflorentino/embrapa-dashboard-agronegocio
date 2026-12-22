@@ -1,19 +1,19 @@
-"""A varredura editorial do lado Python: o texto em português que o backend manda à tela.
+"""The editorial sweep on the Python side: the Portuguese text the backend sends to the screen.
 
-Contraparte de `frontend/src/ui/editorialGuard.test.js`, com o MESMO vocabulário
-(`frontend/src/ui/editorialVocabulary.json`) e as regras do CLAUDE.md (§ Code Style →
-Language, "Editorial control"). O SPA exibe erros, notas e rótulos que nascem aqui: o 404
-da API chegava à tela como "endpoint de API não encontrado", e o status "Pipeline
-construído" do registro de maturidade repetia o do SPA palavra por palavra.
+Counterpart of `frontend/src/ui/editorialGuard.test.js`, with the SAME vocabulary
+(`frontend/src/ui/editorialVocabulary.json`) and the rules of CLAUDE.md (§ Code Style →
+Language, "Editorial control"). The SPA shows errors, notes and labels that are born here:
+the API's 404 reached the screen as "endpoint de API não encontrado", and the status
+"Pipeline construído" of the maturity registry repeated the SPA's word for word.
 
-O que conta como texto de tela: constante de string (inclusive pedaço de f-string) com
-marca de português — acento ou palavra funcional — e ao menos um espaço, fora de
-docstring e de SQL. Mensagens de log e de operador são em inglês por regra do projeto e
-ficam de fora pelo mesmo filtro de idioma.
+What counts as screen text: a string constant (a piece of an f-string included) with a
+mark of Portuguese (an accent or a function word) and at least one space, outside
+docstrings and SQL. Log and operator messages are in English by project rule and are left
+out by the same language filter.
 
-O itálico NÃO é cobrado aqui: ele só existe onde o SPA renderiza a marca `*termo*`
-(`window.comItalico`), e nenhum texto do backend passa por lá. Um termo de
-`italic.terms` num texto longo do backend precisa, antes, de um ponto de renderização.
+Italics are NOT charged here: they exist only where the SPA renders the `*termo*` mark
+(`window.comItalico`), and no backend text goes through there. An `italic.terms` term in a
+long backend text first needs a rendering point.
 """
 
 from __future__ import annotations

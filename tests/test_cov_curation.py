@@ -128,10 +128,10 @@ def test_validate_tabela_accepts_both_pevs_halves():
 
 
 def test_validate_tabela_required_for_every_multi_table_banco():
-    """A tag virou OBRIGATÓRIA nos dois bancos multi-tabela quando a identidade de um
-    produto passou a ser (banco, tabela, código): sem ela a entrada não cai em nenhuma das
-    duas metades, cai numa TERCEIRA identidade (a sentinela) que não corresponde a dado
-    nenhum. Era opcional no pevs enquanto a chave a ignorava."""
+    """The tag became REQUIRED in both multi-table bancos when a produto's identity became
+    (banco, tabela, código): without it the entry falls in neither half, it falls in a THIRD
+    identity (the sentinel) that matches no data at all. It was optional in pevs while the key
+    ignored it."""
     from embrapa_dashboard.serving import curation
 
     for banco in ("pevs", "ppm"):
@@ -140,7 +140,7 @@ def test_validate_tabela_required_for_every_multi_table_banco():
 
 
 def test_validate_tabela_preserved_on_update():
-    """Num UPDATE o chamador preserva a tag guardada, então a ausência é legítima."""
+    """In an UPDATE the caller preserves the stored tag, so absence is legitimate."""
     from embrapa_dashboard.serving import curation
 
     curation._validate_tabela("pevs", None, _settings(), require_for_ppm=False)
@@ -980,12 +980,13 @@ def test_check_code_status_is_advisory_when_gold_has_no_codes(monkeypatch):
 
 # ── a guarda do agrupamento registrado ───────────────────────────────────────
 def test_record_produto_catalog_rejects_an_unregistered_agrupamento(monkeypatch):
-    """Um produto pode apontar para um agrupamento que nenhum grupo respalda — e nada
-    quebra: o catálogo aceita, a Gold materializa o id, e o produto some numa seção "Sem
-    agrupamento registrado" que só um humano olhando a tela nota.
+    """A produto may point to an agrupamento that no group backs — and nothing breaks: the
+    catalog accepts it, Gold materializes the id, and the produto vanishes into a "Sem
+    agrupamento registrado" section that only a human looking at the screen notices.
 
-    Aconteceu em 2026-08-29: uma reorganização escreveu 37 entradas apontando para grupos
-    que nunca foram criados. A tela já sabia dizer "registrado"; faltava recusar antes.
+    It happened on 2026-08-29: a reorganization wrote 37 entries pointing to groups that were
+    never created. The screen already knew how to say "registrado"; what was missing was
+    refusing earlier.
     """
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import curation
@@ -1032,8 +1033,9 @@ def test_record_produto_catalog_accepts_a_registered_agrupamento(monkeypatch):
 
 
 def test_an_absent_group_registry_does_not_block_the_first_product(monkeypatch):
-    """Instalação fria: sem registro nenhum não há contra o que validar, e recusar tudo
-    impediria cadastrar o primeiro produto. Vazio = nada a checar, não = tudo inválido."""
+    """Cold install: with no registry at all there is nothing to validate against, and refusing
+    everything would prevent registering the first produto. Empty = nothing to check, not =
+    everything invalid."""
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import curation
 
@@ -1058,9 +1060,9 @@ def test_an_absent_group_registry_does_not_block_the_first_product(monkeypatch):
 
 # ── tabela_do_produto: the catalog is the source of truth for identity ────────
 def test_tabela_do_produto_aceita_token_de_banco_e_de_fonte(monkeypatch):
-    """Os registros por-código falam `ibge_pevs` (fonte); o catálogo fala `pevs` (banco).
-    Sem a normalização a busca não acha nada, devolve None e a escrita cai na sentinela —
-    silenciosamente, que é o modo de falha que este helper existe para evitar."""
+    """The per-code registries speak `ibge_pevs` (source); the catalog speaks `pevs` (banco).
+    Without the normalization the lookup finds nothing, returns None and the write falls into
+    the sentinel — silently, which is the failure mode this helper exists to avoid."""
     from embrapa_dashboard.serving import curation
 
     vistos = []
@@ -1078,8 +1080,8 @@ def test_tabela_do_produto_aceita_token_de_banco_e_de_fonte(monkeypatch):
 
 
 def test_tabela_do_produto_devolve_none_sem_entrada(monkeypatch):
-    """Banco de uma tabela só (ou código sem catálogo): None é o certo — o `ifnull` da
-    chave colapsa na sentinela, e para esses bancos a coluna não carrega informação."""
+    """Single-table banco (or a code with no catalog): None is right — the key's `ifnull`
+    collapses into the sentinel, and for those bancos the column carries no information."""
     from embrapa_dashboard.serving import curation
 
     monkeypatch.setattr(curation, "_current_tabela", lambda *a, **k: None)
@@ -1089,8 +1091,8 @@ def test_tabela_do_produto_devolve_none_sem_entrada(monkeypatch):
 
 
 def test_tabela_do_produto_reusa_o_cliente_recebido(monkeypatch):
-    """Os escritores já têm um cliente; abrir outro por escrita seria desperdício e,
-    nos testes, exigiria dublar duas vezes o mesmo BigQuery."""
+    """The writers already have a client; opening another per write would be wasteful and, in
+    the tests, would require doubling the same BigQuery twice."""
     from embrapa_dashboard.serving import curation
 
     sentinela = object()

@@ -1385,9 +1385,9 @@ def test_check_orphan_lifecycle_all_marked(monkeypatch, settings: Settings) -> N
 
 
 def test_check_orphan_lifecycle_error_degrades_to_skipped(monkeypatch, settings: Settings) -> None:
-    """Tabelas ausentes / sem permissão degradam para 'skipped'. A exceção aqui é uma
-    NotFound de verdade, e não um RuntimeError qualquer: desde a v1.46.4 só a AUSÊNCIA de
-    dado vale verde — um check que simplesmente quebrou fica vermelho."""
+    """Missing / unauthorized tables degrade to 'skipped'. The exception here is a real
+    NotFound, not any RuntimeError: since v1.46.4 only the ABSENCE of data counts as green;
+    a check that simply broke turns red."""
 
     def _boom(s):
         raise NotFound("no dataset")
@@ -2094,7 +2094,7 @@ class _Cod:
 
 
 def test_shared_code_clean_when_no_banco_shares_a_code(monkeypatch, settings: Settings) -> None:
-    """PEVS e PPM unem duas tabelas SIDRA cada; hoje os códigos são disjuntos."""
+    """PEVS and PPM each union two SIDRA tables; today the codes are disjoint."""
     client = MagicMock()
     client.query.return_value.result.return_value = []
     monkeypatch.setattr("embrapa_dashboard.gcp.clients.resolve_bq_client", lambda s: client)
@@ -2139,16 +2139,16 @@ _RAIZ = Path(__file__).resolve().parents[1]
 
 
 def test_the_discriminator_column_is_one_the_gold_models_actually_produce() -> None:
-    """A coluna que o doctor consulta tem de ser uma coluna que o dbt ENTREGA.
+    """The column the doctor queries has to be a column dbt DELIVERS.
 
-    A versão anterior deste teste percorria `_BANCOS_MULTI_TABELA` e afirmava que o SQL
-    continha o discriminador tirado *dessa mesma constante* — uma tautologia: qualquer nome
-    que a constante trouxesse apareceria no SQL, inclusive `origem` depois de a v1.46.1
-    removê-la do Gold. Ele ficou verde enquanto o check estava morto em produção.
+    The previous version of this test walked `_BANCOS_MULTI_TABELA` and asserted that the SQL
+    contained the discriminator taken *from that same constant*: a tautology, since any name
+    the constant held would appear in the SQL, `origem` included after v1.46.1 removed it
+    from Gold. It stayed green while the check was dead in production.
 
-    A âncora agora é externa ao doctor: o próprio modelo Gold, mantido pelo pipeline e não
-    por este teste. Renomear a coluna lá sem atualizar o doctor quebra AQUI, que é onde
-    precisava ter quebrado."""
+    The anchor is now external to the doctor: the Gold model itself, maintained by the
+    pipeline and not by this test. Renaming the column there without updating the doctor
+    breaks HERE, which is where it should have broken."""
     comentario_de_linha = re.compile(r"--.*")
     for _banco, tabela in doctor._BANCOS_MULTI_TABELA:
         modelo = _RAIZ / "dbt" / "models" / "gold" / f"{tabela}.sql"
@@ -2163,9 +2163,9 @@ def test_the_discriminator_column_is_one_the_gold_models_actually_produce() -> N
 
 
 def test_shared_code_query_groups_by_the_discriminator(monkeypatch, settings: Settings) -> None:
-    """Agrupar pela coluna errada devolveria zero para sempre — o silêncio que este check
-    existe para evitar. (Que a coluna EXISTE no Gold é o teste acima; este só garante que
-    ela é de fato usada no group-by de cada banco.)"""
+    """Grouping by the wrong column would return zero forever, the silence this check exists
+    to prevent. (That the column EXISTS in Gold is the test above; this one only ensures it
+    is actually used in each banco's group-by.)"""
     client = MagicMock()
     client.query.return_value.result.return_value = []
     monkeypatch.setattr("embrapa_dashboard.gcp.clients.resolve_bq_client", lambda s: client)
@@ -2180,7 +2180,7 @@ def test_shared_code_query_groups_by_the_discriminator(monkeypatch, settings: Se
 
 
 def test_shared_code_degrades_to_skipped(monkeypatch, settings: Settings) -> None:
-    """Sem permissão de leitura não há o que julgar — verde."""
+    """Without read permission there is nothing to judge — green."""
 
     def _boom(s):
         raise Forbidden("sem permissão")
@@ -2195,12 +2195,13 @@ def test_shared_code_degrades_to_skipped(monkeypatch, settings: Settings) -> Non
 def test_shared_code_query_that_does_not_compile_is_red_not_skipped(
     monkeypatch, settings: Settings
 ) -> None:
-    """A regressão real da v1.46.1→v1.46.3, como teste.
+    """The real v1.46.1→v1.46.3 regression, as a test.
 
-    O check consultava a coluna `origem`, que o Gold tinha deixado de ter. O BigQuery
-    devolvia `400 Unrecognized name`, o `except Exception` engolia e o doctor imprimia um
-    ✓ verde com um `skipped:` ao lado — em três versões ninguém leu. Uma consulta que não
-    compila é o CHECK quebrado, nunca falta de dado: tem de ser vermelha e dizer isso."""
+    The check queried the `origem` column, which Gold no longer had. BigQuery returned
+    `400 Unrecognized name`, the `except Exception` swallowed it and the doctor printed a
+    green ✓ with a `skipped:` beside it, and in three versions nobody read it. A query that
+    does not compile is the CHECK being broken, never missing data: it must be red and say
+    so."""
     client = MagicMock()
     client.query.side_effect = BadRequest("400 Unrecognized name: origem")
     monkeypatch.setattr("embrapa_dashboard.gcp.clients.resolve_bq_client", lambda s: client)
@@ -2212,14 +2213,14 @@ def test_shared_code_query_that_does_not_compile_is_red_not_skipped(
 
 
 def test_the_multi_table_registry_matches_the_curation_validator() -> None:
-    """Âncora INDEPENDENTE para `_BANCOS_MULTI_TABELA`.
+    """INDEPENDENT anchor for `_BANCOS_MULTI_TABELA`.
 
-    Os testes acima derivam do próprio registro (contam `len(...)`, iteram sobre ele), então
-    remover um banco dali muda os dois lados da asserção e passa verde — uma injeção provou
-    isso. `curation._validate_tabela` mantém a MESMA lista por outro motivo (só um
-    banco multi-tabela pode carregar `tabela`), e as duas divergirem é sempre defeito:
-    ou o doctor deixou de vigiar um banco, ou a validação passou a aceitar tag onde não
-    deve.
+    The tests above derive from the registry itself (they count `len(...)`, iterate over it),
+    so removing a banco from it changes both sides of the assertion and passes green; an
+    injection proved it. `curation._validate_tabela` keeps the SAME list for another reason
+    (only a multi-table banco may carry `tabela`), and the two diverging is always a defect:
+    either the doctor stopped watching a banco, or the validation started accepting a tag
+    where it should not.
     """
     from embrapa_dashboard.serving import curation
 
@@ -2247,13 +2248,13 @@ def test_the_multi_table_registry_matches_the_curation_validator() -> None:
     ids=["not_found", "forbidden", "sem_adc", "credencial_expirada"],
 )
 def test_skip_ou_quebra_trata_ausencia_de_dado_como_verde(exc: BaseException) -> None:
-    """Instalação fria, máquina de dev sem acesso ao prod, credencial vencida: o check não
-    tem o que julgar. Verde com `skipped:` — e nunca vermelho, que assustaria o operador
-    por uma condição que não é defeito do projeto.
+    """Cold install, dev machine with no access to prod, expired credential: the check has
+    nothing to judge. Green with `skipped:`, and never red, which would scare the operator
+    over a condition that is not a project defect.
 
-    A âncora é externa: as classes vêm de `google.api_core` / `google.auth`, mantidas fora
-    deste repositório e por outro motivo. Um teste que inventasse a própria hierarquia de
-    exceções estaria medindo a si mesmo."""
+    The anchor is external: the classes come from `google.api_core` / `google.auth`,
+    maintained outside this repository and for another reason. A test that invented its own
+    exception hierarchy would be measuring itself."""
     r = doctor._skip_ou_quebra("X", exc)
 
     assert r.ok is True
@@ -2272,10 +2273,10 @@ def test_skip_ou_quebra_trata_ausencia_de_dado_como_verde(exc: BaseException) ->
     ids=["sql_nao_compila", "runtime", "tipo", "chave", "atributo"],
 )
 def test_skip_ou_quebra_trata_check_quebrado_como_vermelho(exc: BaseException) -> None:
-    """O caso que custou três versões: `origem` saiu do Gold, a consulta virou um 400, e o
-    check devolvia verde. Um guarda que não consegue rodar não está dizendo 'tudo bem' —
-    está dizendo 'não sei', e num relatório 27/27 essas duas coisas não podem ter a mesma
-    cor."""
+    """The case that cost three versions: `origem` left Gold, the query became a 400, and the
+    check returned green. A guard that cannot run is not saying 'all good', it is saying
+    'I do not know', and in a 27/27 report those two things cannot have the same
+    color."""
     r = doctor._skip_ou_quebra("X", exc)
 
     assert r.ok is False
@@ -2284,18 +2285,19 @@ def test_skip_ou_quebra_trata_check_quebrado_como_vermelho(exc: BaseException) -
 
 
 def test_no_check_returns_a_literal_green_from_a_broad_except() -> None:
-    """Varredura do domínio, não da função que eu consertei.
+    """Sweep of the domain, not of the function I fixed.
 
-    O defeito da v1.46.1 não foi um `except` distraído: foram SEIS, todos devolvendo
-    `CheckResult(..., True, f"skipped: {exc}")` de dentro de um `except Exception`. Bastava
-    um deles quebrar para o doctor mentir. Este teste percorre a AST do módulo inteiro, de
-    modo que um check NOVO com o mesmo atalho falhe aqui em vez de morrer em silêncio anos
-    depois.
+    The v1.46.1 defect was not one distracted `except`: there were SIX, all returning
+    `CheckResult(..., True, f"skipped: {exc}")` from inside an `except Exception`. It took
+    only one of them breaking for the doctor to lie. This test walks the whole module's AST,
+    so that a NEW check with the same shortcut fails here instead of dying in silence years
+    later.
 
-    Verde saindo de um `except` ESTREITO continua permitido: `GCS bucket` responde
-    `except NotFound` com um veredito real ('será criado na primeira ingestão'), o que é
-    julgar, não engolir. O que a regra proíbe é o verde que vem de um `except Exception`,
-    onde o autor não sabe — e não pode saber — o que está sendo suprimido."""
+    Green coming out of a NARROW `except` is still allowed: `GCS bucket` answers
+    `except NotFound` with a real verdict ('será criado na primeira ingestão'), which is
+    judging, not swallowing. What the rule forbids is the green that comes from an
+    `except Exception`, where the author does not know, and cannot know, what is being
+    suppressed."""
     fonte = Path(inspect.getfile(doctor)).read_text(encoding="utf-8")
     arvore = ast.parse(fonte)
 

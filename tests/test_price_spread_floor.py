@@ -1,17 +1,18 @@
-"""Em "Preço: porteira vs. FOB", o preço FOB de uma UF só entra sobre uma base (v1.108.40).
+"""In "Preço: porteira vs. FOB", a UF's FOB price enters only over a base (v1.108.40).
 
-O preço FOB de uma UF divide o que ela exportou pelo que pesou, e sobre poucos quilos isso é
-uma amostra, não um preço: a soja de Pernambuco em 2021 foi 2 kg por US$ 276, US$ 138/kg contra
-US$ 0,37/kg na porteira, um multiplicador de 372. O piso (``seam_cross._FOB_PRICE_FLOOR``) tem
-duas provas e passar numa basta: 100 t exportadas no ano, ou 0,1% do que o BRASIL exportou do
-agrupamento no mesmo ano. A medição que escolheu os dois números mora ao lado da constante.
+A UF's FOB price divides what it exported by what it weighed, and over a few kilos that is
+a sample, not a price: Pernambuco's soja in 2021 was 2 kg for US$ 276, US$ 138/kg against
+US$ 0,37/kg at the farm gate, a multiplier of 372. The floor (``seam_cross._FOB_PRICE_FLOOR``)
+has two proofs and passing one is enough: 100 t exported in the year, or 0,1% of what BRAZIL
+exported of the agrupamento in the same year. The measurement that chose the two numbers
+lives next to the constant.
 
-Nada some em silêncio: o ano que sai da série volta em ``belowFloor``, com o peso e a
-participação, para a tela nomear. Aqui o SQL de verdade roda num sqlite (o mesmo armazém de
-``test_cross_prices_same_rows.py``), e a regra em si é testada em ``measures``. Contraprova:
-contra o ``src/`` do main (40edbe3), o Amazonas sai com os quatro anos que têm preço FOB (2020 a
-2023) e o payload não tem ``belowFloor``. O teste do preço que fica passa nos dois, porque o
-piso só tira anos.
+Nothing disappears silently: the year that leaves the series comes back in ``belowFloor``,
+with its weight and share, for the screen to name. Here the real SQL runs in a sqlite (the
+same warehouse as ``test_cross_prices_same_rows.py``), and the rule itself is tested in
+``measures``. Counter-proof: against main's ``src/`` (40edbe3), Amazonas comes out with the
+four years that have a FOB price (2020 to 2023) and the payload has no ``belowFloor``. The
+test of the price that stays passes on both, because the floor only removes years.
 """
 
 from __future__ import annotations
@@ -35,8 +36,8 @@ _NCM = "08012200"
 
 @pytest.fixture
 def armazem_por_uf(monkeypatch):
-    """O Pará exporta toneladas todo ano; o Amazonas, cada ano um caso do piso. A porteira do
-    Amazonas tem preço em todos eles (US$ 2/kg), para que só o lado FOB decida."""
+    """Pará exports tonnes every year; Amazonas, each year a case of the floor. Amazonas's
+    farm gate has a price in all of them (US$ 2/kg), so that only the FOB side decides."""
     con = sqlite3.connect(":memory:")
     con.executescript(
         """
@@ -100,7 +101,7 @@ def test_o_ano_de_exportacao_minuscula_sai_da_serie_e_e_nomeado(armazem_por_uf):
 
 
 def test_o_ano_que_fica_mantem_o_preco_que_tinha(armazem_por_uf):
-    """O piso tira anos; não mexe no preço dos que ficam. 2021: 8.000 US$ ÷ 2.000 kg."""
+    """The floor drops years; the price of the rest is untouched. 2021: 8.000 US$ ÷ 2.000 kg."""
     pontos = {p["y"]: p for p in seam_cross.price_spread("castanha", ("AM",))["series"]}
     assert pontos[2021]["fob"] == pytest.approx(4.0)
     assert pontos[2021]["markup"] == pytest.approx(2.0)
@@ -108,7 +109,7 @@ def test_o_ano_que_fica_mantem_o_preco_que_tinha(armazem_por_uf):
 
 
 def test_no_brasil_nada_muda(armazem_por_uf):
-    """O Brasil é 100% de si mesmo: a prova relativa passa em todo ano por definição."""
+    """Brazil is 100% of itself: the relative test passes in every year by definition."""
     out = seam_cross.price_spread("castanha")
     assert [p["y"] for p in out["series"]] == [2020, 2021, 2022, 2023, 2024]
     assert out["belowFloor"] == []
@@ -134,8 +135,8 @@ def test_passar_numa_das_duas_provas_basta():
 
 
 def test_uma_prova_nao_configurada_nao_existe():
-    """``min_abs = 0`` não é uma prova que todo ano passa (``x >= 0`` aprovaria o ano de 0 kg):
-    é a ausência dela. Sem prova nenhuma não há piso."""
+    """``min_abs = 0`` is not a proof that every year passes (``x >= 0`` would approve the
+    0 kg year): it is the absence of one. With no proof at all there is no floor."""
     linhas = [{"y": 1, "kg": 0.0, "br": 1e6}, {"y": 2, "kg": 5e3, "br": 1e6}]
     fica, sai = measures.materiality_floor_against_whole(linhas, "kg", "br", min_share=1e-3)
     assert (_anos(fica), _anos(sai)) == ([2], [1])
@@ -145,9 +146,9 @@ def test_uma_prova_nao_configurada_nao_existe():
 
 
 def test_o_todo_e_o_de_cada_linha_e_nada_volta_quando_todas_falham():
-    """Uma UF que só exporta um fio passaria contra a própria história, que é a soma das suas
-    linhas; e um recorte em que todo ano é um fio não tem preço a mostrar. O piso do ranking
-    devolve todos nesse caso; este, nenhum."""
+    """A UF that exports only a thread would pass against its own history, which is the sum
+    of its rows; and a recorte in which every year is a thread has no price to show. The
+    ranking's floor returns all of them in that case; this one, none."""
     linhas = [{"y": y, "kg": 10.0, "br": 1e9} for y in (1, 2, 3)]
     fica, sai = measures.materiality_floor_against_whole(
         linhas, "kg", "br", min_share=1e-3, min_abs=1e5

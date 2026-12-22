@@ -523,8 +523,9 @@ def test_serialize_cross_camelcase_and_preview():
 
 
 def test_serialize_export_coef_leva_a_janela_e_os_anos_recusados():
-    """O acumulado e a série deixam de cobrir os mesmos anos quando um ano é recusado
-    (v1.108.41), então a janela viaja explícita, e os anos recusados com a tabela que falta."""
+    """The cumulative and the series stop covering the same years when a year is refused
+    (v1.108.41), so the window travels explicitly, and so do the refused years with the
+    table that is missing."""
     ec = s.serialize_export_coef(
         {
             "unit": "mil t",
@@ -1070,16 +1071,18 @@ def test_serialize_productivity_handles_zero_area_and_empty():
 
 
 def test_serialize_productivity_area_zero_e_rendimento_AUSENTE_nao_zero():
-    """Sem área colhida não há rendimento — a razão é indefinida, não nula.
+    """Without harvested area there is no yield: the ratio is undefined, not null.
 
-    ``0.0`` é uma AFIRMAÇÃO: "este estado colhe zero quilos por hectare". Medido em
-    produção 2026-09-07: 1.946 das 13.652 linhas (lavoura × ano × UF) não têm área, e
-    NENHUMA delas tem produção — são estados que não plantam aquela lavoura. Em 2024 são
-    43 linhas, 16 só na castanha de caju, que é lavoura do Nordeste. O grão NACIONAL
-    nunca cai aqui (0 de 506 linhas), então o defeito vivia só no lado por UF.
+    ``0.0`` is an ASSERTION: "this state harvests zero kilos per hectare". Measured in
+    production 2026-09-07: 1.946 of the 13.652 rows (crop × year × UF) have no area, and
+    NONE of them has production: they are states that do not plant that crop. In 2024 there
+    are 43 rows, 16 of them in castanha de caju alone, which is a Northeast crop. The
+    NATIONAL grain never falls here (0 of 506 rows), so the defect lived only on the by-UF
+    side.
 
-    A tela já não mostrava esses zeros — o piso da v1.57.0 os tira do ranking e pinta o
-    mapa de neutro —, mas o CONTRATO os afirmava, e quem lê a API direto recebia o zero.
+    The screen already did not show those zeros (the v1.57.0 floor takes them out of the
+    ranking and paints the map neutral), but the CONTRACT asserted them, and whoever reads
+    the API directly received the zero.
     """
     linhas = pd.DataFrame(
         [
@@ -1115,7 +1118,7 @@ def test_serialize_productivity_area_zero_e_rendimento_AUSENTE_nao_zero():
 
 
 def test_serialize_productivity_cagr_nao_estoura_com_rendimento_ausente():
-    """`None > 0` estoura em Python — a guarda do CAGR tinha de acompanhar a mudança."""
+    """`None > 0` raises in Python — the CAGR guard had to follow the change."""
     linhas = pd.DataFrame(
         [
             {
@@ -1146,11 +1149,11 @@ def test_serialize_productivity_cagr_nao_estoura_com_rendimento_ausente():
 
 
 def test_serialize_productivity_one_year_has_no_growth_rate():
-    """Uma janela de um ano só tem um rendimento e nenhuma taxa de crescimento.
+    """A one-year window has a yield and no growth rate.
 
-    O default 0.0 fazia a tela da Produtividade escrever "CAGR do rendimento +0,0% · 2024–2024"
-    (medido na prévia sobre a produção, 2026-11-28): uma estabilidade que ninguém mediu. Os
-    totais do ano seguem presentes; só a taxa é ausente."""
+    The default 0.0 made the Produtividade screen write "CAGR do rendimento +0,0% · 2024–2024"
+    (measured in the production preview, 2026-11-28): a stability that nobody measured. The
+    year's totals remain present; only the rate is absent."""
     payload = _productivity_payload()
     payload["rows"] = payload["rows"][payload["rows"]["reference_year"] == 2024]
     out = s.serialize_productivity(payload)
@@ -1903,17 +1906,17 @@ def test_serialize_flow_and_partner_say_which_years_the_sum_adds():
 
 
 def test_serialize_product_uf_valor_deflacionado_ausente_nao_e_zero():
-    """O valor DEFLACIONADO preserva a ausência, e as quantidades de outra família também.
+    """The DEFLATED value preserves absence, and so do the quantities of another family.
 
-    ÂNCORA EXTERNA, medida em produção 2026-09-08: no PEVS com euro na janela
-    1986–1998 — antes de o euro existir — as **26 UFs** voltavam com ``value: 0``
-    enquanto ``q_mass`` trazia quantidade real (0,874 mil t de açaí no Amazonas). A barra
-    "Onde X é produzido" afirmava zero para toda UF porque a moeda ainda não existia.
+    EXTERNAL ANCHOR, measured in production 2026-09-08: in PEVS with the euro in the
+    1986–1998 window, before the euro existed, the **26 UFs** came back with ``value: 0``
+    while ``q_mass`` carried a real quantity (0,874 mil t of açaí in Amazonas). The bar
+    "Onde X é produzido" asserted zero for every UF because the currency did not exist yet.
 
-    Um valor que o índice não alcança não é zero, é desconhecido. As quantidades ao lado
-    saíam 0 pelo ``_num``, com a leitura de que uma contagem ausente É zero; mas o nulo aqui
-    é o da coluna de OUTRA família (o leitor separa as famílias com
-    ``sum(case when family = …)``), e o açaí não tem cabeça nenhuma para contar.
+    A value that the index does not reach is not zero, it is unknown. The quantities beside
+    it came out 0 through ``_num``, on the reading that an absent count IS zero; but the null
+    here is that of the column of ANOTHER family (the reader separates the families with
+    ``sum(case when family = …)``), and açaí has no head to count.
     """
     df = pd.DataFrame(
         [
@@ -1937,12 +1940,12 @@ def test_serialize_product_uf_valor_deflacionado_ausente_nao_e_zero():
 
 
 def test_serialize_product_uf_ordena_com_valores_ausentes_sem_estourar():
-    """A ordenação tem de sobreviver ao None — e uma linha só não prova isso.
+    """The ordering has to survive None, and a single row does not prove that.
 
-    Esta função ordena por valor, e `sorted` compara None com None levantando
-    TypeError. O teste acima passava com UMA linha (nada a comparar) enquanto a rota
-    devolvia **HTTP 500** na janela que a moeda não alcança: só a API real exercitou.
-    Presentes primeiro em ordem decrescente, ausentes no fim.
+    This function sorts by value, and `sorted` comparing None with None raises
+    TypeError. The test above passed with ONE row (nothing to compare) while the route
+    returned **HTTP 500** in the window the currency does not reach: only the real API
+    exercised it. Present ones first in descending order, absent ones at the end.
     """
     linhas = pd.DataFrame(
         [
@@ -1965,8 +1968,8 @@ def test_serialize_product_uf_ordena_com_valores_ausentes_sem_estourar():
 
 
 def test_serialize_products_by_uf_valor_deflacionado_ausente_nao_e_zero():
-    """Mesma medição, na outra ponta: "O que <lugar> produz" trazia os 10 produtos do
-    Pará com ``value: 0.0`` numa janela que o euro não alcança."""
+    """Same measurement, at the other end: "O que <lugar> produz" brought the 10 products of
+    Pará with ``value: 0.0`` in a window the euro does not reach."""
     df = pd.DataFrame(
         [
             {
@@ -2031,7 +2034,7 @@ def test_serialize_partner_populated_path_scales_and_truncates():
 
 
 def _parceiro(nome, valor_usd, peso_kg):
-    """Uma linha do ranking, no formato que ``trade_by_partner`` devolve."""
+    """One ranking row, in the shape ``trade_by_partner`` returns."""
     return {
         "partner_name": nome,
         "exp_value": valor_usd,
@@ -2068,9 +2071,9 @@ def test_serialize_partner_preco_tira_do_topo_quem_nao_tem_comercio():
 
 
 def test_serialize_partner_o_piso_vale_SO_para_o_ranking_de_preco():
-    """Valor e volume são ADITIVOS: um parceiro minúsculo afunda sozinho, e cortá-lo
-    apagaria da lista alguém que a lista não estava afirmando nada sobre. É a razão que
-    sobe ao topo com a base minúscula, não a soma."""
+    """Value and volume are ADDITIVE: a tiny partner sinks on its own, and cutting it would
+    erase from the list someone the list was not asserting anything about. It is the ratio
+    that rises to the top with a tiny base, not the sum."""
     for metrica in ("value", "weight"):
         out = s.serialize_partner(pd.DataFrame(_TOPO_REAL_DO_PRECO), rank_by=metrica)
         assert [p["name"] for p in out["partners"]] == [
@@ -2084,25 +2087,25 @@ def test_serialize_partner_o_piso_vale_SO_para_o_ranking_de_preco():
 
 
 def test_serialize_partner_o_piso_corta_ANTES_do_top_n():
-    """O SQL não tem LIMIT e este ``head`` É o corte, então a ordem importa: filtrar
-    depois de truncar receberia uma página já feita só de artefatos e devolveria vazio.
+    """The SQL has no LIMIT and this ``head`` IS the cut, so the order matters: filtering
+    after truncating would receive a page already made up of artifacts and return empty.
     """
     out = s.serialize_partner(pd.DataFrame(_TOPO_REAL_DO_PRECO), max_rows=2, rank_by="price")
     assert [p["name"] for p in out["partners"]] == ["Estônia", "Índia"]
 
 
 def test_serialize_partner_piso_que_derrubaria_todos_nao_derruba_ninguem():
-    """Um recorte estreito onde ninguém alcança 100 t: melhor sem piso que em branco.
-    (A metade relativa existe justamente para esses casos, mas com UM parceiro só ela
-    também não discrimina — ele é 100% do recorte.)"""
+    """A narrow cut where nobody reaches 100 t: better with no floor than blank.
+    (The relative half exists precisely for those cases, but with just ONE partner it does
+    not discriminate either: it is 100% of the cut.)"""
     out = s.serialize_partner(pd.DataFrame([_parceiro("Nauru", 1_852, 600)]), rank_by="price")
     assert [p["name"] for p in out["partners"]] == ["Nauru"]
     assert out["belowFloor"] == []
 
 
 def test_serialize_partner_o_peso_em_kg_nao_vaza_para_o_contrato():
-    """`weightKg` é andaime do piso: a unidade do contrato é mil t, e deixar as duas no
-    payload convidaria a tela a somar a mesma grandeza duas vezes."""
+    """`weightKg` is scaffolding of the floor: the contract's unit is mil t, and leaving both
+    in the payload would invite the screen to add up the same quantity twice."""
     out = s.serialize_partner(pd.DataFrame(_TOPO_REAL_DO_PRECO), rank_by="price")
     for p in out["partners"] + out["belowFloor"]:
         assert "weightKg" not in p, p
@@ -2242,10 +2245,10 @@ def test_serialize_products_by_uf_scales_value_and_quantities():
 
 
 def test_serialize_products_by_uf_tells_a_herd_from_a_flow_without_value():
-    """Um rebanho e um fluxo que a convenção não alcança chegam os DOIS com valor nulo, e
-    são ausências diferentes: estoque não tem valor por natureza; o fluxo tem, só não nesta
-    convenção. O `measure_kind` da linha é o que deixa a tela dar o motivo certo — e o
-    nulo continua nulo nos dois (nunca 0, que se leria como produção sem valor)."""
+    """A herd and a flow that the convention does not reach arrive BOTH with a null value, and
+    they are different absences: stock has no value by nature; the flow has one, just not in
+    this convention. The row's `measure_kind` is what lets the screen give the right reason,
+    and the null stays null in both (never 0, which would read as production with no value)."""
     df = pd.DataFrame(
         [
             {
@@ -2301,8 +2304,8 @@ def test_serialize_products_by_uf_keeps_another_family_apart_from_a_measured_zer
 
 
 def test_serialize_products_by_uf_says_whether_the_banco_has_a_reader():
-    """`available` separa uma lista vazia MEDIDA ("nada registrado") de uma que ninguém
-    pôde medir (banco sem leitor). Sempre presente, com ou sem linhas."""
+    """`available` separates an EMPTY list that was MEASURED ("nada registrado") from one that
+    nobody could measure (a banco with no reader). Always present, with or without rows."""
     assert s.serialize_products_by_uf(None, available=False) == {
         "products": [],
         "priceBase": None,
@@ -2507,7 +2510,7 @@ def test_serialize_table_page_bq_nullable_na_serializes_to_json_null():
 
 
 def test_measure_preserva_ausencia_enquanto_num_zera():
-    """_measure e _num divergem DE PROPÓSITO: contagem zera, medida não."""
+    """_measure and _num diverge ON PURPOSE: a count zeroes, a measure does not."""
     import numpy as np
 
     from embrapa_dashboard.webapi import serializers as ser
@@ -2521,11 +2524,11 @@ def test_measure_preserva_ausencia_enquanto_num_zera():
 
 
 def test_measure_recusa_lixo_sem_estourar():
-    """Valor não-numérico vira ausência, não exceção — o mesmo contrato de _num.
+    """A non-numeric value becomes absence, not an exception: the same contract as _num.
 
-    A mart nunca deveria servir texto numa coluna de valor, mas o serializer roda sobre
-    o que o BigQuery devolve; um tipo inesperado tem de degradar para '—' e não derrubar
-    o snapshot inteiro.
+    The mart should never serve text in a value column, but the serializer runs over what
+    BigQuery returns; an unexpected type has to degrade to '—' and not bring down the whole
+    snapshot.
     """
     from embrapa_dashboard.webapi import serializers as ser
 
@@ -2535,11 +2538,12 @@ def test_measure_recusa_lixo_sem_estourar():
 
 
 def test_series_de_valor_emitem_null_no_ano_sem_deflator():
-    """productTS/overviewTS devolvem `null`, não 0, no ano que o índice não alcança.
+    """productTS/overviewTS return `null`, not 0, in the year the index does not reach.
 
-    Os anos e os valores são os da PAM em produção (abacaxi, val_real_ipca_brl):
-    1974–1979 sem IPCA, 1980 em R$ 0,4745 bi (medido em 2026-09 com o índice de dezembro; a média
-    do ano, v1.103.0, dá R$ 0,6506 bi em 2026-10-21 — o que se prova aqui é a ausência).
+    The years and values are those of PAM in production (abacaxi, val_real_ipca_brl):
+    1974–1979 without IPCA, 1980 at R$ 0,4745 bi (measured in 2026-09 with the December
+    index; the year's average, v1.103.0, gives R$ 0,6506 bi on 2026-10-21; what is proved
+    here is the absence).
     """
     import numpy as np
     import pandas as pd
@@ -2598,9 +2602,9 @@ def test_series_de_valor_emitem_null_no_ano_sem_deflator():
 
 
 def test_value_era_breaks_so_existe_para_o_nominal_em_reais(monkeypatch):
-    """Só o BRL nominal tem duas pontas em moedas diferentes — o resto vem vazio.
+    """Only nominal BRL has two ends in different currencies; the rest comes back empty.
 
-    Os anos conferem com o seed historical_currency_factors lido de produção
+    The years match the seed historical_currency_factors read from production
     (silver.historical_currency_factors): Cruzeiro Novo 1967, Cruzeiro 1970,
     Cruzado 1986, Cruzado Novo 1989, Cruzeiro 1990, Cruzeiro Real 1993, Real 1994.
     """
@@ -2635,10 +2639,10 @@ def test_value_era_breaks_so_existe_para_o_nominal_em_reais(monkeypatch):
 
 
 def test_value_era_breaks_vazio_quando_o_seed_nao_tem_linhas(monkeypatch):
-    """Seed vazio (ou None) desliga a checagem em silêncio — aqui é degradação legítima.
+    """An empty (or None) seed silently turns the check off; here that is legitimate degradation.
 
-    Distinto da leitura QUEBRADA logo abaixo, que registra warning: um seed sem linhas é
-    um estado possível de um projeto novo, não um sintoma.
+    Distinct from the BROKEN read just below, which logs a warning: a seed with no rows is a
+    possible state of a new project, not a symptom.
     """
     import pandas as pd
 
@@ -2652,7 +2656,7 @@ def test_value_era_breaks_vazio_quando_o_seed_nao_tem_linhas(monkeypatch):
 
 
 def test_value_era_breaks_degrada_sem_derrubar_o_snapshot(monkeypatch, caplog):
-    """Leitura quebrada desliga a checagem — mas REGISTRA, nunca em silêncio."""
+    """A broken read turns the check off — but LOGS it, never silently."""
     from embrapa_dashboard.serving import gateway
     from embrapa_dashboard.webapi import seam
 
@@ -2666,10 +2670,10 @@ def test_value_era_breaks_degrada_sem_derrubar_o_snapshot(monkeypatch, caplog):
 
 
 def test_currency_eras_builder_le_o_seed_sem_parametros():
-    """O builder SQL das eras: sem params (a tabela inteira) e ordenado por year_from.
+    """The SQL builder of the eras: no params (the whole table) and ordered by year_from.
 
-    A ordem importa — `value_era_breaks` descarta o PRIMEIRO elemento (a era inicial não
-    é uma quebra: nada a precede), o que só está certo se a lista chegar ordenada.
+    The order matters: `value_era_breaks` drops the FIRST element (the initial era is not a
+    break: nothing precedes it), which is only right if the list arrives sorted.
     """
     from embrapa_dashboard.serving import sql as sqlbuild
 
@@ -2684,7 +2688,7 @@ def test_currency_eras_builder_le_o_seed_sem_parametros():
 
 @pytest.mark.real_currency_eras
 def test_fetch_currency_eras_consulta_o_seed_no_dataset_silver(monkeypatch):
-    """O leitor aponta para o dataset SILVER (onde dbt materializa os seeds), não Gold."""
+    """The reader points at the SILVER dataset (where dbt materializes the seeds), not Gold."""
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import gateway
 
@@ -2718,7 +2722,7 @@ def test_fetch_currency_eras_consulta_o_seed_no_dataset_silver(monkeypatch):
 
 
 def test_measures_recusam_a_razao_indefinida_em_vez_de_responder_zero():
-    """O primitivo que substituiu `x if den else 0` nos seis sítios do seam_cross."""
+    """The primitive that replaced `x if den else 0` at the six sites of seam_cross."""
     from embrapa_dashboard.webapi import measures as m
 
     assert m.ratio_present(10, 4) == 2.5
@@ -2735,7 +2739,7 @@ def test_measures_recusam_a_razao_indefinida_em_vez_de_responder_zero():
 
 
 def test_present_e_scale_present_preservam_a_ausencia():
-    """O substituto de `float(x or 0)` (v1.92.3): a ausência chega à razão como None."""
+    """The replacement for `float(x or 0)` (v1.92.3): absence reaches the ratio as None."""
     from embrapa_dashboard.webapi import measures as m
 
     assert m.present(2.5) == 2.5
@@ -2758,11 +2762,12 @@ def test_mean_present_ignora_os_ausentes_em_vez_de_conta_los_como_zero():
 
 
 def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
-    """O caso que motivou a mudança, e que era semanticamente INVERTIDO.
+    """The case that motivated the change, and that was semantically INVERTED.
 
-    Uma UF que exporta sem produzir (origem não declarada, entreposto) entrava na lista
-    com `production=0` e saía com `coefPct=0` — o MESMO valor de quem não exporta nada.
-    Medido em produção 2026-09-07: `ND` exportou US$ 116,5 mi com produção zero.
+    A UF that exports without producing (undeclared origin, bonded warehouse) entered the
+    list with `production=0` and came out with `coefPct=0`, the SAME value as one that
+    exports nothing. Measured in production 2026-09-07: `ND` exported US$ 116,5 mi with zero
+    production.
     """
     from embrapa_dashboard.webapi import seam_cross
 
@@ -2835,14 +2840,14 @@ def test_coeficiente_de_exportacao_de_uf_sem_producao_e_ausente_nao_zero():
 
 
 def test_quality_carrega_a_cobertura_em_VALOR_ao_lado_da_de_linhas():
-    """O número que impede o card de assustar sem motivo.
+    """The number that keeps the card from frightening for no reason.
 
-    Medido em produção 2026-09-07: o PEVS tem 81,6% das LINHAS não avaliadas e 0,7% do
-    VALOR. As linhas que o detector pula são numerosas e economicamente irrelevantes —
-    células vazias do cubo do IBGE (o SIDRA publica uma linha `-` para cada município ×
-    produto × ano sem produção) e remessas abaixo do piso de US$ 100 mil no comércio.
-    Mostrar só a fração de linhas diz ao pesquisador que dois terços do dado não foram
-    examinados: verdade sobre as LINHAS, falso sobre o ASSUNTO.
+    Measured in production 2026-09-07: PEVS has 81,6% of its ROWS unexamined and 0,7% of its
+    VALUE. The rows the detector skips are numerous and economically irrelevant: empty cells
+    of the IBGE cube (SIDRA publishes a `-` row for every município × produto × year with no
+    production) and shipments below the US$ 100 mil floor in trade. Showing only the share
+    of rows tells the researcher that two thirds of the data were not examined: true about
+    the ROWS, false about the SUBJECT.
     """
     df = pd.DataFrame(
         [

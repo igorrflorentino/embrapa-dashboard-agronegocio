@@ -1,24 +1,24 @@
-"""A VARREDURA que impede a quarta instância de "lista vazia = sem filtro".
+"""THE SWEEP that stops a fourth instance of "empty list = no filter".
 
-``seam_base._codes(agrupamento_id, source)`` devolve ``()`` quando o agrupamento não tem
-lado naquela fonte — e ``()`` significa **"sem filtro"** para os leitores do gateway. As
-duas leituras são individualmente razoáveis e a composição é uma armadilha: uma view
-que não guarda o resultado publica o **banco inteiro** como se fosse o produto escolhido.
+``seam_base._codes(agrupamento_id, source)`` returns ``()`` when the agrupamento has no
+side in that source — and ``()`` means **"no filter"** to the gateway readers. Each of the
+two behaviours is reasonable on its own, and the composition is a trap: a view that does
+not guard the result publishes the **whole banco** as if it were the chosen produto.
 
-Três instâncias em um dia (2026-09-07):
+Three instances in one day (2026-09-07):
 
-* ``export_coefficient`` — o denominador lia só a PEVS enquanto o numerador cobria as
-  duas origens; ao somar a PAM, um agrupamento sem lado PEVS teria lido a PEVS inteira.
-* ``price_spread`` — **o defeito chegou à produção**: o lado FOB era guardado e o da
-  porteira não, e soja e milho exibiam o MESMO "preço de porteira" (US$ 0,019/kg em
-  2020), que era o preço implícito de toda a PEVS. Markup fabricado de 25,24× na soja.
-* ``market_nature`` e ``trade_mirror`` já guardavam — e foi comparar com eles que
-  mostrou o que faltava nas outras duas.
+* ``export_coefficient`` — the denominator read only PEVS while the numerator covered both
+  origins; once PAM was summed in, an agrupamento with no PEVS side would have read all of PEVS.
+* ``price_spread`` — **the defect reached production**: the FOB side was guarded and the
+  farm-gate side was not, and soja and milho showed the SAME farm-gate price (US$ 0,019/kg in
+  2020), which was the implied price of all of PEVS. A fabricated markup of 25,24× on soja.
+* ``market_nature`` and ``trade_mirror`` already guarded — and comparing against them is what
+  showed what the other two were missing.
 
-Nenhuma varredura TEXTUAL pega isto: o defeito é a AUSÊNCIA de um ``if``, e um leitor
-chamado com códigos vazios é idêntico, no código, a um chamado sem escopo (que é
-legítimo — é a cesta completa). Então esta varredura é COMPORTAMENTAL: dá a cada entrada
-um agrupamento sem código nenhum e exige que ela recuse, em vez de servir o total.
+No TEXTUAL sweep catches this: the defect is the ABSENCE of an ``if``, and a reader called
+with empty codes is identical, in the code, to one called with no scope (which is
+legitimate — it is the full basket). So this sweep is BEHAVIOURAL: it gives each entry point
+an agrupamento with no code at all and requires it to refuse, rather than serve the total.
 """
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ _ASSIMETRICO = {
 
 @pytest.fixture
 def catalogo_sem_codigos(monkeypatch):
-    """Um agrupamento com código em UMAS fontes e não em outras — o caso perigoso."""
+    """An agrupamento with codes in SOME sources and not in others — the dangerous case."""
     vazio = _ASSIMETRICO
     for mod in _MODULOS:
         monkeypatch.setattr(mod.seam_base, "produto_catalog", lambda: vazio, raising=False)
@@ -90,11 +90,11 @@ def catalogo_sem_codigos(monkeypatch):
 
 @pytest.fixture
 def gateway_que_recusa_escopo_vazio(monkeypatch):
-    """Todo leitor do gateway estoura se for chamado com uma lista de códigos VAZIA.
+    """Every gateway reader blows up if called with an EMPTY code list.
 
-    Esta é a âncora externa da varredura: em vez de conferir o formato da resposta (que
-    um bug pode acertar por acaso), ela observa o que a view FAZ — e "consultou o banco
-    sem filtro" é exatamente o defeito, independentemente do que seja devolvido depois.
+    This is the sweep's external anchor: instead of checking the shape of the response (which
+    a bug can get right by chance), it observes what the view DOES — and "queried the banco
+    with no filter" is exactly the defect, whatever is returned afterwards.
     """
     chamadas: list[str] = []
 
@@ -164,10 +164,10 @@ LEITORES = [
 
 @pytest.mark.parametrize(("nome", "chamar"), LEITORES, ids=[e[0] for e in LEITORES])
 def test_leitor_interno_nao_consulta_com_lista_vazia(nome, chamar, gateway_que_recusa_escopo_vazio):
-    """Cada leitor recusa sozinho, sem depender da guarda de quem o chama.
+    """Each reader refuses on its own, without depending on its caller's guard.
 
-    Defesa em profundidade de propósito: as três instâncias reais foram guardas de VIEW
-    que faltavam, e um leitor que se protege torna a próxima omissão inofensiva.
+    Defence in depth on purpose: the three real instances were missing VIEW guards, and a
+    reader that protects itself makes the next omission harmless.
     """
     assert not chamar(), f"{nome} devolveu dado para uma lista de códigos vazia"
 
@@ -176,23 +176,23 @@ def test_leitor_interno_nao_consulta_com_lista_vazia(nome, chamar, gateway_que_r
 def test_entrada_recusa_em_vez_de_ler_o_banco_inteiro(
     nome, chamar, catalogo_sem_codigos, gateway_que_recusa_escopo_vazio
 ):
-    """Nenhum banco pode ser consultado com a lista de códigos VAZIA.
+    """No banco may be queried with an EMPTY code list.
 
-    A asserção é sobre o que a view FAZ, não sobre o que devolve: a barreira do gateway
-    estoura na hora da consulta sem filtro. Uma view pode legitimamente devolver dados
-    aqui (o agrupamento TEM código em algumas fontes) — o que ela não pode é completar a
-    parte que falta com o total do banco.
+    The assertion is about what the view DOES, not what it returns: the gateway barrier
+    blows up at the moment of the unfiltered query. A view may legitimately return data
+    here (the agrupamento HAS codes in some sources) — what it may not do is fill in the
+    missing part with the banco's total.
     """
     saida = chamar()
     assert isinstance(saida, dict), f"{nome} não devolveu um payload"
 
 
 def test_a_varredura_cobre_toda_entrada_publica():
-    """A lista não pode ficar para trás do código.
+    """The list must not lag behind the code.
 
-    Enumera as funções públicas dos dois módulos que recebem ``agrupamento_id`` e exige
-    que cada uma esteja em ENTRADAS. Uma entrada nova sem guarda é exatamente por onde
-    as três primeiras instâncias entraram.
+    Enumerates the public functions of the two modules that take ``agrupamento_id`` and
+    requires each one to be in ENTRADAS. A new entry point without a guard is exactly how
+    the first three instances got in.
     """
     import inspect
 

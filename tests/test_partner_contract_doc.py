@@ -1,15 +1,15 @@
-"""O contrato de parceiros é documentado à mão — e conferido aqui.
+"""The partners contract is documented by hand, and checked here.
 
-`docs/frontend_data_contract.md` §4.2 é o que um integrador lê para saber o que
-`/api/partners` devolve. Descrevia `{ name, exp, imp, value }` enquanto o serializer já
-emitia `weight`, `price` e `belowFloor` havia várias versões, e ninguém notou: uma
-documentação defasada não quebra teste nenhum, não aparece na tela e não tem sintoma.
-O `pricedShare` da v1.70.0 só alargou a distância.
+`docs/frontend_data_contract.md` §4.2 is what an integrator reads to know what
+`/api/partners` returns. It described `{ name, exp, imp, value }` while the serializer had
+been emitting `weight`, `price` and `belowFloor` for several versions, and nobody noticed:
+stale documentation breaks no test, shows on no screen and has no symptom. The v1.70.0
+`pricedShare` only widened the distance.
 
-A guarda é a mesma ideia de `test_partner_price_floor_parity.py` e
-`test_absence_contract_fields.py`: derivar do CÓDIGO o que ele realmente devolve e exigir
-que o texto acompanhe. Não confere a PROSA — nenhum teste pode — mas garante que nenhum
-campo entre no contrato sem aparecer no documento que o descreve.
+The guard is the same idea as `test_partner_price_floor_parity.py` and
+`test_absence_contract_fields.py`: derive from the CODE what it actually returns and require
+the text to follow. It does not check the PROSE (no test can), but it ensures no field
+enters the contract without appearing in the document that describes it.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _secao_4_2() -> str:
 
 
 def _campos_emitidos() -> tuple[set[str], set[str]]:
-    """O que `serialize_partner` DEVOLVE — a âncora vem da função, não do documento."""
+    """What `serialize_partner` RETURNS — the anchor comes from the function, not the doc."""
     df = pd.DataFrame(
         [
             {
@@ -72,8 +72,8 @@ def test_o_documento_nomeia_todo_campo_de_UMA_LINHA_do_ranking():
 
 
 def test_a_derivacao_encontra_algo():
-    """Guarda do instrumento: com uma fixture que não produz linhas, os dois testes acima
-    passariam comparando conjuntos vazios contra qualquer texto."""
+    """Guard of the instrument: with a fixture that yields no rows, the two tests above
+    would pass comparing empty sets against any text."""
     topo, linha = _campos_emitidos()
     assert len(linha) >= 6, f"a derivação achou poucos campos de linha: {sorted(linha)}"
     for esperado in ("price", "pricedShare", "weight"):
