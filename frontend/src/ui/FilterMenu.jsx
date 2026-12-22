@@ -2,8 +2,9 @@
 // Expanded filter modal adapted from the updated sketch to the
 // Embrapa Commodities Design System.
 //
-// Sections (live banco): products, period & value range, geography,
-// quality, + a read-only list of the banco's remaining declared dimensions.
+// Sections (live banco): products, period, geography, quality, each gated on
+// what the banco provides. A banco with no data gets, instead, a read-only
+// preview of the dimensions its schema declares (FilterPreview, below).
 //   • Inline search input inside every multi-select header
 //   • "Geografia" section is BANCO-ADAPTIVE: the cascade depth follows the
 //     banco's geoLevel — Nações → Regiões → Estados → Municípios for
@@ -563,10 +564,11 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
   const prodDim   = dims.find(d => d.type === 'products' || d.type === 'multi-tree');
   const prodLabel = (prodDim && prodDim.label) || `Produtos · ${bancoMeta ? bancoMeta.short : 'PEVS'}`;
   // The menu renders ONLY what the active banco can filter on: each section below is
-  // capability-gated (hasProduct/hasGeo/hasQuality/hasFlow), so a dim the banco
-  // doesn't provide, or one declared-but-not-backed (via/CFOP/CNAE/partner — summed
-  // away in Silver), simply never appears. `fluxo` is the one banco-specific dim
-  // wired functional (server-side); see window.bancoFilterDims for the contract.
+  // gated on a capability or on its own options helper (hasProduct/hasGeo/hasQuality/
+  // hasFlow/hasNivel/hasOrigem/hasCountries), so a dim the banco doesn't provide, or one
+  // declared-but-not-backed (COMEX via/país/valor, every SEFAZ dim), never appears. The
+  // menu does not read the schema for this; filtersSchema.test.js holds each gate to a
+  // backed dim of it. See window.bancoFilterDims for the contract.
 
   // Origem da produção (PEVS). Declared here, above the product list, because it narrows
   // the list: a produto's identity is (banco, tabela, código), and the picker offers only the
@@ -1802,23 +1804,38 @@ function FilterMenu({ open = false, banco = 'ibge_pevs', value, onClose, onApply
 // ----- Preview body for soon bancos -------------------------------
 // Renders the planned filter dimensions read-only, grouped by tier,
 // so the researcher sees what they'll be able to filter once live.
+// Every word here is the researcher's: the dim type by its pt-BR name
+// (DIM_TYPE_LABEL), never the token, and a `planned` schema's columns
+// called provisional, because its table does not exist yet (v1.108.71).
 function FilterPreview({ schema, banco, onClose }) {
   const TIER = window.TIER_LABEL || {};
+  const TYPE = window.DIM_TYPE_LABEL || {};
   const dims = (schema && schema.dims) || [];
   const tiers = ['universal', 'shared', 'specific'];
   const byTier = tiers
     .map(t => ({ tier: t, items: dims.filter(d => d.tier === t) }))
     .filter(g => g.items.length > 0);
+  // The badge says what the other screens say of the banco (bancoAvailability, as in the
+  // cross-source view's bank tags and the not-applicable notice): a 'planejado' banco has
+  // no date, so it reads "Sem previsão" here too, not the fixed "Em breve" it read until
+  // v1.108.71. With the maturity not known yet the old text stays; the DataGate holds the
+  // views, and so the menu, until it is.
+  const availability = (banco && banco.maturity && window.bancoAvailability)
+    ? window.bancoAvailability(banco)
+    : 'Em breve';
 
   return (
     <div className="fm-body fm-preview">
       <div className="fm-preview-banner">
-        <span className="fm-preview-badge">Em breve</span>
+        <span className="fm-preview-badge">{availability}</span>
         <span>
-          Este banco ainda não foi liberado no backend. Abaixo estão as
+          Este banco ainda não tem dados no painel. Abaixo estão as
           dimensões que estarão disponíveis para filtragem assim que a
           tabela <code>{window.bancoTable(banco?.id)}</code> for publicada
           {banco?.maturityDate ? ` (previsão ${banco.maturityDate})` : ''}.
+          {schema && schema.planned
+            ? ' Os nomes da tabela e das colunas são provisórios: a tabela ainda não existe.'
+            : ''}
         </span>
       </div>
 
@@ -1833,7 +1850,7 @@ function FilterPreview({ schema, banco, onClose }) {
               <div key={d.id} className="fm-preview-dim">
                 <div className="fm-preview-dim-head">
                   <span className="fm-preview-dim-label">{d.label}</span>
-                  <span className="fm-preview-dim-type">{d.type}</span>
+                  <span className="fm-preview-dim-type">{TYPE[d.type] || d.type}</span>
                 </div>
                 <code className="fm-preview-dim-col">{d.column}</code>
                 <p className="fm-preview-dim-hint">{d.hint}</p>
@@ -1850,7 +1867,7 @@ function FilterPreview({ schema, banco, onClose }) {
 
       <footer className="fm-foot">
         <div className="fm-foot-info">
-          {dims.length} dimensões previstas · scoped a <strong>{window.bancoTable(banco?.id)}</strong>
+          {dims.length} dimensões previstas na tabela <strong>{window.bancoTable(banco?.id)}</strong>
         </div>
         <button className="btn-primary" onClick={onClose}>Entendi</button>
       </footer>

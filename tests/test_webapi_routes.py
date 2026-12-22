@@ -1277,7 +1277,7 @@ def test_curation_post_forwards_change_id_to_seam(monkeypatch):
     client = _client(monkeypatch, dev_author="researcher@embrapa.br")
     captured = {}
 
-    def fake_record(source, code, level, change_id=None):
+    def fake_record(source, code, level, change_id=None, *, tabela=None):
         captured.update(source=source, code=code, level=level, change_id=change_id)
         return {"deduped": False, "change_id": change_id}
 

@@ -284,7 +284,7 @@ def test_purge_orphan_prints_plan_with_backup_ok(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(
         catalog_lifecycle,
         "purge_plan",
-        lambda banco, code: {
+        lambda banco, code, tabela=None: {
             "banco": banco,
             "code": code,
             "statements": ["DELETE FROM `proj.gold.t` WHERE codigo LIKE '3405%';"],
@@ -311,7 +311,7 @@ def test_purge_orphan_refuses_when_backup_missing(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(
         catalog_lifecycle,
         "purge_plan",
-        lambda banco, code: {
+        lambda banco, code, tabela=None: {
             "banco": banco,
             "code": code,
             "statements": ["DELETE FROM `proj.gold.t` WHERE codigo = '3405';"],
@@ -342,7 +342,7 @@ def test_purge_orphan_exits_1_on_value_error(monkeypatch: pytest.MonkeyPatch) ->
 
     _bypass_webapp_context(monkeypatch)
 
-    def boom(banco: str, code: str) -> dict:
+    def boom(banco: str, code: str, tabela: str | None = None) -> dict:
         raise ValueError("not marked Descontinuado")
 
     monkeypatch.setattr(catalog_lifecycle, "purge_plan", boom)
@@ -361,7 +361,9 @@ def test_purge_orphan_mark_purged_records_event(monkeypatch: pytest.MonkeyPatch)
     _bypass_webapp_context(monkeypatch)
     captured: dict = {}
 
-    def fake_mark_purged(banco: str, code: str, *, edited_by: str) -> dict:
+    def fake_mark_purged(
+        banco: str, code: str, *, edited_by: str, tabela: str | None = None
+    ) -> dict:
         captured.update(banco=banco, code=code, edited_by=edited_by)
         return {"deduped": False}
 
@@ -386,7 +388,7 @@ def test_purge_orphan_mark_purged_dedup_verb(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(
         catalog_lifecycle,
         "mark_purged",
-        lambda banco, code, *, edited_by: {"deduped": True},
+        lambda banco, code, *, edited_by, tabela=None: {"deduped": True},
     )
 
     result = runner.invoke(
@@ -408,7 +410,9 @@ def test_purge_orphan_mark_purged_default_author_is_os_user(
     monkeypatch.setattr(cli.getpass, "getuser", lambda: "jdoe")
     captured: dict = {}
 
-    def fake_mark_purged(banco: str, code: str, *, edited_by: str) -> dict:
+    def fake_mark_purged(
+        banco: str, code: str, *, edited_by: str, tabela: str | None = None
+    ) -> dict:
         captured.update(edited_by=edited_by)
         return {"deduped": False}
 
@@ -579,7 +583,7 @@ def test_purge_orphan_mark_purged_value_error_exits_1(monkeypatch: pytest.Monkey
 
     _bypass_webapp_context(monkeypatch)
 
-    def boom(banco: str, code: str, *, edited_by: str) -> dict:
+    def boom(banco: str, code: str, *, edited_by: str, tabela: str | None = None) -> dict:
         raise ValueError("re-added to the catalog (active)")
 
     monkeypatch.setattr(catalog_lifecycle, "mark_purged", boom)

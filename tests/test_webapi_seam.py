@@ -4047,10 +4047,19 @@ def test_partner_data_none_without_partner_capability():
     assert seam.partner_data("ibge_pevs") is None
 
 
+def _reader_parameters(fn) -> set[str]:
+    """The parameters of a memoized gateway reader, the ones a fake standing in for it would
+    accept in silence. A seam call passing anything else is a TypeError in production."""
+    import inspect
+
+    return set(inspect.signature(getattr(fn, "uncached", fn)).parameters)
+
+
 def test_products_by_uf_gates_on_uf_and_dispatches_by_banco(monkeypatch):
     """products_by_uf returns None without a UF selection, and dispatches to the
     right mart/columns/flow per banco when a UF is selected."""
     seam = _seam()
+    accepted = _reader_parameters(seam.gateway.fetch_products_by_uf)
     recorded = {}
     monkeypatch.setattr(
         seam.gateway,
@@ -4072,19 +4081,16 @@ def test_products_by_uf_gates_on_uf_and_dispatches_by_banco(monkeypatch):
     assert recorded["flow"] == "export"
     assert recorded["uf_codes"] == ("AC",) and recorded["codes"] == ("4407",)
     assert recorded["value_column"] == "val_yearfx_usd"
-    assert recorded.get("include_tabela") in (None, False), (
-        "the COMEX branch does not ask for `tabela`: its one table is the constant `ncm`"
-    )
+    assert set(recorded) <= accepted, set(recorded) - accepted
     # PEVS production form: product columns, NO flow predicate
     recorded.clear()
     seam.products_by_uf("ibge_pevs", {"states": ["PA"]})
     assert recorded["table_key"] == "serving_pevs_annual"
     assert recorded["code_column"] == "product_code"
     assert recorded.get("flow") is None
-    # E a METADE viaja junto: madeira, lenha e carvão existem nas duas com o MESMO nome, e
-    # sem a coluna a tela funde duas linhas legítimas numa barra só (o Plotly junta
-    # categorias homônimas). Só o PEVS a tem — pedi-la no COMEX quebraria a consulta.
-    assert recorded["include_tabela"] is True
+    # The table travels with each row without being asked for: the reader groups by the
+    # produto, (code, tabela), in every banco (v1.108.69, tests/test_code_in_both_tables.py).
+    assert set(recorded) <= accepted, set(recorded) - accepted
 
 
 def test_products_by_uf_none_without_geo_capability():
@@ -4105,6 +4111,7 @@ def test_products_by_uf_answers_pam_and_ppm_from_their_own_marts(monkeypatch, ba
     travelling with each row (PPM has two: herd and animal production) and the table axis
     threaded, never a trade ``flow``."""
     seam = _seam()
+    accepted = _reader_parameters(seam.gateway.fetch_products_by_uf)
     recorded = {}
     monkeypatch.setattr(
         seam.gateway,
@@ -4123,7 +4130,7 @@ def test_products_by_uf_answers_pam_and_ppm_from_their_own_marts(monkeypatch, ba
     assert recorded["uf_codes"] == ("MT", "GO") and recorded["codes"] == ("2670",)
     assert (recorded["year_start"], recorded["year_end"]) == (2010, 2020)
     assert recorded["value_column"] == "val_real_ipca_brl"
-    assert recorded["include_tabela"] is True
+    assert set(recorded) <= accepted, set(recorded) - accepted
     assert recorded.get("flow") is None
     assert "tabela" in recorded  # the axis is threaded (None = every table)
     assert seam.products_by_uf_available(banco) is True
@@ -5113,7 +5120,7 @@ def test_record_code_level_forwards_headers_to_writer(monkeypatch):
 
     captured = {}
 
-    def fake_writer(source, code, level, headers, change_id=None):
+    def fake_writer(source, code, level, headers, change_id=None, tabela=None):
         captured.update(source=source, code=code, level=level, headers=headers, change_id=change_id)
         return {"ok": True}
 

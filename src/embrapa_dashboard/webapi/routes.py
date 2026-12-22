@@ -485,8 +485,9 @@ def catalog_entry_upsert():
         return jsonify(
             error=(
                 "codigo_produto e banco são obrigatórios. A chave do catálogo é "
-                "(banco, tabela SIDRA, código) — a tabela é opcional aqui e resolvida "
-                "pela entrada quando omitida."
+                "(banco, tabela SIDRA, código) — a tabela é opcional aqui e, omitida, vem "
+                "da entrada já cadastrada; um código cadastrado em mais de uma tabela do "
+                "banco exige a tabela."
             )
         ), 400
     logger.info(
@@ -504,13 +505,17 @@ def catalog_entry_remove():
     if err:
         return err
     body = _json_object()
-    _coerce_str_fields(body, "codigo_produto", "banco", "change_id")
+    # `tabela` names the produto when the code has entries in two tables of the banco; the
+    # Cadastro sends the row's own, and a number (the tables ARE numeric) must not reach the
+    # writer's `.strip()` as an int.
+    _coerce_str_fields(body, "codigo_produto", "banco", "tabela", "change_id")
     if not (body.get("codigo_produto") and body.get("banco")):
         return jsonify(
             error=(
                 "codigo_produto e banco são obrigatórios. A chave do catálogo é "
-                "(banco, tabela SIDRA, código) — a tabela é opcional aqui e resolvida "
-                "pela entrada quando omitida."
+                "(banco, tabela SIDRA, código) — a tabela é opcional aqui e, omitida, vem "
+                "da entrada já cadastrada; um código cadastrado em mais de uma tabela do "
+                "banco exige a tabela."
             )
         ), 400
     logger.info(
@@ -1332,13 +1337,17 @@ def curation_code_level():
     if err:
         return err
     body = _json_object()
-    _coerce_str_fields(body, "source", "code", "level", "change_id")
+    _coerce_str_fields(body, "source", "code", "level", "tabela", "change_id")
     source, code, level = body.get("source"), body.get("code"), body.get("level")
     change_id = body.get("change_id")
     if not (source and code and level):
         return jsonify(error="source, code e level são obrigatórios."), 400
     logger.info("curation write by %s: %s/%s → %s", author, source, code, level)
-    return jsonify(seam.record_code_level(source, code, level, change_id))
+    # The editor sends the row's table (a produto is banco + tabela + código); the writer
+    # takes it over the catalog's, which cannot name one half of a code in both tables.
+    return jsonify(
+        seam.record_code_level(source, code, level, change_id, tabela=body.get("tabela"))
+    )
 
 
 @api.get("/attributes/flow-worklist")

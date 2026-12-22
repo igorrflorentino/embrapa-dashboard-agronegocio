@@ -368,7 +368,11 @@ def test_products_by_municipio_threads_scope_and_convention(monkeypatch):
     """Basket, city scope, year window and the convention→deflation column must all
     reach the gateway. The value column is the sharp one: it has to match the cube's,
     or the breakdown and the trajectory above it would be on different bases."""
+    import inspect
+
     seam = _seam()
+    real = seam.gateway.fetch_products_by_municipio
+    accepted = set(inspect.signature(getattr(real, "uncached", real)).parameters)
     captured = {}
 
     def fake(**k):
@@ -393,6 +397,9 @@ def test_products_by_municipio_threads_scope_and_convention(monkeypatch):
     assert captured["value_column"] == "val_real_ipca_brl"
     assert captured["year_start"] == 2010
     assert captured["year_end"] == 2020
+    # The fake takes any keyword; the real reader does not. A keyword it lacks (the
+    # `include_tabela` it dropped in v1.108.69, say) would be a TypeError in production.
+    assert set(captured) <= accepted, set(captured) - accepted
 
 
 def test_products_by_municipio_seam_none_for_banco_without_geo(monkeypatch):

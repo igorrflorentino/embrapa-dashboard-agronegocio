@@ -53,20 +53,37 @@ describe('bancoFilterDims — only backed AND applicable dims (everything else h
     ]);
   });
 
-  it('COMEX: keeps fluxo (now backed) + ncm + uf_origem; hides data-blocked pais/via/valor', () => {
-    const got = ids('mdic_comex');
-    expect(got).toEqual(expect.arrayContaining(['periodo', 'ncm', 'fluxo', 'uf_origem']));
-    expect(got).not.toContain('pais'); // backed:false → hidden
-    expect(got).not.toContain('via'); // backed:false → hidden
-    expect(got).not.toContain('valor'); // backed:false → hidden
+  // PAM and PPM, and the trade bancos below, are held to EXACT lists. With
+  // `arrayContaining` these tests could not see a dim the menu renders and the schema does
+  // not declare: until v1.108.71 the industrialization level (offered to every banco with
+  // products) was declared only by PEVS, and the quality filter not by the trade bancos.
+  it('PAM and PPM: the production dims, without the PEVS-only `tabela`', () => {
+    for (const banco of ['ibge_pam', 'ibge_ppm']) {
+      expect(ids(banco)).toEqual(['produtos', 'nivel', 'periodo', 'geografia', 'qualidade']);
+    }
   });
 
-  it('COMTRADE: keeps flow + hs6 + país reporter/parceiro (now backed); hides valor; no geo dim', () => {
-    const got = ids('un_comtrade');
-    // reporter/partner are now server-side FILTERS (backed:true, serverParam reporters/partners).
-    expect(got).toEqual(expect.arrayContaining(['periodo', 'hs6', 'flow', 'reporter', 'partner']));
-    expect(got).not.toContain('valor'); // backed:false → still hidden
-    expect(got.some((id) => /geo/.test(id))).toBe(false);
+  it('COMEX: the backed dims in order; the data-blocked pais/via/valor stay hidden', () => {
+    expect(ids('mdic_comex')).toEqual([
+      'periodo', 'ncm', 'nivel', 'fluxo', 'uf_origem', 'qualidade',
+    ]); // pais, via and valor are backed:false → hidden
+  });
+
+  it('COMTRADE: flow, products and both country filters; valor hidden; no geo dim', () => {
+    // reporter/partner are server-side FILTERS (backed:true, serverParam reporters/partners).
+    expect(ids('un_comtrade')).toEqual([
+      'periodo', 'hs6', 'nivel', 'flow', 'reporter', 'partner', 'qualidade',
+    ]); // valor is backed:false → hidden
+  });
+
+  it('no banco offers a value-range filter: the cut does not exist (FilterMenu.jsx)', () => {
+    // Until v1.108.71 the IBGE `periodo` dims were type 'period-value', labelled "Período &
+    // faixa de valor" and backed, a promise of a value cut no reader applies.
+    for (const banco of window.BANCOS) {
+      const types = window.bancoFilterDims(banco.id).map((d) => d.type);
+      expect(types, banco.id).not.toContain('value-range');
+      expect(types, banco.id).not.toContain('period-value');
+    }
   });
 
   it('SEFAZ (not yet backed): every dim hidden until the source is ingested', () => {
@@ -118,12 +135,75 @@ describe('marketOptionsFor — server-side tipo-de-mercado universe', () => {
 });
 
 describe('auditFilterSchemaCoverage — the shipped schema has no drift', () => {
-  it('does not warn: every requires is a known capability and flow dims have options', () => {
+  it('does not warn: known capabilities, flow options, a backed dim for each filterable one', () => {
+    // Check 3 (v1.108.71) fired 8 times over the registries of v1.108.67: COMEX partner and
+    // quality, COMTRADE quality, and all five of SEFAZ's. Quality was drift (the menu
+    // renders it for every banco that provides it), SEFAZ is `planned`, and COMEX partner
+    // is a listed, open decision (`unfilteredCapabilities` in its schema).
     window.__filterSchemaAudited = false; // reset the once-per-run guard
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     window.auditFilterSchemaCoverage();
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+// The FilterMenu does not read the schema to decide which sections to draw: it gates each
+// one on a capability or on its own options helper (FilterMenu.jsx, hasNivel/hasOrigem/
+// hasFlow/hasCountries/hasGeo/hasQuality). The schema is what documents those sections, so
+// for every banco with a table each gate must agree with a backed dim. A gate with no dim
+// is a filter the registry does not know; a backed dim with no gate is a filter the menu
+// never draws.
+describe('the menu gates agree with the backed dims of each schema', () => {
+  const live = () => window.BANCOS.filter((b) => !window.FILTER_SCHEMAS[b.id].planned);
+  const backedBy = (bancoId, pred) =>
+    (window.FILTER_SCHEMAS[bancoId].dims || []).some((d) => d.backed && pred(d));
+  const byParam = (param) => (d) => d.serverParam === param;
+  const byCapability = (cap) => (d) => d.requires === cap;
+
+  it('covers the five bancos with data, and SEFAZ is the planned one', () => {
+    expect(live().map((b) => b.id)).toEqual([
+      'ibge_pevs', 'ibge_pam', 'ibge_ppm', 'mdic_comex', 'un_comtrade',
+    ]);
+    expect(window.FILTER_SCHEMAS.sefaz_nf.planned).toBe(true);
+  });
+
+  it.each([
+    ['industrialization level', (id) => !!window.nivelOptionsFor(id), byParam('niveis')],
+    ['flow', (id) => !!window.flowOptionsFor(id), byParam('flow')],
+    ['tabela', (id) => !!window.tabelaOptionsFor(id), byParam('tabela')],
+    ['reporting country', (id) => window.hasCountryFilters(id), byParam('reporters')],
+    ['partner country', (id) => window.hasCountryFilters(id), byParam('partners')],
+    // Frozen today (no options, dims commented out); un-freezing one side alone fails here.
+    ['customs regime', (id) => !!window.customsOptionsFor(id), byParam('customs')],
+    ['market type', (id) => !!window.marketOptionsFor(id), byParam('market')],
+  ])('%s: offered by the menu exactly where a backed dim declares it', (_name, gate, pred) => {
+    for (const b of live()) {
+      expect(backedBy(b.id, pred), b.id).toBe(gate(b.id));
+    }
+  });
+
+  it.each(['product', 'geo', 'quality'])(
+    "'%s': provided by the banco exactly where a backed dim requires it",
+    (cap) => {
+      for (const b of live()) {
+        expect(backedBy(b.id, byCapability(cap)), b.id).toBe(b.provides.includes(cap));
+      }
+    },
+  );
+});
+
+describe('DIM_TYPE_LABEL — every dim type in the researcher\'s words', () => {
+  it('names each type the schemas use, and only those', () => {
+    // The preview of a banco with no data printed the tokens ('multi-tree',
+    // 'geo-cascade'…) until v1.108.71. A type without a label would print its token again.
+    const used = new Set(
+      Object.values(window.FILTER_SCHEMAS).flatMap((s) => s.dims.map((d) => d.type)),
+    );
+    expect(new Set(Object.keys(window.DIM_TYPE_LABEL))).toEqual(used);
+    for (const label of Object.values(window.DIM_TYPE_LABEL)) {
+      expect(label).toMatch(/^[a-zà-ú][a-zà-ú ]+$/); // pt-BR words, no token punctuation
+    }
   });
 });
 

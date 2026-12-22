@@ -397,7 +397,6 @@ def fetch_products_by_municipio(
     value_column: str = "val_real_ipca_brl",
     source: str = "ibge_pevs",
     tabela: str | None = None,
-    include_tabela: bool = False,
     with_price_base: bool = False,
 ):
     """Per-product ranking WITHIN the given municípios — "o que este lugar produz".
@@ -421,7 +420,6 @@ def fetch_products_by_municipio(
         year_start=year_start,
         year_end=year_end,
         tabela=tabela,
-        include_tabela=include_tabela,
         # The herd (stock) has no value by nature; the row must say so, or the screen
         # cannot tell it from a flow the convention does not reach (both arrive null).
         has_measure_kind=source in _MEASURE_KIND_SOURCES,
@@ -909,7 +907,6 @@ def fetch_products_by_uf(
     value_column: str = "val_yearfx_usd",
     flow: str | None = None,
     tabela: str | None = None,
-    include_tabela: bool = False,
     with_price_base: bool = False,
 ):
     """Per-product ranking within a UF selection (backs the 'Base de dados' per-UF
@@ -930,7 +927,6 @@ def fetch_products_by_uf(
         value_column=value_column,
         flow=flow,
         tabela=tabela,
-        include_tabela=include_tabela,
         price_base=_asks_price_base(with_price_base, value_column, "bq_serving_dataset", table_key),
         has_measure_kind=table_key in _MEASURE_KIND_MARTS,
     )
@@ -1328,15 +1324,27 @@ def fetch_orphan_produtos():
     "every uncataloged Gold code" (the catalog is a cross-source bridge, not a full
     registry — that diff would false-flag ~111 legitimate products); only a removal
     leaves data behind. Raises NotFound when the catalog log is absent (→ no orphans).
-    Bounded by maximum_bytes_billed."""
+    Bounded by maximum_bytes_billed.
+
+    An orphan is a PRODUTO, ``(banco, tabela, código)``, and the Gold rows it leaves are the
+    ones of its own table. Until v1.108.70 this joined Gold by (banco, code): removing one
+    table of a code that exists in both tables of PEVS or PPM flagged the produto as orphan
+    on the strength of the OTHER table's rows, and the purge plan built on it deleted both.
+    Each row now carries ``tabela`` in the panel's form (a single-table banco's NULL becomes
+    its default, the value its Gold rows carry, as in ``fetch_produto_catalog``), and the
+    join matches it. A multi-table entry stored without a table (the ``sql.SEM_TABELA``
+    sentinel) matches no Gold row: its identity has no data, and reading it as "either table"
+    would offer to purge rows that belong to a produto still in the catalog."""
     settings = get_settings()
     log = sqlbuild.table_ref(
         settings, "bq_research_inputs_dataset", settings.bq_produto_catalog_log_table
     )
     tombstoned_sql = f"""
-        select codigo_produto, banco, agrupamento, removed_at from (
+        select codigo_produto, banco, {sqlbuild.tabela_com_padrao(settings)} as tabela,
+               agrupamento, removed_at
+        from (
           select
-            codigo_produto, banco, active, change_id,
+            codigo_produto, banco, tabela, active, change_id,
             edited_at as removed_at,
             -- The tombstone row (active=false) carries agrupamento=NULL, so surface the
             -- LAST value the commodity had while still active (ignore the NULL tombstone),
@@ -1357,13 +1365,13 @@ def fetch_orphan_produtos():
     tomb = run_query(tombstoned_sql, [])
     if tomb is None or tomb.empty:
         return tomb
-    # Step 2: keep only those whose EXACT code still exists in the banco's Gold (data
+    # Step 2: keep only those whose produto still has rows in the banco's Gold (data
     # lingers) — scanning ONLY the Gold tables for the bancos that have a removal.
     bancos = {b for b in tomb["banco"].tolist() if b in _GOLD_CODE_SOURCES}
     if not bancos:
         return tomb.iloc[0:0]
     gold_union = " union all ".join(
-        f"select '{src}' as src, {col} as code from "
+        f"select '{src}' as src, {col} as code, tabela from "
         f"`{sqlbuild.table_ref(settings, 'bq_gold_dataset', tbl)}`"
         for src, (tbl, col) in _GOLD_CODE_SOURCES.items()
         if src in bancos
@@ -1374,25 +1382,30 @@ def fetch_orphan_produtos():
     sql = f"""
         with tombstoned as ({tombstoned_sql}),
         gold_codes as ({gold_union})
-        select distinct t.codigo_produto, t.banco, t.agrupamento, t.removed_at
+        select distinct t.codigo_produto, t.banco, t.tabela, t.agrupamento, t.removed_at
         from tombstoned t
-        join gold_codes g on g.src = t.banco and g.code = t.codigo_produto
+        join gold_codes g
+          on g.src = t.banco and g.code = t.codigo_produto and g.tabela = t.tabela
     """
     return run_query(sql, [], max_bytes=RAW_TABLE_MAX_BYTES)
 
 
 @cache.memoize(timeout=DEFAULT_CLASSIFICATION_TTL)
 def fetch_lifecycle_status():
-    """Current lifecycle status per (element_kind, banco, code) from the lifecycle log
+    """Current lifecycle status per (element_kind, banco, code, tabela) from the lifecycle log
     (latest-wins): the flagged_at + reason + purge note for each Descontinuado/purged
-    element. Raises NotFound when the log is absent (nothing marked yet)."""
+    element. Raises NotFound when the log is absent (nothing marked yet).
+
+    ``tabela`` is in the panel's form, as ``fetch_orphan_produtos`` gives it: the log stores a
+    single-table banco's table as NULL (its key's form since the table joined it), and the
+    reader fills in the default so an orphan and its status meet on one key."""
     settings = get_settings()
     table = sqlbuild.table_ref(
         settings, "bq_research_inputs_dataset", settings.bq_catalog_lifecycle_log_table
     )
     sql = f"""
-        select element_kind, banco, code, status, reason, scheduled_purge_note,
-               edited_at as flagged_at
+        select element_kind, banco, code, {sqlbuild.tabela_com_padrao(settings)} as tabela,
+               status, reason, scheduled_purge_note, edited_at as flagged_at
         from (
           select *, row_number() over (
             partition by {sqlbuild.CHAVE_CICLO_DE_VIDA} order by edited_at desc, change_id desc
@@ -1434,7 +1447,6 @@ def fetch_products(source: str):
         code_column=code_col,
         name_column=name_col,
         with_measure_kind=source in _MEASURE_KIND_SOURCES,
-        with_tabela=True,
     )
     return run_query(sql, params)
 
