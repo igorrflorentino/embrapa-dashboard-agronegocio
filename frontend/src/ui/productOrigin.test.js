@@ -1,14 +1,14 @@
-// productOrigin.test.js — as contagens de produtos e de linhas seguem a origem (v1.108.5).
+// productOrigin.test.js — the product and row counts follow the origin (v1.108.5).
 //
-// Sob um filtro de origem do PEVS (`tb=289` ou `tb=291`) os números já eram os da metade
-// escolhida desde a v1.108.4, mas as contagens não: "Seleção ativa" dizia "PRODUTOS 10 / 10"
-// e "LINHAS 1,4 mi de 1,4 mi", o resumo dos filtros "Todos (10)", a Visão geral "10 de 10
-// produtos", e o seletor listava os 10. A regra única é `productsInOrigin`; applyFilters a
-// aplica à seleção e mede o contador de linhas pelas linhas de cada produto.
+// Under a PEVS origin filter (`tb=289` or `tb=291`) the numbers had been those of the chosen half
+// since v1.108.4, but the counts had not: "Seleção ativa" said "PRODUTOS 10 / 10"
+// and "LINHAS 1,4 mi de 1,4 mi", the filter summary "Todos (10)", the Visão geral "10 de 10
+// produtos", and the picker listed all 10. The single rule is `productsInOrigin`; applyFilters
+// applies it to the selection and measures the row counter by each product's rows.
 //
-// Fixture: os 10 produtos do PEVS, com as linhas medidas na produção em 2026-11-23
-// (gold_pevs_production, contagem por tabela × produto). A base é um cubo denso, então
-// todo produto de uma metade tem as mesmas linhas: 156.934 na extração, 94.891 na
+// Fixture: the 10 PEVS products, with the rows measured in production on 2026-11-23
+// (gold_pevs_production, count per table × product). The base is a dense cube, so
+// every product of a half has the same rows: 156.934 in extração, 94.891 in
 // silvicultura — 1.098.538 + 284.673 = 1.383.211.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,11 +49,11 @@ describe('productsInOrigin — os produtos que uma origem oferece', () => {
   });
 
   it('uma tabela que nenhum produto do banco tem não estreita nada', () => {
-    // Um link editado à mão leva o `tb=289` do PEVS ao COMEX, cujos leitores ignoram a tabela
-    // no servidor. Esvaziar a lista esconderia todo produto ao lado de números que são de todos.
+    // A hand-edited link takes PEVS's `tb=289` to COMEX, whose readers ignore the table
+    // on the server. Emptying the list would hide every product next to numbers that belong to all of them.
     const comex = [{ code: '12019000', tabela: 'ncm' }, { code: '09011110', tabela: 'ncm' }];
     expect(productsInOrigin(comex, '289')).toBe(comex);
-    // A mesma coisa para uma lista de antes de os produtos levarem a tabela.
+    // The same for a list from before the products carried the table.
     const semTabela = [{ code: 'A' }, { code: 'B' }];
     expect(productsInOrigin(semTabela, '289')).toBe(semTabela);
   });
@@ -65,8 +65,8 @@ describe('productsInOrigin — os produtos que uma origem oferece', () => {
 });
 
 // ── applyFilters ─────────────────────────────────────────────────────────────────────────────
-// O snapshot como o servidor o devolve sob `tb=289`: a lista de produtos e a qualidade são do
-// banco inteiro (as duas metades), as séries e o mapa são da extração.
+// The snapshot as the server returns it under `tb=289`: the product list and the quality are the
+// whole banco's (both halves), the series and the map are extração's.
 function snapshotPevs({ comLinhas = true } = {}) {
   const linhasDe = (p) => (p.tabela === '289' ? LINHAS_EXTRACAO : LINHAS_SILVICULTURA);
   return {
@@ -113,8 +113,8 @@ describe('applyFilters — a seleção fica dentro da origem', () => {
     const f = applyFilters({ tabela: '289' }, 'ibge_pevs');
     expect(f.selectedProducts).toEqual(codigos(EXTRACAO));
     expect(codigos(f.productUniverse)).toEqual(codigos(EXTRACAO));
-    expect(f.productsTotal).toBe(10);   // o denominador do cabeçalho segue o do banco
-    // 1.098.538 de 1.383.211 linhas. A fração por CONTAGEM (7/10) dava 968 mil.
+    expect(f.productsTotal).toBe(10);   // the header's denominator follows the banco's
+    // 1.098.538 of 1.383.211 rows. The fraction by COUNT (7/10) gave 968 mil.
     expect(f._shares.productShare).toBeCloseTo((7 * LINHAS_EXTRACAO) / LINHAS_TOTAL, 12);
     expect(Math.round(LINHAS_TOTAL * f._shares.productShare)).toBe(1098538);
   });
@@ -182,11 +182,11 @@ describe('applyFilters — o cubo da cesta sob uma origem', () => {
     window.geoYearly = cubo([]);
     const f = applyFilters({ tabela: '289', basket: codigos(SILVICULTURA) }, 'ibge_pevs');
     expect(f.selectedProducts).toEqual([]);
-    // Até a v1.108.31 o cubo era pedido e o vazio que voltava era a resposta. A seleção sem
-    // produto agora tem o seu motivo (emptySelection), e a resposta é conhecida sem leitura.
+    // Until v1.108.31 the cube was requested and the empty that came back was the answer. A selection with no
+    // product now has its own reason (emptySelection), and the answer is known without a read.
     expect(f.emptySelection).toBe('outside-origin');
     expect(window.geoYearly).not.toHaveBeenCalled();
-    // O mapa do snapshot é o da extração inteira, e não pode aparecer sob uma cesta vazia.
+    // The snapshot's map is the whole extração's, and must not appear under an empty basket.
     expect(f.ufData).toEqual([]);
     expect(f.ts.map((d) => d.v)).toEqual([null, null]);
   });

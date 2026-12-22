@@ -1,13 +1,13 @@
 /**
- * As larguras da tabela do Cadastro são POSICIONAIS (`nth-child`) e somam 100%.
+ * The widths of the Cadastro table are POSITIONAL (`nth-child`) and add up to 100%.
  *
- * Inserir uma coluna desloca todas as seguintes, e a largura de cada uma passa a valer para
- * a vizinha. Foi exatamente o que aconteceu ao acrescentar "Tabela": "Código" herdou os 16%
- * de "Descrição", "Exibição" caiu para 42px e o cabeçalho quebrou em "Ex/ib/iç/ão" — visível
- * só a olho, porque o jsdom não aplica CSS.
+ * Inserting a column shifts all the following ones, and the width of each becomes the
+ * neighbour's. That is exactly what happened when "Tabela" was added: "Código" inherited the 16%
+ * of "Descrição", "Exibição" dropped to 42px and the header broke into "Ex/ib/iç/ão" — visible
+ * only by eye, because jsdom does not apply CSS.
  *
- * O que dá para prender é o arquivo: os índices têm de ser contíguos de 1 a N, sem repetir e
- * sem furo, e a soma tem de fechar 100%. Um deslocamento quebra pelo menos uma dessas três.
+ * What can be pinned down is the file: the indices must be contiguous from 1 to N, with no repeats and
+ * no gaps, and the sum must close at 100%. A shift breaks at least one of these three.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ const AQUI = dirname(fileURLToPath(import.meta.url));
 const CSS = readFileSync(join(AQUI, '../../public/assets/dashboard.css'), 'utf8');
 const JSX = readFileSync(join(AQUI, 'ViewCadastroProdutos.jsx'), 'utf8');
 
-/** Os <th> do cabeçalho da tabela do Cadastro — a âncora vem do JSX, não do CSS. */
+/** The <th> of the Cadastro table header — the anchor comes from the JSX, not from the CSS. */
 function colunasNoJsx() {
   const thead = JSX.match(/<thead>\s*<tr[^>]*>([\s\S]*?)<\/tr>/);
   if (!thead) return [];
@@ -46,24 +46,24 @@ describe('larguras da tabela do Cadastro', () => {
     expect(Math.round(total * 10) / 10).toBe(100);
   });
 
-  /* O modo de falha real não é o CSS ficar inconsistente consigo mesmo — é ele descrever uma
-     tabela que o JSX não tem mais. Por isso a âncora vem do OUTRO arquivo: o cabeçalho é
-     mantido por quem edita a tela, não por quem edita as larguras, e some do CSS sem avisar.
-     Acrescentar um <th> sem acrescentar uma regra desloca todas as colunas seguintes. */
+  /* The real failure mode is not the CSS being inconsistent with itself — it is the CSS describing a
+        table the JSX no longer has. That is why the anchor comes from the OTHER file: the header is
+        maintained by whoever edits the screen, not by whoever edits the widths, and it vanishes from the CSS unnoticed.
+        Adding a <th> without adding a rule shifts all the following columns. */
   it('há exatamente uma largura por <th> do cabeçalho no JSX', () => {
     const noJsx = colunasNoJsx();
-    expect(noJsx.length).toBeGreaterThan(1);            // guarda o varredor, não o código
+    expect(noJsx.length).toBeGreaterThan(1);            // guards the scanner, not the code
     expect(larguras().length).toBe(noJsx.length);
   });
 });
 
 /**
- * A rolagem horizontal (v1.46.9): a tabela para de apertar num piso MEDIDO e o cartão rola.
+ * Horizontal scrolling (v1.46.9): the table stops squeezing at a MEASURED floor and the card scrolls.
  *
- * O piso não pode ser um número solto — ele é a soma das necessidades das 11 colunas. Se
- * alguém reequilibrar as porcentagens sem mexer no `min-width`, a tabela volta a apertar
- * (piso baixo demais) ou passa a rolar numa tela em que cabia (piso alto demais). A âncora
- * aqui é a largura disponível declarada no próprio comentário do CSS — medida na tela real,
+ * The floor cannot be a loose number — it is the sum of the needs of the 11 columns. If
+ * someone rebalances the percentages without touching `min-width`, the table goes back to squeezing
+ * (floor too low) or starts scrolling on a screen where it fit (floor too high). The anchor
+ * here is the available width declared in the CSS's own comment — measured on the real screen,
  * mantida por outro motivo.
  */
 describe('rolagem horizontal da tabela do Cadastro', () => {
@@ -85,8 +85,8 @@ describe('rolagem horizontal da tabela do Cadastro', () => {
   });
 
   it('sem `max-height`, para nenhuma barra VERTICAL nascer e roubar largura', () => {
-    // O defeito que isto evita já aconteceu: uma barra vertical de 15px em 7 dos 31
-    // cartões os media 1074px contra 1089px, desalinhando a grade que as larguras criam.
+    // The defect this prevents has already happened: a 15px vertical bar on 7 of the 31
+    // cards measured them at 1074px against 1089px, misaligning the grid the widths create.
     expect(CSS.match(/\.cc-dt-wrap\s*\{([^}]*)\}/)[1]).toMatch(/max-height:\s*none/);
   });
 
@@ -100,7 +100,7 @@ describe('rolagem horizontal da tabela do Cadastro', () => {
     expect(pisoDeclarado()).toBe(somaMedida);
   });
 
-  // A sincronização entre cartões é COMPORTAMENTO, e está em ViewCadastroProdutos.test.jsx
-  // ('rolar um cartão move os outros'). Afirmá-la aqui só daria para procurar o texto-fonte
-  // do handler — que passa verde com o corpo da função esvaziado.
+  // The synchronisation between cards is BEHAVIOUR, and it is in ViewCadastroProdutos.test.jsx
+  // ('rolar um cartão move os outros'). Asserting it here could only look for the source text
+  // of the handler — which passes green with the function body emptied.
 });

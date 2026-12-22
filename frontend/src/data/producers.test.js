@@ -65,8 +65,8 @@ describe('agrupamentoCatalog', () => {
 
     // code is the agrupamento_id SLUG the cross/* endpoints expect (not a PEVS code);
     // family is normalized pt-BR ('massa'/'volume') → the English keys the views gate on.
-    // hasCustoms diz se existe lado aduaneiro: sem ele não há numerador para o
-    // coeficiente de exportação, e a view precisa saber para não ABRIR numa recusa.
+    // hasCustoms says whether a customs side exists: without it there is no numerator for the
+    // export coefficient, and the view needs to know so it does not OPEN on a refusal.
     expect(opts).toEqual([
       { code: 'acai', name: 'Açaí', family: 'volume', hasCustoms: true, hasComtrade: true },
       { code: 'castanha_caju', name: 'Castanha de caju', family: 'mass', hasCustoms: true, hasComtrade: true },
@@ -88,10 +88,10 @@ describe('agrupamentoCatalog', () => {
   });
 
   it('hasCustoms é false quando o agrupamento não tem NCM no cruzamento', async () => {
-    // Café e cana-de-açúcar existem só na PAM e não têm correspondência aduaneira (o
-    // abacaxi também não tinha, até a v1.100.0). Desde a v1.58.0 eles chegam aos pickers
-    // de massa, e sem esta bandeira
-    // a view abria no primeiro da ordem alfabética — uma recusa como tela inicial.
+    // Café and cana-de-açúcar exist only in PAM and have no customs counterpart (abacaxi
+    // did not either, until v1.100.0). Since v1.58.0 they reach the mass pickers, and without
+    // this flag the view opened on the first in alphabetical order — a refusal as the home
+    // screen.
     const f = vi.fn(() => jsonRes({
       cafe: { id: 'cafe', name: 'Café', family: 'massa', pevs: [], pam: ['40139'],
               comex: [], comtrade: [] },
@@ -105,9 +105,9 @@ describe('agrupamentoCatalog', () => {
   });
 
   it('hasComtrade é false quando o agrupamento tem NCM e nenhum código SH', async () => {
-    // Açaí e cupuaçu, medido na produção em 2026-12-21: têm código no COMEX e nenhum no
+    // Açaí and cupuaçu, measured in production on 2026-12-21: they have a code in COMEX and none in
     // UN Comtrade. Mercado mundial e Espelho comercial precisam dos dois lados, e o servidor
-    // devolve a série vazia quando falta um; a bandeira deixa a tela dizer qual falta.
+    // returns the empty series when one is missing; the flag lets the screen say which is missing.
     const f = vi.fn(() => jsonRes({
       cupuacu: { id: 'cupuacu', name: 'Cupuaçu', family: 'massa', pevs: [], pam: [],
                  comex: ['08109090'], comtrade: [] },
@@ -442,14 +442,14 @@ describe('trade producers thread the origin-UF (states) filter', () => {
   });
 });
 
-// ── Produtores BLOQUEADOS: ausência, não zero ────────────────────────────────
+// ── BLOCKED producers: absence, not zero ────────────────────────────────
 describe('produtores data-blocked devolvem AUSÊNCIA nas medidas', () => {
   it('chainBalance e harvestShipmentLag não fabricam zeros', async () => {
-    // Os dois não têm fonte (SEFAZ inter-UF; PEVS mensal, que o IBGE não publica) e a
-    // view carrega banner dizendo que é demonstração. Mas devolver 0 fazia a tela
-    // afirmar "Produção = 0 mil t" e "Exportado = 0,0%" — zero é uma AFIRMAÇÃO, e aqui
-    // não há nem fonte para afirmar. As LISTAS seguem vazias: uma série inexistente é
-    // uma série vazia, não uma série de nulos.
+    // Neither has a source (inter-UF SEFAZ; monthly PEVS, which IBGE does not publish) and the
+    // view carries a banner saying it is a demonstration. But returning 0 made the screen
+    // assert "Produção = 0 mil t" and "Exportado = 0,0%" — zero is an ASSERTION, and here
+    // there is not even a source to assert from. The LISTS stay empty: a nonexistent series is
+    // an empty series, not a series of nulls.
     await loadProducers(vi.fn(() => jsonRes({})));
     const b = window.chainBalance('acai', 2024);
     for (const k of ['produced', 'exported', 'internal', 'domestic',
@@ -629,10 +629,10 @@ describe('geoMeshState / municipioYearly tell loading, failed and empty apart', 
   });
 });
 
-// ── Composição por produto: quatro estados, um só é medição ──────────────────
-// Até a v1.107.0, carregando, falhado e "sem leitor" voltavam todos como `{ products: [] }`
-// — o mesmo formato de "medi e não há nada" — e Perfil do território dizia "Sem produtos
-// registrados" nos três.
+// ── Composição por produto: four states, only one is a measurement ──────────────────
+// Until v1.107.0, loading, failed and "sem leitor" all came back as `{ products: [] }`
+// — the same shape as "medi e não há nada" — and Perfil do território said "Sem produtos
+// registrados" in all three.
 describe('productsByUf / productsByMunicipio distinguem carregando, erro, indisponível e vazio', () => {
   const CONV = { currency: 'BRL', correction: 'Nominal' };
   const PA = { states: ['PA'] };
@@ -662,7 +662,7 @@ describe('productsByUf / productsByMunicipio distinguem carregando, erro, indisp
   });
 
   it('os produtos chegam com os campos que o servidor mandou', async () => {
-    // `...data` é espalhado: um campo novo do payload chega à tela sem tocar o produtor.
+    // `...data` is spread: a new payload field reaches the screen without touching the producer.
     const linha = { code: '2670', name: 'Bovino', tabela: '3939', measure_kind: 'stock', value: null };
     const w = await loadAll(vi.fn(() => jsonRes({ products: [linha], available: true, extra: 1 })));
     w.productsByUf('ibge_ppm', PA, CONV);
@@ -677,7 +677,7 @@ describe('productsByUf / productsByMunicipio distinguem carregando, erro, indisp
     const f = vi.fn(() => Promise.resolve({ ok: false, status: 500 }));
     const w = await loadAll(f);
     const pedir = () => w.productsByUf('ibge_pam', PA, CONV);
-    // A falha transitória não é anunciada: errorOf só responde depois de MAX_ATTEMPTS.
+    // A transient failure is not announced: errorOf only answers after MAX_ATTEMPTS.
     for (let i = 0; i < 3; i++) {
       expect(pedir()).toMatchObject({ loading: true, loadError: null });
       await tick();
@@ -703,7 +703,7 @@ describe('productsByUf / productsByMunicipio distinguem carregando, erro, indisp
   });
 });
 
-// ── As séries por produto de um subconjunto de UFs (v1.108.3) ─────────────────────────────
+// ── The per-product series of a subset of UFs (v1.108.3) ─────────────────────────────
 // The snapshot's productTS is national; under a UF subset this read is the per-product answer.
 // Four states, and only a response is a measurement: until it lands the series are UNKNOWN
 // (null), never {} — applyFilters would otherwise draw "no product" in Pará while it loads.
