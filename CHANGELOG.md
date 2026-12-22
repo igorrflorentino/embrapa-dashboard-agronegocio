@@ -37,6 +37,8 @@ política de release).
 - pytest: 3.159 aprovados e 32 pulados, o mesmo resultado e a mesma lista de pulos do `main`,
   numa árvore com os três PRs de Python juntos. `ruff check` e `ruff format --check` limpos.
 
+---
+
 ## [1.108.86] - 2026-12-22
 
 **O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda
