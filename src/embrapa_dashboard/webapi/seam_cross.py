@@ -760,10 +760,10 @@ def _world_latest_complete_year() -> int | None:
 
 
 def _paired_trade_codes() -> tuple[tuple, tuple]:
-    """(códigos COMEX, códigos COMTRADE) dos agrupamentos que têm os DOIS lados.
+    """(COMEX codes, COMTRADE codes) of the agrupamentos that have BOTH sides.
 
-    A fatia mundial é uma razão entre duas fontes, e só faz sentido sobre o mesmo
-    universo de produtos nas duas pontas.
+    The world share is a ratio between two sources, and only makes sense over the same
+    universe of products at both ends.
     """
     pares = [
         (c["comex"], c["comtrade"])
@@ -1599,9 +1599,9 @@ def _fob_floor(
 def price_spread(agrupamento_id: str | None, uf_codes: tuple = ()) -> dict:
     """Farm-gate implied price (IBGE, US$/kg) vs FOB export price (COMEX, US$/kg).
 
-    O lado da porteira soma as DUAS pesquisas de produção (PEVS extração + PAM lavoura),
-    porque o lado FOB não distingue origem produtiva — o mesmo motivo do coeficiente de
-    exportação.
+    The porteira side sums the TWO production surveys (PEVS extração + PAM lavoura),
+    because the FOB side does not tell the productive origin apart — the same reason as the
+    export coefficient.
 
     ``uf_codes`` optionally narrows BOTH sides to the same origin UF(s) — the
     porteira-vs-FOB spread for a single state (cross-source per-UF scoping). There a year

@@ -973,18 +973,18 @@ def serialize_productivity(payload: dict | None) -> dict | None:
         return base
 
     def _yield(prod_t: Any, area_ha: Any) -> float | None:
-        """Rendimento (kg/ha) = produção ÷ área, ou ``None`` quando não há área.
+        """Yield (kg/ha) = production ÷ area, or ``None`` when there is no area.
 
-        Devolvia ``0.0``, que é uma AFIRMAÇÃO: "este estado colhe zero quilos por
-        hectare". Sem área colhida não há rendimento — a razão é indefinida, não nula.
-        Medido em produção 2026-09-07: 1.946 das 13.652 linhas (lavoura × ano × UF) não
-        têm área, e NENHUMA delas tem produção — são estados que simplesmente não
-        plantam aquela lavoura. Em 2024 são 43 linhas, 16 delas só na castanha de caju,
-        que é lavoura do Nordeste. O grão NACIONAL nunca cai aqui (0 de 506 linhas).
+        It used to return ``0.0``, which is an ASSERTION: "this state harvests zero kilos
+        per hectare". Without harvested area there is no yield — the ratio is undefined, not
+        null. Measured in production 2026-09-07: 1.946 of the 13.652 rows (crop × year × UF)
+        have no area, and NONE of them has production — they are states that simply do not
+        plant that crop. In 2024 there are 43 rows, 16 of them only in castanha de caju,
+        which is a Northeast crop. The NATIONAL grain never falls here (0 of 506 rows).
 
-        A tela já não mostrava esses zeros — o piso de materialidade da v1.57.0 os tira
-        do ranking e pinta o mapa de neutro —, mas o contrato os afirmava mesmo assim, e
-        quem lê a API direto recebia o zero.
+        The screen already did not show those zeros — the v1.57.0 materiality floor takes
+        them out of the ranking and paints the map neutral —, but the contract asserted them
+        anyway, and whoever read the API directly got the zero.
         """
         # A production or an area the source does not record is no ratio either (v1.108.26);
         # `_num` read it as a zero, which is a measurement.

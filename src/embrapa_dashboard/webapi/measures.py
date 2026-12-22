@@ -1,24 +1,25 @@
-"""Ausência vs. zero — a metade Python da regra da v1.49.0.
+"""Absence vs. zero — the Python half of the v1.49.0 rule.
 
-O defeito que estas funções eliminam: **responder ZERO a uma pergunta INDEFINIDA**.
-A v1.49.0 o corrigiu em 15 pontos do frontend e centralizou as primitivas em
-``seriesUtils.js``; a mesma forma sobrevivia aqui no backend, em ``x if den else 0``,
-alimentando métricas que o pesquisador lê:
+The defect these functions eliminate: **answering ZERO to an UNDEFINED question**.
+v1.49.0 fixed it in 15 places of the frontend and centralized the primitives in
+``seriesUtils.js``; the same form survived here in the backend, as ``x if den else 0``,
+feeding metrics the researcher reads:
 
-* o **coeficiente de exportação** saía ``0%`` para uma UF sem produção — o MESMO valor
-  de quem não exporta nada, e semanticamente invertido, já que quem cai nesse caso é
-  justamente quem exporta sem produzir (origem não declarada, entreposto);
-* a **divergência entre fontes** saía ``0%`` num ano em que NENHUMA das duas tem dado,
-  que se lê como "as duas fontes concordam perfeitamente";
-* **preços** e **markup** saíam ``0`` em vez de "sem preço".
+* the **export coefficient** came out ``0%`` for a UF with no production — the SAME value
+  as one that exports nothing, and semantically inverted, since whoever falls in that
+  case is precisely one that exports without producing (undeclared origin, bonded
+  warehouse);
+* the **divergence between sources** came out ``0%`` in a year when NEITHER of the two
+  has data, which reads as "the two sources agree perfectly";
+* **prices** and **markup** came out ``0`` instead of "no price".
 
-Zero é uma AFIRMAÇÃO. Quando o denominador não existe, a resposta honesta é ``None`` —
-que vira ``null`` no JSON e ``'—'`` na tela, porque ``numBR``/``pctBR`` já sabem
-renderizar ausência. Este módulo é o único lugar onde essa distinção mora do lado
-Python; nenhum call site deve reimplementar a guarda.
+Zero is an ASSERTION. When the denominator does not exist, the honest answer is ``None`` —
+which becomes ``null`` in the JSON and ``'—'`` on screen, because ``numBR``/``pctBR`` already
+know how to render absence. This module is the only place where that distinction lives on
+the Python side; no call site should reimplement the guard.
 
-Ver ``frontend/src/ui/seriesUtils.js`` (as mesmas primitivas em JS) e
-``tests/test_absence_guard.py`` (a varredura que impede a próxima reincidência).
+See ``frontend/src/ui/seriesUtils.js`` (the same primitives in JS) and
+``tests/test_absence_guard.py`` (the sweep that prevents the next recurrence).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from collections.abc import Iterable
 
 
 def _finite(value) -> float | None:
-    """O número, ou ``None`` quando não há número utilizável (None/NaN/não-numérico)."""
+    """The number, or ``None`` when there is no usable number (None/NaN/non-numeric)."""
     if value is None:
         return None
     try:
@@ -39,30 +40,30 @@ def _finite(value) -> float | None:
 
 
 def present(value) -> float | None:
-    """A medida lida de uma linha, ou ``None`` quando ela falta.
+    """The measure read from a row, or ``None`` when it is missing.
 
-    É o que ``float(x or 0)`` deveria ter sido: aquela forma converte a ausência em zero
-    ANTES de qualquer divisão, e o zero chega à tela como afirmação (fatia de mercado 0%,
-    preço US$ 0/kg). A varredura ``tests/test_absence_guard.py`` recusa a forma antiga.
+    It is what ``float(x or 0)`` should have been: that form turns absence into zero
+    BEFORE any division, and the zero reaches the screen as an assertion (market share 0%,
+    price US$ 0/kg). The ``tests/test_absence_guard.py`` sweep rejects the old form.
     """
     return _finite(value)
 
 
 def scale_present(value, divisor: float) -> float | None:
-    """``value / divisor`` para trocar de escala (US$ → US$ bi), preservando a ausência.
+    """``value / divisor`` to change scale (US$ → US$ bi), preserving absence.
 
-    A metade Python de ``scalePresent`` (seriesUtils.js): ``None / 1e9`` quebra, e
-    ``float(None or 0) / 1e9`` desenha um ponto no zero onde deveria haver lacuna.
+    The Python half of ``scalePresent`` (seriesUtils.js): ``None / 1e9`` breaks, and
+    ``float(None or 0) / 1e9`` draws a point at zero where there should be a gap.
     """
     v = _finite(value)
     return None if v is None else v / divisor
 
 
 def ratio_present(numerator, denominator) -> float | None:
-    """``numerator / denominator``, ou ``None`` quando a razão é indefinida.
+    """``numerator / denominator``, or ``None`` when the ratio is undefined.
 
-    Indefinida = qualquer extremo ausente, ou denominador não-positivo. Um denominador
-    ZERO não é "razão zero": é pergunta sem resposta.
+    Undefined = either end absent, or a non-positive denominator. A ZERO denominator is
+    not a "zero ratio": it is a question with no answer.
     """
     num, den = _finite(numerator), _finite(denominator)
     if num is None or den is None or den <= 0:
@@ -71,7 +72,7 @@ def ratio_present(numerator, denominator) -> float | None:
 
 
 def pct_present(numerator, denominator) -> float | None:
-    """:func:`ratio_present` em PONTOS PERCENTUAIS (já multiplicado por 100)."""
+    """:func:`ratio_present` in PERCENTAGE POINTS (already multiplied by 100)."""
     r = ratio_present(numerator, denominator)
     return None if r is None else r * 100.0
 
@@ -83,26 +84,26 @@ def materiality_floor(
     min_share: float = 0.0,
     min_abs: float = 0.0,
 ) -> tuple[list[dict], list[dict]]:
-    """Piso de materialidade sobre uma razão. A metade Python de ``materialityFloor``
-    em ``seriesUtils.js``, com a MESMA forma: duas provas e passar em UMA basta.
+    """Materiality floor over a ratio. The Python half of ``materialityFloor``
+    in ``seriesUtils.js``, with the SAME shape: two tests, and passing ONE is enough.
 
-    Uma razão mede INTENSIDADE (preço = valor ÷ peso, rendimento = t ÷ ha), e
-    intensidade sobre uma base minúscula não é uma medida. Medido em produção
-    2026-09-07 no ranking de parceiros do COMEX: o topo de "Preço médio" era o
-    **Lesoto com 1 kg** — US$ 11,00 de comércio em toda a história — seguido de Mônaco
-    (1.522 kg) e Nauru (600 kg).
+    A ratio measures INTENSITY (price = value ÷ weight, yield = t ÷ ha), and intensity
+    over a tiny base is not a measurement. Measured in production 2026-09-07 in the COMEX
+    partner ranking: the top of "Preço médio" was **Lesoto with 1 kg** — US$ 11,00 of
+    trade in its whole history — followed by Mônaco (1.522 kg) and Nauru (600 kg).
 
-    * ``min_abs`` — a base se sustenta sozinha. Um preço é um preço independentemente
-      do tamanho do comércio total, então esta prova é ABSOLUTA por natureza.
-    * ``min_share`` — a fração é material ao recorte. Resgata quem é pequeno em termos
-      absolutos mas relevante num recorte estreito (um NCM, um ano, uma UF), onde o
-      absoluto sozinho esvaziaria o ranking.
+    * ``min_abs`` — the base stands on its own. A price is a price regardless of the size
+      of the total trade, so this test is ABSOLUTE by nature.
+    * ``min_share`` — the fraction is material to the recorte. It rescues whoever is small
+      in absolute terms but relevant in a narrow recorte (one NCM, one year, one UF), where
+      the absolute test alone would empty the ranking.
 
-    Devolve ``(kept, dropped)`` — nunca só ``kept``: quem chama é OBRIGADO a receber os
-    descartados para poder nomeá-los na tela (regra do projeto: filtragem invisível é
-    proibida). Um piso não configurado é uma prova INEXISTENTE, não uma que todo mundo
-    passa; base total ausente ou não-positiva ⇒ não discrimina; e se derrubasse todo
-    mundo também não discrimina, e devolver tudo é melhor que uma lista vazia.
+    Returns ``(kept, dropped)`` — never just ``kept``: the caller is REQUIRED to receive
+    the dropped ones so it can name them on screen (project rule: invisible filtering is
+    forbidden). An unconfigured floor is a NON-EXISTENT test, not one everybody passes;
+    an absent or non-positive total base ⇒ it does not discriminate; and if it would drop
+    everybody it does not discriminate either, and returning everything beats an empty
+    list.
     """
     total = sum(f for f in (_finite(r.get(key)) for r in rows) if f is not None)
     provas = []
@@ -160,11 +161,11 @@ def materiality_floor_against_whole(
 
 
 def mean_present(values: Iterable) -> float | None:
-    """Média dos valores PRESENTES, ou ``None`` quando não há nenhum.
+    """Mean of the PRESENT values, or ``None`` when there is none.
 
-    Um ausente não entra nem no numerador nem no denominador — contá-lo como zero
-    puxaria a média para baixo com observações que ninguém fez. Média de nada é
-    "sem média", não "média zero".
+    An absent value enters neither the numerator nor the denominator — counting it as zero
+    would pull the mean down with observations nobody made. The mean of nothing is
+    "no mean", not "zero mean".
     """
     presentes = [f for f in (_finite(v) for v in values) if f is not None]
     if not presentes:

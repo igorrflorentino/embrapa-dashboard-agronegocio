@@ -154,25 +154,25 @@ _SEM_DADO_PARA_JULGAR: tuple[type[BaseException], ...] = (
 
 
 def _skip_ou_quebra(nome: str, exc: BaseException) -> CheckResult:
-    """Traduz a exceção de um check em CheckResult, separando duas coisas que um
-    ``except Exception`` amplo confundia numa só.
+    """Translate a check's exception into a CheckResult, separating two things that a broad
+    ``except Exception`` used to lump into one.
 
-    * **Ausência de dado** (tabela inexistente, sem permissão, sem credencial, BQ fora do
-      ar): o check não tem o que julgar. Verde, ``skipped:`` — é o caso legítimo de uma
-      instalação fria ou de uma máquina de dev sem acesso ao prod, e não pode pintar o
-      doctor de vermelho.
-    * **Check quebrado** (a consulta não compila porque uma coluna foi renomeada, ou o
-      código levantou TypeError/KeyError): aqui o verde é uma MENTIRA. O guarda parou de
-      guardar e informa que está tudo bem.
+    * **Absence of data** (missing table, no permission, no credential, BQ down): the check
+      has nothing to judge. Green, ``skipped:`` — it is the legitimate case of a cold
+      install or of a dev machine with no access to prod, and it must not turn the doctor
+      red.
+    * **Broken check** (the query does not compile because a column was renamed, or the
+      code raised TypeError/KeyError): here the green is a LIE. The guard stopped guarding
+      and reports that everything is fine.
 
-    Não é hipotético. ``Shared code across SIDRA tables`` consultava a coluna ``origem``,
-    removida na v1.46.1, e passou a devolver verde com um ``skipped: 400 Unrecognized
-    name`` que ninguém leu — o guarda do invariante daquela própria migração, cegado por
-    ela, durante três versões. Um ``skipped`` verde é invisível num relatório 27/27.
+    This is not hypothetical. ``Shared code across SIDRA tables`` queried the ``origem``
+    column, removed in v1.46.1, and began returning green with a ``skipped: 400
+    Unrecognized name`` that nobody read — the guard of that very migration's invariant,
+    blinded by it, for three versions. A green ``skipped`` is invisible in a 27/27 report.
 
-    Nota deliberada: um check *advisory* quebrado também fica VERMELHO. "Advisory" governa
-    o que o check faz quando CONSEGUE julgar; quando não consegue rodar, o operador precisa
-    saber que o doctor está degradado — senão a próxima renomeação repete isto em silêncio.
+    Deliberate note: a broken *advisory* check also turns RED. "Advisory" governs what the
+    check does when it CAN judge; when it cannot run, the operator needs to know that the
+    doctor is degraded — otherwise the next rename repeats this in silence.
     """
     if isinstance(exc, _SEM_DADO_PARA_JULGAR):
         return CheckResult(nome, True, f"skipped: {str(exc)[:100]}")

@@ -145,7 +145,7 @@ def catalog_status() -> dict:
     year span. Backs the catalog's status columns. One cheap aggregate per source that has
     catalog entries (cached); a cataloged code with no Gold rows reports n_rows=0 /
     has_data=False (a registered-but-empty commodity).
-    Keyed ``"<banco>:<tabela>:<code>"`` — o TRIO."""
+    Keyed ``"<banco>:<tabela>:<code>"`` — the TRIO."""
     import collections
 
     try:

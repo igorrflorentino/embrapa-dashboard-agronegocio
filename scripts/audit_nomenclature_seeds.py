@@ -1,22 +1,22 @@
-"""Compara as descrições dos seeds de comércio com a nomenclatura oficial do MDIC.
+"""Compare the trade seeds' descriptions against MDIC's official nomenclature.
 
-Por que existe: COMEX e COMTRADE **não trazem descrição nos dados**. O arquivo do MDIC tem
-`CO_NCM` e números, mais nada; o Bronze do COMTRADE idem. O nome que o pesquisador lê vem
-de um seed que este repositório mantém — ou seja, é um artefato editorial nosso, e a
-pergunta "de onde veio esse texto?" precisa ter resposta.
+Why it exists: COMEX and COMTRADE **carry no description in the data**. The MDIC file has
+`CO_NCM` and numbers, nothing else; the COMTRADE Bronze is the same. The name the researcher
+reads comes from a seed this repository maintains — that is, it is an editorial artifact of
+ours, and the question "where did this text come from?" must have an answer.
 
-A política (decidida em 2026-08-29): usar o **texto pleno da nomenclatura** e **registrar a
-divergência**. Isso porque o campo mais óbvio do MDIC, `NO_NCM_POR` / `NO_SH6_POR`, é um
-campo de EXIBIÇÃO com limite de tamanho — ele produz `Outs.painéis`,
-`n/trab.mecan.d>0.8g/cm3` — e às vezes está factualmente errado (`15079019`, o código
-"outros", recebe lá a descrição do irmão "até 5 litros"). Copiá-lo cegamente degradaria
-rótulos hoje corretos.
+The policy (decided on 2026-08-29): use the **full text of the nomenclature** and **record
+the divergence**. The reason is that MDIC's most obvious field, `NO_NCM_POR` / `NO_SH6_POR`,
+is a DISPLAY field with a length limit — it produces `Outs.painéis`,
+`n/trab.mecan.d>0.8g/cm3` — and is sometimes factually wrong (`15079019`, the "outros"
+code, gets the description of its sibling "até 5 litros" there). Copying it blindly would
+degrade labels that are correct today.
 
-Uso:
-    uv run python scripts/audit_nomenclature_seeds.py            # regrava o registro
-    uv run python scripts/audit_nomenclature_seeds.py --check    # falha se estiver defasado
+Usage:
+    uv run python scripts/audit_nomenclature_seeds.py            # rewrites the registry
+    uv run python scripts/audit_nomenclature_seeds.py --check    # fails if it is stale
 
-Precisa de rede (baixa as tabelas do MDIC), por isso é operado à mão e não roda no CI.
+It needs the network (it downloads MDIC's tables), so it is run by hand and not in CI.
 """
 
 from __future__ import annotations
@@ -38,18 +38,18 @@ BASE_MDIC = "https://balanca.mdic.gov.br/balanca/bd/tabelas"
 
 
 def _baixar(nome: str) -> list[dict]:
-    """Reusa o bundle de CAs do cliente COMEX: o servidor do MDIC serve uma cadeia
-    incompleta, e `comex.client._ca_bundle()` já é certifi + os intermediários vendorizados
-    (Sectigo e SERPRO) justamente por isso. Refazer a verificação aqui seria uma segunda
-    cópia da mesma decisão."""
+    """Reuse the COMEX client's CA bundle: MDIC's server serves an incomplete chain, and
+    `comex.client._ca_bundle()` is already certifi plus the vendored intermediates
+    (Sectigo and SERPRO) for exactly that reason. Redoing the verification here would be a
+    second copy of the same decision."""
     r = requests.get(f"{BASE_MDIC}/{nome}", timeout=180, verify=_ca_bundle())
     r.raise_for_status()
     return list(csv.DictReader(io.StringIO(r.content.decode("latin-1")), delimiter=";"))
 
 
 def _degradado(t: str) -> bool:
-    """A marca de um texto encurtado à força pelo MDIC: aspas internas, ponto colado numa
-    minúscula (`Outs.painéis`, `n/trab.mecan.`) ou brevidade implausível."""
+    """The mark of a text MDIC forcibly shortened: inner quotes, a period glued to a
+    lowercase letter (`Outs.painéis`, `n/trab.mecan.`) or implausible brevity."""
     return ('"' in t) or bool(re.search(r"\.[a-zà-ú]", t)) or len(t) < 12
 
 

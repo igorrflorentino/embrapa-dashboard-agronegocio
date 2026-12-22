@@ -444,7 +444,7 @@ _BANCOS_MULTI_TABELA = ("ppm", "pevs")
 
 
 def _tabelas_validas_por_banco(cfg: Settings) -> dict[str, set[str]]:
-    """As tabelas SIDRA que cada banco multi-tabela aceita."""
+    """The SIDRA tables each multi-table banco accepts."""
     return {
         "ppm": {cfg.ppm_herd_table_id, cfg.ppm_animal_table_id},
         "pevs": {cfg.ibge_table_id, cfg.silvicultura_table_id},
@@ -485,16 +485,15 @@ def _validate_tabela(
     * ``pevs`` — extração vegetal (289) / silvicultura (291), since the silviculture half
       was ingested on 2026-08-29.
 
-    A tag é OBRIGATÓRIA nos dois desde que a identidade de um produto passou a ser
-    ``(banco, tabela, código)``: sem ela a entrada não cai em nenhuma das duas metades, cai
-    numa TERCEIRA identidade (a sentinela ``sql.SEM_TABELA``) que não corresponde a dado
-    nenhum. Era opcional no pevs enquanto a chave a ignorava; virou obrigatória junto com a
-    chave, e o histórico foi completado na mesma migração
+    The tag is MANDATORY in both since a produto's identity became
+    ``(banco, tabela, código)``: without it the entry falls into neither half, it falls
+    into a THIRD identity (the ``sql.SEM_TABELA`` sentinel) that matches no data at all. It
+    was optional in pevs while the key ignored it; it became mandatory together with the
+    key, and the history was completed in the same migration
     (``scripts/migrate_catalog_key_add_table.py``).
 
-    ``require_for_ppm`` — mantido o nome por compatibilidade de chamada — é True para uma
-    entrada NOVA e False para um UPDATE, onde o chamador preserva a tag guardada. Fail loud
-    (400, pt-BR)."""
+    ``require_for_ppm`` — the name kept for call compatibility — is True for a NEW entry and
+    False for an UPDATE, where the caller preserves the stored tag. Fail loud (400, pt-BR)."""
     valid_por_banco = _tabelas_validas_por_banco(cfg)
     valid = valid_por_banco.get(banco)
     if valid is None:
@@ -761,16 +760,17 @@ def _validate_agrupamento(
 def _validate_group_registered(
     agrupamento: str | None, agrupamento_id: str | None, grupos: set[str]
 ) -> None:
-    """E o agrupamento tem de EXISTIR no registro de grupos.
+    """And the agrupamento must EXIST in the group registry.
 
-    Sem esta guarda, uma escrita pode apontar para um agrupamento_id que nenhum grupo
-    respalda — e nada quebra: o catálogo aceita, a Gold materializa o id, e o produto some
-    numa seção "Sem agrupamento registrado" que só um humano olhando a tela nota. Foi
-    exatamente o que aconteceu em 2026-08-29: uma reorganização escreveu 37 entradas
-    apontando para `lenha` e `carvao_vegetal`, grupos que nunca foram criados.
+    Without this guard, a write can point to an agrupamento_id that no group backs — and
+    nothing breaks: the catalog accepts it, Gold materializes the id, and the produto
+    vanishes into a "Sem agrupamento registrado" section that only a human looking at the
+    screen notices. That is exactly what happened on 2026-08-29: a reorganization wrote 37
+    entries pointing to `lenha` and `carvao_vegetal`, groups that were never created.
 
-    A tela já sabia dizer "registrado"; o que faltava era isto recusar antes. O ``grupos``
-    vazio (registro ainda não materializado) não bloqueia — não há o que conferir contra."""
+    The screen already knew how to say "registrado"; what was missing was refusing it
+    earlier. An empty ``grupos`` (registry not yet materialized) does not block — there is
+    nothing to check against."""
     if grupos and agrupamento_id not in grupos:
         raise ValueError(
             f"O agrupamento {agrupamento!r} (id {agrupamento_id!r}) não existe no registro "
