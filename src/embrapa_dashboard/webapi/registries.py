@@ -469,7 +469,10 @@ BANCOS: list[Banco] = [
         scope="UF ↔ UF · município ↔ município",
         source="Receita · SEFAZ",
         table="gold_nfe_flows",
-        provides=("product", "geo", "flow", "partner", "monthly", "quality"),
+        # No 'quality' since v1.108.79: nothing planned for this banco has a quality mark
+        # (bancos.js says where it looked), and a planned banco's filterable claims are held
+        # to the dims its schema previews (tests/test_filter_schema_columns.py).
+        provides=("product", "geo", "flow", "partner", "monthly"),
         base_currency="BRL",
         geo_level="municipio",
         dimensions={**_UF_DIMS, "product": {"codeLabel": "Código NCM"}},

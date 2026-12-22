@@ -139,7 +139,9 @@ describe('auditFilterSchemaCoverage — the shipped schema has no drift', () => 
     // Check 3 (v1.108.71) fired 8 times over the registries of v1.108.67: COMEX partner and
     // quality, COMTRADE quality, and all five of SEFAZ's. Quality was drift (the menu
     // renders it for every banco that provides it), SEFAZ is `planned`, and COMEX partner
-    // is a listed, open decision (`unfilteredCapabilities` in its schema).
+    // is view-only by decision (`unfilteredCapabilities` in its schema says why). The
+    // planned rule (v1.108.79) fired once over the registries of v1.108.75: SEFAZ claimed
+    // 'quality' with no dim for it in its preview.
     window.__filterSchemaAudited = false; // reset the once-per-run guard
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     window.auditFilterSchemaCoverage();
