@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.75] - 2026-12-22
+
+**O `diff-cover` sobe de 11.0.4 para 12.0.0: a atualização do Dependabot de 21/12, conferida contra
+o `main`.** O `diff-cover` só roda no CI, no passo que exige 90% de cobertura das linhas que um PR
+altera. Ele fica no grupo `dev` do `pyproject.toml`, e as duas imagens instalam com `--no-dev`,
+então nada do que é servido muda e a versão não leva tag.
+
+### Alterado
+- `uv.lock`: `diff-cover` 11.0.4 → 12.0.0, em 3 linhas. Nenhum outro pacote sobe, desce, entra ou
+  sai.
+
+### Validação
+- **O que mudou na 12.0.0,** pelas notas de lançamento do projeto:
+  - nenhuma opção foi removida ou renomeada;
+  - os números de linha passam a bater com o arquivo em disco quando há alteração não gravada em
+    commit acima de linhas já gravadas;
+  - um relatório XML malformado vira uma falha de uma linha, em vez de um *traceback*.
+
+  A exigência de Python (≥ 3.11) e as dependências são as mesmas nas duas versões.
+- **As duas versões sobre o mesmo relatório de cobertura,** o do PR da v1.108.74 (a checagem de
+  faturamento do `doctor`), com as opções do CI (`--compare-branch=origin/main --fail-under=90`).
+  A saída é idêntica, byte a byte, e o código de saída é o mesmo nos dois controles:
+  - com os testes da checagem: 31 linhas, 100%, sai 0;
+  - sem eles: 26 das 31 linhas sem cobertura, 16%, sai 1.
+- **A correção da 12.0.0, reproduzida.** Com 5 linhas não gravadas no topo do `doctor.py`, 2 delas
+  executáveis, a 11.0.4 conta 31 linhas alteradas e a 12.0.0 conta 33: as 31 do commit e as 2
+  novas. É o defeito registrado na v1.108.41, em que o `diff-cover` juntava a numeração de um
+  commit com a de mudanças ainda não commitadas. No CI, que roda sobre uma cópia limpa, as duas
+  versões dão o mesmo resultado.
+- **No CI do PR do Dependabot,** o passo rodou o `diff-cover==12.0.0` com as nossas opções. O diff
+  dele não tem linha Python ("No lines with coverage information in this diff"), e por isso a
+  comparação acima.
+
+---
+
 ## [1.108.74] - 2026-12-22
 
 **O `embrapa doctor` passa a acusar faturamento desligado no projeto GCP.** O faturamento caiu entre
