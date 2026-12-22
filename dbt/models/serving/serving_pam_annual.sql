@@ -22,10 +22,12 @@
 -- Rolls gold_pam_production (year × UF × CITY × product) up to
 -- (year × UF × product × family), dropping the municipality grain. Area columns
 -- are summed (additive across cities); yield is intentionally NOT carried (a
--- ratio is not summable — recompute as qty/area in the future área/rendimento
--- expansion). Grain: one row per (reference_year, state_acronym, product_code, family,
--- absent_measures); the last key adds a row only while some Gold rows of a key lack a
--- measure others carry (macros/absent_measures.sql).
+-- ratio is not summable): the productivity view divides the summed quantity by the
+-- summed harvested area itself (serving/sql.productivity). Grain: one row per
+-- (reference_year, state_acronym, product_code, tabela, family, absent_measures). PAM has
+-- one table (5457), so `tabela` never splits a row here; it is in the grain because a
+-- produto is (banco, tabela, código) in every banco. The last key adds a row only while some
+-- Gold rows of a key lack a measure others carry (macros/absent_measures.sql).
 -- ────────────────────────────────────────────────────────────────────────────
 
 with pam as (
@@ -108,7 +110,7 @@ with pam as (
 
 pam_codes as (
 
-    select distinct product_code
+    select distinct product_code, tabela
     from pam
 
 ),
@@ -125,16 +127,18 @@ pam_xwalk as (
     select distinct
         x.agrupamento_id,
         x.agrupamento_nome,
-        c.product_code as code
+        c.product_code as code,
+        c.tabela
     from pam_codes c
-    -- Joins without the SIDRA table, and here that is NOT an assumption: PAM is a
-    -- single-table banco (5457), so a code never appears twice in the dim and the join
-    -- cannot fan out. In the multi-table bancos (PEVS, PPM) the join uses the whole key
-    -- since v1.46.0, when the table id started to travel in the fact; before that it was
-    -- a real assumption, pinned by `tests/assert_catalog_join_cannot_fan_out.sql`.
+    -- Joins on the WHOLE KEY (source, code, tabela), the dim's grain, like the PEVS and PPM
+    -- marts. PAM has one table (5457), so the table cannot change which row matches here:
+    -- the Gold rows carry 5457 and the dim fills a PAM entry's table with the banco's
+    -- default (macros/tabela_com_padrao.sql). The join takes it anyway so that every banco
+    -- joins its catalog in ONE shape, instead of one per number of tables.
     join {{ ref('dim_produto_catalog') }} x
         on x.source = 'pam'
         and c.product_code = x.codigo_produto
+        and c.tabela = x.tabela
 
 )
 
@@ -185,3 +189,4 @@ left join {{ ref('dim_geo_br') }} g
     on g.state_acronym = p.state_acronym
 left join pam_xwalk x
     on x.code = p.product_code
+    and x.tabela = p.tabela

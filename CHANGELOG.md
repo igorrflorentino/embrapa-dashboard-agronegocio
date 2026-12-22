@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.69] - 2026-12-21
+## [1.108.69] - 2026-12-22
 
 **Os leitores de produtos de cada banco passam a agrupar pelo produto, (banco, tabela, código), e o
 índice de família deixa de contar os produtos ocultos.** A lista de produtos do seletor
@@ -116,6 +116,78 @@ tabelas, e nenhum produto está oculto (medido na produção em 21/12).
 - **A ordem das linhas empatadas no valor** em "O que este lugar produz" (`order by total_value
   desc`, sem desempate) muda de uma leitura para outra, no `main` também: o controle acima a viu
   mudar entre duas leituras do mesmo SQL. Um desempate pelo código e pela tabela a fixaria.
+
+---
+
+## [1.108.68] - 2026-12-21
+
+**A tabela pré-agregada do PPM junta o agrupamento às linhas pelo trio (banco, tabela, código), e a
+do PAM passa a juntar do mesmo jeito.** Desde a v1.46.0 o `serving_ppm_annual` procura o
+agrupamento de cada produto no catálogo pela chave inteira, mas devolvia o resultado às linhas pelo
+código só. Um código do PPM cadastrado numa das duas tabelas, o efetivo dos rebanhos (3939) ou a
+produção de origem animal (74), emprestaria assim o seu agrupamento às linhas da outra. E um código
+cadastrado nas duas, com agrupamentos diferentes, juntaria duas linhas do catálogo a cada linha e
+contaria cada valor duas vezes. Nenhum número muda hoje, porque nenhum código do PPM está nas duas
+tabelas: o defeito esperava o primeiro que estivesse. O `serving_pam_annual` juntava pelo código só
+porque o PAM tem uma tabela (5457), e passa a usar a chave inteira para que todos os bancos juntem
+o catálogo do mesmo jeito. Fecha o primeiro item de "Fora deste PR (relatados)" da v1.108.65.
+
+### Corrigido
+- **`serving_ppm_annual`:** o CTE `ppm_xwalk` passa a sair com a tabela, e a junção final compara
+  código e tabela (`x.code = p.product_code and x.tabela = p.tabela`). O comentário do modelo dizia
+  que a suposição tinha acabado na v1.46.0, o que valia para a primeira junção e não para a segunda.
+- **`serving_pam_annual`:** o `pam_codes` passa a carregar a tabela, e as duas junções com o
+  catálogo a comparam. Nas duas pontas o valor vem da mesma variável, `pam_table_id`: o Silver a
+  grava em cada linha, e a macro `tabela_com_padrao` a usa para completar a entrada do catálogo
+  gravada sem tabela.
+- **Textos que descreviam a junção antiga:**
+  - a docstring e a mensagem da checagem `shared-code` do `doctor`: a junção do PPM sai da lista do
+    que ainda casa pelo par e entra na do que já usa o trio;
+  - os comentários de `assert_catalog_join_cannot_fan_out.sql`, `assert_serving_conserved_gold.sql`
+    e `dim_produto_catalog.sql`;
+  - o cabeçalho dos três modelos do IBGE listava o grão sem a tabela. O do PEVS dizia ainda que a
+    tabela não divide o grão porque o código a determina, o que vale para os dados de hoje e não é
+    regra, e chamava de `tabela` a coluna em prosa que ela substituiu, a `origem`: a troca de nome
+    da v1.46.0 pegou a própria frase que a registrava.
+
+### Testes
+- **Dois testes unitários do dbt novos no `serving_ppm_annual`,** com um código nas duas tabelas:
+  - cadastrado só na de rebanhos: o agrupamento fica nas linhas dos rebanhos, e as da produção de
+    origem animal saem sem agrupamento;
+  - cadastrado nas duas, com agrupamentos diferentes: cada metade fica com o seu, uma linha cada.
+- **`test_shared_code_fails_and_names_the_banco`** deixa de exigir `serving_ppm_annual` na mensagem
+  do `doctor` e passa a exigir que ele não esteja lá.
+- Contraprovas:
+  - com o `serving_ppm_annual.sql` do `main`, os dois testes novos falham. No primeiro, as linhas da
+    produção de origem animal recebem o agrupamento dos rebanhos; no segundo, saem quatro linhas
+    em vez de duas, cada metade com os dois agrupamentos. O teste que já existia passa;
+  - com o `doctor.py` do `main`, o teste da mensagem falha.
+
+### Validação
+- **Nenhum número muda.** As duas versões de cada modelo, a do `main` e a deste ramo, foram
+  compiladas e rodaram na mesma consulta, sobre os mesmos dados de produção, comparadas linha a
+  linha pela chave do grão:
+  - `serving_ppm_annual`: 19.628 linhas dos dois lados, nenhuma chave repetida, nenhuma linha de
+    um lado só; as 26 colunas que não são de ponto flutuante, o agrupamento entre elas, iguais, e
+    as 14 de ponto flutuante iguais bit a bit;
+  - `serving_pam_annual`: 18.158 linhas, com o mesmo resultado em 25 e 16 colunas;
+  - sem os comentários, o SQL compilado das duas versões difere só nas linhas das junções.
+- **Por que nada muda hoje** (medido na produção em 21/12):
+  - no PPM, 8 códigos no efetivo dos rebanhos e 6 na produção de origem animal, nenhum nas duas, e
+    o catálogo tem as mesmas 8 + 6 entradas, todas com agrupamento;
+  - no PEVS, 7 códigos na tabela 289 e 3 na 291, nenhum nas duas;
+  - no PAM, as 14 entradas do catálogo e as 18.158 linhas estão na tabela 5457.
+- Custo: 1,4 GiB nas duas comparações (0,64 no PPM e 0,76 no PAM: as duas versões leem as mesmas
+  colunas, cobradas uma vez por consulta) e 70 MiB nas sete contagens.
+- Os 19 testes unitários do dbt passam, com as dependências lidas da produção (`--defer`), e a
+  suíte Python inteira também: 3.000 testes, 15 pulados (nenhum entra ou sai; um muda). Ruff e
+  SQLFluff sem achados.
+
+### Notas
+- O merge dispara um `dbt build` de produção: o SQL compilado das duas tabelas muda, e com ele a
+  impressão digital do build. Elas devem sair com os mesmos números.
+- O PAM não ganhou teste novo. Com uma tabela só, a junção nova difere da antiga apenas se uma
+  entrada do catálogo trouxer outra tabela, e as duas pontas vêm da mesma variável.
 
 ---
 
