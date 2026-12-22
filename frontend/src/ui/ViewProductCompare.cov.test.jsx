@@ -370,7 +370,7 @@ describe('ViewProductCompare — a flow with no value in the window stays a flow
     expect(container.textContent).toContain(
       'Sem valor nesta convenção: Soja (em grão), Milho (em grão). Nenhum ano da janela selecionada '
       + 'tem valor nesta convenção para eles, por isso ficam fora do índice, da variação acumulada, '
-      + 'do CAGR e da correlação, que medem o valor.');
+      + 'do crescimento médio e da correlação, que medem o valor.');
     // Two flows of one family: there is no stock/flow mixture to warn about.
     expect(container.textContent).not.toContain('mistura famílias ou estoque/fluxo');
   });
@@ -421,8 +421,11 @@ describe('ViewProductCompare — a era da moeda', () => {
     expect(p1.map((d) => d.y)).toEqual([2019, 2020]);
     expect(p1[0].v).toBe(100);
     expect(p1[1].v).toBeCloseTo(133.33, 2);
-    expect([...container.querySelectorAll('.pc-table th')].map((t) => t.textContent))
-      .toContain('Variação acumulada (desde 2019)');
+    const cabecalhos = [...container.querySelectorAll('.pc-table th')].map((t) => t.textContent);
+    expect(cabecalhos).toContain('Variação acumulada (desde 2019)');
+    // The name Comparativo entre territórios already used, never "CAGR (a.a.)" (v1.108.76).
+    expect(cabecalhos).toContain('Crescimento médio ao ano');
+    expect(container.textContent).not.toMatch(/CAGR/);
     expect(container.textContent).toContain('os anos antes de 2019 estão em outra moeda');
   });
 
@@ -576,8 +579,8 @@ describe('ViewProductCompare — a window of one year (v1.108.25)', () => {
     expect(accum).toBe('—');
     expect(cagr).toBe('—');
     expect(c.textContent).toContain(
-      '2024 é o único ano da série na janela: a variação acumulada e o CAGR medem a mudança '
-      + 'entre dois anos, e não há um segundo ano para comparar.');
+      '2024 é o único ano da série na janela: a variação acumulada e o crescimento médio ao ano '
+      + 'medem a mudança entre dois anos, e não há um segundo ano para comparar.');
   });
 
   it('one product is "1 produto"', () => {
@@ -628,7 +631,7 @@ describe('ViewProductCompare — a product at zero in every year', () => {
     yearEnd: 2020,
   });
   const REGRA_UM = 'De zero a zero não há variação a medir, por isso ele fica fora do índice, da variação '
-    + 'acumulada, do CAGR e da correlação.';
+    + 'acumulada, do crescimento médio e da correlação.';
 
   it.each([
     ['zeros in every year', [{ y: 2018, v: 0, q: 5 }, { y: 2019, v: 0, q: 6 }, { y: 2020, v: 0, q: 7 }]],
@@ -768,7 +771,7 @@ describe('ViewProductCompare — a product with no value since the currency cut'
     yearStart,
     yearEnd,
   });
-  const SEGUNDO_ANO = ': a variação acumulada e o CAGR medem a mudança entre dois anos, e não há um segundo ano para comparar.';
+  const SEGUNDO_ANO = ': a variação acumulada e o crescimento médio ao ano medem a mudança entre dois anos, e não há um segundo ano para comparar.';
 
   it('soja and milho with no row in 1993: out of the chart, named, and no 1992 figure under "Magnitude (1993)"', () => {
     const c = renderReal(cesta({ 40124: SOJA_RR, 40122: MILHO_RR }, [SOJA, MILHO]), [1993]);
@@ -778,7 +781,7 @@ describe('ViewProductCompare — a product with no value since the currency cut'
     expect(c.querySelector('.pc-no-chart')).toBeNull();
     expect(legenda(c)).toEqual([]);
     expect(notas(c)).toContain('Sem valor desde 1993: Milho (em grão), Soja (em grão). O ano de 1993 não tem valor '
-      + 'para eles, por isso ficam fora do índice, da variação acumulada, do CAGR e da correlação, que partem de 1993.');
+      + 'para eles, por isso ficam fora do índice, da variação acumulada, do crescimento médio e da correlação, que partem de 1993.');
     expect(linhas(c)).toEqual([
       ['Milho (em grão)', '—', '—', '—'],
       ['Soja (em grão)', '—', '—', '—'],
@@ -793,7 +796,7 @@ describe('ViewProductCompare — a product with no value since the currency cut'
     expect(multiLineProps.series[0].data).toEqual([{ y: 1993, v: 100 }]);
     expect(legenda(c)).toEqual(['Arroz (em casca)']);
     expect(notas(c)).toContain('Sem valor desde 1993: Soja (em grão). O ano de 1993 não tem valor para ele, por isso '
-      + 'fica fora do índice, da variação acumulada, do CAGR e da correlação, que partem de 1993.');
+      + 'fica fora do índice, da variação acumulada, do crescimento médio e da correlação, que partem de 1993.');
     expect(linhas(c)).toEqual([
       ['Arroz (em casca)', 'val:30000000', '—', '—'],
       ['Soja (em grão)', '—', '—', '—'],
@@ -807,7 +810,7 @@ describe('ViewProductCompare — a product with no value since the currency cut'
     const c = renderReal(cesta({ 40124: soja, 40102: ARROZ_RR }, [SOJA, ARROZ]), [1992]);
     expect(overline(c)).toBe('Séries normalizadas · base 100 em 1992');
     expect(notas(c)).toContain('Sem valor desde 1992: Soja (em grão). Nenhum ano de 1992–1993 tem valor para ele, por '
-      + 'isso fica fora do índice, da variação acumulada, do CAGR e da correlação, que partem de 1992.');
+      + 'isso fica fora do índice, da variação acumulada, do crescimento médio e da correlação, que partem de 1992.');
     expect(linhas(c)[0]).toEqual(['Arroz (em casca)', 'val:30000000', '+233%', '+233,3%']);   // 9 → 30
     expect(notas(c).filter((t) => t.includes('segundo ano'))).toEqual([]);
   });

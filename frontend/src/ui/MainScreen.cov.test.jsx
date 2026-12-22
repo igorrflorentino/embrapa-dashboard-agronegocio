@@ -755,7 +755,7 @@ describe('MainScreen — a selection with no product (v1.108.31)', () => {
     );
     expect(frase(r.container)).toBe(
       'Nenhum produto do filtro existe neste banco: os códigos vêm de outro banco ou de produtos que a '
-      + 'Curadoria marcou como indisponíveis. Escolha os produtos deste banco em Editar filtros.');
+      + 'Curadoria ocultou. Escolha os produtos deste banco em Editar filtros.');
     r.unmount();
     semProduto('outside-origin');
     r = render(

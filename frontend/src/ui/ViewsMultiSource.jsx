@@ -400,7 +400,7 @@ function AnosDoPais({ serie, janela, nacional, plural, ocultos }) {
   if (ocultos && ocultos.length) {
     const um = ocultos.length === 1;
     fora = `Em ${window.faixasAnosBR(ocultos)} o país só exportou códigos do agrupamento que a `
-      + `Curadoria marcou como indisponíveis, e ${um ? 'esse ano fica' : 'esses anos ficam'} `
+      + `Curadoria ocultou, e ${um ? 'esse ano fica' : 'esses anos ficam'} `
       + 'fora da série.';
   }
   return (
@@ -490,9 +490,9 @@ function AnosComCodigoIndisponivel({ anos, recorte, plural }) {
   if (recorte) quem = plural ? 'as UFs do recorte só exportaram' : 'esta UF só exportou';
   return (
     <p className="caption coef-codigo-indisponivel" style={{ padding: '10px 4px 2px' }}>
-      <strong>Exportação só em código indisponível em {window.faixasAnosBR(anos)}</strong>:{' '}
-      {um ? 'nesse ano' : 'nesses anos'} {quem} códigos do agrupamento que a Curadoria marcou
-      como indisponíveis, e o painel não soma essas operações. Um zero as negaria:{' '}
+      <strong>Exportação só em código oculto em {window.faixasAnosBR(anos)}</strong>:{' '}
+      {um ? 'nesse ano' : 'nesses anos'} {quem} códigos do agrupamento que a Curadoria ocultou, e o
+      painel não soma essas operações. Um zero as negaria:{' '}
       {um ? 'esse ano fica' : 'esses anos ficam'} como lacuna no gráfico.
     </p>
   );

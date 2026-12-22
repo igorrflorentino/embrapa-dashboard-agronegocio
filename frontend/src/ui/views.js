@@ -37,8 +37,8 @@ window.VIEW_GROUPS = [
         desc: 'Mergulho em um único produto: série de valor e quantidade, preço médio implícito (valor ÷ quantidade), evolução da participação no total do recorte e ranking histórico de UFs produtoras.',
         planned: ['Preço médio implícito por ano', 'Participação do produto no total do recorte', 'Ranking de UFs produtoras ao longo do tempo', 'Ficha técnica (código, unidade, espécie, cobertura)'] },
       { id: 'product_compare', label: 'Comparativo entre produtos', status: 'live', readsBasket: true, exportable: true, requires: ['product'],
-        desc: 'Selecione 2 a 4 produtos e compare lado a lado: séries normalizadas (base 100), variação acumulada, CAGR e correlação cruzada.',
-        planned: ['Séries normalizadas base 100', 'CAGR por produto', 'Correlação cruzada entre produtos', 'Tabela comparativa de métricas'] },
+        desc: 'Selecione 2 a 4 produtos e compare lado a lado: séries normalizadas (base 100), variação acumulada, crescimento médio ao ano e correlação cruzada.',
+        planned: ['Séries normalizadas base 100', 'Crescimento médio ao ano por produto', 'Correlação cruzada entre produtos', 'Tabela comparativa de métricas'] },
       // exportable:false — csvExport.buildRows has no 'productivity' case (this view is
       // selfData:true and recomputes yield=qty/area outside the standard export ctx), so a
       // true flag renders a button that hits the default→null path and silently fails. Flip
@@ -103,7 +103,7 @@ window.VIEW_GROUPS = [
     views: [
       { id: 'cross_source', label: 'Cruzamento entre fontes', status: 'live', requires: [], crossBanco: true, align: 'eixo temporal (ano)',
         desc: 'Compare séries anuais de bancos DIFERENTES no mesmo eixo de tempo — ex.: produção (IBGE) × exportação (MDIC). Escolha de 2 a 4 séries, alinhe pela janela comum e alterne entre base 100, eixo duplo e painéis.',
-        planned: ['Sobreposição base 100 / eixo duplo / painéis', 'Varição acumulada e CAGR por série', 'Correlação interanual entre fontes', 'Razão entre séries (ex.: coeficiente de exportação)'] },
+        planned: ['Sobreposição base 100 / eixo duplo / painéis', 'Variação acumulada e crescimento médio ao ano por série', 'Correlação interanual entre fontes', 'Razão entre séries (ex.: coeficiente de exportação)'] },
 
       // `sources` must name every banco the SERVER reads, no more and no fewer: it decides
       // whether the perspective is usable (crossViewApplies), and it is what the sidebar's

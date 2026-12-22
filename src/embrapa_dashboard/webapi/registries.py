@@ -590,7 +590,7 @@ VIEW_GROUPS: list[ViewGroup] = [
                 requires=("product",),
                 exportable=True,
                 desc="Selecione 2 a 4 produtos e compare: séries base 100, variação "
-                "acumulada, CAGR e correlação cruzada.",
+                "acumulada, crescimento médio ao ano e correlação cruzada.",
             ),
             View(
                 "productivity",

@@ -1104,11 +1104,12 @@ COMEX Gold has `reference_month`. Build `matrix[year][1..12]`, `monthlyAvg[12]`,
     import 2007–2022 and 2024 (2011–2013 and 2021 not drawn);
   - `zeroRule: true` says the payload follows the rule, and the view says, under the heat map,
     that an empty month is one the source has not published and a month with no operation is 0
-    and enters the average, "exceto nos anos com código indisponível" when `guardedYears` is
-    not empty. A note then names those years ("Código indisponível em ANOS: …"), says the panel
-    does not sum the hidden codes' operations and that a 0 would deny them, and which of the
-    years are out of the heat map. With a basket it speaks of "códigos do agrupamento de um
-    produto da cesta"; with none (no `codes` sent), of "códigos".
+    and enters the average, "exceto nos anos com código oculto" when `guardedYears` is not
+    empty. A note then names those years ("Código oculto em ANOS: …"), says the panel does not
+    sum the operations of the codes the Curadoria hid ("que a Curadoria ocultou", the Cadastro de
+    produtos' own word since v1.108.76) and that a 0 would deny them, and which of the years are
+    out of the heat map. With a basket it speaks of "códigos do agrupamento de um produto da
+    cesta"; with none (no `codes` sent), of "códigos".
 
   When either reader of the rule fails, or the published months cannot be read, or (in any
   convention but the declared US$) the years the column values no month of the banco cannot be
@@ -1429,12 +1430,13 @@ summed and what is checked for completeness are the same rows.
   - Both are `[]` without the rule (one of its readers down) and from a server before the fields
     (the serializer's default).
   - The view names them. Under the chart, `AnosComCodigoIndisponivel`: "Exportação só em código
-    indisponível em 2018–2025: nesses anos esta UF só exportou códigos do agrupamento que a
-    Curadoria marcou como indisponíveis, e o painel não soma essas operações. Um zero as negaria:
-    esses anos ficam como lacuna no gráfico." ("o país só exportou" in "Brasil", "as UFs do
-    recorte só exportaram" with several UFs). In every UF recorte `AnosDoPais` adds: "Em
-    2008–2017 o país só exportou códigos do agrupamento que a Curadoria marcou como
-    indisponíveis, e esses anos ficam fora da série."
+    oculto em 2018–2025: nesses anos esta UF só exportou códigos do agrupamento que a Curadoria
+    ocultou, e o painel não soma essas operações. Um zero as negaria: esses anos ficam como
+    lacuna no gráfico." ("o país só exportou" in "Brasil", "as UFs do recorte só exportaram"
+    with several UFs). In every UF recorte `AnosDoPais` adds: "Em 2008–2017 o país só exportou
+    códigos do agrupamento que a Curadoria ocultou, e esses anos ficam fora da série." Until
+    v1.108.76 both said "código indisponível" and "marcou como indisponíveis", a second name for
+    the gate the Cadastro de produtos calls "Oculto".
   - Measured on prod (2026-12-07) through the route of both trees:
     - "Brasil": carvão vegetal 2008–2017, `[]` in the other 18 agrupamentos, no other field moving;
     - the UF recortes: 62 points of carvão vegetal go from 0% to `null`, in 15 of the 27 (AL and

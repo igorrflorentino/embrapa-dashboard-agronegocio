@@ -125,24 +125,26 @@ describe('ViewSeasonality — smoke + main branches', () => {
       return container.textContent.replace(/\s+/g, ' ');
     };
     const NOTA = 'houve operações com códigos do agrupamento de um produto da cesta que a Curadoria '
-      + 'marcou como indisponíveis, e o painel não soma essas operações. Um zero as negaria: ';
+      + 'ocultou, e o painel não soma essas operações. Um zero as negaria: ';
     const MES = 'o mês sem operação nos demais códigos fica vazio e fora das médias';
 
     it('a guarded year that is drawn: its empty months are out of the averages', () => {
       const t = texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [2018] });
       expect(t).toContain('um mês sem operação registrada é zero e entra na média, exceto nos anos '
-        + 'com código indisponível.');
-      expect(t).toContain(`Código indisponível em 2018: nesse ano ${NOTA}${MES}.`);
+        + 'com código oculto.');
+      expect(t).toContain(`Código oculto em 2018: nesse ano ${NOTA}${MES}.`);
+      // The Cadastro de produtos' word for the gate, never "indisponível" (v1.108.76).
+      expect(t).not.toMatch(/indisponív/);
     });
 
     it('guarded years with no visible row are named as out of the heat map', () => {
       // The fixture draws 2018–2020.
       expect(texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [2015, 2016, 2019] }))
-        .toContain(`Código indisponível em 2015–2016 e 2019: nesses anos ${NOTA}${MES}, e 2015–2016 `
+        .toContain(`Código oculto em 2015–2016 e 2019: nesses anos ${NOTA}${MES}, e 2015–2016 `
           + 'ficam fora do mapa de calor.');
       cleanup();
       expect(texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [2016, 2017] }))
-        .toContain(`Código indisponível em 2016–2017: nesses anos ${NOTA}esses anos ficam fora do `
+        .toContain(`Código oculto em 2016–2017: nesses anos ${NOTA}esses anos ficam fora do `
           + 'mapa de calor.');
     });
 
@@ -152,15 +154,15 @@ describe('ViewSeasonality — smoke + main branches', () => {
         matrix: {}, notApplicable: null, zeroRule: true, guardedYears: [2020],
       });
       expect(t).toContain('Sem dados sazonais para esta seleção');
-      expect(t).toContain(`Código indisponível em 2020: nesse ano ${NOTA}esse ano fica fora do mapa `
+      expect(t).toContain(`Código oculto em 2020: nesse ano ${NOTA}esse ano fica fora do mapa `
         + 'de calor.');
     });
 
     it('with no basket, the note does not speak of one', () => {
       // No basket sends no `codes`, and the guard then reads the hidden codes of every agrupamento.
       const t = texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [2018] }, {});
-      expect(t).toContain('Código indisponível em 2018: nesse ano houve operações com códigos que a '
-        + 'Curadoria marcou como indisponíveis, e o painel não soma essas operações. Um zero as '
+      expect(t).toContain('Código oculto em 2018: nesse ano houve operações com códigos que a '
+        + 'Curadoria ocultou, e o painel não soma essas operações. Um zero as '
         + `negaria: ${MES}.`);
       expect(t).not.toContain('cesta que a Curadoria');
     });
@@ -168,9 +170,9 @@ describe('ViewSeasonality — smoke + main branches', () => {
     it('no guarded year, or a payload without the rule: nothing is named', () => {
       const regra = texto({ ...FULL_FIXTURE, zeroRule: true, guardedYears: [] });
       expect(regra).toContain('é zero e entra na média.');
-      expect(regra).not.toContain('Código indisponível');
+      expect(regra).not.toContain('Código oculto');
       cleanup();
-      expect(texto({ ...FULL_FIXTURE, guardedYears: [2018] })).not.toContain('Código indisponível');
+      expect(texto({ ...FULL_FIXTURE, guardedYears: [2018] })).not.toContain('Código oculto');
     });
   });
 
