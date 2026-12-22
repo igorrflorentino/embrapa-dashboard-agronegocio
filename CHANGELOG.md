@@ -137,6 +137,280 @@ nível no PEVS ou no PPM era recusado com 409. Corrigido aqui também.
 
 ---
 
+## [1.108.77] - 2026-12-22
+
+**As perspectivas cruzadas passam a declarar exatamente os bancos que o servidor lê.** A lista de
+fontes de cada perspectiva (`sources`, em `views.js`) não é só descrição: ela decide se a
+perspectiva pode ser usada (`crossViewApplies` a desliga quando uma fonte declarada não tem dado),
+e é o que a barra lateral, o cabeçalho e a citação ("fontes: …") imprimem. O Coeficiente de
+exportação divide pelas duas pesquisas de produção do IBGE, PEVS e PAM, desde a v1.58.0, e o preço
+de porteira do Preço: porteira vs. FOB soma as duas desde a v1.60.0. As duas perspectivas
+declaravam só a PEVS, e a citação dizia "fontes: IBGE PEVS · MDIC COMEX". O Valor agregado lê só o
+COMEX e declarava também o UN Comtrade.
+
+**O Cruzamento entre fontes abre com as duas metades da PEVS lado a lado, nunca somadas.** Desde a
+v1.106.0 cada metade é uma série, e a tela abria só com a extração vegetal (SIDRA 289), ao lado do
+valor exportado do COMEX. A silvicultura (SIDRA 291), a metade maior (em 2024, R$ 41,17 bi contra
+R$ 6,50 bi, corrigidos pelo IPCA e medidos em produção para a v1.106.0), ficava a um clique. Agora
+ela é a terceira série. Os links e as citações feitos antes continuam abrindo as suas duas séries.
+Muda a tela (`frontend/`), então leva tag.
+
+### Corrigido
+- **Coeficiente de exportação e Preço: porteira vs. FOB declaram IBGE PEVS, IBGE PAM e MDIC
+  COMEX** (`views.js`, e `registries.py` no Preço; o Coeficiente já tinha a PAM lá desde a
+  v1.58.0). Na tela:
+  - a citação passa a dizer "fontes: IBGE PEVS · IBGE PAM · MDIC COMEX";
+  - o cabeçalho da perspectiva lista as três em "Fontes", e a barra lateral marca o IBGE PAM como
+    fonte incluída;
+  - se o IBGE PAM não tiver dado, a perspectiva fica indisponível e o nomeia, como já ficava com a
+    PEVS ou o COMEX.
+- **Valor agregado declara só o MDIC COMEX.** A citação deixa de nomear o UN Comtrade, e um UN
+  Comtrade sem dado não desliga mais uma perspectiva que não o lê.
+- **O comentário de `crossViewApplies`** dizia que as perspectivas curadas não passavam pela
+  verificação de fontes. Passam, e foi por isso que o UN Comtrade declarado podia desligar o Valor
+  agregado.
+
+### Alterado
+- **A seleção inicial do Cruzamento entre fontes** (`DEFAULT_CROSS_STATE`, `ViewCrossSource.jsx`):
+  o valor da extração vegetal, o valor exportado do COMEX e, em terceiro, o valor da silvicultura.
+  - A silvicultura vem por último para que o par principal fique onde estava: as cores seguem a
+    ordem das séries, e o cartão "Correlação (par principal)" lê as duas primeiras.
+  - A janela comum é calculada por banco (`crossCommonWindow`), então a segunda série da PEVS não a
+    estreita.
+  - O cabeçalho passa a dizer "Séries 3 de 4", e "Fontes" continua "IBGE PEVS · MDIC COMEX". Na
+    barra lateral, a IBGE PEVS conta 2 séries. A citação nomeia as três séries e a convenção de
+    cada uma.
+  - A abertura pede ao servidor três séries, uma a mais que antes; o teste da tela confere os três
+    pedidos.
+  - Todo link que o painel escreve no Cruzamento leva `xs=` (`urlState.js`), e por isso os links e
+    as citações feitos antes reabrem as suas duas séries. Abrem a nova seleção só um link sem `xs`,
+    escrito à mão ou só com `xm`, `xy0`, `xy1` ou `xu`, e um cujo `xs` não tenha nenhum par que a
+    tela desenhe, que já abria a seleção inicial e diz isso.
+- **Três comentários de `ViewsMultiSource.jsx`** diziam que o lado da produção do Coeficiente e do
+  Preço era só a PEVS.
+
+### Testes
+- **`tests/test_view_sources_match_reads.py`, novo, 7 testes.** Roda cada perspectiva como a rota a
+  chama, com todo leitor respondendo vazio, sobre um agrupamento com código nos cinco bancos, e
+  compara os bancos das tabelas que o SQL enviado nomeia com os declarados, no Brasil e numa UF.
+  - O portão de família do Coeficiente e do Preço lê de verdade, e só o veredito é forçado para
+    massa. As outras varreduras o substituem inteiro e, com isso, não veem a leitura das tabelas
+    Gold da PEVS e da PAM.
+  - A prova de paridade abaixo só diz que as duas listas concordam, e o Preço estava errado nas duas
+    ao mesmo tempo.
+  - A Finalidade econômica entra como exceção nomeada, e o teste falha quando a lista dela for
+    corrigida.
+  - Com todo leitor respondendo vazio, uma leitura que só aconteça quando há dado fica de fora.
+- **`tests/test_view_registry_parity.py`** passa a comparar `sources`, na ordem: 25 casos novos, um
+  por perspectiva. A docstring dizia que `sources` e `align` só existiam no Python.
+- **`crossViews.test.js`, 7 novos:** toda fonte declarada é um banco do registro (o `bancoById` cai
+  na PEVS com um id desconhecido); a PAM sem dado desliga as duas perspectivas e é nomeada; com a
+  PAM estável, ou com o estágio ainda carregando, elas seguem disponíveis; o UN Comtrade sem
+  dado não desliga o Valor agregado, e desliga o Mercado mundial e o Espelho, de controle; e o
+  motivo do Valor agregado nomeia só o COMEX.
+- **`deepLinkCross.test.jsx`, 4 novos:** a seleção inicial exata, com cada metade na sua tabela; o
+  link de antes (`xs=ibge_pevs:prod_value|mdic_comex:exp_value`) reabre só as suas duas séries;
+  o painel escreve a nova seleção com três pares, e o link a reabre; e na tela, três linhas, cada
+  metade pedida como série própria.
+- **`ViewCrossSource.cov.test.jsx`, 3 alterados.** O registro simulado do teste ganha a
+  silvicultura: sem ela, a terceira série cairia como "série que o banco não oferece", e o teste da
+  seleção inicial leria "2 / 4" pelo motivo errado.
+- **`AppShell.cov.test.jsx`:** a cópia das fontes que o teste da citação usa e os três textos
+  esperados.
+- **Contraprova:** com o `views.js`, o `ViewCrossSource.jsx` e o `registries.py` do `main`, e os
+  testes mantidos, falham 10 dos 468 testes dos cinco arquivos do vitest e 3 dos 60 dos dois
+  arquivos Python. Todos são novos ou alterados neste PR, e cada um falha pelo motivo esperado:
+  - 4 do `crossViews.test.js`: a PAM sem dado não desliga nenhuma das duas perspectivas, o UN
+    Comtrade sem dado desliga o Valor agregado, e o motivo nomeia também o UN Comtrade;
+  - 3 do `deepLinkCross.test.jsx` e os 3 alterados do `ViewCrossSource.cov.test.jsx`: duas séries
+    onde se esperam três;
+  - no Python, a paridade do Coeficiente, que é a divergência que o `main` já tinha, e o que o
+    servidor lê no Preço e no Valor agregado.
+
+  Passam nos dois lados, de propósito: o link de antes reabrindo as suas duas séries, a PAM estável
+  ou carregando, os ids das fontes, a cópia das fontes no `AppShell.cov.test.jsx`, que é dado do
+  teste, e, no Python, as perspectivas que o `main` já declarava certo. A contraprova do Python foi
+  refeita depois da última mudança no teste novo, com o mesmo resultado.
+- **Suítes inteiras, na árvore deste PR:**
+  - vitest: 128 arquivos e 3.451 testes passam, os 3.440 do `main` mais os 11 novos;
+  - pytest: 3.085 testes passaram e 15 foram pulados, os 3.053 do `main` mais os 32 novos;
+  - o ESLint e o `ruff` (verificação e formato) não apontam nada;
+  - as duas varreduras editoriais rodam dentro das suítes e passam.
+
+### Validação
+- **O que cada servidor lê, pelo SQL que envia** (o teste novo acima), no Brasil e no Pará. O
+  resultado é o mesmo nos dois:
+  - Coeficiente de exportação: as tabelas pré-agregadas da PEVS, da PAM e do COMEX
+    (`serving_pevs_annual`, `serving_pam_annual`, `serving_comex_annual`), as tabelas Gold da PEVS
+    e da PAM, que o portão de família lê (`gold_pevs_production`, `gold_pam_production`), e o
+    `gold_comex_flows`, da regra do zero do COMEX;
+  - as mesmas no Preço: porteira vs. FOB, menos o `gold_comex_flows`;
+  - Brasil no mercado mundial e Espelho comercial: `serving_comex_annual`,
+    `serving_comtrade_annual` e `gold_comex_flows`;
+  - Valor agregado: `serving_comex_annual` e `gold_comex_flows`;
+  - Finalidade econômica (congelada): só `serving_comtrade_annual`.
+
+  Todas, menos a Finalidade econômica, leem também o cadastro (`gold_produto_agrupamento`), e o
+  portão de família lê a lista de produtos ocultos (`dim_produto_visibility`). Nenhuma das duas é
+  um banco.
+
+- **Quando cada declaração ficou para trás, pelo histórico do git:**
+  - o `registries.py` ganhou a PAM no Coeficiente na v1.58.0 (#422, 7/9), que não mudou o
+    `views.js`, o único que a tela lê;
+  - o Preço passou a somar a PAM na v1.60.0 (#424, 7/9), sem mudar nenhuma das duas listas;
+  - as três linhas de fontes corrigidas aqui vinham da migração do painel para React (#74, 10/6) e
+    não tinham mudado desde então.
+
+### Notas
+- **Declarar a PAM não põe as duas perspectivas em prévia, nem as esconde, nem as inutiliza.**
+  Conferido antes da mudança:
+  - uma perspectiva cruzada só entra em prévia quando é `dataBlocked`, como o Balanço da cadeia e
+    a Defasagem safra → embarque, as únicas que leem a prévia por maturidade (`crossPreviewBanco`);
+  - nenhum banco é escondido: nenhum banco do registro define `visible: false`, e a leitura de
+    `/api/source-meta` não traz esse campo;
+  - a perspectiva só fica indisponível se o estágio da PAM em `research_inputs.banco_metadata` for
+    um dos dois sem dado, planejado ou ingestão. Enquanto ele carrega, ela segue disponível. A
+    v1.0.0 passou a PAM a estável nessa tabela, e as telas da PAM foram lidas com dado na produção
+    em 12/12 (v1.108.57) e em 19/12 (v1.108.61), o que um estágio sem dado não permitiria. O
+    estágio de hoje não foi lido neste PR, que não consulta o BigQuery.
+- **A Finalidade econômica, congelada, lê só o UN Comtrade e declara também o COMEX.** A lista
+  dela fica como está: a regra deste PR era corrigir uma perspectiva curada só se o servidor lesse
+  só o COMEX. Os dois registros ganham um comentário para quem a reativar.
+- **`curated` não é uma perspectiva:** é o grupo "Análises curadas", sem fontes próprias.
+
+### Fora deste PR (relatados)
+- **A tabela de maturidade de `docs/frontend_data_contract.md` (§ 9.1)** diz IBGE PAM e UN Comtrade
+  `beta`, não lista a PPM e chama a maturidade de configuração do `bancos.js`; a v1.0.0 registra as
+  duas como estáveis, e o valor vem de `research_inputs.banco_metadata`. Os valores de hoje pedem
+  uma leitura do BigQuery.
+- **A docstring de `routes._uf_codes`** diz que só a PEVS e o COMEX respeitam a UF; no Coeficiente
+  e no Preço a PAM também respeita.
+- **`crossViewApplies` resolve cada fonte pelo `bancoById`,** que cai na PEVS com um id
+  desconhecido, e a linha que trataria esse caso nunca roda. O teste novo prende o registro a ids
+  reais; tornar a busca estrita é outra mudança.
+
+---
+
+## [1.108.76] - 2026-12-22
+
+**O painel dava dois nomes a dois conceitos e passa a dar um só a cada um: o produto que a
+Curadoria tira das leituras é "oculto", como no Cadastro de produtos, e a taxa de crescimento
+composta é o "crescimento médio ao ano", como no Comparativo entre territórios.** O Cadastro tira um
+produto das leituras pela coluna Exibição (Visível ou Oculto) e pela ação Ocultar, e as notas que
+o pesquisador lê diziam que a Curadoria o "marcou como indisponível". A perspectiva Comparativo
+entre territórios já dizia "Crescimento médio ao ano" onde o Comparativo entre produtos, o
+Cruzamento entre fontes, a Produtividade e o glossário diziam "CAGR". O vocabulário editorial
+passa a reprovar as duas formas antigas. Muda o painel (`frontend/`), então leva tag.
+
+### Alterado
+- **"Oculto" no lugar de "indisponível"** para o produto que a Curadoria tira das leituras
+  (`core/dim_produto_visibility`), em todo texto de tela que o nomeia:
+  - a frase de uma seleção sem produto deste banco (`RecorteNote.jsx`) e a recusa da exportação
+    CSV (`CsvExportModal.jsx`): "os códigos vêm de outro banco ou de produtos que a Curadoria
+    ocultou";
+  - a nota da Sazonalidade (`ViewSeasonality.jsx`): o título "Código oculto em …", o corpo "que a
+    Curadoria ocultou" e a legenda "exceto nos anos com código oculto";
+  - as duas notas do Coeficiente de exportação (`ViewsMultiSource.jsx`): o título "Exportação só
+    em código oculto em …" e as frases "que a Curadoria ocultou".
+- **Por que "oculto":**
+  - é o termo do Cadastro de produtos, um para um: a coluna Exibição → Oculto, o status Oculto e a
+    ação Ocultar;
+  - diz o que aconteceu: o dado existe na fonte, e uma decisão da Curadoria o tirou das leituras.
+    "Indisponível" diz que a fonte não tem o dado, e as notas da Sazonalidade e do Coeficiente
+    falam justamente de operações que a fonte registrou e o painel não soma;
+  - "indisponível" já nomeia outras coisas, que ficam como estão: o que não carregou ("Malha do
+    IBGE indisponível: falha ao carregar.", "Lista de municípios indisponível"), "Fonte
+    indisponível", "indisponível sob recorte sub-UF" e "Indicador indisponível para esta
+    seleção".
+- **"Crescimento médio ao ano" no lugar de "CAGR":**
+  - a coluna "CAGR (a.a.)" das tabelas do Cruzamento entre fontes (`ViewCrossSource.jsx`) e do
+    Comparativo entre produtos (`ViewProductCompare.jsx`) passa a "Crescimento médio ao ano", e as
+    notas das duas perspectivas dizem "o crescimento médio", como as do Comparativo entre
+    territórios, inclusive a frase do ano único, igual à de lá;
+  - o indicador da Produtividade (`ViewProductivity.jsx`) passa de "CAGR do rendimento" a
+    "Crescimento médio do rendimento ao ano";
+  - a descrição do Comparativo entre produtos e as listas de blocos dele e do Cruzamento entre
+    fontes (`views.js`), e a descrição espelhada em `webapi/registries.py`;
+  - o verbete do glossário passa a "Crescimento médio ao ano" e diz a sigla uma vez, "(em inglês,
+    CAGR)", para que a busca por "CAGR" ainda o ache. O verbete Deflacionar dizia "a taxa média de
+    crescimento anual (CAGR)" e passa a "o crescimento médio ao ano".
+- **O vocabulário editorial** (`editorialVocabulary.json`) ganha duas entradas, que as duas
+  varreduras leem:
+  - "CAGR" → "crescimento médio ao ano". Casa a palavra inteira: `cagrPct` e `yieldCagr` são
+    código e ficam de fora;
+  - "marcou como indisponíveis" e "código indisponível" → "ocultou" / "oculto". Estreita de
+    propósito: "indisponível" sozinho segue livre para os outros sentidos, e não casa com o valor
+    aposentado do ciclo de vida do cadastro, "Fazer Ingestão mas deixar indisponível", que o código
+    ainda precisa ler no log.
+- **Os documentos que citam esses textos da tela** passam a citar os novos:
+  `docs/frontend_data_contract.md` (§4.3 e §5), dois comentários de `contracts.js` e a árvore do
+  `ARCHITECTURE.md`.
+
+### Corrigido
+- **"Varição acumulada e CAGR por série"**, na lista de blocos do Cruzamento entre fontes, passa a
+  "Variação acumulada e crescimento médio ao ano por série". A tela só mostra essa lista enquanto
+  a perspectiva não está pronta, então o erro de digitação não aparecia hoje.
+
+### Testes
+- **21 testes novos no vitest e 7 no pytest:**
+  - na varredura do SPA (`editorialGuard.test.js`), 7 textos antigos congelados que ela reprova e
+    12 que aprova: os textos novos e "indisponível" nos seus outros sentidos;
+  - na do backend (`test_editorial_guard.py`), 3 que reprova e 4 que aprova, entre eles o valor
+    aposentado do ciclo de vida;
+  - os cabeçalhos da tabela do Cruzamento entre fontes (`ViewCrossSource.cov.test.jsx`);
+  - a busca por "CAGR" no glossário real acha o "Crescimento médio ao ano", e só ele
+    (`Glossary.cov.test.jsx`).
+- **Os testes das telas** que fixavam os textos antigos passam a fixar os novos: Sazonalidade,
+  Coeficiente de exportação, Cruzamento entre fontes, Comparativo entre produtos, Produtividade,
+  a nota de seleção sem produto, a recusa do CSV e o glossário. Quatro deles também conferem que
+  o termo antigo não volta: "indisponível" na Sazonalidade, e "CAGR" no Cruzamento entre fontes, no
+  Comparativo entre produtos e entre os termos do glossário.
+
+### Validação
+- **Contraprova das regras, com o vocabulário do `main` e os testes deste PR:** a varredura do SPA
+  reprova 8 dos 80 testes (os 7 textos antigos congelados e a permissão do glossário, que fica sem
+  achado); a do backend, 3 dos 38.
+- **Contraprova sobre a tela real, com o vocabulário deste PR e os textos de tela do `main`:**
+  - a varredura do SPA reprova 28 textos em 9 arquivos, 20 com "CAGR" e 8 com o nome antigo da
+    trava de visibilidade, e o teste da permissão também falha;
+  - a do backend reprova a descrição do Comparativo entre produtos em `webapi/registries.py`;
+  - o backend nunca nomeou a trava. Uma frase com "marcou como indisponíveis" posta de propósito
+    em `webapi/seam_curation.py` é reprovada, e foi tirada.
+- **Suíte do vitest inteira:** 128 arquivos e 3.461 testes passaram, contra 128 e 3.440 no
+  `main` (b770b417, medido nesta árvore antes da mudança): 19 a mais em `editorialGuard.test.js`,
+  1 em `ViewCrossSource.cov.test.jsx` e 1 em `Glossary.cov.test.jsx`. O ESLint passa.
+- **Suíte Python inteira:** 3.060 testes passaram e 15 foram pulados, contra 3.053 e 15 no
+  `main`, com 243 avisos nos dois. O `ruff check` e o `ruff format --check` passam.
+
+### Notas
+- **Os títulos "Código indisponível em …" e "Exportação só em código indisponível em …"** podiam
+  parecer outro conceito, um código que não existia no ano, e não são: os dois nomeiam os anos em
+  que operou um código que a Curadoria ocultou (`guardedYears` e `hiddenCodeYears`, nas §4.3 e §5
+  do contrato de dados), e o corpo da mesma nota dizia "que a Curadoria marcou como
+  indisponíveis". Mantê-los deixaria dois nomes na mesma frase, então mudaram junto.
+- **O valor aposentado "Fazer Ingestão mas deixar indisponível"** fica como está no código que o
+  traduz para `oculto` na leitura (`serving/curation.py`, `dbt/macros/catalog_lifecycle.sql`). É
+  dado e nunca chega à tela: o log do cadastro só acrescenta linhas, e uma linha antiga com esse
+  valor só mudaria se o log fosse reescrito.
+- **Esta mudança não foi lida no navegador.** É só texto: os testes das telas renderizam os
+  componentes e conferem os textos novos. A descrição do Comparativo entre produtos (`views.js` e
+  `registries.py`) não tem teste que a confira, e as duas varreduras a leem.
+
+### Fora deste PR
+- **A permissão da varredura do SPA vale para o texto inteiro, não para o achado.** A permissão do
+  verbete Deflacionar ("não é o valor presente das finanças") escondia o "(CAGR)" do mesmo
+  verbete: na contraprova sobre os textos do `main`, ele não aparece entre os 28. Medido: com o
+  "(CAGR)" de volta no Deflacionar, a varredura passa, e é o teste novo da busca do glossário que
+  falha. Uma permissão que aceite só o seu achado fica para outro PR.
+- **O `CLAUDE.md` ainda diz** que a trava vale para os produtos "a researcher marked
+  *indisponível*". Ele não foi editado aqui.
+- **Comentários e descrições em inglês, lidos só pela equipe,** ainda dizem que a trava exclui o
+  que foi "marked indisponível", no `serving/`, no `webapi/` e no dbt. Ficam para outro PR: as
+  descrições do dbt vão para o BigQuery e entram na impressão digital do build (v1.97.0), e
+  trocá-las dispararia um build de produção sem mudar nada que o pesquisador lê.
+
+---
+
 ## [1.108.75] - 2026-12-22
 
 **O `diff-cover` sobe de 11.0.4 para 12.0.0: a atualização do Dependabot de 21/12, conferida contra

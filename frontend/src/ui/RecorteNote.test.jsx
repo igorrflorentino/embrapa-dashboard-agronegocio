@@ -155,10 +155,12 @@ describe('emptySelectionText — one reason, one sentence', () => {
     });
   });
 
-  it('codes this banco does not have: from another banco, or marked unavailable since', () => {
+  // The Cadastro de produtos' own word for the gate ("Exibição → Oculto", the action "Ocultar"),
+  // never "indisponível", which reads as if the source lacked the data (v1.108.76).
+  it('codes this banco does not have: from another banco, or hidden since', () => {
     const r = window.emptySelectionText({ emptySelection: 'not-in-banco' });
     expect(r.texto).toBe('Nenhum produto do filtro existe neste banco: os códigos vêm de outro '
-      + 'banco ou de produtos que a Curadoria marcou como indisponíveis.');
+      + 'banco ou de produtos que a Curadoria ocultou.');
     expect(r.acao).toBe('Escolha os produtos deste banco');
   });
 

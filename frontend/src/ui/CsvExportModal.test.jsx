@@ -87,7 +87,7 @@ describe('CsvExportModal — the reason for "Nada para baixar"', () => {
       + 'produto em "Editar filtros" e tente de novo.');
     cleanup();
     expect(msg('produtos-de-outro-banco')).toBe('Nenhum produto do filtro existe neste banco: os '
-      + 'códigos vêm de outro banco ou de produtos que a Curadoria marcou como indisponíveis. '
+      + 'códigos vêm de outro banco ou de produtos que a Curadoria ocultou. '
       + 'Escolha os produtos deste banco em "Editar filtros" e tente de novo.');
     cleanup();
     const m = msg('produtos-fora-da-origem');

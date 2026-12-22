@@ -590,7 +590,7 @@ VIEW_GROUPS: list[ViewGroup] = [
                 requires=("product",),
                 exportable=True,
                 desc="Selecione 2 a 4 produtos e compare: séries base 100, variação "
-                "acumulada, CAGR e correlação cruzada.",
+                "acumulada, crescimento médio ao ano e correlação cruzada.",
             ),
             View(
                 "productivity",
@@ -729,7 +729,10 @@ VIEW_GROUPS: list[ViewGroup] = [
                 "live",
                 cross_banco=True,
                 align="eixo temporal (ano)",
-                sources=("ibge_pevs", "mdic_comex"),
+                # The gate price sums value and quantity of BOTH IBGE surveys, PEVS (per
+                # table) + PAM, since v1.60.0 (seam_cross._gate_price_by_year); this list
+                # said PEVS alone until v1.108.77. It mirrors views.js (parity test).
+                sources=("ibge_pevs", "ibge_pam", "mdic_comex"),
                 desc="Preço implícito na produção (IBGE) contra o preço FOB (MDIC).",
             ),
             View(
@@ -782,7 +785,9 @@ VIEW_GROUPS: list[ViewGroup] = [
                 cross_banco=True,
                 curated=True,
                 align="nível de industrialização",
-                sources=("mdic_comex", "un_comtrade"),
+                # COMEX alone (seam_attribute_engineering.value_added); COMTRADE was declared
+                # here until v1.108.77 and never read.
+                sources=("mdic_comex",),
                 desc="Exportação separada entre bruta e processada, da classificação curada.",
             ),
             View(
@@ -792,6 +797,8 @@ VIEW_GROUPS: list[ViewGroup] = [
                 cross_banco=True,
                 curated=True,
                 align="finalidade (consumo/processamento)",
+                # FROZEN in views.js (commented out). Its server reads COMTRADE alone
+                # (seam_attribute_engineering.market_nature): fix this list when reviving it.
                 sources=("mdic_comex", "un_comtrade"),
                 desc="Valor comercializado por finalidade econômica (consumo × processamento).",
             ),

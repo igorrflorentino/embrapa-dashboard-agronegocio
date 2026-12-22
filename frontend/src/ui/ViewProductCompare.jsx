@@ -274,16 +274,16 @@ function ViewProductCompare({ summary, conventions, database }) {
           itens={semValorNomes}
           substantivo="produtos"
           regra={semValorNomes.length === 1
-            ? 'Nenhum ano da janela selecionada tem valor nesta convenção para ele, por isso fica fora do índice, da variação acumulada, do CAGR e da correlação, que medem o valor.'
-            : 'Nenhum ano da janela selecionada tem valor nesta convenção para eles, por isso ficam fora do índice, da variação acumulada, do CAGR e da correlação, que medem o valor.'} />
+            ? 'Nenhum ano da janela selecionada tem valor nesta convenção para ele, por isso fica fora do índice, da variação acumulada, do crescimento médio e da correlação, que medem o valor.'
+            : 'Nenhum ano da janela selecionada tem valor nesta convenção para eles, por isso ficam fora do índice, da variação acumulada, do crescimento médio e da correlação, que medem o valor.'} />
         {/* The products at zero in every year where the base is searched: out of the chart too. */}
         <window.CollapsingNameList
           titulo={`Nenhum ano acima de zero ${eraStart != null ? `desde ${eraStart}` : 'na janela'}`}
           itens={zeradoNomes}
           substantivo="produtos"
           regra={zeradoNomes.length === 1
-            ? 'De zero a zero não há variação a medir, por isso ele fica fora do índice, da variação acumulada, do CAGR e da correlação.'
-            : 'De zero a zero não há variação a medir, por isso eles ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
+            ? 'De zero a zero não há variação a medir, por isso ele fica fora do índice, da variação acumulada, do crescimento médio e da correlação.'
+            : 'De zero a zero não há variação a medir, por isso eles ficam fora do índice, da variação acumulada, do crescimento médio e da correlação.'} />
         {/* The value products with nothing from the currency cut on: out of the chart too. */}
         {semValorNaEraNomes.length > 0 && (
           <window.CollapsingNameList
@@ -291,15 +291,15 @@ function ViewProductCompare({ summary, conventions, database }) {
             itens={semValorNaEraNomes}
             substantivo="produtos"
             regra={semValorNaEraNomes.length === 1
-              ? `${window.nenhumAnoDe(eraStart, yearEnd, 'tem valor para ele', 'não tem valor para ele')}, por isso fica fora do índice, da variação acumulada, do CAGR e da correlação, que partem de ${eraStart}.`
-              : `${window.nenhumAnoDe(eraStart, yearEnd, 'tem valor para eles', 'não tem valor para eles')}, por isso ficam fora do índice, da variação acumulada, do CAGR e da correlação, que partem de ${eraStart}.`} />
+              ? `${window.nenhumAnoDe(eraStart, yearEnd, 'tem valor para ele', 'não tem valor para ele')}, por isso fica fora do índice, da variação acumulada, do crescimento médio e da correlação, que partem de ${eraStart}.`
+              : `${window.nenhumAnoDe(eraStart, yearEnd, 'tem valor para eles', 'não tem valor para eles')}, por isso ficam fora do índice, da variação acumulada, do crescimento médio e da correlação, que partem de ${eraStart}.`} />
         )}
         {eraStart != null && (
           <p className="caption" style={{ margin: '8px 2px 0' }}>
             Sem correção pela inflação, os anos antes de {eraStart} estão em outra moeda e não se
-            comparam com os de hoje. Por isso o índice, a variação acumulada, o CAGR e a
-            correlação do valor partem de {eraStart}, o primeiro ano na moeda atual. Para medir o
-            período inteiro, escolha uma correção em Convenções métricas.
+            comparam com os de hoje. Por isso o índice, a variação acumulada, o crescimento médio
+            e a correlação do valor partem de {eraStart}, o primeiro ano na moeda atual. Para
+            medir o período inteiro, escolha uma correção em Convenções métricas.
           </p>
         )}
       </div>
@@ -323,7 +323,7 @@ function ViewProductCompare({ summary, conventions, database }) {
                 <th>Produto</th>
                 <th className="num">Magnitude ({yearEnd}{parcial ? ', parcial' : ''})</th>
                 <th className="num">Variação acumulada{baseYear ? ` (desde ${baseYear})` : ''}</th>
-                <th className="num">CAGR (a.a.)</th>
+                <th className="num">Crescimento médio ao ano</th>
                 <th className="num">Família</th>
               </tr>
             </thead>
@@ -358,15 +358,15 @@ function ViewProductCompare({ summary, conventions, database }) {
           <p className="caption" style={{ margin: '8px 2px 0' }}>
             <strong>{parcial.ano} (parcial):</strong> o ano mais recente cobre apenas{' '}
             {parcial.meses ? `${parcial.meses} ${parcial.meses === 1 ? 'mês' : 'meses'}` : 'parte do ano'}.
-            A magnitude desse ano, a variação acumulada e o CAGR refletem esse ano parcial,
-            conforme o período que você selecionou, então a comparação com os anos completos não
-            é direta.
+            A magnitude desse ano, a variação acumulada e o crescimento médio refletem esse ano
+            parcial, conforme o período que você selecionou, então a comparação com os anos
+            completos não é direta.
           </p>
         )}
         {porqueBaseNoFim && (
           <p className="caption" style={{ margin: '8px 2px 0' }}>
-            <strong>{baseYear}</strong> {porqueBaseNoFim}: a variação acumulada e o CAGR medem a
-            mudança entre dois anos, e não há um segundo ano para comparar.
+            <strong>{baseYear}</strong> {porqueBaseNoFim}: a variação acumulada e o crescimento
+            médio ao ano medem a mudança entre dois anos, e não há um segundo ano para comparar.
           </p>
         )}
       </div>

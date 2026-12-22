@@ -32,14 +32,20 @@ const REAL_PEARSON = window.pearsonByYear;
 
 let multiLineProps, dualAxisProps, stackedProps;
 
-// A tiny banco registry: two live bancos (each with one metric) + one no-data banco
-// (SEFAZ-like: has a metric but no data yet → its chips stay disabled).
+// A tiny banco registry: three live bancos + one no-data banco (SEFAZ-like: has a metric but no
+// data yet → its chips stay disabled). IBGE offers the two halves of the PEVS that the landing
+// default draws side by side (v1.108.77), so the tests of the default render all of it: without
+// `silv_value` here, the default's third pair is dropped as 'metrica' and a test of the default
+// reads two series for the wrong reason.
 const BANCOS = [
   {
     id: 'ibge_pevs',
     short: 'IBGE',
     status: 'live',
-    metrics: [{ id: 'prod_value', label: 'Valor da produção', unit: 'R$ mil', family: 'currency', agg: 'soma' }],
+    metrics: [
+      { id: 'prod_value', label: 'Valor da produção', unit: 'R$ mil', family: 'currency', agg: 'soma' },
+      { id: 'silv_value', label: 'Valor da silvicultura', unit: 'R$ mil', family: 'currency', agg: 'soma' },
+    ],
   },
   {
     id: 'mdic_comex',
@@ -82,6 +88,18 @@ const SERIES = {
     family: 'currency',
     coverage: [1997, 2024],
     points: [{ y: 2018, v: 100 }, { y: 2019, v: 150 }, { y: 2020, v: 200 }],
+  },
+  // The other half of the PEVS, a series of its own (never summed into the one above).
+  'ibge_pevs:silv_value': {
+    banco: 'ibge_pevs',
+    metric: 'silv_value',
+    key: 'ibge_pevs:silv_value',
+    bancoMeta: { short: 'IBGE' },
+    label: 'Valor da silvicultura',
+    unit: 'R$ mil',
+    family: 'currency',
+    coverage: [1997, 2024],
+    points: [{ y: 2018, v: 600 }, { y: 2019, v: 700 }, { y: 2020, v: 900 }],
   },
   'mdic_comex:exp_value': {
     banco: 'mdic_comex',
@@ -217,7 +235,9 @@ beforeEach(async () => {
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-// Default landing state: IBGE prod_value × MDIC exp_value (two distinct units).
+// The landing's HEADLINE PAIR, IBGE prod_value × MDIC exp_value (two distinct units): the first
+// two series of window.DEFAULT_CROSS_STATE, without its third (the silviculture, v1.108.77). The
+// name predates that; the tests of the default itself read window.DEFAULT_CROSS_STATE.
 const defaultState = () => ({
   series: [
     { b: 'ibge_pevs', m: 'prod_value' },
@@ -228,10 +248,16 @@ const defaultState = () => ({
   y1: null,
 });
 
-describe('ViewCrossSource — smoke + default two-series base100', () => {
-  it('exposes a sane DEFAULT_CROSS_STATE', () => {
+describe('ViewCrossSource — smoke + the headline pair, base100', () => {
+  it('exposes a sane DEFAULT_CROSS_STATE: the headline pair, then the other half of the PEVS', () => {
     expect(window.DEFAULT_CROSS_STATE).toBeTruthy();
-    expect(window.DEFAULT_CROSS_STATE.series.length).toBe(2);
+    // Each half of the PEVS is its own series, never one summed series (v1.106.0), and the
+    // headline pair keeps the first two places: colours and the "par principal" read by index.
+    expect(window.DEFAULT_CROSS_STATE.series).toEqual([
+      { b: 'ibge_pevs', m: 'prod_value' },
+      { b: 'mdic_comex', m: 'exp_value' },
+      { b: 'ibge_pevs', m: 'silv_value' },
+    ]);
     expect(window.DEFAULT_CROSS_STATE.mode).toBe('base100');
   });
 
@@ -275,8 +301,11 @@ describe('ViewCrossSource — smoke + default two-series base100', () => {
 
   it('falls back to DEFAULT_CROSS_STATE when value is undefined', () => {
     const { container } = render(<ViewCrossSource onChange={vi.fn()} />);
-    // Default state has 2 series → "2 / 4".
-    expect(container.querySelector('.kpi[data-label="Séries comparadas"] .kpi-value').textContent).toBe('2 / 4');
+    // The default draws 3 series → "3 / 4", the two PEVS halves as separate lines.
+    expect(container.querySelector('.kpi[data-label="Séries comparadas"] .kpi-value').textContent).toBe('3 / 4');
+    expect(multiLineProps.series.map((s) => s.name)).toEqual([
+      'Valor da produção · IBGE', 'Valor exportado · MDIC', 'Valor da silvicultura · IBGE',
+    ]);
   });
 
   it('disables a no-data banco\'s chips and marks them blocked', () => {
@@ -789,8 +818,8 @@ describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
     const [, , , , accum, cagr] = firstRow(container);
     expect(accum).toBe('—');
     expect(cagr).toBe('—');
-    expect(container.textContent).toContain('2020 é o único ano da janela: a variação acumulada e o CAGR '
-      + 'medem a mudança entre dois anos, e não há um segundo ano para comparar.');
+    expect(container.textContent).toContain('2020 é o único ano da janela: a variação acumulada e o '
+      + 'crescimento médio ao ano medem a mudança entre dois anos, e não há um segundo ano para comparar.');
   });
 
   it('control: with two years the columns measure, and there is no note', () => {
@@ -799,6 +828,15 @@ describe('ViewCrossSource — a window of one year (v1.108.25)', () => {
     expect(accum).toBe('+33%'); // IBGE: 150 → 200
     expect(cagr).toBe('+33,3%');
     expect(container.textContent).not.toContain('único ano');
+  });
+
+  // The column's name is the one Comparativo entre territórios already used, never the English
+  // acronym "CAGR (a.a.)" (v1.108.76).
+  it('the growth columns are "Variação acumulada" and "Crescimento médio ao ano"', () => {
+    const { container } = render(<ViewCrossSource value={at(2019, 2020)} onChange={vi.fn()} />);
+    const cabecalhos = [...container.querySelectorAll('.pc-table thead th')].map((th) => th.textContent);
+    expect(cabecalhos.slice(-2)).toEqual(['Variação acumulada', 'Crescimento médio ao ano']);
+    expect(container.textContent).not.toMatch(/CAGR/);
   });
 });
 
@@ -1115,7 +1153,9 @@ describe('ViewCrossSource — séries do link que ficaram de fora (v1.108.36)', 
     const onChange = vi.fn();
     const value = { series: [{ b: 'comex', m: 'exp_value' }], mode: 'base100', y0: null, y1: null };
     const { container } = render(<ViewCrossSource value={value} onChange={onChange} />);
-    expect(multiLineProps.series.map((s) => s.name)).toEqual(['Valor da produção · IBGE', 'Valor exportado · MDIC']);
+    expect(multiLineProps.series.map((s) => s.name)).toEqual([
+      'Valor da produção · IBGE', 'Valor exportado · MDIC', 'Valor da silvicultura · IBGE',
+    ]);
     expect(container.textContent).toContain('Nenhuma série do link pôde ser desenhada, e o painel abriu a comparação padrão.');
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       series: window.DEFAULT_CROSS_STATE.series, fallback: true,
@@ -1204,7 +1244,7 @@ describe('ViewCrossSource — a série sem ano acima de zero sai da busca do ano
       + 'independentemente da unidade (US$ mil).');
     expect(container.textContent).toContain('Nenhum ano acima de zero na janela: Valor da produção · IBGE. '
       + 'De zero a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, '
-      + 'do CAGR e da correlação.');
+      + 'do crescimento médio e da correlação.');
     expect(container.textContent).not.toContain('Não há ano em que');
     expect(container.textContent).not.toContain('Sem dados na janela');
     // What the note says it costs: its row reads 0 at both ends and '—' in both growth columns,
@@ -1220,7 +1260,7 @@ describe('ViewCrossSource — a série sem ano acima de zero sai da busca do ano
     expect(multiLineProps.series[0].data[0]).toEqual({ y: 2018, v: 100 });
     expect(container.textContent).toContain('Sem dados na janela: Valor da produção · IBGE. Nenhum ano da '
       + 'janela selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada, '
-      + 'do CAGR e da correlação.');
+      + 'do crescimento médio e da correlação.');
     expect(container.textContent).not.toContain('Nenhum ano acima de zero');
     expect(linhas(container)[0]).toEqual(['Valor da produção', 'IBGE', '—', '—', '—', '—']);
   });
