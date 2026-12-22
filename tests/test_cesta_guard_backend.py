@@ -9,7 +9,9 @@ a basket nobody chose whenever there is none. Until 2026-12-12 the view registry
 flag; one that does not names what it is about (the products, the recorte).
 
 Same extraction as the editorial sweep (`tests/test_editorial_guard.py`): every string constant
-with a Portuguese marker, outside docstrings and SQL, in `webapi/` and `serving/`.
+with a Portuguese marker, outside docstrings and SQL, in `webapi/` and `serving/`. And the same
+permission rule: an entry exempts only the words inside its excerpt, and another "cesta" in the
+same text still fails (until v1.108.83 the entry exempted the whole text).
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ import re
 
 import pytest
 
-from tests.test_editorial_guard import _texto_do_backend, extrair_texto
+from tests.test_editorial_guard import Violacao, _cobre, _texto_do_backend, extrair_texto
 
 # The word, not "cestaria" (a product's name, another word); the SPA sweep's rule.
 CESTA = re.compile(r"(?<!\w)cestas?(?!\w)", re.IGNORECASE)
@@ -27,28 +29,40 @@ CESTA = re.compile(r"(?<!\w)cestas?(?!\w)", re.IGNORECASE)
 PERMITIDOS: list[tuple[str, str, str]] = []
 
 
-def _findings(lines: list[tuple[str, int, str]]) -> list[tuple[str, int, str]]:
-    return [line for line in lines if CESTA.search(line[2])]
+def _findings(lines: list[tuple[str, int, str]]) -> list[Violacao]:
+    """One finding per word, with its span: an entry for one leaves the others standing."""
+    return [
+        Violacao(arquivo, n, texto, m.start(), m.group(0), 'the word "cesta"')
+        for arquivo, n, texto in lines
+        for m in CESTA.finditer(texto)
+    ]
 
 
-def _allowed(finding: tuple[str, int, str]) -> bool:
-    return any(finding[0] == arquivo and trecho in finding[2] for arquivo, trecho, _ in PERMITIDOS)
+def _allowed(v: Violacao, permitidos: list[tuple[str, str, str]] = PERMITIDOS) -> bool:
+    """Whether an entry covers the word: same file, and the word inside one occurrence of the
+    excerpt (the editorial sweep's ``_cobre``)."""
+    return any(_cobre(p, v) for p in permitidos)
+
+
+def _live(permissao: tuple[str, str, str], found: list[Violacao]) -> bool:
+    """An entry is live while it covers a word, not while its excerpt merely occurs."""
+    return any(_cobre(permissao, v) for v in found)
 
 
 def test_no_server_text_says_cesta() -> None:
     bad = [f for f in _findings(_texto_do_backend()) if not _allowed(f)]
     assert not bad, (
         "the server cannot tell whether a basket narrows the banco (the client's basketNarrows):\n"
-        + "\n".join(f"  {a}:{n}: {t}" for a, n, t in bad)
+        + "\n".join(f"  {v.arquivo}:{v.n} [{v.achado}]: {v.texto}" for v in bad)
     )
 
 
 def test_permitidos_have_a_reason_and_are_not_stale() -> None:
     found = _findings(_texto_do_backend())
-    for arquivo, trecho, razao in PERMITIDOS:
+    for permissao in PERMITIDOS:
+        arquivo, trecho, razao = permissao
         assert len(razao) >= 60, f"{arquivo}: '{trecho}' needs a reason"
-        stale = not any(f[0] == arquivo and trecho in f[2] for f in found)
-        assert not stale, f"stale: {arquivo} '{trecho}'"
+        assert _live(permissao, found), f"stale (no word inside the excerpt): {arquivo} '{trecho}'"
 
 
 @pytest.mark.parametrize(
@@ -76,3 +90,37 @@ def test_flags(code: str) -> None:
 )
 def test_passes(code: str) -> None:
     assert not _findings(extrair_texto(code, "x.py"))
+
+
+# ── The permissions, on texts built here (the list above is empty) ──────────────
+
+
+def test_an_entry_exempts_only_the_words_inside_its_excerpt() -> None:
+    texto = "Cesta: o que soma essa cesta, e não outra cesta"
+    vs = _findings([("x.py", 1, texto)])
+    assert [(v.achado, v.inicio) for v in vs] == [
+        ("Cesta", 0),
+        ("cesta", texto.index("cesta")),
+        ("cesta", texto.rindex("cesta")),
+    ]
+    entrada = ("x.py", "soma essa cesta", "")
+    assert [v.inicio for v in vs if not _allowed(v, [entrada])] == [0, texto.rindex("cesta")]
+
+
+def test_an_entry_cesta_covers_that_word_and_never_a_lowercase_one_beside_it() -> None:
+    texto = "Cesta mista: a cesta não soma quantidades"
+    vs = _findings([("x.py", 1, texto)])
+    assert [v.achado for v in vs if not _allowed(v, [("x.py", "Cesta", "")])] == ["cesta"]
+
+
+def test_an_entry_for_another_file_or_an_excerpt_that_cuts_the_word_covers_nothing() -> None:
+    (v,) = _findings([("x.py", 1, "o valor da cesta")])
+    assert not _allowed(v, [("y.py", "o valor da cesta", "")])
+    assert not _allowed(v, [("x.py", "o valor da ces", "")])
+    assert _allowed(v, [("x.py", "da cesta", "")])
+
+
+def test_an_entry_whose_excerpt_holds_no_word_is_stale() -> None:
+    vs = _findings([("x.py", 1, "Todos os produtos da cesta")])
+    assert not _live(("x.py", "Todos os produtos", ""), vs)
+    assert _live(("x.py", "da cesta", ""), vs)
