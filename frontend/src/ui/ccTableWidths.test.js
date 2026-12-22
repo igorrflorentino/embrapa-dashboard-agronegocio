@@ -25,7 +25,7 @@ function colunasNoJsx() {
   return [...thead[1].matchAll(/<th\b/g)].map((_, k) => k + 1);
 }
 
-/** [{i, w}] das regras `.cc-table thead th:nth-child(i) { width: w% }`. */
+/** [{i, w}] of the rules `.cc-table thead th:nth-child(i) { width: w% }`. */
 function larguras() {
   const re = /\.cc-table thead th:nth-child\((\d+)\)[^{]*\{\s*width:\s*([\d.]+)%/g;
   return [...CSS.matchAll(re)].map((m) => ({ i: Number(m[1]), w: Number(m[2]) }));

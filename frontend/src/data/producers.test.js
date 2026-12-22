@@ -106,7 +106,7 @@ describe('agrupamentoCatalog', () => {
 
   it('hasComtrade é false quando o agrupamento tem NCM e nenhum código SH', async () => {
     // Açaí and cupuaçu, measured in production on 2026-12-21: they have a code in COMEX and none in
-    // UN Comtrade. Mercado mundial e Espelho comercial precisam dos dois lados, e o servidor
+    // UN Comtrade. Mercado mundial and Espelho comercial need both sides, and the server
     // returns the empty series when one is missing; the flag lets the screen say which is missing.
     const f = vi.fn(() => jsonRes({
       cupuacu: { id: 'cupuacu', name: 'Cupuaçu', family: 'massa', pevs: [], pam: [],

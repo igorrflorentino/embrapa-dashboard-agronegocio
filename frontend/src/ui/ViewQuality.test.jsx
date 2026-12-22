@@ -228,7 +228,7 @@ function bancoGrande(selecionados) {
   const produtos = [];
   for (let i = 1; i <= 40; i++) {
     const code = `N${String(i).padStart(2, '0')}`;
-    // Ordenadas por volume decrescente, como o servidor devolve.
+    // Sorted by descending volume, as the server returns them.
     linhas.push({ code, name: `NCM ${i}`, OK: 0.5, UNSCORED: 0.5 });
     produtos.push({ code, name: `NCM ${i}` });
   }

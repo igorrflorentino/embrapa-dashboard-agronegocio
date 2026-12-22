@@ -155,7 +155,7 @@ describe('ViewOverview — KPI strip + quality digest (H3 + P0 lock-in)', () => 
 
   it('o card de qualidade mostra a cobertura em VALOR ao lado da de linhas', () => {
     // Without this the card tells half the story. Real PEVS numbers in production
-    // (2026-09-07): 18,2% das LINHAS examinadas e 99,3% do VALOR — o que o detector pula
+    // (2026-09-07): 18,2% of the examined ROWS and 99,3% of the VALUE — what the detector skips
     // are empty cells of IBGE's cube and consignments below the floor, numerous and
     // economically irrelevant. The fraction of rows alone would say that two thirds of the acervo
     // were not examined: true about the ROWS, false about the SUBJECT.

@@ -252,7 +252,7 @@ describe('controle editorial — o texto que o pesquisador lê', () => {
   });
 
   it('a marca *termo* só aparece nos campos que a tela passa por window.comItalico', () => {
-    // Fora deles, a marca chegaria à tela como asteriscos literais.
+    // Outside them, the mark would reach the screen as literal asterisks.
     const vs = TEXTO.filter((l) => l.tipo === 'str' && MARCA.test(l.texto))
       .filter((l) => !VOCAB.italic.renderedRegistries.some((r) => r.file === l.arquivo && r.key === l.chave))
       .map((l) => ({ ...l, regra: 'marca de itálico num campo que não passa por comItalico' }));
