@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.92] - 2026-12-22
+
+**Os comentários em português dos testes do painel passam ao inglês.** Último dos seis PRs que
+cumprem a regra de idioma do projeto para comentários (CLAUDE.md, *Code Style → Language*). Nos
+`*.test.js(x)` de `frontend/src/` eram 1.742 linhas marcadas em 96 arquivos; 1.331 linhas foram
+reescritas em 60 arquivos. Ficam 576 linhas marcadas, que citam o texto de tela conferido pelos
+testes. Com os seis PRs, as 4.605 linhas marcadas do começo viram 1.686, e o que resta é inglês
+que cita nomes e texto de tela. As docstrings do Python ficaram fora desta rodada: o mesmo
+detector marca nelas 1.429 linhas em 82 arquivos. Muda só teste; nada chega ao painel (sem tag,
+pela política de release).
+
+### Documentação
+- Os comentários de 60 arquivos de teste, entre eles `absenceGuard.test.js`,
+  `ViewCadastroProdutos.test.jsx`, `csvExport.cov.test.js`, `seriesUtils.test.js` e
+  `AppShell.cov.test.jsx`.
+- Ficam como estavam os nomes dos testes (`it()`, `describe()`) e toda string: muitos testes
+  comparam texto de tela, e essas strings são código.
+
+### Validação
+- O código não mudou: sem os comentários, cada arquivo é a mesma sequência de símbolos que no
+  `main`, pelo `@babel/parser`.
+- Os fatos ficaram: números com a pontuação original, versões, referências a PR, URLs, trechos
+  entre crases e nomes de código são os mesmos em cada arquivo.
+- Dos 29 avisos de citação traduzida, 21 não aparecem no código fora de comentário; os outros 8
+  foram lidos um a um e são ênfase ou conceito ("sem filtro", "variância zero"), não texto de
+  tela.
+- Vitest: 131 arquivos e 3.501 testes aprovados, como no `main`, numa árvore com os três PRs do
+  painel juntos; a cobertura (92,11% / 84,95% / 91,3% / 94,17%) passa os limites. ESLint limpo.
+
 ## [1.108.86] - 2026-12-22
 
 **O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda
