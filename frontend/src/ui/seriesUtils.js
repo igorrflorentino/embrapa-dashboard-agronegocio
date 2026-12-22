@@ -14,41 +14,41 @@ window.VIZ_SCALE = [
   'var(--viz-1)', 'var(--viz-2)', 'var(--viz-3)', 'var(--viz-4)', 'var(--viz-5)',
   'var(--viz-6)', 'var(--viz-7)', 'var(--viz-8)', 'var(--viz-9)', 'var(--viz-10)',
 ];
-// ── Ausência vs. zero ──────────────────────────────────────────────────
-// Uma medida AUSENTE (o deflator ou a moeda escolhida não alcança aquele ano — IPCA
-// começa em 1980 e a PAM em 1974; o euro só existe desde 1999) chega como `null` do
-// serializer (_measure) e tem de CONTINUAR null até a tela. Coagir para 0 fazia o
-// gráfico desenhar uma reta no zero por 6 a 25 anos e a "variação acumulada" dividir
-// por esse zero e imprimir "+0%" — uma afirmação que o dado nunca fez.
+// ── Absence vs. zero ──────────────────────────────────────────────────
+// An ABSENT measure (the chosen deflator or currency does not reach that year — IPCA
+// starts in 1980 and PAM in 1974; the euro only exists since 1999) arrives as `null` from the
+// serializer (_measure) and has to REMAIN null all the way to the screen. Coercing it to 0 made the
+// chart draw a straight line at zero for 6 to 25 years and made the "variação acumulada" divide
+// by that zero and print "+0%" — a claim the data never made.
 //
-// Estes três helpers são o único lugar onde essa distinção mora. Todo somatório e
-// toda razão entre extremos passam por aqui; nenhum call site reimplementa a guarda.
+// These three helpers are the only place where that distinction lives. Every sum and
+// every ratio between extremes goes through here; no call site reimplements the guard.
 
-// Acumulador que PRESERVA a ausência: soma o que existe e devolve `null` enquanto
-// nada existir. Começa de `null` (não de 0), por isso um ano sem NENHUM produto
-// presente termina ausente em vez de virar um zero afirmativo.
+// Accumulator that PRESERVES absence: sums what exists and returns `null` as long as
+// nothing exists. It starts from `null` (not from 0), so a year with NO product
+// present ends up absent instead of becoming an affirmative zero.
 window.addPresent = (acc, v) => (Number.isFinite(v) ? (acc == null ? 0 : acc) + v : acc);
 
-// A forma de array do acumulador acima. `null` só quando não havia NADA a somar —
-// uma cesta em que só ALGUNS produtos existem naquele ano soma os presentes, que é a
-// leitura correta (dado parcial), não ausência.
+// The array form of the accumulator above. `null` only when there was NOTHING to sum —
+// a basket in which only SOME products exist in that year sums the present ones, which is the
+// correct reading (partial data), not absence.
 window.sumPresent = (values) => (values || []).reduce((acc, v) => window.addPresent(acc, v), null);
 
-// Reescala uma medida PRESERVANDO a ausência. Existe porque em JS `null * 1e9 === 0`:
-// toda view que convertia a série para a escala absoluta (`d.v * 1e9`) re-fabricava
-// silenciosamente o zero que o serializer tinha acabado de eliminar. Aritmética direta
-// sobre uma medida que pode faltar é sempre um bug; passe por aqui.
+// Rescales a measure PRESERVING absence. It exists because in JS `null * 1e9 === 0`:
+// every view that converted the series to the absolute scale (`d.v * 1e9`) silently
+// re-fabricated the zero that the serializer had just eliminated. Direct arithmetic
+// on a measure that can be missing is always a bug; go through here.
 window.scalePresent = (v, factor) => (Number.isFinite(v) ? v * factor : null);
 
-// Arredonda PRESERVANDO a ausência. Existe porque `Math.round(null) === 0`: toda view
-// que arredondava uma medida para exibir ou desenhar re-fabricava o zero que o
-// serializer tinha acabado de eliminar — o mesmo defeito de `null * fator === 0`, numa
-// forma que a varredura de razões não cobre (arredondamento não é divisão).
+// Rounds PRESERVING absence. It exists because `Math.round(null) === 0`: every view
+// that rounded a measure to display or draw it re-fabricated the zero that the
+// serializer had just eliminated — the same defect as `null * fator === 0`, in a
+// form that the ratio sweep does not cover (rounding is not division).
 window.roundPresent = (v) => (Number.isFinite(v) ? Math.round(v) : null);
 
-// Razão entre duas medidas (preço = valor/quantidade, participação = parte/total),
-// preservando a ausência e recusando denominador não-positivo. Devolve null — que a
-// tela mostra como '—' — em vez do 0 que os call sites usavam como fallback.
+// Ratio between two measures (price = value/quantity, share = part/total),
+// preserving absence and refusing a non-positive denominator. Returns null — which the
+// screen shows as '—' — instead of the 0 that call sites used as a fallback.
 window.ratioPresent = (num, den) => {
   if (!Number.isFinite(num) || !Number.isFinite(den) || den <= 0) return null;
   return num / den;
@@ -104,35 +104,35 @@ window.openingOrder = (codes, tsMap) => {
     .map(([c]) => c);
 };
 
-// Piso de materialidade sobre uma razão. Uma razão (rendimento = t/ha, preço =
-// valor/quantidade) mede INTENSIDADE, e intensidade medida sobre uma base minúscula
-// não é uma medida — é o arredondamento da fonte. Medido na PAM 2024: o DF aparecia
-// como a UF mais produtiva em cana-de-açúcar com 205 ha, 0,002% da área nacional, e
-// "85.000 kg/ha" redondo; o abacaxi tinha o mesmo DF no topo com 6 ha.
+// Materiality floor over a ratio. A ratio (yield = t/ha, price =
+// value/quantity) measures INTENSITY, and intensity measured over a tiny base
+// is not a measurement — it is the source's rounding. Measured on PAM 2024: the DF appeared
+// as the most productive UF in cana-de-açúcar with 205 ha, 0,002% of the national area, and a round
+// "85.000 kg/ha"; abacaxi had the same DF at the top with 6 ha.
 //
-// DUAS provas, e passar em UMA basta — porque há duas razões diferentes para uma UF
-// merecer entrar num ranking nacional, e exigir as duas exclui quem tem direito:
-//   · minShare — ela PESA na lavoura (fração do recorte). Um piso só absoluto seria
-//     cego à escala: 1.000 ha é muita castanha de caju e nada de soja.
-//   · minAbs  — a base é grande o bastante para a medida se sustentar SOZINHA, ainda
-//     que a UF seja coadjuvante nacional. Um piso só relativo derrubava Sergipe com
-//     50 mil ha de cana (0,49% de uma lavoura de 10,1 mi ha) e o Tocantins com 36
-//     mil — rendimentos perfeitamente medidos, e o TO é o líder REAL da lavoura.
+// TWO tests, and passing ONE is enough — because there are two different reasons for a UF
+// to deserve a place in a national ranking, and requiring both excludes those who have the right:
+//   · minShare — it WEIGHS in the crop (fraction of the recorte). An absolute-only floor would be
+//     blind to scale: 1.000 ha is a lot of castanha de caju and nothing of soja.
+//   · minAbs  — the base is large enough for the measure to stand ON ITS OWN, even
+//     if the UF is a national supporting player. A relative-only floor knocked out Sergipe with
+//     50 mil ha of cana (0,49% of a crop of 10,1 mi ha) and Tocantins with 36
+//     mil — perfectly measured yields, and TO is the REAL leader of the crop.
 //
-// A calibração de minAbs não é chute: varrendo as 11 lavouras da PAM 2024, um
-// rendimento múltiplo EXATO de 1.000 kg/ha — assinatura do arredondamento da fonte —
-// aparece em 20% das UFs abaixo de 100 ha, 6,7% entre 100 e 300 ha e em ZERO acima
-// de 300 ha. 1.000 ha fica com folga do outro lado dessa fronteira. Remedido em
-// 2026-10-21 com as 14 lavouras (entraram laranja, limão e tangerina; o abacaxi e o
-// coco, contados, ficam de fora porque seu rendimento é em frutos/ha): 23% abaixo de
-// 100 ha (6 de 26), 5% entre 100 e 300 ha (1 de 19) e zero acima de 300 ha (0 de 235).
-// A fronteira não se mexeu.
+// The calibration of minAbs is not a guess: sweeping the 11 crops of PAM 2024, a yield
+// that is an EXACT multiple of 1.000 kg/ha — the signature of the source's rounding —
+// appears in 20% of the UFs below 100 ha, 6,7% between 100 and 300 ha and in ZERO above
+// 300 ha. 1.000 ha sits comfortably on the other side of that border. Re-measured on
+// 2026-10-21 with the 14 crops (laranja, limão and tangerina came in; abacaxi and
+// coco, being counted, stay out because their yield is in frutos/ha): 23% below
+// 100 ha (6 of 26), 5% between 100 and 300 ha (1 of 19) and zero above 300 ha (0 of 235).
+// The border did not move.
 //
-// Devolve { kept, dropped, total, shareOf } — nunca esconde: quem chama é obrigado a
-// receber os descartados para poder NOMEÁ-LOS na tela (regra do projeto: filtragem
-// invisível é proibida). Base ausente ou não-positiva ⇒ o piso não discrimina e tudo
-// passa; se o piso derrubasse TODO mundo ele também não discrimina, e devolver tudo
-// é melhor que um gráfico vazio.
+// Returns { kept, dropped, total, shareOf } — it never hides: the caller is obliged to
+// receive the dropped ones so it can NAME THEM on screen (project rule: invisible
+// filtering is forbidden). Absent or non-positive base ⇒ the floor does not discriminate and everything
+// passes; if the floor would knock out EVERYONE it does not discriminate either, and returning everything
+// is better than an empty chart.
 // `base` is the total the shares are taken of, when it is not the sum of `rows`: a screen that
 // leaves rows out for another reason (the export coefficient's refused UFs, v1.108.41) still
 // asks how much each one weighs in the WHOLE recorte, the base its note names. Absent or not
@@ -150,9 +150,9 @@ window.materialityFloor = (rows, key, {
     : window.sumPresent(list.map((r) => Number(r && r[key])));
   const shareOf = (r) => window.ratioPresent(Number(r && r[key]), total);
   if (!Number.isFinite(total) || total <= 0) return { kept: list, dropped: [], total: null, shareOf };
-  // Um piso não configurado é uma prova INEXISTENTE, não uma prova que todo mundo
-  // passa: com `minAbs = 0`, `area >= 0` é verdade sempre e a metade relativa morreria
-  // em silêncio — um piso ligado que não filtra nada é pior que piso nenhum.
+  // An unconfigured floor is a NON-EXISTENT test, not a test that everyone
+  // passes: with `minAbs = 0`, `area >= 0` is always true and the relative half would die
+  // silently — a floor that is on and filters nothing is worse than no floor.
   const provas = [];
   if (minShare > 0) provas.push((r) => { const sh = shareOf(r); return sh != null && sh >= minShare; });
   if (minAbs > 0) provas.push((r) => { const v = Number(r && r[key]); return Number.isFinite(v) && v >= minAbs; });
@@ -163,47 +163,47 @@ window.materialityFloor = (rows, key, {
   return { kept, dropped, total, shareOf };
 };
 
-// A calibração do piso para ÁREA COLHIDA, ao lado da regra que o aplica em vez de
-// escondida no cálculo. Medido nas 11 lavouras da PAM 2024: nenhuma UF excluída
-// chega a 1.000 ha (a maior tem 972), nenhum ranking de 12 fica vazio, e o topo muda
-// em 3 das 11 — sempre tirando de lá uma UF de área desprezível. Remedido em 2026-10-21
-// com as 14 lavouras, 2024 e 2025: a maior excluída continua sendo 972 ha (2024, café em
-// PE) e 962 ha (2025, laranja no CE), nenhuma excluída chega a 1.000 ha, e nenhum ranking
-// fica vazio (o menor, a tangerina, mantém 12 UFs de 23).
+// The calibration of the floor for HARVESTED AREA, next to the rule that applies it instead of
+// hidden in the computation. Measured on the 11 crops of PAM 2024: no excluded UF
+// reaches 1.000 ha (the largest has 972), no ranking of 12 ends up empty, and the top changes
+// in 3 of the 11 — always taking out of it a UF of negligible area. Re-measured on 2026-10-21
+// with the 14 crops, 2024 and 2025: the largest excluded one is still 972 ha (2024, café in
+// PE) and 962 ha (2025, laranja in CE), no excluded one reaches 1.000 ha, and no ranking
+// ends up empty (the smallest, tangerina, keeps 12 UFs of 23).
 window.AREA_FLOOR = { minShare: 0.005, minAbs: 1000 };
 
-// A calibração do piso para PRODUÇÃO — e ela tem SÓ a prova relativa, de propósito.
+// The calibration of the floor for PRODUCTION — and it has ONLY the relative test, on purpose.
 //
-// A pergunta aqui é outra que a do rendimento. "Qual UF mais exporta o que produz" só
-// faz sentido para quem PRODUZ aquilo, e isso é inerentemente relativo à lavoura; já o
-// rendimento é uma medida física, cuja validade depende do tamanho ABSOLUTO da amostra
-// (daí o minAbs de 1.000 ha em AREA_FLOOR). Um piso absoluto aqui não teria valor
-// possível: os agrupamentos vão de 910 mil t (castanha-do-pará) a 2,17 bilhões de mil t
-// (soja) — quatro ordens de grandeza. Pernambuco tem 1.000 t de soja, o que passaria
-// folgado em qualquer absoluto razoável, e é 0,00005% da soja do país.
+// The question here is a different one from the yield's. "Qual UF mais exporta o que produz" only
+// makes sense for whoever PRODUCES that, and that is inherently relative to the crop; yield, on the other hand,
+// is a physical measure, whose validity depends on the ABSOLUTE size of the sample
+// (hence the minAbs of 1.000 ha in AREA_FLOOR). An absolute floor here would have no possible
+// value: the agrupamentos go from 910 mil t (castanha-do-pará) to 2,17 billion of mil t
+// (soja) — four orders of magnitude. Pernambuco has 1.000 t of soja, which would pass
+// comfortably under any reasonable absolute, and is 0,00005% of the country's soja.
 //
-// 0,01% medido em produção 2026-09-07 sobre os 10 agrupamentos calculáveis: coeficientes
-// acima de 100% se concentram abaixo de 0,001% de participação (7 de 11 linhas, mediana
-// 747%), somem a partir de 0,01% (zero em 63 linhas entre 0,01% e 0,5%) e a única
-// exceção acima do piso é São Paulo na soja — 127,9% com 2,9% da produção nacional, que
-// é o porto de Santos reexportando, exatamente o caso legítimo que o aviso do card
-// descreve. O piso separa o artefato do fenômeno, e não os dois do resto.
+// 0,01% measured on production 2026-09-07 over the 10 computable agrupamentos: coefficients
+// above 100% concentrate below 0,001% of share (7 of 11 rows, median
+// 747%), vanish from 0,01% on (zero in 63 rows between 0,01% and 0,5%) and the only
+// exception above the floor is São Paulo in soja — 127,9% with 2,9% of the national production, which
+// is the port of Santos re-exporting, exactly the legitimate case that the card's notice
+// describes. The floor separates the artifact from the phenomenon, and not the two from the rest.
 window.PRODUCAO_FLOOR = { minShare: 0.0001 };
 
-// A calibração do piso do PREÇO MÉDIO por parceiro, em mil t (a unidade que o serializer
-// entrega). Espelha `_PARTNER_PRICE_FLOOR` no serializers.py, que é quem APLICA o corte
-// — o SQL não tem LIMIT e o `head` do serializer é o top-N, então um piso a jusante
-// receberia uma página já feita só de artefatos. Aqui os números existem para a nota
-// poder enunciar a regra que o servidor aplicou, e o teste de paridade prende os dois.
+// The calibration of the floor for the average PRICE per partner, in mil t (the unit the serializer
+// delivers). Mirrors `_PARTNER_PRICE_FLOOR` in serializers.py, which is what APPLIES the cut
+// — the SQL has no LIMIT and the serializer's `head` is the top-N, so a downstream floor
+// would receive a page already made only of artifacts. Here the numbers exist so the note
+// can state the rule the server applied, and the parity test pins the two together.
 window.PARTNER_PRICE_FLOOR = { minShare: 0.00001, minAbs: 0.1 };
 
-// A calibração do piso do PREÇO FOB de uma UF em "Preço: porteira vs. FOB", em kg (a unidade
-// de `belowFloor[].weightKg`). Espelha `_FOB_PRICE_FLOOR` no seam_cross.py, que é quem APLICA
-// o corte, ano a ano, e a medição que o justifica mora lá; aqui os números existem para a nota
-// enunciar a regra que o servidor aplicou, e o teste de paridade prende os dois. A metade
-// relativa compara a UF com o que o BRASIL exportou do agrupamento no mesmo ano, não com a
-// soma das linhas: por isso o servidor usa `materiality_floor_against_whole`, e não esta
-// `materialityFloor`, feita para rankings.
+// The calibration of the floor for the FOB PRICE of a UF in "Preço: porteira vs. FOB", in kg (the unit
+// of `belowFloor[].weightKg`). Mirrors `_FOB_PRICE_FLOOR` in seam_cross.py, which is what APPLIES
+// the cut, year by year, and the measurement that justifies it lives there; here the numbers exist so the note
+// can state the rule the server applied, and the parity test pins the two together. The relative
+// half compares the UF with what BRAZIL exported of the agrupamento in the same year, not with the
+// sum of the rows: that is why the server uses `materiality_floor_against_whole`, and not this
+// `materialityFloor`, made for rankings.
 window.PRICE_SPREAD_FLOOR = { minShare: 0.001, minAbs: 100000 };
 
 // Below this share of the value, an implied price is NAMED on screen: it divides only the value
@@ -259,35 +259,35 @@ window.fmtPctPart = (x, minDigits = 1) => (Number.isFinite(x) && x >= 0.5
   ? window.fmtPctCum(x, false, minDigits)
   : window.fmtPctSig(x, minDigits));
 
-// Diferença entre duas medidas, preservando a ausência. Para grandezas que já são
-// percentuais (uma participação de mercado, por exemplo), onde a variação se declara em
-// PONTOS PERCENTUAIS e não em variação relativa — deltaPct responderia outra pergunta.
+// Difference between two measures, preserving absence. For quantities that are already
+// percentages (a market share, for example), where the change is stated in
+// PERCENTAGE POINTS and not as a relative change — deltaPct would answer a different question.
 window.diffPresent = (a, b) => {
   if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
   return a - b;
 };
 
-// Variação entre dois extremos, em PERCENTUAL — ou `null` quando a pergunta não tem
-// resposta. Não tem resposta quando falta um dos extremos, ou quando a base não é
-// positiva: nesses casos a razão é indefinida, e o `: 0` que estava aqui antes a
-// respondia com "não variou". Os formatadores (fmtSigned/numBR/pctBR) já renderizam
-// null como '—', então devolver null é o que faz a tela dizer a verdade.
+// Change between two extremes, in PERCENT — or `null` when the question has no
+// answer. It has no answer when one of the extremes is missing, or when the base is not
+// positive: in those cases the ratio is undefined, and the `: 0` that used to be here
+// answered it with "não variou". The formatters (fmtSigned/numBR/pctBR) already render
+// null as '—', so returning null is what makes the screen tell the truth.
 //
-// A INCOMENSURABILIDADE entre moedas (nominal cruzando uma reforma monetária) NÃO é
-// tratada aqui de propósito: ela não é ausência, e o usuário precisa do MOTIVO, não
-// só de um traço. Quem decide isso é window.spanComparable, com a fronteira vinda do
-// seed historical_currency_factors via /api (nunca um 1994 chumbado no código).
+// The INCOMMENSURABILITY between currencies (nominal crossing a currency reform) is NOT
+// handled here on purpose: it is not absence, and the user needs the REASON, not
+// just a dash. Whoever decides that is window.spanComparable, with the border coming from the
+// historical_currency_factors seed via /api (never a 1994 hardcoded in the code).
 window.deltaPct = (v0, vT) => {
   if (!Number.isFinite(v0) || !Number.isFinite(vT) || v0 <= 0) return null;
   return ((vT - v0) / v0) * 100;
 };
 
-// A segunda razão para uma variação não ter resposta: os extremos EXISTEM mas estão em
-// MOEDAS DIFERENTES. Em valores nominais, 1974 está em mil cruzeiros e 2024 em reais;
-// a razão entre eles é aritmeticamente exata e semanticamente lixo (+5.237.412.820.780.295%
-// para o abacaxi, medido em produção). `breaks` são os anos de reforma que o backend
-// manda em snapshot.valueEraBreaks — VAZIO em toda convenção deflacionada ou em moeda
-// estrangeira, então esta checagem só morde onde deve.
+// The second reason for a change to have no answer: the extremes EXIST but are in
+// DIFFERENT CURRENCIES. In nominal values, 1974 is in mil cruzeiros and 2024 in reais;
+// the ratio between them is arithmetically exact and semantically garbage (+5.237.412.820.780.295%
+// for abacaxi, measured in production). `breaks` are the reform years that the backend
+// sends in snapshot.valueEraBreaks — EMPTY in every deflated convention or in a foreign
+// currency, so this check only bites where it should.
 window.spanComparable = (y0, yT, breaks) => {
   const cortes = (breaks || []).filter((b) => Number.isFinite(y0) && Number.isFinite(yT) && y0 < b && b <= yT);
   if (!cortes.length) return null;
@@ -297,21 +297,21 @@ window.spanComparable = (y0, yT, breaks) => {
     : `moeda mudou ${cortes.length}× (${de}–${ate}) — valores nominais não são comparáveis`;
 };
 
-// O primeiro ano da ÚLTIMA moeda dentro da janela [y0, yT], ou null quando nenhuma
-// reforma a corta. spanComparable recusa uma razão que atravessa a reforma; uma tela que
-// precisa de um ano-base (índice 100, variação acumulada, crescimento médio, correlação)
-// parte daqui em vez de recusar tudo, e diz que partiu. `breaks` vem vazio em convenção
-// deflacionada ou em moeda estrangeira, então isto só age em valores nominais em R$.
+// The first year of the LAST currency inside the window [y0, yT], or null when no
+// reform cuts it. spanComparable refuses a ratio that crosses the reform; a screen that
+// needs a base year (index 100, accumulated change, average growth, correlation)
+// starts from here instead of refusing everything, and says that it started. `breaks` comes empty in a
+// deflated convention or in a foreign currency, so this only acts on nominal values in R$.
 window.currentEraStart = (y0, yT, breaks) => {
   const cortes = (breaks || []).filter((b) => Number.isFinite(y0) && Number.isFinite(yT) && y0 < b && b <= yT);
   return cortes.length ? Math.max(...cortes) : null;
 };
 
-// O ano mais recente de um banco mensal pode estar INCOMPLETO (o COMEX em setembro cobre
-// 8 meses). Devolve { ano, meses } quando `ano` é esse ano parcial, senão null. A regra do
-// produto é a do Visão geral: a conta segue a janela escolhida, com o ano parcial dentro,
-// e a tela MARCA esse ano e diz que a comparação com anos completos não é direta.
-// `meses` pode vir null (o servidor não informou): a tela diz "parte do ano".
+// The latest year of a monthly banco may be INCOMPLETE (COMEX in September covers
+// 8 months). Returns { ano, meses } when `ano` is that partial year, otherwise null. The product's
+// rule is the Visão geral's: the computation follows the chosen window, with the partial year inside,
+// and the screen MARKS that year and says that the comparison with complete years is not direct.
+// `meses` may come null (the server did not report it): the screen says "parte do ano".
 window.anoParcial = (bancoId, ano) => {
   const meta = window.dataStore && window.dataStore.meta ? window.dataStore.meta(bancoId) : null;
   const latest = meta && meta.latest;
@@ -320,36 +320,36 @@ window.anoParcial = (bancoId, ano) => {
   return { ano, meses: latest.monthsInLatestYear || null };
 };
 
-// O ano que um corte de UM ano mede (um ranking por UF, um mapa, uma composição), escrito como
-// a tela o mostra (v1.108.25). Esses cartões escreviam o período inteiro: o leitor por UF
-// (/api/product-uf) soma o ano mais recente do período com dado do produto, e o Perfil do
-// produto dizia "Ranking de UFs criadoras · 2015–2024" sobre o efetivo de 2024 só. Um ano
-// parcial leva a marca do Visão geral. Sem ano (leitura vazia, servidor anterior ao campo,
-// período sem dado) devolve null, e a tela não escreve ano nenhum em vez de escrever o período.
+// The year that a ONE-year cut measures (a ranking by UF, a map, a composition), written as
+// the screen shows it (v1.108.25). Those cards used to write the whole period: the per-UF reader
+// (/api/product-uf) sums the latest year of the period with data for the product, and the Perfil do
+// produto said "Ranking de UFs criadoras · 2015–2024" over the 2024 herd only. A partial
+// year carries the Visão geral's mark. With no year (empty read, server older than the field,
+// period with no data) it returns null, and the screen writes no year at all instead of writing the period.
 window.rotuloDoAno = (bancoId, ano) => {
   if (!Number.isFinite(ano)) return null;
   return window.anoParcial(bancoId, ano) ? `${ano} (parcial)` : String(ano);
 };
 
-// Os cortes de moeda do banco ativo, lidos do snapshot já carregado. Um banco ainda
-// sem snapshot devolve [] — sem checagem é o comportamento antigo (permissivo), nunca
-// um KPI em branco por causa de um dado auxiliar que não chegou.
+// The currency cuts of the active banco, read from the already-loaded snapshot. A banco still
+// with no snapshot returns [] — no check is the old behaviour (permissive), never
+// a blank KPI because of an auxiliary datum that did not arrive.
 window.valueEraBreaksFor = (bancoId) => {
   const snap = window.dataStore && window.dataStore.get ? window.dataStore.get(bancoId) : null;
   return (snap && snap.valueEraBreaks) || [];
 };
 
-// Os meses que a convenção ativa não alcança (COMEX: o último mês antes de o índice de
-// correção entrar; € sem correção antes de 1999), lidos do snapshot já carregado
-// (v1.79.0). Sem snapshot, sem lacuna conhecida: null — nunca uma nota inventada.
+// The months that the active convention does not reach (COMEX: the last month before the correction
+// index comes in; € with no correction before 1999), read from the already-loaded snapshot
+// (v1.79.0). With no snapshot, no known gap: null — never an invented note.
 window.valueGapFor = (bancoId) => {
   const snap = window.dataStore && window.dataStore.get ? window.dataStore.get(bancoId) : null;
   return (snap && snap.valueGap) || null;
 };
 
-// A coluna CORRIGIDA que uma convenção pede: 'val_real_ipca_brl' para R$ · IPCA. Espelha
-// webapi/format.monetary_column, mas só para as colunas com mês-base — Nominal (ou uma
-// correção desconhecida) devolve null, porque um valor nominal está a preços do próprio ano.
+// The CORRECTED column that a convention asks for: 'val_real_ipca_brl' for R$ · IPCA. Mirrors
+// webapi/format.monetary_column, but only for the columns with a base month — Nominal (or an unknown
+// correction) returns null, because a nominal value is at the prices of its own year.
 const _INDICE_NA_COLUNA = { 'IPCA': 'ipca', 'IGP-M': 'igpm', 'IGP-DI': 'igpdi', CPI: 'cpi', HICP: 'hicp' };
 const _MOEDA_NA_COLUNA = { BRL: 'brl', USD: 'usd', EUR: 'eur' };
 window.valueColumnFor = (conv) => {
@@ -358,11 +358,11 @@ window.valueColumnFor = (conv) => {
   return indice && moeda ? `val_real_${indice}_${moeda}` : null;
 };
 
-// O mês a cujos preços estão os valores corrigidos (v1.105.0): `{ column, month: 'AAAA-MM',
-// fxDate }`, lido do snapshot já carregado, ou null. Só devolve a base quando ela data a
-// coluna que a convenção pede — um snapshot de outra convenção, ou uma coluna que o servidor
-// trocou por falta da pedida, não empresta o mês dele. Sem base, quem escreve a frase cai no
-// texto que não nomeia o mês (window.precosDe), nunca num mês adivinhado.
+// The month at whose prices the corrected values are (v1.105.0): `{ column, month: 'AAAA-MM',
+// fxDate }`, read from the already-loaded snapshot, or null. It only returns the base when it dates the
+// column that the convention asks for — a snapshot of another convention, or a column that the server
+// swapped for lack of the requested one, does not lend its month. With no base, whoever writes the sentence falls back to the
+// text that does not name the month (window.precosDe), never to a guessed month.
 window.priceBaseFor = (bancoId, conv) => {
   const snap = window.dataStore && window.dataStore.get ? window.dataStore.get(bancoId) : null;
   const pb = snap && snap.priceBase;
@@ -371,11 +371,11 @@ window.priceBaseFor = (bancoId, conv) => {
   return pb && coluna && pb.column === coluna ? pb : null;
 };
 
-// O primeiro e o último ano que uma soma de vários anos de fato SOMA (v1.105.0): os da janela
-// [y0, y1] com valor PRESENTE em `valueKey`. Uma soma pula a ausência calada — os anos que a
-// convenção não alcança (IPCA antes de 1980, euro antes de 1999) ficam fora dela —, então o
-// período escrito ao lado da soma sai das mesmas linhas somadas, não da janela pedida. Um zero
-// presente conta: é medida. Sem ano com valor, null, e a tela não afirma período nenhum.
+// The first and the last year that a sum over several years actually SUMS (v1.105.0): those of the window
+// [y0, y1] with a PRESENT value in `valueKey`. A sum skips absence silently — the years that the
+// convention does not reach (IPCA before 1980, euro before 1999) stay out of it —, so the
+// period written beside the sum comes from the same rows summed, not from the requested window. A present
+// zero counts: it is a measurement. With no year with a value, null, and the screen asserts no period at all.
 window.faixaComValor = (rows, yearKey, valueKey, y0, y1) => {
   let primeiro = null;
   let ultimo = null;
@@ -391,8 +391,8 @@ window.faixaComValor = (rows, yearKey, valueKey, y0, y1) => {
   return primeiro == null ? null : [primeiro, ultimo];
 };
 
-// A frase de uma variação que não existe porque a janela tem UM ano só da série: os dois
-// extremos são o mesmo ponto (v1.108.25). Escrita uma vez, porque seis perspectivas a usam.
+// The sentence of a change that does not exist because the window has just ONE year of the series: the two
+// extremes are the same point (v1.108.25). Written once, because six perspectives use it.
 window.UNICO_ANO_NA_JANELA = 'único ano da série na janela';
 
 // Names in a sentence: "A", "A e B", "A, B e C" — the panel's one prose list (v1.108.48).
@@ -434,11 +434,11 @@ window.baseNoUltimoAno = (ano, { inicio, era = null, nomes = [] }) => {
       + 'e o último da janela';
 };
 
-// A variação entre dois PONTOS, ciente das três razões de recusa: ausência, moeda e o mesmo
-// ano. É o que as views chamam; window.deltaPct continua sendo o primitivo numérico puro.
-// Dois extremos no MESMO ano são um ponto só (uma janela de um ano, ou uma série com um ano
-// dentro dela), e a conta dava 0%: "+0,0% · 2024 vs. 2024", que afirma que nada mudou onde
-// não há o que comparar (v1.108.25).
+// The change between two POINTS, aware of the three reasons for refusal: absence, currency and the same
+// year. It is what the views call; window.deltaPct remains the pure numeric primitive.
+// Two extremes in the SAME year are a single point (a one-year window, or a series with a year
+// inside it), and the computation gave 0%: "+0,0% · 2024 vs. 2024", which claims that nothing changed where
+// there is nothing to compare (v1.108.25).
 window.deltaPctIn = (p0, pT, breaks) => {
   if (!p0 || !pT) return null;
   if (p0.y === pT.y) return null;
@@ -446,47 +446,47 @@ window.deltaPctIn = (p0, pT, breaks) => {
   return window.deltaPct(p0.v, pT.v);
 };
 
-// A variação de UMA medida (`key`) entre dois pontos da série, com as recusas de deltaPctIn.
-// Recebe o ponto inteiro, e não o número, porque sem o ano a regra do ano único não tem como
-// agir: `deltaPct(prev.q, last.q)` com `prev` caindo em `last` dava o "+0%" de uma janela de
-// um ano. Uma quantidade não tem moeda, então `breaks` só se passa para um valor.
+// The change of ONE measure (`key`) between two points of the series, with deltaPctIn's refusals.
+// It takes the whole point, and not the number, because without the year the single-year rule has no way to
+// act: `deltaPct(prev.q, last.q)` with `prev` falling on `last` gave the "+0%" of a one-year
+// window. A quantity has no currency, so `breaks` is only passed for a value.
 window.deltaPctOf = (p0, pT, key, breaks = null) => (p0 && pT
   ? window.deltaPctIn({ y: p0.y, v: p0[key] }, { y: pT.y, v: pT[key] }, breaks)
   : null);
 
-// O subtítulo de um KPI que compara o último ano da janela com o anterior: "2025 vs. 2024";
-// com um ano só da série na janela, "2024 · único ano da série na janela", nunca "2024 vs.
-// 2024" (v1.108.25); sem ano nenhum, "sem dados na janela", as palavras de window.peakOf.
-// `p0` é o penúltimo ponto, ou null; um p0 no ano de pT é o mesmo ponto. `tag` escreve o ano
-// (o Visão geral marca o ano parcial).
+// The subtitle of a KPI that compares the last year of the window with the previous one: "2025 vs. 2024";
+// with just one year of the series in the window, "2024 · único ano da série na janela", never "2024 vs.
+// 2024" (v1.108.25); with no year at all, "sem dados na janela", the words of window.peakOf.
+// `p0` is the second-to-last point, or null; a p0 in the year of pT is the same point. `tag` writes the year
+// (the Visão geral marks the partial year).
 window.subVsAnterior = (p0, pT, tag = (y) => String(y)) => {
   if (!pT || pT.y == null) return 'sem dados na janela';
   if (!p0 || p0.y == null || p0.y === pT.y) return `${tag(pT.y)} · ${window.UNICO_ANO_NA_JANELA}`;
   return `${tag(pT.y)} vs. ${tag(p0.y)}`;
 };
 
-// POR QUE a variação entre dois extremos não pôde ser calculada — em pt-BR, pronto
-// para concatenar no título. Devolve null quando ela PÔDE ser calculada, então o call
-// site não precisa de condicional. Um traço sozinho ("Variação acumulada: —") deixa o
-// pesquisador sem saber se o dado falta, se a base é zero ou se a tela quebrou; o
-// motivo é a diferença entre uma recusa honesta e um silêncio.
-// `motivo` (opcional) diz POR QUE um ano não tem valor na convenção — (ano) → frase ou
-// null, montado por window.valueGapMotivo a partir do valueGap do snapshot (v1.80.0):
+// WHY the change between two extremes could not be computed — in pt-BR, ready
+// to concatenate into the title. Returns null when it COULD be computed, so the call
+// site needs no conditional. A dash alone ("Variação acumulada: —") leaves the
+// researcher not knowing whether the data is missing, whether the base is zero or whether the screen broke; the
+// reason is the difference between an honest refusal and a silence.
+// `motivo` (optional) says WHY a year has no value in the convention — (year) → sentence or
+// null, built by window.valueGapMotivo from the snapshot's valueGap (v1.80.0):
 // "sem valor em 1974 nesta convenção — a série do IPCA não alcança esse ano".
 window.deltaWhyNot = (p0, pT, breaks, motivo = null) => {
-  // Um extremo sem ano não existe: a série vazia chega aqui como o ponto de reserva de quem
-  // chama ({ y: null }), e a frase saía "sem valor em null nesta convenção".
+  // An extreme with no year does not exist: the empty series arrives here as the caller's fallback
+  // point ({ y: null }), and the sentence came out "sem valor em null nesta convenção".
   if (!p0 || !pT || p0.y == null || pT.y == null) return 'série sem extremos';
-  // A moeda vem ANTES da ausência: quando os dois extremos existem mas em moedas
-  // diferentes, o motivo verdadeiro é a reforma, não a falta de dado.
+  // The currency comes BEFORE absence: when both extremes exist but in different
+  // currencies, the true reason is the reform, not the lack of data.
   const moeda = window.spanComparable(p0.y, pT.y, breaks);
   if (moeda) return moeda;
   const semValor = (y) => {
     const porque = typeof motivo === 'function' ? motivo(y) : null;
     return porque ? `sem valor em ${y} nesta convenção — ${porque}` : `sem valor em ${y} nesta convenção`;
   };
-  // Os dois extremos no mesmo ano são um ponto só (deltaPctIn): sem valor nele, o motivo é o
-  // desse ano; com valor, não há um segundo ano a comparar (v1.108.25).
+  // The two extremes in the same year are a single point (deltaPctIn): with no value in it, the reason is that
+  // year's; with a value, there is no second year to compare (v1.108.25).
   if (p0.y === pT.y) return Number.isFinite(pT.v) ? window.UNICO_ANO_NA_JANELA : semValor(pT.y);
   if (window.deltaPct(p0.v, pT.v) != null) return null;
   if (!Number.isFinite(p0.v)) return semValor(p0.y);
@@ -495,9 +495,9 @@ window.deltaWhyNot = (p0, pT, breaks, motivo = null) => {
   return 'extremos não comparáveis';
 };
 
-// O título completo de uma métrica de variação: o número quando existe, o traço MAIS o
-// motivo quando não existe. Centralizado para que as quatro perspectivas que mostram
-// "Variação acumulada" não divirjam na forma de recusar.
+// The full title of a change metric: the number when it exists, the dash PLUS the
+// reason when it does not. Centralized so that the four perspectives that show
+// "Variação acumulada" do not diverge in the way they refuse.
 window.deltaTitle = (rotulo, p0, pT, opts = {}) => {
   const { digits = 0, breaks = null, motivo = null } = opts;
   const why = window.deltaWhyNot(p0, pT, breaks, motivo);
@@ -505,37 +505,37 @@ window.deltaTitle = (rotulo, p0, pT, opts = {}) => {
   return why ? `${rotulo}: ${valor} · ${why}` : `${rotulo}: ${valor}`;
 };
 
-// Média que IGNORA os ausentes (não os conta como zero no numerador nem no
-// denominador). null quando nada existe — 'sem média', não 'média zero'.
+// Average that IGNORES the absent ones (does not count them as zero in the numerator or in the
+// denominator). null when nothing exists — 'sem média', not 'média zero'.
 window.meanPresent = (values) => {
   const presentes = (values || []).filter((v) => Number.isFinite(v));
   return presentes.length ? presentes.reduce((s, v) => s + v, 0) / presentes.length : null;
 };
 
-// A DIREÇÃO de uma variação para o KPI: true (subiu), false (caiu) ou `null` — que
-// não é "caiu", é "não há variação a apontar". Irmão de deltaColor: mesma pergunta,
-// saída para a seta em vez de para a cor.
+// The DIRECTION of a change for the KPI: true (went up), false (went down) or `null` — which
+// is not "caiu", it is "não há variação a apontar". Sibling of deltaColor: same question,
+// output for the arrow instead of for the colour.
 //
-// Existe porque cada call site respondia isso à mão, de três formas diferentes e
-// todas erradas na ausência: `d >= 0` (null vira VERDE), `d != null && d >= 0` (null
-// vira FALSE, e o átomo lê false como vermelho) e — pior — comparando as MEDIDAS
-// CRUAS em vez da variação (`last.q >= prev.q`), que colore a seta a partir de uma
-// grandeza diferente da que o número mostra. As três só divergem onde importa.
+// It exists because each call site answered this by hand, in three different ways, and
+// all wrong on absence: `d >= 0` (null becomes GREEN), `d != null && d >= 0` (null
+// becomes FALSE, and the atom reads false as red) and — worse — comparing the RAW
+// MEASURES instead of the change (`last.q >= prev.q`), which colours the arrow from a
+// quantity different from the one the number shows. The three only diverge where it matters.
 window.deltaUp = (d) => (Number.isFinite(d) ? d >= 0 : null);
 
-// A cor de uma variação: verde/vermelho quando ela EXISTE, neutra quando não. Existe
-// porque `null >= 0` é true em JS — a comparação ingênua pintava o travessão de uma
-// métrica indisponível com a cor de crescimento positivo.
+// The colour of a change: green/red when it EXISTS, neutral when it does not. It exists
+// because `null >= 0` is true in JS — the naive comparison painted the dash of an
+// unavailable metric with the colour of positive growth.
 window.deltaColor = (v) =>
   (!Number.isFinite(v) ? 'var(--fg-4)' : v >= 0 ? 'var(--ok)' : 'var(--err)');
 
-// ── Índice base 100 ────────────────────────────────────────────────────
-// O ano-base de um gráfico "base 100" tem de ser um ano em que TODAS as séries
-// exibidas têm medida. Antes, cada série era indexada pelo seu próprio primeiro ponto
-// da janela e, quando esse ponto faltava, o `: 0` fazia a série INTEIRA virar uma reta
-// no zero — sem número suspeito na tela, só uma linha plausível e falsa. Comparar duas
-// séries indexadas a anos-base DIFERENTES também não compara nada, então a base é uma
-// só, comum, e o rótulo do gráfico diz qual é.
+// ── Base-100 index ────────────────────────────────────────────────────
+// The base year of a "base 100" chart has to be a year in which ALL the displayed series
+// have a measure. Before, each series was indexed by its own first point
+// of the window and, when that point was missing, the `: 0` made the WHOLE series become a straight line
+// at zero — with no suspicious number on screen, just a plausible and false line. Comparing two
+// series indexed to DIFFERENT base years does not compare anything either, so the base is a
+// single, common one, and the chart's label says which it is.
 window.commonBaseYear = (seriesList, key = 'v') => {
   const listas = (seriesList || []).map((pts) =>
     new Set((pts || []).filter((d) => Number.isFinite(d && d[key]) && d[key] > 0).map((d) => d.y)));
@@ -545,9 +545,9 @@ window.commonBaseYear = (seriesList, key = 'v') => {
   return comuns.length ? Math.min(...comuns) : null;
 };
 
-// Indexa uma série a 100 no ano-base, PRESERVANDO a ausência (ano sem medida continua
-// sem ponto, virando lacuna). Base ausente ⇒ a série inteira é ausente — o que a tela
-// mostra como "sem linha", nunca como uma linha no zero.
+// Indexes a series to 100 in the base year, PRESERVING absence (a year with no measure stays
+// without a point, becoming a gap). Absent base ⇒ the whole series is absent — which the screen
+// shows as "sem linha", never as a line at zero.
 window.indexTo100 = (pts, baseYear, key = 'v') => {
   const base = (pts || []).find((d) => d.y === baseYear);
   const b = base && base[key];
@@ -559,21 +559,21 @@ window.indexTo100 = (pts, baseYear, key = 'v') => {
 
 // ── Series statistics ──────────────────────────────────────────────────
 // Pearson correlation between two equal-intent arrays (truncated to the shorter length).
-// Correlação de Pearson — ou `null` quando não há base para calculá-la.
+// Pearson correlation — or `null` when there is no base to compute it.
 //
-// Devolvia 0 nos dois casos degenerados, e 0 é uma AFIRMAÇÃO forte: "estas duas séries
-// não têm relação alguma". A verdade nos dois é "não há como dizer". Medido na tela: com
-// a janela em 2023–2024 há UM par de crescimento, e a matriz inteira do PEVS mostrava
-// "0,00" entre madeira, carvão e lenha — descorrelação perfeita, declarada com duas
-// casas decimais, sobre um único ponto.
+// It returned 0 in both degenerate cases, and 0 is a strong CLAIM: "estas duas séries
+// não têm relação alguma". The truth in both is "não há como dizer". Measured on screen: with
+// the window at 2023–2024 there is ONE growth pair, and the whole PEVS matrix showed
+// "0,00" between madeira, carvão and lenha — perfect decorrelation, declared with two
+// decimal places, over a single point.
 //
-// Os dois casos:
-// Só o caso da FALTA DE DADOS muda. A variância zero segue devolvendo 0, e não por
-// omissão: a permissão que a cobre em absenceGuard.test.js argumenta que uma série plana
-// é uma propriedade MEDIDA, não um dado que falta, e que "correlação 0 = sem relação
-// linear" é a leitura convencional ali. Discordar disso seria outra discussão; o defeito
-// medido não depende dela, e sobrescrever uma decisão deliberada de passagem seria pior
-// que o defeito.
+// The two cases:
+// Only the case of MISSING DATA changes. Zero variance keeps returning 0, and not by
+// omission: the permission that covers it in absenceGuard.test.js argues that a flat series
+// is a MEASURED property, not data that is missing, and that "correlação 0 = sem relação
+// linear" is the conventional reading there. Disagreeing with that would be another discussion; the measured
+// defect does not depend on it, and overriding a deliberate pass-through decision would be worse
+// than the defect.
 window.pearson = (a, b) => {
   const n = Math.min(a.length, b.length);
   if (n < 2) return null;
@@ -586,10 +586,10 @@ window.pearson = (a, b) => {
 
 // Year-aware Pearson on YoY growth: aligns the two point series by their YEAR
 // (point.y), NOT by array index, then correlates growth over the common,
-// calendar-adjacent year pairs. (O pareamento por ÍNDICE que existia antes desalinhava
-// assim que uma série tinha lacuna interna de ano; foi removido na v1.51.0 junto com o
-// helper morto que o alimentava.) Para séries sem lacuna e nos mesmos anos, o resultado
-// é idêntico ao daquele caminho.
+// calendar-adjacent year pairs. (The pairing by INDEX that existed before misaligned
+// as soon as a series had an internal year gap; it was removed in v1.51.0 together with the
+// dead helper that fed it.) For series with no gap and in the same years, the result
+// is identical to that path's.
 window.pearsonByYear = (ptsA, ptsB, key = 'v') => {
   const ma = new Map((ptsA || []).map(d => [d.y, d[key]]));
   const mb = new Map((ptsB || []).map(d => [d.y, d[key]]));
@@ -599,10 +599,10 @@ window.pearsonByYear = (ptsA, ptsB, key = 'v') => {
     if (years[i] - years[i - 1] !== 1) continue;  // growth only across adjacent years
     const a0 = ma.get(years[i - 1]), a1 = ma.get(years[i]);
     const b0 = mb.get(years[i - 1]), b1 = mb.get(years[i]);
-    // Um par sem crescimento DEFINIDO (extremo ausente ou base não-positiva) é
-    // DESCARTADO, não empurrado como 0. Injetar zeros inventava pares "sem
-    // variação" e puxava a correlação para dentro — a série de 1974-79 sem
-    // deflator viraria seis anos de "cresceu 0%" correlacionando com qualquer coisa.
+    // A pair with no DEFINED growth (absent extreme or non-positive base) is
+    // DISCARDED, not pushed as 0. Injecting zeros invented "sem
+    // variação" pairs and pulled the correlation inward — the 1974-79 series with no
+    // deflator would become six years of "cresceu 0%" correlating with anything.
     const gaV = window.deltaPct(a0, a1), gbV = window.deltaPct(b0, b1);
     if (gaV == null || gbV == null) continue;
     ga.push(gaV / 100);
@@ -620,8 +620,8 @@ window.pearsonByYear = (ptsA, ptsB, key = 'v') => {
 // stood here, which turned a one-year window into "CAGR +0,0%" (v1.108.25).
 window.cagrPct = (v0, vT, periods) => {
   if (!(periods > 0)) return null;
-  // Mesma guarda de deltaPct: sem os dois extremos, ou com base não-positiva, a taxa
-  // é indefinida — devolve null ('—' na tela), nunca 0 ("cresceu 0% ao ano").
+  // Same guard as deltaPct: without both extremes, or with a non-positive base, the rate
+  // is undefined — it returns null ('—' on screen), never 0 ("cresceu 0% ao ano").
   if (!Number.isFinite(v0) || !Number.isFinite(vT) || v0 <= 0) return null;
   return (Math.pow(vT / v0, 1 / periods) - 1) * 100;
 };
@@ -660,10 +660,10 @@ window.stackYearMax = (layers, key = 'v') => {
 window.linearFit = (pts, key = 'v') => {
   const xs = [], ys = [];
   (pts || []).forEach((d) => {
-    // `Number(null) === 0` e `Number.isFinite(0)` é true: o par (ano, null) passava
-    // por esta peneira COMO ZERO e puxava a reta para baixo — a tendência da PAM em
-    // BRL/IPCA era ajustada sobre seis anos de zero que ninguém mediu. Descartar a
-    // ausência ANTES de converter é o que separa "não medido" de "medido zero".
+    // `Number(null) === 0` and `Number.isFinite(0)` is true: the (year, null) pair passed
+    // through this sieve AS ZERO and pulled the line down — PAM's trend in
+    // BRL/IPCA was fitted over six years of zero that nobody measured. Discarding the
+    // absence BEFORE converting is what separates "não medido" from "medido zero".
     if (d == null || d[key] == null) return;
     const x = Number(d.y), y = Number(d[key]);
     if (Number.isFinite(x) && Number.isFinite(y)) { xs.push(x); ys.push(y); }
@@ -686,9 +686,9 @@ window.linearFit = (pts, key = 'v') => {
 // error token, alpha scaled by |r| (0.12 floor → 0.72 at |r|=1). Token-driven
 // via color-mix so it tracks the palette — never a raw rgba() literal.
 window.corrColor = (r) => {
-  // TRÊS estados, pelo mesmo motivo de deltaUp: `null >= 0` é true em JS, então uma
-  // correlação INEXISTENTE vinha pintada de verde — fraca, mas positiva. Sem base para
-  // correlacionar, a célula é neutra.
+  // THREE states, for the same reason as deltaUp: `null >= 0` is true in JS, so a
+  // NON-EXISTENT correlation came out painted green — weak, but positive. With no base to
+  // correlate, the cell is neutral.
   if (!Number.isFinite(r)) return 'var(--bg-surface-2)';
   const token = r >= 0 ? 'var(--ok)' : 'var(--err)';
   const pct = Math.round((0.12 + Math.abs(r) * 0.6) * 100);
