@@ -77,8 +77,8 @@ def catalogo_sem_codigos(monkeypatch):
     for mod in _MODULOS:
         monkeypatch.setattr(mod.seam_base, "produto_catalog", lambda: vazio, raising=False)
     monkeypatch.setattr(seam_base, "produto_catalog", lambda: vazio)
-    # A base é de massa: sem isto, export_coefficient/price_spread recusariam pela
-    # FAMÍLIA e o teste passaria sem nunca exercitar a guarda de códigos.
+    # The basis is mass: without this, export_coefficient/price_spread would refuse on the
+    # FAMILY and the test would pass without ever exercising the code guard.
     monkeypatch.setattr(seam_cross, "_is_mass_basis", lambda cid: True)
     # seam_cross reads the settings (the family index), and CI has no .env: the default
     # settings, without reading a file.
@@ -114,7 +114,7 @@ def gateway_que_recusa_escopo_vazio(monkeypatch):
             if nome.startswith("fetch_"):
                 monkeypatch.setattr(gw, nome, barreira(nome), raising=False)
 
-    # _xyear recebe os códigos direto, sem passar por um fetch_ nomeado.
+    # _xyear receives the codes directly, without going through a named fetch_.
     def xyear(metric, codes, uf_codes=()):
         if len(tuple(codes)) == 0:
             pytest.fail(f"_xyear({metric!r}) chamado com códigos VAZIOS")
@@ -123,8 +123,8 @@ def gateway_que_recusa_escopo_vazio(monkeypatch):
     for mod in _MODULOS:
         monkeypatch.setattr(mod.seam_base, "_xyear", xyear, raising=False)
 
-    # O coeficiente de exportação lê a série do país e a do recorte numa chamada só, que traz
-    # também os anos que a regra do zero escreveu: a mesma barreira, na forma dessa chamada.
+    # The export coefficient reads the country's series and the recorte's in a single call,
+    # which also brings the years the zero rule wrote: the same barrier, in that call's shape.
     def xyear_census(metric, codes, uf_codes=(), *, rule=None):
         if len(tuple(codes)) == 0:
             pytest.fail(f"_xyear_census({metric!r}) chamado com códigos VAZIOS")
@@ -132,9 +132,9 @@ def gateway_que_recusa_escopo_vazio(monkeypatch):
 
     monkeypatch.setattr(seam_base, "_xyear_census", xyear_census)
 
-    # As metades do preço de exportação (v1.108.13) também: uma consulta própria, fora dos
-    # fetch_ do gateway. Vazio aqui é legítimo só para `exp_price` (o banco inteiro), que
-    # não recebe agrupamento e por isso não está em ENTRADAS.
+    # The halves of the export price (v1.108.13) too: a query of their own, outside the
+    # gateway's fetch_. Empty here is legitimate only for `exp_price` (the whole banco), which
+    # takes no agrupamento and so is not in ENTRADAS.
     def metades(codes, uf_codes, year_start, year_end):
         if len(tuple(codes)) == 0:
             pytest.fail("_export_price_halves chamado com códigos VAZIOS")

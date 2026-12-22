@@ -5441,9 +5441,10 @@ def test_codes_for_levels_selects_only_the_chosen_levels_of_that_banco(monkeypat
     )
     universo = {"3435", "3405", "9999"}
     assert seam._codes_for_levels("ibge_pevs", ("commodity_pura",), universo) == {"3405"}
-    # O caso que expõe a contaminação: `manufaturado_industrial` só existe no COMEX. Se o
-    # resolvedor ignorasse a fonte, o código 3435 da PEVS herdaria o nível do código
-    # homônimo do COMEX e apareceria aqui. Pedir esse nível na PEVS tem de dar VAZIO.
+    # The case that exposes the contamination: `manufaturado_industrial` exists only in COMEX.
+    # If the resolver ignored the source, PEVS code 3435 would inherit the level of the
+    # same-named COMEX code and would show up here. Asking for that level in PEVS must give
+    # EMPTY.
     assert seam._codes_for_levels("ibge_pevs", ("manufaturado_industrial",), universo) == set()
 
 
