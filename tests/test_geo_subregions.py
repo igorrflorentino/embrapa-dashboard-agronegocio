@@ -182,7 +182,7 @@ def test_serialize_municipio_yearly_keeps_absence_absent_and_zero_zero():
         ]
     )
     row = serializers.serialize_municipio_yearly(df)["municipioYearly"][0]
-    assert row["value"] is None  # ausente, não zero
+    assert row["value"] is None  # absent, not zero
     assert row["q_mass"] is None
     assert row["q_vol"] is None
     assert row["q_count_stock"] == 3.0  # the one present family still scales (÷1e6)
