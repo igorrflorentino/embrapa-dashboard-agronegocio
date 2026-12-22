@@ -1,111 +1,51 @@
 {{
     config(
-        materialized='incremental',
-        incremental_strategy='insert_overwrite',
+        materialized='table',
         partition_by={
             'field': 'reference_year',
             'data_type': 'int64',
             'range': {'start': 1970, 'end': 2050, 'interval': 1}
         },
-        cluster_by=['state_acronym', 'product_code', 'variable_code'],
-        on_schema_change='append_new_columns'
+        cluster_by=['state_acronym', 'product_code', 'variable_code']
     )
 }}
 
 {#-
-    Incremental strategy:
-      1. Find which years got new Bronze rows since the last Silver build.
-      2. Pull every Bronze row for those years (not just the new ones — the
-         dedupe `qualify` needs the full natural-key partition to pick the
-         latest ingestion_timestamp).
-      3. insert_overwrite replaces only the affected reference_year partitions.
+    Bronze is append-only; this model keeps the latest ingestion per natural key (the
+    `qualify` below) and is rebuilt whole on every build.
 
-    MEASURED SCOPE (2026-08-28) — this does NOT behave incrementally today, and the
-    `>=` note below explains why. `affected_years` currently returns ALL 39 years
-    (1986-2024) on every build, so step 2 re-reads the whole of Bronze and step 3
-    overwrites every partition. Billed bytes for this model are flat at 3.22 GB/build
-    (3.88 GB after 2026-08-19), identical every day — the signature of a full rebuild,
-    not an incremental one.
+    A TABLE, NOT INCREMENTAL (v1.108.80, measured on the prod builds of 2026-12-21/22).
+    Until then this model and its four siblings (silver_ibge_pam, silver_ibge_ppm,
+    silver_ibge_silvicultura, silver_comtrade_flows) were incremental: insert_overwrite by
+    reference_year, re-processing only the years with a newer Bronze ingestion. That never
+    saved a byte. The year filter was a JOIN against the affected years, not a constant,
+    on a column that is neither Bronze's partition (the ingestion day) nor its leading
+    cluster column (municipio_codigo), so BigQuery pruned nothing: each incremental build
+    read the whole Bronze and then paid a second job to merge the partitions. With 2 of
+    the 40 years affected here, it billed 1.392 GiB (1.337 read + 0.055 merge) where the
+    full rebuild of the same day billed 1.314 GiB; across the five models, 8.30 GiB per
+    build against 7.64. A rebuild is cheaper, is one job instead of two, and retires the
+    two traps the incremental contract carried: a seed edit (historical_currency_factors,
+    unit_family_conversions, product_unit_factors) needed --full-refresh to reach the
+    years already built, and the `>=` boundary of v1.33.22 decided which years re-ran.
+    What WOULD shrink the scan (reading only the newest ingestion partitions and merging
+    by natural key) is in docs/operations_runbook.md § BigQuery spend, with the point at
+    which it becomes worth its risk.
 
-    Why: the boundary is `ingestion_timestamp >= max(Silver)`, and the batch sitting AT
-    that boundary keeps qualifying until a NEWER Bronze ingestion arrives. Two things make
-    that batch huge and long-lived here: the monthly `reconcile` re-ingests the entire
-    history by design, and PEVS itself only writes to Bronze ~2 days a month. So a
-    full-history batch stays on the boundary for weeks, and every build in between redoes
-    it.
-
-    NOT fixed, deliberately. The `>=` is what stops a same-second append from being
-    skipped forever (see the note in the CTE), so tightening it needs a different
-    correctness argument, not just a different operator — a per-year comparison of Bronze
-    vs Silver (max ingestion_timestamp AND row count, so the same-second case is still
-    caught) would do it. REVISITED 2026-09-26: the premise that this "costs nothing" (the
-    project at ~15% of BigQuery's free 1 TiB/month, measured 2026-08-28) no longer holds —
-    the project billed 2.63 TiB in the 30 days to 2026-09-25, and this model plus
-    silver_ibge_pam were 774 GiB of the build's 1.72 TiB (45%). The safer lever below was
-    pulled first; tightening the boundary is still the bigger one (near zero for both).
-
-    AND THE BRONZE THEY SCAN WAS MOSTLY DEAD WEIGHT — PRUNED 2026-09-26. Bronze is
-    append-only and every full re-ingest (reconcile, --full, a retried failure) appends
-    another copy of the history, which this model re-reads and its `qualify` discards.
-    Superseded rows were 88.4% of bronze_ibge.sidra_t289_raw (34.4M of 38.9M) and 70.2% of
-    bronze_pam.sidra_t5457_raw (39.7M of 56.6M); they were deleted, keeping the latest row
-    per natural key and, for the 89 keys IBGE revised, the first ingestion of each value.
-    A read-only proof showed this model picks the identical row per key before and after,
-    and a verified backup is in gs://…-datalake/backups/bronze-pre-poda-20260926T031526Z/.
-    The revision rows must stay: the GCS raw zone does NOT keep history (files are
-    overwritten per window, noncurrent versions deleted after 30 days), so Bronze is the
-    only record of an older fetch. Copies re-accumulate with every full re-ingest —
-    procedure, proof and restore in docs/operations_runbook.md.
-    On `--full-refresh` (or first build), the {% if is_incremental() %} block
-    is skipped and we scan all of Bronze.
-
-    SEED CHANGES DON'T PROPAGATE INCREMENTALLY: this model ref()s the
-    historical_currency_factors, unit_family_conversions and product_unit_factors
-    seeds, but the incremental gate keys off NEW Bronze ingestion_timestamps — a
-    seed edit bumps none, so it never reaches already-built reference_year
-    partitions. After editing any of those seeds, rebuild with
-    `dbt build --select silver_ibge_pevs+ --full-refresh`.
+    THE BRONZE IT SCANS ACCUMULATES DEAD WEIGHT. Every full re-ingest (reconcile, --full,
+    a retried failure) appends another copy of the history, which this model reads and its
+    `qualify` discards. Superseded rows were 88.4% of bronze_ibge.sidra_t289_raw (34.4M of
+    38.9M) and 70.2% of bronze_pam.sidra_t5457_raw (39.7M of 56.6M) when they were deleted
+    on 2026-09-26, keeping the latest row per natural key and, for the 89 keys IBGE revised,
+    the first ingestion of each value. A read-only proof showed this model picks the
+    identical row per key before and after, and a verified backup is in
+    gs://…-datalake/backups/bronze-pre-poda-20260926T031526Z/. The revision rows must stay:
+    the GCS raw zone does NOT keep history (files are overwritten per window, noncurrent
+    versions deleted after 30 days), so Bronze is the only record of an older fetch.
+    Copies re-accumulate with every full re-ingest — procedure, proof and restore in
+    docs/operations_runbook.md.
 -#}
 
-{% if is_incremental() %}
-with affected_years as (
-
-    -- `>=` (not `>`) on purpose: a Bronze row appended with an
-    -- ingestion_timestamp EQUAL to the current Silver max (a same-second /
-    -- clock-identical double load) is `> max` = false and would be skipped
-    -- forever. Re-scanning the boundary year is safe — insert_overwrite is
-    -- idempotent, so reprocessing a year replaces its whole partition (no
-    -- double-counting) — and bounded: only the year(s) tied at the max
-    -- timestamp re-run, not the full history.
-    select distinct ano
-    from {{ source('bronze_ibge', 'sidra_raw') }}
-    where ingestion_timestamp >= (select coalesce(max(ingestion_timestamp), timestamp '1970-01-01') from {{ this }})
-
-),
-
-deduplicated as (
-
-    select b.*
-    from {{ source('bronze_ibge', 'sidra_raw') }} b
-    inner join affected_years ay on b.ano = ay.ano
-    where b.variavel_codigo in (
-              '{{ var("ibge_variable_quantity") }}',
-              '{{ var("ibge_variable_value") }}'
-          )
-      and b.nivel_territorial = 'Município'
-    -- NORMALIZE the unit in the dedup key with lower(trim(...)) — the SAME normalization the
-    -- unit_family_conversions / historical_currency_factors joins already apply. Without it, a
-    -- cosmetic source RE-LABEL (case/whitespace) of an already-ingested cell would land the
-    -- revised row in a DIFFERENT partition from the stale one, so BOTH survive latest-wins and
-    -- Gold's max() pivot collapses them by magnitude, not recency. Never observed in the ingested
-    -- history and guarded downstream by assert_pevs_conserved_silver_to_gold, so this is defensive.
-    qualify row_number() over (
-        partition by b.ano, b.municipio_codigo, b.tipo_de_produto_extrativo_codigo, b.variavel_codigo, lower(trim(b.unidade_de_medida))
-        order by b.ingestion_timestamp desc
-    ) = 1
-
-),
-{% else %}
 with deduplicated as (
 
     -- Bronze is append-only; keep only the latest ingestion per natural key.
@@ -116,13 +56,18 @@ with deduplicated as (
               '{{ var("ibge_variable_value") }}'
           )
       and nivel_territorial = 'Município'
+    -- NORMALIZE the unit in the dedup key with lower(trim(...)) — the SAME normalization the
+    -- unit_family_conversions / historical_currency_factors joins already apply. Without it, a
+    -- cosmetic source RE-LABEL (case/whitespace) of an already-ingested cell would land the
+    -- revised row in a DIFFERENT partition from the stale one, so BOTH survive latest-wins and
+    -- Gold's max() pivot collapses them by magnitude, not recency. Never observed in the ingested
+    -- history and guarded downstream by assert_pevs_conserved_silver_to_gold, so this is defensive.
     qualify row_number() over (
         partition by ano, municipio_codigo, tipo_de_produto_extrativo_codigo, variavel_codigo, lower(trim(unidade_de_medida))
         order by ingestion_timestamp desc
     ) = 1
 
 ),
-{% endif %}
 
 parsed as (
 

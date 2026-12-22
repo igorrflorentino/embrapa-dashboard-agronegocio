@@ -7,6 +7,110 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.80] - 2026-12-22
+
+**As cinco tabelas do Silver que eram incrementais passam a ser reconstruídas inteiras a cada build,
+porque o incremental lia o Bronze inteiro do mesmo jeito.** `silver_ibge_pevs`, `silver_ibge_pam`,
+`silver_ibge_ppm`, `silver_ibge_silvicultura` e `silver_comtrade_flows` reprocessavam só os anos com
+ingestão nova no Bronze. O filtro de ano, porém, era uma junção com a lista desses anos, não uma
+constante, sobre uma coluna que não é a partição do Bronze (o dia da ingestão) nem a primeira do seu
+agrupamento. O BigQuery não descartava nada: cada build incremental lia o Bronze inteiro e ainda
+pagava um segundo job para mesclar as partições. Nos builds de produção de 21 e 22/12, as cinco
+custaram 8,30 GiB por build, contra 7,64 GiB da reconstrução completa do mesmo dia. Muda o `dbt/`,
+então leva tag.
+
+**Fecha a decisão da v1.33.22, por outro caminho.** A v1.33.22 mediu que o incremental
+reprocessava todos os anos, apontou a fronteira `>=` como a causa e a deixou sem correção, de
+propósito. A fronteira não era o que fazia o build ler o Bronze inteiro: em 22/12 ela
+reprocessou 2 dos 40 anos do PEVS e 2 dos 52 da PAM, e a leitura continuou sendo a tabela
+inteira. A troca também aposenta duas armadilhas:
+- uma edição de *seed* (fatores de moeda, conversões de unidade, as frutas contadas da PAM)
+  precisava de `--full-refresh` para chegar aos anos já construídos, e agora chega no build
+  seguinte;
+- uma mudança na deduplicação do COMTRADE precisava de `--full-refresh` para apagar linhas
+  fantasmas, e agora não precisa.
+
+### Alterado
+- **As cinco tabelas do Silver passam a `materialized='table'`,** com a mesma partição por ano e
+  o mesmo agrupamento. Sai o ramo `is_incremental()`, e fica o caminho que o `--full-refresh` já
+  rodava. Bytes por build, medidos nos builds de produção de 21 e 22/12:
+
+  | Tabela | Incremental (leitura + mescla) | Reconstrução completa |
+  |---|---|---|
+  | `silver_ibge_pam` | 2,877 GiB (2,674 + 0,203) | 2,513 GiB |
+  | `silver_comtrade_flows` | 2,780 GiB (2,734 + 0,046) | 2,716 GiB |
+  | `silver_ibge_pevs` | 1,392 GiB (1,337 + 0,055) | 1,314 GiB |
+  | `silver_ibge_ppm` | 0,950 GiB (0,878 + 0,072) | 0,834 GiB |
+  | `silver_ibge_silvicultura` | 0,296 GiB (0,267 + 0,029) | 0,261 GiB |
+  | **Total** | **8,295 GiB** | **7,638 GiB** |
+
+- **O `--full-refresh` da execução manual do build de produção passa a servir só para uma *seed*
+  cujas colunas mudaram:** recria as tabelas das *seeds*. Todo modelo já é tabela, e o
+  `serving_quality_history` segue protegido por `full_refresh=false`.
+- **A descrição de `transport_route_code` no Gold do COMEX** dizia que a coluna alimentava um
+  filtro `via` do painel, que nunca existiu. Agora diz que as tabelas pré-agregadas do painel a
+  somam e que o Looker Studio, que lê o Gold direto, pode usá-la. Era um seguimento registrado na
+  v1.108.71.
+- **Documentação e mensagens que mandavam rodar `--full-refresh` ou descreviam o incremental:**
+  - o runbook: a edição de *seed*, o aviso de permanência do expurgo e a seção de gasto do
+    BigQuery, com a medição de 22/12 e o que ainda reduziria a leitura;
+  - `ARCHITECTURE.md`, o *skill* `dbt-workflow` e `CONTRIBUTING.md`;
+  - o README da ingestão e o agendador do `reconcile`;
+  - o registro do preenchimento mundial do COMTRADE;
+  - o `docs/cost_safety.md`, que dava um `--full-refresh` acidental em produção como exemplo de
+    conta inesperada: agora ele custa o mesmo que um build comum;
+  - os comentários dos workflows de build e de CI;
+  - a ajuda do `embrapa ingest reconcile` e a mensagem que o `embrapa purge-orphan` imprime depois
+    do plano.
+  - o `CLAUDE.md`, que descrevia o `silver_ibge_pevs` como incremental e mandava rodar
+    `--full-refresh` depois de editar uma *seed* da PAM, num commit separado, aprovado pelo
+    mantenedor em 22/12.
+- **O `ARCHITECTURE.md` dizia que o `silver_comtrade_flows` guarda 4 regimes** (exportação,
+  importação, reexportação e reimportação). O modelo guarda só os dois totais, exportação e
+  importação: a reexportação e a reimportação são partes deles, e nem são ingeridas.
+
+### Testes
+- **`tests/test_dbt_incremental_models.py`, novo, com 2 testes:** só o `serving_quality_history`
+  pode ser incremental, e o `dbt_project.yml` não torna uma pasta inteira incremental por padrão.
+  Um modelo só volta a ser incremental com a medição de que o filtro dele descarta partições.
+  Contraprovas: na árvore do `main`, o primeiro teste falha e lista as cinco tabelas; o segundo
+  passa no `main` e falha quando a pasta `silver` do `dbt_project.yml` vira `incremental`.
+- **Suíte Python completa:** 3.055 testes passaram e 15 foram pulados, contra 3.053 e 15 no `main`.
+
+### Validação
+- **O SQL compilado é o mesmo.** As cinco tabelas, compiladas no ramo, foram comparadas com o que
+  o `main` compila em `--full-refresh`, depois de passar os dois pelo normalizador da impressão
+  digital do build (`normalize_sql`, que descarta comentários e espaços): iguais nas cinco. Cru, o
+  texto só difere em linhas em branco e em comentários: o da normalização da unidade, que no PEVS
+  e na silvicultura passou do ramo incremental para o único caminho que restou, e o do COMTRADE,
+  reescrito. Contraprova: trocar `desc` por `asc` na ordenação da deduplicação do PEVS faz a
+  comparação falhar.
+- **O SQLFluff passa nos sete modelos alterados,** com a configuração do CI (`dbt/.sqlfluff`).
+- **A troca de incremental para tabela funciona no BigQuery.** Em desenvolvimento, a versão do
+  `main` construiu a `silver_ibge_silvicultura` incremental (892.458 linhas, as da produção), e
+  a do ramo a substituiu por uma tabela com a mesma partição, o mesmo agrupamento e o mesmo
+  conteúdo: o MD5 de todas as linhas é igual nos dois lados. Cada build leu 266,1 MiB.
+- **A troca não muda o conteúdo da produção.** O build das 03h27 UTC de 22/12 já rodou as cinco
+  com `--full-refresh`, ou seja, exatamente o SQL que passa a rodar sempre.
+- **Os 5 testes unitários do dbt dessas tabelas passam** em desenvolvimento, sem a sobreposição
+  `is_incremental: false` que cada um carregava. As tabelas de entrada, que o dbt consulta só para
+  saber as colunas, vieram da produção (`--defer`).
+- **Os anos reprocessados em 22/12,** numa consulta de leitura ao Bronze e ao Silver de produção:
+  PEVS 2 de 40 e PAM 2 de 52, com 225.204 e 778.960 linhas do Bronze na fronteira.
+- **O gasto do projeto nos 30 dias até 22/12:** 0,647 TiB, 65% da faixa gratuita. O build de
+  produção respondeu por 433,6 GiB, e a PAM, o PEVS e a PPM no Silver, por 116,0 GiB, cerca de
+  18% do projeto.
+
+### Notas
+- **Por que não um incremental de verdade.** O que reduziria a leitura é ler só as partições da
+  ingestão mais nova, com um filtro constante que a partição por dia descarta, e mesclar pela chave
+  natural. Isso precisa reproduzir a deduplicação completa, manter a constante fora do SQL que a
+  impressão digital do build compara e traria de volta a armadilha das *seeds*. Com o projeto em
+  65% da faixa gratuita, não vale o risco: o gatilho fica no aviso de 80% do `doctor` (`bq-spend`),
+  e o runbook registra o caminho.
+
+---
+
 ## [1.108.79] - 2026-12-22
 
 **O SEFAZ NFe deixa de oferecer "Qualidade dos dados", e o registro de bancos perde a lista de
