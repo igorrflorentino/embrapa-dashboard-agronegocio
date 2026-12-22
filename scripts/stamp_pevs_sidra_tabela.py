@@ -1,15 +1,15 @@
-"""Carimba `sidra_tabela` nas entradas PEVS do catálogo de curadoria.
+"""Stamp `sidra_tabela` on the PEVS entries of the curation catalog.
 
-O PEVS virou um banco de DUAS tabelas SIDRA em 2026-08-29 (extração vegetal t289 +
-silvicultura t291), mas toda entrada do catálogo é anterior à distinção e está sem tag.
-Enquanto ficarem sem tag, o resolver de ingestão dirigida pelo catálogo não consegue
-separar as metades: pedir à t289 os códigos de silvicultura devolve uma fatia vazia que o
-pipeline reporta como no-op limpo — o pior tipo de errado (ver o docstring de
+PEVS became a banco of TWO SIDRA tables on 2026-08-29 (extração vegetal t289 +
+silvicultura t291), but every catalog entry predates the distinction and has no tag.
+While they stay untagged, the catalog-driven ingestion resolver cannot tell the halves
+apart: asking t289 for the silvicultura codes returns an empty slice that the pipeline
+reports as a clean no-op — the worst kind of wrong (see the docstring of
 `ibge/silvicultura_pipeline._product_codes`).
 
-Ensaio por padrão; `APPLY=1` para gravar. A tabela de cada código é DERIVADA de
-`SILVICULTURA_PRODUCT_CODES`, nunca redigitada aqui — uma segunda lista dos mesmos
-códigos é exatamente como as duas divergem.
+Dry run by default; `APPLY=1` to write. Each code's table is DERIVED from
+`SILVICULTURA_PRODUCT_CODES`, never retyped here — a second list of the same codes is
+exactly how the two diverge.
 """
 
 from __future__ import annotations
