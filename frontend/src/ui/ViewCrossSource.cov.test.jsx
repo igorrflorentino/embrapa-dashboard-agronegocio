@@ -180,9 +180,9 @@ function stubGlobals() {
   window.cagrPct = (v0, vT, span) => (v0 && span ? ((vT / v0) ** (1 / span) - 1) * 100 : 0);
   window.spanYears = (pts) => (pts.length ? pts[pts.length - 1].y - pts[0].y : 0);
   window.accumPct = (v0, vT) => (v0 ? ((vT - v0) / v0) * 100 : 0);
-  // O stub REAL devolve null quando não há dois pares comparáveis (v1.62.0) — este
-  // devolvia sempre número, e por isso nenhum teste exercitava o caminho da ausência.
-  // Foi assim que `corr[0][1].toFixed(2)` derrubou a perspectiva em produção.
+  // The REAL stub returns null when there are no two comparable pairs (v1.62.0) — this one
+  // always returned a number, and so no test exercised the absence path.
+  // That is how `corr[0][1].toFixed(2)` brought the perspectiva down in production.
   window.pearsonByYear = (a, b) => (a === b ? 1 : 0.42);
   window.corrColor = () => 'var(--ok)';
   window.fmtSigned = (x, d) => (x >= 0 ? '+' : '') + (x || 0).toFixed(d ?? 0) + '%';
@@ -285,17 +285,17 @@ describe('ViewCrossSource — smoke + the headline pair, base100', () => {
   });
 
   it('correlação AUSENTE não derruba a perspectiva — mostra "—"', () => {
-    // Reproduzido na tela em 2026-09-08: "ERRO AO RENDERIZAR A PERSPECTIVA — Cannot read
-    // properties of null (reading 'toFixed')". A v1.62.0 tornou `pearson` anulável (sem
-    // dois pares comparáveis não há correlação) e corrigiu a célula da MATRIZ, neste
-    // mesmo arquivo — e deixou o card do topo com `.toFixed`. Corrigir um consumidor sem
-    // varrer o arquivo atrás dos outros foi o defeito, não o null.
+    // Reproduced on screen on 2026-09-08: "ERRO AO RENDERIZAR A PERSPECTIVA — Cannot read
+    // properties of null (reading 'toFixed')". v1.62.0 made `pearson` nullable (without
+    // two comparable pairs there is no correlation) and fixed the MATRIX cell, in this
+    // same file — and left the top card with `.toFixed`. Fixing one consumer without
+    // sweeping the file for the others was the defect, not the null.
     window.pearsonByYear = () => null;
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
     const card = container.querySelector('.kpi[data-label="Correlação (par principal)"] .kpi-value');
     expect(card, 'a perspectiva não renderizou (crash?)').toBeTruthy();
     expect(card.textContent).toBe('—');
-    // E a matriz também recusa, sem inventar um "0,00".
+    // And the matrix also refuses, without inventing a "0,00".
     expect(container.textContent).not.toContain('0,00');
   });
 
@@ -493,11 +493,11 @@ describe('ViewCrossSource — per-UF scope', () => {
   });
 });
 
-// ── Um extremo AUSENTE não vira uma queda de 100% ─────────────────────────────────────
-// `pts[n]?.v || 0` zerava o último ponto ausente, e a tabela publicava "−100%" de
-// variação e de CAGR. Este bloco usa as primitivas REAIS de seriesUtils (capturadas na
-// coleta, antes de stubGlobals trocá-las): os stubs do arquivo fazem `(null - v0) / v0`,
-// que é justamente −100%, e esconderiam o defeito.
+// ── An ABSENT extreme does not become a 100% drop ─────────────────────────────────────
+// `pts[n]?.v || 0` zeroed the absent last point, and the table published "−100%" for
+// change and for CAGR. This block uses the REAL primitives of seriesUtils (captured at
+// collection, before stubGlobals swaps them): the file's stubs do `(null - v0) / v0`,
+// which is precisely −100%, and would hide the defect.
 describe('ViewCrossSource — extremo ausente', () => {
   const real = {
     accumPct: window.accumPct, cagrPct: window.cagrPct, fmtSigned: window.fmtSigned,
@@ -516,19 +516,19 @@ describe('ViewCrossSource — extremo ausente', () => {
     const row = [...container.querySelectorAll('.pc-table tbody tr')]
       .find((tr) => tr.textContent.includes('Valor da produção'));
     const tds = [...row.querySelectorAll('td')];
-    expect(tds[3].textContent).toBe('—');            // o último valor: ausente
-    expect(tds[4].textContent).toBe('—');            // variação acumulada, não −100%
+    expect(tds[3].textContent).toBe('—');            // the last value: absent
+    expect(tds[4].textContent).toBe('—');            // accumulated change, not −100%
     expect(tds[5].textContent).toBe('—');            // CAGR
-    // `null >= 0` é true: sem deltaColor o traço saía pintado de crescimento.
+    // `null >= 0` is true: without deltaColor the dash came out painted as growth.
     expect(tds[4].style.color).toBe('var(--fg-4)');
     expect(tds[5].style.color).toBe('var(--fg-4)');
   });
 });
 
-// O mês-base de uma série corrigida (v1.105.0), e desde a v1.108.42 o índice. "R$ bi" sozinho
-// não diz de que reais: a legenda e a dica do botão completam com o índice e o mês que a série
-// traz do servidor. Uma série que não diz a coluna nem a base (quantidade, ou servidor anterior
-// à v1.108.42) não ganha frase nenhuma — nem o texto genérico.
+// The base month of a corrected series (v1.105.0), and since v1.108.42 the index. "R$ bi" alone
+// does not say which reais: the legend and the button's hint complete it with the index and the month the series
+// carries from the server. A series that states neither the column nor the base (quantity, or a server older
+// than v1.108.42) gets no sentence at all — not even the generic text.
 describe('ViewCrossSource — o mês a cujos preços está a série corrigida', () => {
   beforeEach(async () => { await import('./MonetaryNotes.jsx'); });
 
@@ -557,7 +557,7 @@ describe('ViewCrossSource — o mês a cujos preços está a série corrigida', 
     const { container } = render(<ViewCrossSource value={defaultState()} onChange={vi.fn()} />);
     const titulos = [...container.querySelectorAll('.xs-chip')].map((b) => b.getAttribute('title'));
     expect(titulos).toContain('soma, corrigido pelo IPCA, a preços de outubro de 2026 · Valor');
-    expect(titulos).toContain('soma · Valor');   // o exportado: sem coluna, sem frase
+    expect(titulos).toContain('soma · Valor');   // the exported one: no column, no sentence
   });
 
   it('sem base conhecida (tabelas ainda sem as colunas), nada é afirmado', () => {

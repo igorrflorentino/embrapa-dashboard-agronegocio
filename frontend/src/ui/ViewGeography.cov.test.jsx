@@ -17,9 +17,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // level derivation would let the view and the test disagree about where the researcher
 // is — the exact class of divergence that shipped bugs earlier today.
 import './geoDrill.js';
-// O registro REAL de origem + `labelProductRows`. A chamada na view é DELIBERADAMENTE
-// incondicional: um helper ausente tem de estourar, não fazer o gráfico voltar a fundir
-// duas metades do PEVS numa barra só, em silêncio.
+// The REAL origin registry + `labelProductRows`. The call in the view is DELIBERATELY
+// unconditional: a missing helper must blow up, not make the chart silently merge
+// the two halves of PEVS into one bar again.
 import './filtersSchema.js';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 
@@ -696,8 +696,8 @@ describe('ViewGeography — the Perfil do território shortcut', () => {
   });
 
   it('abre o raio-x com TODOS os produtos, mantendo o lugar (v1.93.7)', () => {
-    // O raio-x responde "o que este lugar tem". Herdando uma cesta de 1 produto, ele dizia
-    // que o Pará produz 1 produto.
+    // The raio-x answers "what does this place have". Inheriting a 1-product basket, it said
+    // that Pará produces 1 product.
     stubGlobals(fullFixture({ ufYearlySeries: UF_YEARLY }));
     window.goToView = vi.fn();
     window.patchFilter.mockClear();
@@ -710,7 +710,7 @@ describe('ViewGeography — the Perfil do território shortcut', () => {
     btn.click();
     expect(window.patchFilter).toHaveBeenCalledWith({ basket: null, tabela: null, niveis: null });
     const patch = window.patchFilter.mock.calls.at(-1)[0];
-    expect(patch).not.toHaveProperty('states');  // a geografia não muda
+    expect(patch).not.toHaveProperty('states');  // the geography does not change
     expect(window.goToView).toHaveBeenCalledWith('territory_profile');
   });
 
@@ -1201,7 +1201,7 @@ describe('ViewGeography — a count map never adds different things', () => {
   });
 });
 
-// ── Carregando, falhou ou vazio: três respostas diferentes (v1.108.1) ────────────────────
+// ── Loading, failed or empty: three different answers (v1.108.1) ────────────────────
 // Until v1.108.1 the município cube and the IBGE mesh came back null both in flight and
 // after a failure: a failed read left the cards on "Carregando municípios…" for good, and a
 // mesh still on its way showed the prompt to narrow the geography to someone who had.
@@ -1370,7 +1370,7 @@ describe('ViewGeography — the município read loading, failed or empty', () =>
   });
 });
 
-// ── Os rankings mostram só quem produziu, e nomeiam o resto (v1.108.25) ─────────────────
+// ── The rankings show only who produced, and name the rest (v1.108.25) ─────────────────
 // PAM, açaí, AP + RS: "Maiores estados produtores · 2025" drew RS at R$ 0 beside AP's
 // R$ 92 mi. The absent value became 0 on the way in (`u[valueKey] * mul`), so neither the
 // ranking nor anything after it could tell "no value in this convention" from a measured
@@ -1851,7 +1851,7 @@ describe('ViewGeography — a recorte carried over to a banco with no município
   });
 });
 
-// ── Nenhuma operação registrada: a fonte que registra toda operação ─────────────────────
+// ── No operation recorded: the source that records every operation ─────────────────────
 // COMEX, 2026: MA, PI, DF, SE and PB exported, and none of their operations was of a product
 // measured in m³. The server sends that volume as absent; the data layer makes it a zero and
 // names it in `noOperation` (decorate.applyOperationCensus), because COMEX records every

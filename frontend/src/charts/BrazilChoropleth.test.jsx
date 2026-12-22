@@ -344,11 +344,11 @@ describe('BrazilChoropleth — focusUfs', () => {
   });
 });
 
-// ── O popup nomeia o SUJEITO do número, não o polígono ──────────────────────
-// A região não tem geometria própria: cada UF é pintada com o total da SUA região, e cinco
-// blocos aparecem. Mas a linha continuava carregando a identidade da UF, então o hover lia
-// "AM · Amazonas / 3,8 bi" quando 3,8 bi era o Norte inteiro — o rótulo nomeando um conjunto
-// menor que o número. Quem monta a linha declara o que ela representa; o popup obedece.
+// ── The popup names the SUBJECT of the number, not the polygon ─────────────
+// The região has no geometry of its own: each UF is painted with the total of ITS região, and five
+// blocks appear. But the row kept carrying the UF's identity, so the hover read
+// "AM · Amazonas / 3,8 bi" when 3,8 bi was the whole Norte — the label naming a set
+// smaller than the number. Whoever builds the row declares what it represents; the popup obeys.
 describe('BrazilChoropleth — o popup nomeia o sujeito do valor', () => {
   const hover = async (rows, feature) => {
     fakeMap = new FakeMap();
@@ -368,7 +368,7 @@ describe('BrazilChoropleth — o popup nomeia o sujeito do valor', () => {
       { properties: { uf: 'AM', name: 'Amazonas' } },
     );
     expect(html).toContain('Norte');
-    expect(html).not.toContain('Amazonas');   // o número não é do Amazonas
+    expect(html).not.toContain('Amazonas');   // the number is not Amazonas's
   });
 
   it('nomeia a UF quando a linha É da UF (modo estado, sem identidade declarada)', async () => {
@@ -381,8 +381,8 @@ describe('BrazilChoropleth — o popup nomeia o sujeito do valor', () => {
   });
 
   it('nenhuma linha com identidade declarada pode exibir o nome do polígono', async () => {
-    // A invariante, e não o caso: se a linha diz representar outra coisa, o nome da UF
-    // subjacente NUNCA pode aparecer — é isso que enganava o leitor.
+    // The invariant, not the case: if the row says it represents something else, the underlying
+    // UF name must NEVER appear — that is what misled the reader.
     const regioes = [['N', 'Norte'], ['NE', 'Nordeste'], ['CO', 'Centro-Oeste'],
                      ['SE', 'Sudeste'], ['S', 'Sul']];
     const ufs = [['AM', 'Amazonas'], ['BA', 'Bahia'], ['MT', 'Mato Grosso'],
@@ -431,7 +431,7 @@ describe('BrazilChoropleth — o popup declara o recorte sub-UF', () => {
   });
 });
 
-// ── Robustez e eficiência (v1.93.1) ──────────────────────────────────────────
+// ── Robustness and efficiency (v1.93.1) ──────────────────────────────────────
 describe('BrazilChoropleth — robustez e eficiência', () => {
   const settle = async (ui) => {
     const r = render(ui);
@@ -451,7 +451,7 @@ describe('BrazilChoropleth — robustez e eficiência', () => {
   });
 
   it('um valor ausente aparece como "sem dado" no popup, nunca como 0', async () => {
-    // Number(null) || 0 fazia o popup afirmar "0 R$" para uma UF que ninguém mediu.
+    // Number(null) || 0 made the popup claim "0 R$" for a UF nobody measured.
     fakeMap = new FakeMap();
     await settle(<BrazilChoropleth data={[{ uf: 'PA', name: 'Pará', value: null }]}
                                    valueKey="value" label="R$" />);
@@ -464,13 +464,13 @@ describe('BrazilChoropleth — robustez e eficiência', () => {
   });
 
   it('não repinta quando a view reconstrói o MESMO dado num array novo', async () => {
-    // Geografia passa `scaledMunis.filter(…)` e afins: um array novo a cada render.
+    // Geografia passes `scaledMunis.filter(…)` and the like: a new array on every render.
     fakeMap = new FakeMap();
     const { rerender } = await settle(<BrazilChoropleth data={DATA} valueKey="value" label="R$" />);
     const before = fakeMap.paintCalls;
     rerender(<BrazilChoropleth data={DATA.map((d) => ({ ...d }))} valueKey="value" label="R$" />);
     expect(fakeMap.paintCalls).toBe(before);
-    // …e repinta quando o CONTEÚDO muda.
+    // …and repaints when the CONTENT changes.
     rerender(<BrazilChoropleth data={[{ uf: 'SP', name: 'São Paulo', value: 5 }]}
                                valueKey="value" label="R$" />);
     expect(fakeMap.paintCalls).toBeGreaterThan(before);

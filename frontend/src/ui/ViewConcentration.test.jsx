@@ -10,8 +10,8 @@ import { cleanup, render } from '@testing-library/react';
 // four-line component, and stubbing it away would hide the very disclosure these views
 // exist to carry.
 import './RecorteNote.jsx';
-// O registro REAL de tabelas + `labelProductRows` (filtersSchema.js): os produtos fora da curva
-// são rotulados como as fatias da Visão geral, e um helper ausente tem de estourar.
+// The REAL table registry + `labelProductRows` (filtersSchema.js): the products off the curve
+// are labelled like the slices of Visão geral, and a missing helper must blow up.
 import './filtersSchema.js';
 // The REAL count rule: which counts may be added, and what each one is called.
 import './countUnits.js';
@@ -22,9 +22,9 @@ const REAL_FMT_PCT = window.fmtPct;
 
 function stubGlobals(filtered) {
   window.applyFilters = () => filtered;
-  // O stub tem de devolver '—' para ausente, como o fmtPct REAL: com `(x || 0)` ele
-  // imprimia "0%" para null, e uma recusa aparecia como "0% de concentração" — a
-  // afirmação oposta. Um stub que diverge do original não testa o original.
+  // The stub must return '—' for absent, like the REAL fmtPct: with `(x || 0)` it
+  // printed "0%" for null, and a refusal appeared as "0% de concentração" — the
+  // opposite claim. A stub that diverges from the original does not test the original.
   window.fmtPct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
   window.isCanonicalUf = () => true;
   window.dataStore = { meta: () => null };
@@ -158,14 +158,14 @@ describe('ViewConcentration — value-less herd falls back to cabeças', () => {
 
 describe('ViewConcentration — conjunto vazio não é "0% de concentração"', () => {
   it('a concentração top-N RECUSA quando não há nada a concentrar', () => {
-    // `hasGeo` só exige LINHAS de UF, não valores positivos: um recorte cujos produtos
-    // não produzem nada em UF alguma chega aqui com a lista cheia e os valores zerados.
-    // `topNShare` fazia `total = 0 || 1` e devolvia 0/1 = 0 → "0%", que se lê como
-    // "nada concentrado" — a afirmação OPOSTA de "não há dado".
+    // `hasGeo` only requires UF ROWS, not positive values: a recorte whose products
+    // produce nothing in any UF gets here with a full list and zeroed values.
+    // `topNShare` did `total = 0 || 1` and returned 0/1 = 0 → "0%", which reads as
+    // "nada concentrado" — the OPPOSITE claim of "there is no data".
     //
-    // A regra certa já existia 20 linhas acima, no mesmo arquivo: o HHI devolve `null`
-    // e o comentário dele explica exatamente este raciocínio ("um sinal de tudo-certo
-    // sobre nada"). O Gini recusa com "n/d". Só o top-N não tinha recebido a regra.
+    // The right rule already existed 20 lines above, in the same file: the HHI returns `null`
+    // and its comment explains exactly this reasoning ("um sinal de tudo-certo
+    // sobre nada"). The Gini refuses with "n/d". Only the top-N had not received the rule.
     stubGlobals({
       ...FIXTURE,
       ufDataFull: [{ uf: 'PA', value: 0, real: true }, { uf: 'SP', value: 0, real: true }],
@@ -177,14 +177,14 @@ describe('ViewConcentration — conjunto vazio não é "0% de concentração"', 
       container.querySelector(`.kpi[data-label="${l}"] .kpi-value`)?.textContent;
     expect(byLabel('Concentração nas 5 maiores UFs')).toBe('—');
     expect(byLabel('Concentração nos 3 maiores produtos')).toBe('—');
-    // E os vizinhos seguem recusando como já recusavam — a mudança não os altera.
+    // And the neighbours keep refusing as they already did — the change does not alter them.
     expect(byLabel('HHI · geográfico (UF)')).toBe('n/d');
     expect(byLabel('Gini · geográfico (UF)')).toBe('n/d');
   });
 
   it('com um único produtor, 100% é a resposta CERTA — não uma recusa', () => {
-    // O piso é sobre a AUSÊNCIA de base, não sobre base pequena: um recorte com uma UF
-    // só está de fato 100% concentrado nela, e recusar aqui perderia a informação.
+    // The floor is about the ABSENCE of a base, not a small base: a recorte with a single UF
+    // really is 100% concentrated in it, and refusing here would lose the information.
     stubGlobals({
       ...FIXTURE,
       ufDataFull: [{ uf: 'PA', value: 42, real: true }],
@@ -300,7 +300,7 @@ describe('ViewConcentration — under a sub-UF recorte', () => {
 
 });
 
-// ── Uma cesta ativa: a grade por UF é a dela (v1.108.26) ───────────────────────────────────
+// ── An active basket: the UF grid is its own (v1.108.26) ───────────────────────────────────
 // Until its cube lands, or after it failed, an active basket's UF grid is EMPTY (applyFilters).
 // Until v1.108.26 the grid was the snapshot's all-products one, and the geographic Gini and HHI
 // measured the whole banco under the basket's chip, with a note beside them. The geographic half
@@ -355,7 +355,7 @@ describe('ViewConcentration — an active basket’s UF grid on its way or faile
   });
 });
 
-// ── Sob um subconjunto de UFs, a metade por produto é a das UFs (v1.108.3) ────────────────
+// ── Under a subset of UFs, the per-product half is the UFs' (v1.108.3) ────────────────
 // The product half read Brazil's per-product series under a "1 UF" chip: Pará's concentration
 // among products was the country's. applyFilters now hands the UFs' own series; while they are
 // on their way, or after the read failed, the product half waits or says it failed — and the
@@ -492,12 +492,12 @@ describe('ViewConcentration — the ranking of UFs keeps a digit and says where 
   });
 });
 
-// ── Os produtos fora da curva, nomeados ───────────────────────────────────────────────────────
-// A curva por produto usa só quem tem valor acima de zero no seu último ponto da janela, e os
-// outros saíam sem nome. ES, importação, sem cesta (medido 2026-12-12): 31 dos 39 códigos que o ES
-// importou terminam a janela em zero, quase todos no zero da regra do COMEX (sem linha: a fonte
-// registra toda operação, e não houve nenhuma). Cada um vai para uma lista com o seu motivo, como
-// a Visão geral nomeia o que o donut deixa de fora; e sem cesta o KPI não diz "na cesta".
+// ── The products off the curve, named ───────────────────────────────────────────────────────
+// The per-product curve uses only those with a value above zero at the last point of the window, and the
+// others came out unnamed. ES, import, no basket (measured 2026-12-12): 31 of the 39 codes that ES
+// imported end the window at zero, almost all at the COMEX rule's zero (no row: the source
+// records every operation, and there was none). Each goes to a list with its reason, as
+// the Visão geral names what the donut leaves out; and with no basket the KPI does not say "na cesta".
 describe('ViewConcentration — the products the curve leaves out are named', () => {
   const PROD = 'Concentração nos 3 maiores produtos';
   const sub = (c) => c.querySelector(`.kpi[data-label="${PROD}"] .kpi-sub`).textContent;

@@ -1,10 +1,10 @@
-// MonetaryNotes.priceBase.test.jsx — o mês-base na tela (v1.105.0).
+// MonetaryNotes.priceBase.test.jsx — the base month on the screen (v1.105.0).
 //
-// Um valor corrigido está a preços de UM mês — o mais recente do índice quando a base
-// analítica foi construída —, e esse mês anda a cada build que traz um índice novo. Estes
-// auxiliares escrevem esse mês (e o período de uma soma de vários anos) e avisam quando duas
-// leituras da mesma tela chegaram a meses diferentes. O que nunca podem fazer: adivinhar um
-// mês, escolher um de dois, ou afirmar um período que inclua anos sem valor.
+// A corrected value is at the prices of ONE month — the latest of the index when the analytical
+// base was built —, and that month moves with every build that brings a new index. These
+// helpers write that month (and the period of a sum over several years) and warn when two
+// readings of the same screen arrived at different months. What they must never do: guess a
+// month, pick one of two, or state a period that includes years with no value.
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
@@ -64,8 +64,8 @@ describe('periodoDaSoma — os anos que uma soma soma', () => {
 
 describe('faixaComValor — o período sai das linhas somadas, não da janela pedida', () => {
   const linhas = [
-    { year: 2018, value: null },   // a correção não alcança: fora da soma
-    { year: 2019, value: 0 },      // zero presente: é medida, entra
+    { year: 2018, value: null },   // the correction does not reach it: outside the sum
+    { year: 2019, value: 0 },      // present zero: it is a measurement, it counts
     { year: 2020, value: 5 },
     { year: 2021, value: NaN },
     { year: 2022, value: 7 },      // fora da janela
@@ -80,7 +80,7 @@ describe('faixaComValor — o período sai das linhas somadas, não da janela pe
     expect(window.faixaComValor(linhas, 'year', 'value', 2018, 2018)).toBeNull();
     expect(window.faixaComValor([], 'year', 'value')).toBeNull();
     expect(window.faixaComValor(null, 'year', 'value')).toBeNull();
-    // Um ano ausente não vira o ano 0 (Number(null) === 0).
+    // An absent year does not become year 0 (Number(null) === 0).
     expect(window.faixaComValor([{ year: null, value: 1 }], 'year', 'value')).toBeNull();
   });
 });
@@ -127,7 +127,7 @@ describe('PriceBaseSkewNote — duas leituras, dois meses', () => {
 
   it('não repete o aviso que outra nota da mesma tela já dá', () => {
     snapshotEm(OUTUBRO);
-    // A outra nota (snapshot × setembro) já está na tela: esta se cala.
+    // The other note (snapshot × September) is already on the screen: this one stays silent.
     expect(nota({ bases: [{ month: '2026-11' }], jaComparadas: [{ month: '2026-09' }] })).toBe('');
     // A outra calada (tudo em outubro): as bases dela entram na conta desta.
     expect(nota({ bases: [{ month: '2026-11' }], jaComparadas: [{ month: '2026-10' }] }))
@@ -135,10 +135,10 @@ describe('PriceBaseSkewNote — duas leituras, dois meses', () => {
   });
 });
 
-// ── O que é o valor de uma série do Cruzamento (v1.108.42) ──────────────────────────────────
-// O Cruzamento não segue a faixa: o servidor fixa a convenção de cada série e diz a coluna que
-// leu (`valueColumn`). As frases saem dela, e de mais nada: um `priceBase` nulo sozinho é tanto o
-// de uma série nominal quanto o de uma corrigida cujas tabelas ainda não têm as colunas de mês.
+// ── What the value of a Cruzamento series is (v1.108.42) ──────────────────────────────────
+// The Cruzamento does not follow the strip: the server fixes each series' convention and says the column it
+// read (`valueColumn`). The sentences come from it, and from nothing else: a null `priceBase` alone is both that
+// of a nominal series and of a corrected one whose tables do not yet have the month columns.
 describe('convencaoDaColuna — o inverso de valueColumnFor', () => {
   beforeAll(async () => {
     await import('./data.js');
@@ -154,7 +154,7 @@ describe('convencaoDaColuna — o inverso de valueColumnFor', () => {
         if (coluna) pares.push([coluna, window.convencaoDaColuna(coluna), { currency, correction }]);
       }
     }
-    // 5 índices × 3 moedas, as colunas cruzadas inclusive (o BFF ainda as serve por URL).
+    // 5 indices × 3 currencies, the crossed columns included (the BFF still serves them by URL).
     expect(pares).toHaveLength(15);
     for (const [coluna, volta, ida] of pares) expect(volta, coluna).toEqual(ida);
   });
@@ -184,15 +184,15 @@ describe('serieNominal / correcaoDaSerie — a frase sai da coluna que o servido
     const declarada = { valueColumn: 'val_yearfx_usd', priceBase: null };
     expect(window.serieNominal(declarada)).toBe(true);
     expect(window.correcaoDaSerie(declarada)).toBe('valores nominais');
-    // Sem coluna, um priceBase nulo não basta para chamar de nominal: seria o erro da
-    // referência ao contrário, sobre uma série corrigida servida sem as colunas de base.
+    // With no column, a null priceBase is not enough to call it nominal: it would be the
+    // reference error in reverse, over a corrected series served without the base columns.
     expect(window.serieNominal({ priceBase: null })).toBe(false);
     expect(window.correcaoDaSerie({ priceBase: null })).toBeNull();
   });
 
   it('um servidor anterior à coluna: a base, quando há, ainda diz o índice', () => {
     expect(window.correcaoDaSerie({ priceBase: OUTUBRO })).toBe('corrigido pelo IPCA, a preços de outubro de 2026');
-    // Uma base de coluna que não se reconhece diz só o mês.
+    // A column base that is not recognised says only the month.
     expect(window.correcaoDaSerie({ priceBase: { ...OUTUBRO, column: 'val_outra' } })).toBe('a preços de outubro de 2026');
   });
 
