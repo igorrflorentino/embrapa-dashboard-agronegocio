@@ -6,16 +6,19 @@
 // 2026-12-22), and the PAM and PPM ones by the first two digits, which filed their codes under
 // NCM chapters ("40 · Outros", "26 · Outros", "32 · Outros"). Now the SIDRA bancos group by
 // TABLE, named by the registry of the SIDRA table names (sidraTables.js), a banco with one
-// chapter shows no chapter header, and an NCM/HS chapter with no name reads "Capítulo NN".
+// chapter shows no chapter header, and an NCM/HS chapter takes the name the product picker
+// gives it (window.SH_CHAPTERS), "Capítulo NN" when the nomenclature has none.
 //
-// The REAL store (data/enrichment.js, over a mocked fetch) and the REAL registry: every table
-// name below is read from window.SIDRA_TABLES, never copied (sidraTables.test.js pins them).
+// The REAL store (data/enrichment.js, over a mocked fetch) and the REAL registries: every table
+// name below is read from window.SIDRA_TABLES (sidraTables.test.js pins them), and every
+// chapter name from window.SH_CHAPTERS, never copied.
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 // The registry the expectations read, loaded here and not only through the modules under test:
 // with an older store or editor, the test must still fail on the chapters, not on a lookup.
 import './sidraTables.js';
+import './shChapters.js';
 
 const row = (source, tabela, code, name, commodity, level = null) => ({
   source, tabela, code, name, commodity, agrupamento_nome: commodity, level,
@@ -32,10 +35,12 @@ const WORKLIST = {
     row('ibge_pam', '5457', '40151', 'Milho (em grão)', 'Milho'),
     row('ibge_ppm', '74', '2682', 'Leite', 'Leite'),
     row('ibge_ppm', '3939', '2670', 'Bovino', 'Bovino'),
-    // Chapters 08 and 44 have names; 15 has none.
+    // Chapters 08, 15 and 44 have names in the nomenclature. Chapter 77 is reserved in the HS,
+    // so no real code falls there and it has no name: the code below is made up.
     row('mdic_comex', 'ncm', '08013200', 'Castanha de caju sem casca', 'Castanha-de-caju'),
     row('mdic_comex', 'ncm', '15079019', 'Outros óleos de soja', 'Soja'),
     row('mdic_comex', 'ncm', '44039900', 'Outras madeiras em bruto', 'Madeira'),
+    row('mdic_comex', 'ncm', '77000000', 'Código inventado num capítulo reservado', 'Madeira'),
   ],
 };
 
@@ -43,6 +48,7 @@ const jsonRes = (body, { ok = true, status = 200 } = {}) =>
   Promise.resolve({ ok, status, json: () => Promise.resolve(body) });
 
 const name = (banco, tabela) => window.sidraTable(banco, tabela).label;
+const sh = (ch) => `${ch} · ${window.SH_CHAPTERS[ch]}`;
 
 beforeAll(async () => {
   window.Icon = () => null;
@@ -86,16 +92,22 @@ describe('enrichment.chaptersOf', () => {
     ]);
   });
 
-  it('keeps the NCM/HS chapters, in the order the rows reach them, "Capítulo NN" when unnamed', () => {
+  it('keeps the NCM/HS chapters, in the order the rows reach them, named as the product picker names them', () => {
     expect(chapters('mdic_comex', [
       { code: '44039900' }, { code: '15079019' }, { code: '44071100' }, { code: '08013200' },
     ])).toEqual([
-      ['44 · Madeira e carvão', ['44039900', '44071100']],
-      ['Capítulo 15', ['15079019']],
-      ['08 · Frutas e castanhas', ['08013200']],
+      [sh('44'), ['44039900', '44071100']],
+      [sh('15'), ['15079019']],
+      [sh('08'), ['08013200']],
     ]);
     expect(chapters('un_comtrade', [{ code: '120190', tabela: 'hs' }]))
-      .toEqual([['Capítulo 12', ['120190']]]);
+      .toEqual([[sh('12'), ['120190']]]);
+    // The picker's own text, not a copy: the label is the registry's name after the number.
+    expect(sh('44')).toBe('44 · Madeira, carvão vegetal e obras de madeira');
+  });
+
+  it('reads "Capítulo NN" for a chapter the nomenclature does not name', () => {
+    expect(chapters('mdic_comex', [{ code: '77000000' }])).toEqual([['Capítulo 77', ['77000000']]]);
   });
 
   it('no rows, no chapters', () => {
@@ -128,9 +140,10 @@ describe('the editor grouped by banco', () => {
       `capítulo ${name('ibge_ppm', '3939')}`, '2670',
       `capítulo ${name('ibge_ppm', '74')}`, '2682',
       'banco mdic_comex',
-      'capítulo 08 · Frutas e castanhas', '08013200',
-      'capítulo Capítulo 15', '15079019',
-      'capítulo 44 · Madeira e carvão', '44039900',
+      `capítulo ${sh('08')}`, '08013200',
+      `capítulo ${sh('15')}`, '15079019',
+      `capítulo ${sh('44')}`, '44039900',
+      'capítulo Capítulo 77', '77000000',
     ]);
   });
 });

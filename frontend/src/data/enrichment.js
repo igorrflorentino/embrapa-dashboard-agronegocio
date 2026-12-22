@@ -115,20 +115,22 @@ const FLOW_ORDER = [
 const CUSTOMS_ORDER = Object.keys(CUSTOMS_DESC);
 
 // ── the chapters of the "agrupar por banco" mode ──────────────────────────────
-// The NCM/HS chapters the editor names. Any other chapter reads "Capítulo NN": until
-// v1.108.84 it read "NN · Outros", a group that held nothing else.
-const NCM_CHAPTER_NAMES = {
-  '08': '08 · Frutas e castanhas',
-  20: '20 · Preparações de frutas',
-  44: '44 · Madeira e carvão',
-};
+// An NCM/HS chapter is named as the product picker names it (FilterMenu's ProductTree):
+// "44 · Madeira, carvão vegetal e obras de madeira", from window.SH_CHAPTERS, the chapters of
+// the nomenclature. One it does not name (77, reserved in the HS) reads "Capítulo NN". Until
+// v1.108.84 three chapters had names of this editor's own ("44 · Madeira e carvão"), and every
+// other one read "NN · Outros", a group that held nothing else.
+function ncmChapterLabel(ch) {
+  const name = window.SH_CHAPTERS && window.SH_CHAPTERS[ch];
+  return name ? `${ch} · ${name}` : `Capítulo ${ch}`;
+}
 
 // The chapter one row falls in: `key` groups, `label` is the header, `order` places it.
 function chapterOfRow(source, row) {
   const tables = window.sidraTablesOf(source);
   if (!tables) {
     const ch = String(row.code).slice(0, 2);
-    return { key: `ch:${ch}`, label: NCM_CHAPTER_NAMES[ch] || `Capítulo ${ch}`, order: 0 };
+    return { key: `ch:${ch}`, label: ncmChapterLabel(ch), order: 0 };
   }
   const id = row.tabela == null || row.tabela === '' ? null : String(row.tabela);
   const named = id === null ? -1 : tables.findIndex((t) => t.value === id);

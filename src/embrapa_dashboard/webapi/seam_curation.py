@@ -17,6 +17,7 @@ from google.api_core.exceptions import NotFound
 
 from embrapa_dashboard.serving import gateway, sql
 from embrapa_dashboard.serving.curation import ingestao_efetiva, visibilidade_efetiva
+from embrapa_dashboard.webapi import registries
 
 PRODUTO_CATALOG_RESOURCE = "produto_catalog"
 
@@ -71,6 +72,19 @@ def catalog_worklist(banco: str | None = None) -> dict:
         }
         for r in df.itertuples()
     ]
+    # A fixed order, because both editors list the entries as they come and the reader has no
+    # ORDER BY: BigQuery returns rows in no particular order, so until v1.108.84 the bancos of
+    # the Nível de industrialização editor could change places between two loads. The bancos
+    # go in the registry's order (the panel's), then the table, then the code; a banco token
+    # the registry does not know goes last.
+    ordem = {b.id: i for i, b in enumerate(registries.BANCOS)}
+    entries.sort(
+        key=lambda e: (
+            ordem.get(_BANCO_TO_SOURCE.get(e["banco"]), len(ordem)),
+            e["tabela"] or "",
+            e["codigo_produto"],
+        )
+    )
     # Attach the source's ORIGINAL product description per (banco, codigo) — the name the
     # source (IBGE/COMEX/Comtrade) gives that code — so a bare numeric code isn't opaque.
     # Read once per source (memoized). UNGATED (fetch_source_products_gold, straight from

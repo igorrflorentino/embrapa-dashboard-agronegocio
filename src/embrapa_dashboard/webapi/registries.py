@@ -939,7 +939,10 @@ FILTER_SCHEMAS: dict[str, dict] = {
                 "backed": True,
                 "label": "Produtos · PEVS",
                 "column": "product_code",
-                "hint": "Produtos da extração vegetal (floresta nativa).",
+                "hint": (
+                    "Produtos da extração vegetal (floresta nativa) e da silvicultura "
+                    "(floresta plantada)."
+                ),
             },
             {
                 "id": "nivel",

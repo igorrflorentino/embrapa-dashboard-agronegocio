@@ -147,7 +147,8 @@ window.FILTER_SCHEMAS = {
       { id: 'produtos',  tier: 'shared',    type: 'products',
         requires: 'product', backed: true,
         label: 'Produtos · PEVS',          column: 'product_code',
-        hint: 'Produtos da extração vegetal (floresta nativa).' },
+        hint: 'Produtos da extração vegetal (floresta nativa) e da silvicultura '
+              + '(floresta plantada).' },
       { id: 'nivel',     tier: 'shared',    type: 'multi',
         requires: 'product', backed: true, serverParam: 'niveis',
         label: 'Nível de industrialização',

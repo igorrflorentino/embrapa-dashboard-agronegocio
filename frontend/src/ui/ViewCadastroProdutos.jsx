@@ -638,9 +638,10 @@ function ViewCadastroProdutos() {
   const codeMatch = (draft.codigo_produto && codeLoadedForBanco)
     ? codeIndex.has(draft.codigo_produto) : null;
   const groupChosen = !!data.groups.find((x) => x.group_id === draft.agrupamento_id);
-  // Só um banco EXIGE a marca de tabela (ppm); o pevs a aceita e tem padrão, os demais
-  // não a têm. Derivado do registro — um `draft.banco !== 'ppm'` aqui voltaria a bloquear
-  // o dia em que outro banco passar a exigi-la.
+  // Both two-table bancos (pevs, ppm) REQUIRE the table, and the others have none to give
+  // (_CC_TABELAS, above: the tag became mandatory in the PEVS too when the table joined the
+  // produto's identity). Read from the registry, so a banco that comes to need a table asks
+  // for it here with no edit to this line.
   const sidraTagged = !_CC_TABELAS[draft.banco]?.obrigatorio || !!draft.tabela;
   // A code the source doesn't (yet) list is no longer blocked — it registers as *pendente
   // de ingestão* (the catalog now drives ingestion). We only need a code, a group, the PPM
