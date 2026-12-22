@@ -45,7 +45,7 @@ plano = []
 for r in linhas:
     alvo = s.silvicultura_table_id if r.codigo_produto in SILVICULTURA else s.ibge_table_id
     if r.sidra_tabela == alvo:
-        continue  # já carimbado — idempotente
+        continue  # already stamped — idempotent
     plano.append((r.codigo_produto, r.agrupamento, r.agrupamento_id, alvo))
 
 print(f"entradas pevs ativas: {len(linhas)} · a carimbar: {len(plano)}")
@@ -68,8 +68,8 @@ ok = err = 0
 with app.app_context():
     for cod, nome, gid, alvo in plano:
         try:
-            # agrupamento é OBRIGATÓRIO em toda escrita (não é preserve-on-omit); reenviar
-            # o nome guardado. Os demais campos do pesquisador preservam-se por omissão.
+            # agrupamento is REQUIRED on every write (it is not preserve-on-omit); resend
+            # the stored name. The researcher's other fields are preserved by omission.
             curation.record_produto_catalog(
                 cod,
                 "pevs",

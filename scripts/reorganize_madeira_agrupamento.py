@@ -51,7 +51,7 @@ DRY = os.environ.get("APPLY") != "1"
 DESTINO = {
     "4401": ("lenha", "Lenha e resíduos lenhosos"),
     "4402": ("carvao_vegetal", "Carvão vegetal"),
-    # Bruta e serrada no MESMO agrupamento — o nível de industrialização as separa.
+    # Raw and sawn in the SAME agrupamento — the industrialization level tells them apart.
     "4403": ("madeira", "Madeira"),
     "4407": ("madeira", "Madeira"),
 }
@@ -104,7 +104,7 @@ for r in atual:
     if alvo[0] != r.agrupamento_id:
         plano.append((r.source, r.code, r.agrupamento_id, alvo, "realocar"))
 
-# os tres da silvicultura ainda nao estao no catalogo
+# the three silviculture ones are not in the catalog yet
 for cod in ("3455", "3456", "3457"):
     plano.append(("pevs", cod, None, PEVS[cod], "registrar"))
 
