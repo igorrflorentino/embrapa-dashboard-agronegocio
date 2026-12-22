@@ -183,6 +183,350 @@ que ele só roda à mão. Muda `frontend/` e `src/embrapa_dashboard/`, então le
 
 ---
 
+## [1.108.84] - 2026-12-22
+
+**No agrupamento por banco, o editor do nível de industrialização agrupa o PEVS, a PAM e o PPM por
+tabela, e os nomes das tabelas do SIDRA passam a viver num registro só.** Fecha os dois itens que a
+v1.108.78 deixou em "Fora deste PR (relatados)" e dois dos que a v1.108.79 deixou em "Fora deste
+PR": o `unfilteredCapabilities`, que a cópia de referência do servidor não tinha, e o `provides`,
+que nenhum teste comparava entre o painel e o servidor. O editor lia o capítulo no código, em todo
+banco: no PEVS, no que vem antes de um ponto, a forma de código do protótipo, e nos outros nos dois
+primeiros dígitos, a forma do NCM. Com os códigos padrão do `config.py`, os 10 do PEVS faziam 10
+capítulos de uma linha ("Grupo 3403"), os 14 da PAM caíam em "40 · Outros" e "45 · Outros", e os 14
+do PPM em "26 · Outros" e "32 · Outros": no NCM, borracha, cortiça, minérios e extratos tanantes.
+A revisão corrigiu também o que estava ao lado: os capítulos do NCM passam a ter o nome que o
+seletor de produtos lhes dá, a dica de produtos do PEVS passa a incluir a silvicultura, e o
+catálogo chega aos dois editores numa ordem fixa. Muda `frontend/` e `src/embrapa_dashboard/`,
+então leva tag.
+
+### Corrigido
+- **O PEVS, a PAM e o PPM se agrupam por tabela** (`enrichment.chaptersOf`, que substitui o
+  `chapterOf`, e `ViewCuration.jsx`). A tabela é a da identidade do produto, (banco, tabela,
+  código), e o nome vem do registro novo: "Extração vegetal (nativa)" e "Silvicultura
+  (plantada)" no PEVS, "Rebanho (efetivo)" e "Produção animal" no PPM.
+  - A ordem é a do registro, e não a das linhas.
+  - Um banco com um capítulo só não mostra cabeçalho de capítulo, e as linhas ficam logo abaixo
+    do banco. É o caso da PAM, que tem uma tabela.
+  - Uma tabela que o registro não nomeia aparece pelo número ("Tabela 94"), depois das
+    nomeadas, e uma linha sem tabela fica em "Tabela não informada".
+- **Os capítulos do NCM e do SH passam a ter o nome que o seletor de produtos lhes dá**
+  (`window.SH_CHAPTERS`, o texto da nomenclatura): "44 · Madeira, carvão vegetal e obras de
+  madeira", "15 · Gorduras e óleos animais ou vegetais". Até aqui, três capítulos tinham nomes
+  do próprio editor ("44 · Madeira e carvão", "08 · Frutas e castanhas", "20 · Preparações de
+  frutas") e todos os outros liam "NN · Outros", que não reunia sobra nenhuma: "15 · Outros"
+  era o capítulo 15 inteiro. Um capítulo que a nomenclatura não nomeia (o 77, reservado no SH)
+  lê "Capítulo NN". O COMEX e o COMTRADE continuam agrupados pelos dois primeiros dígitos do
+  código, na ordem em que as linhas chegam.
+  - **Por que estes nomes:** a política do projeto é o texto da nomenclatura
+    (`docs/nomenclatura_divergencias.md`), e um conceito tem um termo só: o mesmo capítulo se
+    chamava "44 · Madeira e carvão" no editor e "44 · Madeira, carvão vegetal e obras de
+    madeira" no seletor. A revisão do agente deixou a escolha para uma decisão à parte, e a
+    regra do projeto a decide.
+- **O editor nomeia as tabelas do PPM** onde um código se repete em duas delas: "· Rebanho
+  (efetivo)" e "· Produção animal" em vez de "· tabela 3939" e "· tabela 74". O número continua
+  ao passar o mouse, e uma tabela fora do registro segue pelo número.
+- **A dica da dimensão de produtos do PEVS** dizia "Produtos da extração vegetal (floresta
+  nativa).", no painel e na cópia do servidor, e a dimensão lista também os produtos da
+  silvicultura. Passa a dizer "Produtos da extração vegetal (floresta nativa) e da silvicultura
+  (floresta plantada).".
+- **O catálogo chega aos dois editores numa ordem fixa** (`seam_curation.catalog_worklist`).
+  O leitor (`gateway.fetch_produto_catalog`) não tem `ORDER BY`, e o Cadastro de produtos e o
+  editor do nível de industrialização listam as entradas na ordem em que chegam: os bancos do
+  segundo podiam trocar de lugar entre duas leituras. As entradas saem na ordem dos bancos do
+  registro, a do painel (PEVS, COMEX, COMTRADE, PAM e PPM), depois por tabela e por código.
+- **O comentário do campo de tabela no Cadastro** dizia que só o PPM exige a tabela e que o
+  PEVS tem padrão. Os dois bancos de duas tabelas a exigem desde que a tabela entrou na
+  identidade do produto, como diz o comentário do `_CC_TABELAS`.
+
+### Alterado
+- **Um registro só dos nomes das tabelas do SIDRA** (`frontend/src/ui/sidraTables.js`,
+  `window.SIDRA_TABLES`), lido por todas as telas que nomeiam uma tabela:
+  - o filtro "Origem da produção" (`TABELA_OPTIONS`, em `filtersSchema.js`), que continua só com
+    o PEVS: um banco listado ali ganha o filtro, e nenhuma decisão o pediu para o PPM;
+  - o campo de tabela do Cadastro de produtos (`_CC_TABELAS`). As opções do PEVS passam de
+    "Extração vegetal" e "Silvicultura" aos nomes do filtro, na lista e na dica da coluna Tabela
+    (também na lista de descontinuados). O PPM passa a pedir "Escolha rebanho ou produção
+    animal…" (era "… ou produção…"). Quais bancos pedem a tabela também sai do registro: os que
+    têm mais de uma;
+  - o editor do nível de industrialização: os capítulos e a tabela de cada linha;
+  - o coeficiente de exportação (`ViewsMultiSource.jsx`), cuja tela guardava o nome da tabela da
+    PAM, "Lavoura plantada".
+
+  O registro é congelado, e o `TABELA_OPTIONS` guarda cópias: uma tela que mexa numa opção não
+  alcança o registro.
+- **A cópia de referência dos filtros no servidor ganha o `unfilteredCapabilities`**
+  (`registries.py`): o COMEX declara, como no painel, que não oferece filtro por país parceiro,
+  por decisão (v1.108.79).
+
+### Testes
+- **15 testes novos no vitest**, em 2 arquivos novos e 1 existente:
+  - `sidraTables.test.js` (8): os nomes e a ordem do registro, a busca por banco e número, o
+    congelamento, o filtro "Origem da produção" só com o PEVS e em cópias, e a guarda. Nenhum
+    arquivo de `frontend/src/` além do registro e dos testes escreve um nome inteiro do
+    registro, e nos cinco arquivos que tinham cópia nenhum texto é o começo de um nome
+    ("Extração vegetal", "Silvicultura") nem um nome curto ("lavoura"). A guarda lê os textos
+    pela árvore sintática, então comentário não conta, e tem controle positivo e negativo;
+  - `ViewCuration.chapters.test.jsx` (6): o `chaptersOf`, com o capítulo que a nomenclatura não
+    nomeia, e o editor lido de cima a baixo (banco, capítulo, linhas), os dois sobre o
+    `enrichment.js` de verdade, com a resposta do servidor simulada. Os nomes de capítulo vêm do
+    `window.SH_CHAPTERS`, e um deles é conferido pelo texto;
+  - `ViewCadastroProdutos.test.jsx` (1): as opções do campo de tabela nos dois bancos de duas
+    tabelas, e nenhum campo na PAM.
+
+  Dois testes mudam de nome e de expectativa: em `ViewCuration.half.test.jsx`, a tabela do PPM
+  sai com o nome do registro, e uma tabela fora dele, com o número; em `ViewCuration.cov.test.jsx`,
+  o cabeçalho de capítulo só aparece onde o banco tem dois. Três testes do Cadastro passam a ler
+  os nomes do registro em vez de repeti-los.
+- **8 testes novos no pytest:**
+  - `tests/test_sidra_tables_registry.py` (5): os números do registro contra os padrões
+    declarados do `config.py`, sem ler o `.env`, e contra as definições do servidor. Os bancos
+    com mais de uma tabela são os que a gravação da curadoria exige
+    (`curation._BANCOS_MULTI_TABELA`), e o de uma tabela tem a tabela padrão dos leitores
+    (`sql.tabela_padrao_por_banco`). O comentário do `TABELA_OPTIONS` dizia que nada os
+    comparava;
+  - `tests/test_filter_schema_columns.py` (2): a estrutura passa a comparar o
+    `unfilteredCapabilities`, com uma guarda de que não compara duas listas vazias, e o `provides`
+    de cada banco no painel e no servidor é comparado como conjunto. Este não é dado de
+    referência: o painel oferece uma perspectiva pelo seu `provides`, e o servidor recusa a
+    leitura pelo dele;
+  - `tests/test_cov_seam_curation.py` (1): a ordem das entradas do catálogo, com os bancos
+    chegando fora de ordem e um banco desconhecido, que vai por último. O teste da forma do
+    catálogo passa a achar a linha pela chave, e não pela posição.
+- **Contraprovas**, uma por vez, cada uma desfeita em seguida, com a árvore conferida idêntica
+  depois de cada (o `git diff`, a situação dos arquivos e o conteúdo dos arquivos novos):
+  - com o `enrichment.js` e o `ViewCuration.jsx` do `main`, falham 8 dos 9 testes dos dois
+    arquivos do editor (eram 7 de 8 antes do teste do capítulo 77, medido de novo sobre o
+    `main` 630d187b). O editor mostra o defeito inteiro: "Grupo 3455", "Grupo 3403" e "Grupo
+    3433" no PEVS, "40 · Outros" na PAM, "26 · Outros" com os dois códigos do PPM e "15 · Outros"
+    no COMEX. Os 4 testes do `chaptersOf` falham porque a função não existe no `main`, o da tabela
+    do PPM porque o `main` escreve "tabela 3939", e o das linhas aninhadas porque o editor do
+    `main` chama o `chapterOf`, que o teste não simula mais;
+  - com os cinco arquivos do `main` que tinham cópia, a guarda acusa 10 textos, e só eles: 4 em
+    `filtersSchema.js`, 4 em `ViewCadastroProdutos.jsx` e 2 em `ViewsMultiSource.jsx`. Os outros 7
+    testes do arquivo passam;
+  - com o `registries.py` do `main`, falham a paridade da estrutura (`mdic_comex`: `[]` contra
+    `['partner']`) e a guarda nova;
+  - sem `partner` no UN COMTRADE do servidor, e depois sem `monthly` no MDIC COMEX do painel,
+    falha a paridade do `provides`, que nomeia o banco e as duas listas;
+  - com o número 75 no lugar do 74 no registro, falha a conferência contra o `config.py`
+    (`ibge_ppm`). Com uma segunda tabela na PAM, falham ela e a regra das duas tabelas;
+  - com o `enrichment.js` de antes da revisão, falham os 2 testes que leem nomes de capítulo do
+    NCM, e os outros 4 do arquivo passam;
+  - com o `seam_curation.py` de antes da revisão, falha o teste da ordem, e os outros 25 do
+    arquivo passam.
+
+### Validação
+- Na árvore deste ramo, sobre o `main` c675d599 (v1.108.79):
+  - vitest: 131 arquivos e 3.490 testes passam (129 e 3.476 no `main`), com a varredura
+    editorial. A diferença dos identificadores é a dos testes acima, e nenhum some além dos dois
+    renomeados. ESLint sem aviso (`src/data`, `src/charts` e `src/ui`);
+  - pytest: 3.108 testes passam e 15 são pulados (3.101 e 15 no `main`), com a varredura editorial,
+    o `test_release.py` e o `test_doc_file_references.py` entre eles. ruff (`check` e
+    `format --check`) sem aviso;
+  - cobertura das linhas alteradas: 100% no painel (o CI não mede o painel por linha alterada, só
+    pelo total, que passa). No servidor, a mudança é um comentário e uma chave dentro de um
+    dicionário literal, e o `diff-cover` não encontra linha medível.
+- **De novo, na árvore deste ramo com o `main` 630d187b (v1.108.81) mesclado e os achados ao
+  lado:**
+  - vitest: 131 arquivos e 3.491 testes passam (129 e 3.476 no `main`). Os nomes de teste
+    diferem em 17 a mais e 2 a menos: os 15 novos e os dois renomeados, e nenhum outro some.
+    ESLint sem aviso;
+  - pytest: 3.138 testes passam e 25 são pulados (3.130 e 25 no `main`), com 250 avisos nos
+    dois. A coleta dá 3.163 testes aqui e 3.155 no `main`: os 8 novos, e nenhum some;
+  - cobertura das linhas alteradas no servidor, pelo diff-cover, como no CI: 100%, as 3 linhas
+    medíveis do `seam_curation.py`. O `registries.py` muda só dentro de um dicionário literal;
+  - ruff (`check` e `format --check`) sem aviso na árvore inteira.
+- A tela não foi lida num navegador. O que ela mostra foi conferido no jsdom, pelos testes acima.
+
+### Notas
+- **O que fica fora do registro, de propósito:**
+  - a dica da dimensão "Origem da produção" do PEVS ("t289 extração de floresta nativa · t291
+    silvicultura (plantada)"), no painel e na cópia do servidor: é uma frase, e o pytest lê o
+    `FILTER_SCHEMAS` do painel como texto literal;
+  - o texto de ajuda do Cadastro ("o PPM (rebanho e produção animal)"), também uma frase;
+  - a descrição do PEVS em `bancos.js` e `registries.py` ("Extração vegetal de floresta nativa e
+    silvicultura de floresta plantada"), que descreve o banco;
+  - os rótulos das dimensões de produtos ("Lavouras · PAM", "Rebanho/Produtos · PPM"), que nomeiam
+    os produtos;
+  - os termos do glossário "Efetivo dos rebanhos" e "Produção de origem animal", que definem o
+    conceito, e não nomeiam a tabela na tela.
+
+  A guarda não vê um nome no meio de uma frase, em minúsculas: as mesmas palavras nomeiam outras
+  coisas em outros arquivos ("o valor da produção animal", a perspectiva Rebanho).
+- O merge publica o painel (o gatilho olha `src/embrapa_dashboard/**`, `frontend/**`,
+  `pyproject.toml` e `uv.lock`) e o Job de ingestão (o mesmo, menos `frontend/**`), e não precisa
+  de build do dbt: nada em `dbt/` nem o `config.py` muda.
+
+---
+
+## [1.108.83] - 2026-12-22
+
+**Uma permissão das varreduras editoriais passa a isentar só o próprio achado, e não o texto
+inteiro em que ele aparece.** Cada entrada de `PERMITIDOS` nomeia um arquivo e um trecho literal
+do texto, com a razão. Até aqui, um texto daquele arquivo que contivesse o trecho ficava livre de
+todas as regras, qualquer que fosse o termo achado: a permissão do verbete Deflacionar ("não é o
+valor presente das finanças") escondia um "(CAGR)" escrito no mesmo verbete. É o item que a
+v1.108.76 deixou em "Fora deste PR". Agora a entrada isenta um achado só quando o trecho que a
+regra casou fica inteiro dentro de uma ocorrência do trecho permitido, no mesmo texto, e os outros
+achados desse texto continuam reprovando. A revisão levou a mesma regra às duas varreduras da
+palavra "cesta", que tinham a mesma forma. As permissões de hoje, as duas do vocabulário e as
+três da cesta, isentam exatamente o que isentavam. Muda só teste; nada chega ao painel (sem
+tag, pela política de release).
+
+### Corrigido
+- **A varredura do painel** (`frontend/src/ui/editorialGuard.test.js`):
+  - cada achado das três regras (vocabulário, nome de camada e itálico) leva o trecho casado
+    (`achado`) e a posição em que ele começa no texto (`inicio`);
+  - `cobre(p, v)` decide se a entrada `p` isenta o achado `v`: o mesmo arquivo, e o trecho casado
+    inteiro dentro de uma ocorrência do trecho da entrada. Um trecho que só aparece no texto, ou
+    que corta o trecho casado, não isenta nada;
+  - a regra de nome de camada passa a dar um achado por nome (`violacoesDeCamada`, no lugar de
+    `violacaoDeCamada`): com um achado por texto, uma permissão para um dos nomes esconderia os
+    outros. O `layerNames.allowedIn` do vocabulário continua valendo para o texto inteiro, de
+    propósito: ele nomeia um texto que é explicação de arquitetura, e isso vale para todo nome de
+    camada dele;
+  - a checagem de entrada obsoleta usa a mesma regra: a entrada é obsoleta quando nenhum achado
+    fica dentro do seu trecho, mesmo que o texto ainda tenha outros.
+- **A varredura do servidor** (`tests/test_editorial_guard.py`), do mesmo jeito. Lá a permissão era
+  conferida na mensagem do relatório, o que somava dois defeitos, latentes porque a lista está
+  vazia:
+  - a mensagem repete a regra, e um trecho que só aparecesse na sugestão dela isentaria todo
+    achado daquela regra no arquivo: "painel", de "use “painel”", isentaria todo "dashboard";
+  - a mensagem corta o texto em 110 caracteres, e uma permissão para um trecho além deles nunca
+    valeria.
+
+  Cada achado vira um `Violacao` (arquivo, linha, texto, `inicio`, `achado` e regra), cujo `str()`
+  é a mensagem de antes, idêntica no vocabulário. Na regra de camada, a mensagem passa a trazer o
+  nome achado (`[Gold]`), e `violacao_de_camada` vira `violacoes_de_camada`, com um achado por
+  nome, como no painel.
+- **As varreduras da palavra "cesta"** (`frontend/src/ui/cestaGuard.test.js` e
+  `tests/test_cesta_guard_backend.py`) tinham a mesma forma: uma permissão valia para o texto
+  inteiro que contivesse o trecho. Como ali há uma regra só, o que escapava era outra "cesta"
+  do mesmo texto, e a entrada `'Cesta'` do painel isentava qualquer texto do `glossary.js` que
+  tivesse a palavra com maiúscula, dissesse o que dissesse. Agora:
+  - a permissão é conferida palavra por palavra: cada "cesta" do texto leva a posição em que
+    começa, e a entrada a isenta só quando ela fica inteira dentro de uma ocorrência do trecho
+    (`cobre`, no painel; no servidor, o `_cobre` da varredura editorial, sobre um `Violacao` por
+    palavra);
+  - a checagem de entrada obsoleta pergunta se a entrada cobre alguma palavra, e não se o trecho
+    aparece no texto;
+  - o relatório de uma falha nomeia a palavra (`[cesta]`).
+
+### Testes
+- **6 testes novos no vitest** (`editorialGuard.test.js`), sobre achados montados no próprio teste,
+  sem mexer em texto de tela:
+  - a entrada isenta o seu achado e não outro termo do mesmo texto: "valor presente" e "(CAGR)",
+    o caso medido;
+  - com o mesmo termo dentro e fora do trecho, só a ocorrência de dentro fica isenta;
+  - um nome de camada fora do trecho continua reprovando quando o de dentro é permitido;
+  - o mesmo com dois termos da regra de itálico;
+  - uma entrada de outro arquivo, ou um trecho que corta o achado, não isenta nada;
+  - uma entrada cujo trecho não contém achado não isenta nada, e a checagem a chama de obsoleta.
+- **7 testes novos no pytest** (`test_editorial_guard.py`): os mesmos, menos o de itálico, que só
+  existe no painel, e mais os dois defeitos da mensagem, o trecho lido na sugestão da regra e o
+  trecho além dos 110 caracteres.
+- **4 testes novos no vitest** (`cestaGuard.test.js`) **e 4 no pytest**
+  (`test_cesta_guard_backend.py`), sobre textos montados no próprio teste: a entrada isenta as
+  palavras do seu trecho e não outra "cesta" do mesmo texto; a entrada `'Cesta'` cobre essa
+  palavra e nunca uma minúscula ao lado, o caso relatado; uma entrada de outro arquivo, ou um
+  trecho que corta a palavra, não isenta nada; e uma entrada cujo trecho não contém a palavra não
+  isenta nada e é obsoleta.
+- Os testes existentes que chamavam a regra de camada ou liam a mensagem passam a usar a forma
+  nova e conferem o mesmo. O de camada da contraprova confere agora o nome achado (`['Gold']`), em
+  vez de um resultado não nulo.
+- **Contraprova**, com o predicado do `main` de volta em `cobre` e em `_cobre` e os testes deste
+  ramo:
+  - no vitest, falham os 6 testes novos, e os outros 80 do arquivo passam. O predicado antigo
+    isenta também o outro achado (`expected [] to deeply equal [ 'CAGR' ]`, e o mesmo com `[ 2 ]`,
+    `[ 'Silver' ]` e `[ 'commodity' ]`), isenta pelo trecho que corta o achado (`[ 'valor
+    presente' ]`) e conta como viva a entrada sem achado no trecho (`expected true to be false`);
+  - no pytest, falham os 7 novos, e os outros 38 do arquivo passam: os mesmos cinco motivos, o
+    "painel" da sugestão isentando o "dashboard" (`assert [] == ['dashboard']`) e o trecho além dos
+    110 caracteres sem isentar (`assert ['valor presente'] == []`). O predicado antigo foi aplicado
+    à mensagem de cada achado, que é a mesma do `main` (Validação, abaixo).
+- **Contraprova da cesta**, com o predicado do `main` (o trecho em qualquer lugar do texto) de
+  volta no `cobre` do painel e no `_allowed` e no `_live` do servidor, e os testes deste ramo:
+  - no vitest, falham os 4 novos, e os outros 12 do arquivo passam. Em cada um, o predicado
+    antigo isenta também a palavra de fora (`expected [] to deeply equal [ [ 'cesta', 11 ] ]`);
+  - no pytest, falham os 4 novos, e os outros 10 do arquivo passam.
+- **A mutação da v1.108.76, de novo:** com "(CAGR)" de volta no verbete Deflacionar, a varredura
+  do `main` passa (80 de 80), e a deste ramo reprova o teste de vocabulário, nomeando
+  `frontend/src/ui/glossary.js:186 — CAGR → use “crescimento médio ao ano (…)” [CAGR]`. A mutação
+  foi desfeita, e `git diff --quiet` confirma o `glossary.js` intacto.
+
+### Validação
+- **As duas permissões de hoje isentam exatamente o que isentavam.** Na árvore do `main`, a
+  varredura do painel acha 2 trechos em todo o texto de tela, os dois de vocabulário, e cada
+  entrada isenta um: a do Deflacionar, o "valor presente" de `glossary.js:186`, e a de "(em
+  inglês, CAGR)", o "CAGR" de `glossary.js:182`. Com a regra nova, a lista é a mesma, achado por
+  achado.
+- **A mensagem do servidor é a mesma no vocabulário:** em 440 textos (os reprovados e os aprovados
+  da contraprova, todo o texto do servidor e os dos testes novos), as mensagens do `main` e o
+  `str()` dos achados novos são idênticos nos 21 achados, e a regra de camada reprova os mesmos
+  textos.
+- **As três permissões da cesta isentam exatamente o que isentavam.** A varredura do painel
+  marca 3 textos sem condição que a árvore veja, e as duas regras isentam os mesmos 3, texto por
+  texto: o nome do verbete Cesta e a definição dele (`glossary.js:138`), e o motivo
+  `carregando-cesta-por-uf` (`CsvExportModal.jsx:38`). Cada "cesta" desses textos fica dentro
+  do trecho da sua entrada, e as três entradas continuam vivas. No servidor, a lista de
+  permissões está vazia.
+- Na árvore deste ramo, sobre o `main` eed2fefa (v1.108.78):
+  - vitest: 129 arquivos e 3.481 testes passam. O arquivo da varredura vai de 80 para 86 testes,
+    medidos nos dois lados, e nenhum outro arquivo de teste muda;
+  - pytest: 3.105 testes passam e 15 são pulados, com `test_release.py` e
+    `test_doc_file_references.py` entre eles. A coleta dá 3.120 testes aqui e 3.113 no `main`: os
+    7 novos, e nenhum some;
+  - ruff (`check` e `format --check`) e ESLint no arquivo da varredura do painel não acusam nada.
+- **De novo, na árvore deste ramo com o `main` 630d187b (v1.108.81) mesclado e as varreduras da
+  cesta:**
+  - vitest: 129 arquivos e 3.486 testes passam (129 e 3.476 no `main`). Os nomes de teste
+    diferem só pelos 10 novos, e nenhum some. ESLint sem aviso (`src/data`, `src/charts` e
+    `src/ui`);
+  - pytest: 3.141 testes passam e 25 são pulados (3.130 e 25 no `main`), com 250 avisos nos
+    dois. A coleta dá 3.166 testes aqui e 3.155 no `main`: os 11 novos, e nenhum some;
+  - ruff (`check` e `format --check`) sem aviso na árvore inteira.
+
+---
+
+## [1.108.82] - 2026-12-22
+
+**O `CLAUDE.md` passa a chamar de "oculto" o produto que a Curadoria tira das leituras, registra a
+troca de CAGR por "crescimento médio ao ano" e conta seis lugares num renome do repositório, e o
+runbook registra a primeira execução do doctor semanal num runner.** As duas primeiras edições são
+as que a v1.108.76 deixou para depois do merge, aprovadas pelo mantenedor em 22/12. A contagem
+mudou com a conta do doctor semanal, criada no mesmo dia, e a primeira execução é a prova que o
+`docs/iam_setup.md` pede. Só a documentação muda, então a versão não leva tag.
+
+### Alterado
+- **A trava de visibilidade (item F7)** dizia que o pesquisador "marcou como indisponível" o
+  produto. Passa a dizer que a Curadoria o ocultou: *Oculto* na coluna Exibição do Cadastro de
+  produtos, pela ação *Ocultar*. O valor aposentado de `ciclo_de_vida` "Fazer Ingestão mas deixar
+  indisponível" segue lido como oculto.
+- **As decisões de vocabulário** ganham as duas da v1.108.76: *CAGR* vira "crescimento médio ao
+  ano", e o produto que a Curadoria tirou das leituras é "oculto", nunca "indisponível", que diz
+  que a fonte não tem o dado.
+- **Renomear o repositório toca seis lugares no GCP, não cinco.** A `sa-doctor-ci`, criada em
+  22/12 para o doctor semanal, tem o mesmo vínculo do WIF das outras quatro contas de CI. Medido no
+  mesmo dia, só com leituras: uma busca do Cloud Asset em todas as políticas do projeto achou
+  principais do WIF exatamente nas cinco contas, e a condição do provedor fixa o nome do
+  repositório.
+
+- **A primeira execução do doctor semanal num runner**, em 22/12, deu o que a tabela do runbook
+  prevê em 33 das 34 linhas. A exceção foi `Foreign inflation reachable`: o endpoint de dados do
+  BCE não respondeu em 10 segundos, nem na primeira tentativa nem na repetição, e a execução abriu
+  a issue #692. A nova execução da tarefa que falhou, três minutos depois, deu 34 ✓ e fechou a
+  issue. A falha foi do BCE, não do runner: o endpoint de metadados dele respondeu o tempo todo, e
+  a mesma consulta, feita de fora do GitHub às 13h19 UTC, recebeu um 504. O runbook passa a dizer
+  que um ✗ só numa linha de alcance de fonte pede uma nova execução antes de qualquer
+  investigação: sem ela, a issue aberta numa segunda-feira fica aberta até a segunda seguinte.
+
+### Validação
+- Os 13 arquivos de teste que leem o `CLAUDE.md`, o runbook ou o `docs/iam_setup.md` passam, com
+  as conferências de versão e de referências a arquivos: 367, e 11 pulados (10 rodam o bash, que o
+  Windows pula, e 1 precisa do make do Linux).
+
+---
+
 ## [1.108.81] - 2026-12-22
 
 **Um workflow novo roda o `embrapa doctor` contra a produção toda segunda-feira, com uma identidade

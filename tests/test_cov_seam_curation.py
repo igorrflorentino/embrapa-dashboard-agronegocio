@@ -99,8 +99,9 @@ def test_catalog_worklist_shapes_entries_and_groups(monkeypatch):
     out = seam_curation.catalog_worklist(banco="any")
 
     assert out["total"] == 3
-    # str() coercion on a numeric codigo_produto; code_prefix is gone entirely.
-    first = out["entries"][0]
+    # str() coercion on a numeric codigo_produto; code_prefix is gone entirely. Looked up by
+    # key: the entries come sorted (the next test), and this row's banco token is unknown.
+    first = next(e for e in out["entries"] if e["banco"] == "un_comtrade")
     assert first["codigo_produto"] == "4403" and "code_prefix" not in first
     # tabela round-trips to the client (was previously dropped at the gateway SELECT),
     # so a researcher's saved PPM tag is visible on reload.
@@ -122,6 +123,68 @@ def test_catalog_worklist_shapes_entries_and_groups(monkeypatch):
     assert groups["Madeira"]["n"] == 2
     assert groups["Madeira"]["bancos"] == ["comex", "un_comtrade"]
     assert groups["—"]["n"] == 1 and groups["—"]["bancos"] == ["comex"]
+
+
+def test_catalog_worklist_orders_entries_by_registry_banco_then_table_then_code(monkeypatch):
+    """Both editors list the catalog entries as they come, and the reader has no ORDER BY:
+    BigQuery returns rows in no fixed order. The worklist fixes one: the bancos in the
+    registry's order (the panel's), then the table, then the code; an unknown token last."""
+    from embrapa_dashboard.webapi import registries
+
+    def linha(banco, tabela, codigo):
+        return {
+            "codigo_produto": codigo,
+            "banco": banco,
+            "agrupamento": "A",
+            "descricao_produto": None,
+            "ciclo_de_vida": None,
+            "agrupamento_id": "a",
+            "tabela": tabela,
+        }
+
+    chegada = [
+        linha("ppm", "74", "2682"),
+        linha("nao_existe", None, "1"),
+        linha("comtrade", "hs", "120190"),
+        linha("pevs", "291", "3455"),
+        linha("pam", "5457", "40124"),
+        linha("pevs", "289", "3433"),
+        linha("comex", "ncm", "44039900"),
+        linha("pevs", "289", "3403"),
+        linha("comex", "ncm", "08013200"),
+        linha("ppm", "3939", "2670"),
+    ]
+    monkeypatch.setattr(gateway, "fetch_produto_catalog", lambda banco=None: pd.DataFrame(chegada))
+
+    def _sem_gold(src):
+        raise NotFound("no Gold in tests")
+
+    monkeypatch.setattr(gateway, "fetch_source_products_gold", _sem_gold)
+    got = [
+        (e["banco"], e["tabela"], e["codigo_produto"])
+        for e in seam_curation.catalog_worklist()["entries"]
+    ]
+    assert got == [
+        ("pevs", "289", "3403"),
+        ("pevs", "289", "3433"),
+        ("pevs", "291", "3455"),
+        ("comex", "ncm", "08013200"),
+        ("comex", "ncm", "44039900"),
+        ("comtrade", "hs", "120190"),
+        ("pam", "5457", "40124"),
+        ("ppm", "3939", "2670"),
+        ("ppm", "74", "2682"),
+        ("nao_existe", None, "1"),
+    ]
+    # The banco order above IS the registry's, not a copy of it.
+    token = {fonte: banco for banco, fonte in seam_curation._BANCO_TO_SOURCE.items()}
+    assert [token[b.id] for b in registries.BANCOS if b.id in token] == [
+        "pevs",
+        "comex",
+        "comtrade",
+        "pam",
+        "ppm",
+    ]
 
 
 # ── source_codes (add-form autocomplete + client-side existence check) ─────────

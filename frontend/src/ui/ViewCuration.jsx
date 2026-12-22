@@ -8,6 +8,10 @@
 // v1 (per the brief) — just the values. A lingering ?ip=curation deep link resolves to the
 // industrialization screen.
 
+// The names of the SIDRA tables (window.sidraTable), imported rather than left to the script
+// order in main.jsx, because the tests import this file alone.
+import './sidraTables.js';
+
 // Re-render this subtree whenever the shared enrichment store notifies (edit,
 // commit start/end). Each screen uses it so its KPIs / apply bar stay live.
 function useEnrichmentTick() {
@@ -82,20 +86,20 @@ function CurHint({ tag = 'div', tip, children, ...rest }) {
 
 // The table a row belongs to. A produto is (banco, tabela, código), and the PEVS puts the SAME
 // name in both halves (madeira em tora, lenha, carvão vegetal), so a row without its half
-// reads like its twin and its level lands on the other table. The name is DERIVED from the
-// table id through the vocabulary every other screen names the halves with
-// (window.tabelaOptionsFor, the "Origem da produção" names), never stored with the row. A
-// table that vocabulary does not name (PPM's, a single-table banco's) shows only when another
-// row of the same banco carries the same code in a different table, and then by its id: the
-// one case in which the two rows would read the same.
+// reads like its twin and its level lands on the other table. So every row of the PEVS, the
+// banco whose halves the "Origem da produção" filter tells apart (window.tabelaOptionsFor),
+// names its half. Any other table shows only when another row of the same banco carries the
+// same code in a different table: the one case in which the two rows would read the same.
+// The name is DERIVED from the table id through window.SIDRA_TABLES (sidraTables.js), the one
+// registry of the SIDRA table names, never stored with the row. A table the registry does not
+// name shows by its id. Until v1.108.84 the PPM tables had no name here, and showed by id.
 function _rowHalf(c, codesInTwoTables) {
-  const options = (window.tabelaOptionsFor && window.tabelaOptionsFor(c.source)) || [];
-  const named = options.find((o) => o.short && o.value === String(c.tabela));
+  const always = !!(window.tabelaOptionsFor && window.tabelaOptionsFor(c.source));
+  const repeats = c.tabela != null && codesInTwoTables.has(`${c.source}:${c.code}`);
+  if (!always && !repeats) return null;
+  const named = window.sidraTable(c.source, c.tabela);
   if (named) return { text: named.label, title: `Tabela ${c.tabela}` };
-  if (c.tabela != null && codesInTwoTables.has(`${c.source}:${c.code}`)) {
-    return { text: `tabela ${c.tabela}`, title: null };
-  }
-  return null;
+  return repeats ? { text: `tabela ${c.tabela}`, title: null } : null;
 }
 
 // `${source}:${code}` of every code the worklist carries under more than one table.
@@ -303,15 +307,17 @@ function ViewEnrichmentIndustrialization() {
                     );
                   })
                 : [...new Set(codes.map(c => c.source))].map(src => {
-                    const srcCodes = codes.filter(c => c.source === src);
-                    const chapters = [...new Set(srcCodes.map(c => window.enrichment.chapterOf(src, c.code)))];
+                    // The IBGE bancos by SIDRA table, the trade bancos by NCM/HS chapter
+                    // (enrichment.chaptersOf). A banco with ONE chapter gets no header: the
+                    // PAM has one table, and a header would only repeat the banco row.
+                    const chapters = window.enrichment.chaptersOf(src, codes.filter(c => c.source === src));
                     return (
                       <React.Fragment key={src}>
                         <tr className="cur-bancorow"><td colSpan={4}><window.Icon name="database" size={13} /> {_bancoShort(src)}</td></tr>
                         {chapters.map(ch => (
-                          <React.Fragment key={src + ':' + ch}>
-                            <tr className="cur-chaprow"><td colSpan={4}>{ch}</td></tr>
-                            {srcCodes.filter(c => window.enrichment.chapterOf(src, c.code) === ch).map(c => EnrichmentCodeRow(c, true, codesInTwoTables))}
+                          <React.Fragment key={src + ':' + ch.key}>
+                            {chapters.length > 1 && <tr className="cur-chaprow"><td colSpan={4}>{ch.label}</td></tr>}
+                            {ch.rows.map(c => EnrichmentCodeRow(c, true, codesInTwoTables))}
                           </React.Fragment>
                         ))}
                       </React.Fragment>

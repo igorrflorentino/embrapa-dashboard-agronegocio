@@ -1451,8 +1451,10 @@ summed and what is checked for completeness are the same rows.
 - `sideTables: {pevs: [tabela], pam: [tabela]}` lists the tables in which each survey has a
   production code of the agrupamento, from the same components; an empty list is no half there.
   The view names every half from it: the composition's series, title and legend, the map's
-  caption, the KPI's "só …" and the tables in `missing`, with the names of
-  `window.TABELA_OPTIONS.ibge_pevs` (the PAM's, "lavoura plantada", lives in the view). On prod
+  caption, the KPI's "só …" and the tables in `missing`, with the names of the registry of the
+  SIDRA table names (`window.SIDRA_TABLES`, `frontend/src/ui/sidraTables.js`; before v1.108.84
+  the PEVS names came from `window.TABELA_OPTIONS.ibge_pevs` and the PAM's, "lavoura
+  plantada", lived in the view). On prod
   (2026-12-05) carvão vegetal is `{pevs: ['289', '291'], pam: []}`, castanha-do-pará
   `{pevs: ['289'], pam: []}`, açaí and castanha-de-caju `{pevs: ['289'], pam: ['5457']}`, and the
   8 PAM-only agrupamentos `{pevs: [], pam: ['5457']}`. Until then the view named the PEVS half

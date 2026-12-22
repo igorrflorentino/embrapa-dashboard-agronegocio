@@ -21,11 +21,16 @@ What this file holds, for BOTH registries:
   (filterable: some banco has a backed dimension requiring it). Until v1.108.79 SEFAZ
   provided 'quality' with no quality dimension among the 7 of its preview, and the
   perspectives menu offered "Qualidade dos dados" for it;
-* the backend copy mirrors the SPA's STRUCTURE: the bancos, each table, the dimensions in
-  order, and what each one is (tier, type, requires, backed, column, options). Labels and
-  hints are prose and are not pinned, for the reason `test_view_registry_parity.py` gives:
-  a test that demands two identical proses gets in the way, and a test that gets in the
-  way is a test someone turns off.
+* the backend copy mirrors the SPA's STRUCTURE: the bancos, each table, the capabilities a
+  banco provides with no filter by them (`unfilteredCapabilities`, copied since v1.108.84),
+  the dimensions in order, and what each one is (tier, type, requires, backed, column,
+  options). Labels and hints are prose and are not pinned, for the reason
+  `test_view_registry_parity.py` gives: a test that demands two identical proses gets in the
+  way, and a test that gets in the way is a test someone turns off;
+* the backend's banco registry declares what each banco provides as the SPA's does. This one
+  is not reference data: the SPA offers a perspective by its own `provides` and the seam
+  refuses a read by the backend's, so a difference is a perspective offered and then refused.
+  Until v1.108.84 each registry was checked only against its own schemas.
 
 The dbt YAML is the reference because every Gold column is documented there
 (`test_glossary_schema_claims.py` relies on the same fact).
@@ -63,13 +68,14 @@ class _JsLiteral:
     construct the reader does not know fails the test instead of being misread. A key
     written twice in one object raises too: the browser silently keeps the last one."""
 
-    def __init__(self, src: str, start: int) -> None:
+    def __init__(self, src: str, start: int, name: str = "filtersSchema.js") -> None:
         self.src = src
         self.i = start
+        self.name = name
 
     def _fail(self, what: str) -> ValueError:
         near = self.src[self.i : self.i + 40]
-        return ValueError(f"filtersSchema.js offset {self.i}: {what}: {near!r}")
+        return ValueError(f"{self.name} offset {self.i}: {what}: {near!r}")
 
     def _skip(self) -> None:
         while self.i < len(self.src):
@@ -190,7 +196,8 @@ def spa_bancos_provides() -> dict[str, tuple[str, ...]]:
     """What each banco of the SPA's `window.BANCOS` provides, as the browser reads it."""
     src = BANCOS_JS.read_text("utf-8")
     start = src.index("[", src.index("window.BANCOS = "))
-    return {b["id"]: tuple(b.get("provides") or ()) for b in _JsLiteral(src, start).value()}
+    bancos = _JsLiteral(src, start, BANCOS_JS.name).value()
+    return {b["id"]: tuple(b.get("provides") or ()) for b in bancos}
 
 
 def dbt_model_columns() -> dict[str, set[str]]:
@@ -328,6 +335,7 @@ def _structure(schemas: dict) -> dict:
         banco: {
             "table": schema["table"],
             "planned": bool(schema.get("planned")),
+            "unfilteredCapabilities": list(schema.get("unfilteredCapabilities") or []),
             "dims": [{field: dim.get(field) for field in STRUCTURE} for dim in schema["dims"]],
         }
         for banco, schema in schemas.items()
@@ -337,5 +345,23 @@ def _structure(schemas: dict) -> dict:
 def test_the_backend_copy_mirrors_the_structure_of_the_spa() -> None:
     """The backend copy declared three bancos of six, PEVS's `nivel`/`tabela` and
     `periodo`/`geografia` under the same `num`, COMTRADE's flow as four sub-flows the
-    panel never offered, and neither COMTRADE's countries nor COMEX's `pais` and `via`."""
+    panel never offered, and neither COMTRADE's countries nor COMEX's `pais` and `via`.
+    Until v1.108.84 it had no `unfilteredCapabilities` either, so it could not say that
+    COMEX offers no partner filter on purpose."""
     assert _structure(reg.FILTER_SCHEMAS) == _structure(spa_filter_schemas())
+
+
+def test_the_structure_compares_the_unfiltered_capabilities() -> None:
+    """Guard the guard: the one entry today is COMEX's partner, and a `_structure` that
+    dropped the field would compare two empty lists."""
+    spa = _structure(spa_filter_schemas())
+    assert spa["mdic_comex"]["unfilteredCapabilities"] == ["partner"]
+    assert _structure(reg.FILTER_SCHEMAS)["mdic_comex"]["unfilteredCapabilities"] == ["partner"]
+
+
+def test_the_backend_bancos_provide_what_the_spa_bancos_provide() -> None:
+    """Compared as sets per banco: the order means nothing to either side, which both read
+    with `in` (`viewAppliesTo` in views.js, the `provides` checks in seam.py)."""
+    spa = {banco: sorted(caps) for banco, caps in PROVIDES["spa"]().items()}
+    backend = {banco: sorted(caps) for banco, caps in PROVIDES["backend"]().items()}
+    assert backend == spa
