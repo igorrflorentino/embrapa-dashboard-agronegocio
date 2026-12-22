@@ -171,8 +171,8 @@ gh variable set GCP_DOCTOR_SERVICE_ACCOUNT --body "${SA}"
 `gh workflow run doctor-weekly.yml --ref main`. What each check should say there is in
 [`operations_runbook.md`](operations_runbook.md) § Weekly doctor. In short: every row ✓,
 `BigQuery spend` says `skipped:`, and `COMTRADE reachable` warns that the key is unset. The
-source checks have not yet been seen from a GitHub runner. Only the IBGE host has: the same
-`servicodados.ibge.gov.br` answers `geo-mesh-check.yml`.
+first run, on 2026-12-22, gave exactly that after one re-run of the failed job: the ECB's
+data endpoint had not answered the first attempt (runbook § Weekly doctor, *The first run*).
 
 **A repository rename now touches six places, not five** (Step 7 below).
 
