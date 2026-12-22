@@ -1,30 +1,31 @@
-"""A faixa de convenções só pode prometer o que o número cumpre — a varredura.
+"""The conventions band may only promise what the number delivers: the sweep.
 
-Até a v1.77.0 três telas de comércio exterior (Parceiros, Sankey, Sazonalidade) somavam US$
-nominal sob uma faixa que dizia "Correção IPCA": a coluna estava escrita no SQL, e nem a
-rota nem o seam liam a moeda. Nenhum teste reprovava, porque cada peça fazia o que dizia —
-o defeito estava na LIGAÇÃO entre elas. Achado conferindo a planilha de uma pesquisadora
-contra o painel (Acre × castanha-do-pará: "US$ 78 mi sob IPCA" era a soma nominal, ao dólar).
+Up to v1.77.0 three foreign-trade screens (Parceiros, Sankey, Sazonalidade) summed nominal
+US$ under a band that said "Correção IPCA": the column was written in the SQL, and neither
+the route nor the seam read the currency. No test failed, because each piece did what it
+said; the defect was in the LINK between them. Found by checking a researcher's spreadsheet
+against the panel (Acre × castanha-do-pará: "US$ 78 mi sob IPCA" was the nominal sum, at the
+dollar).
 
-Esta varredura deriva do CÓDIGO as três ligações e reprova a que faltar:
+This sweep derives the three links from the CODE and fails the one that is missing:
 
-1. **SQL** — nenhuma soma monetária com a coluna escrita no texto: ela vem de
-   ``{value_column}``. A exceção estrutural é reconhecida pelo ALIAS, não listada: o par de
-   cobertura (``total_usd`` / ``unvalued_usd``), que mede no US$ declarado o que a convenção
-   não alcança — é o metro, não o valor exibido. Fora isso, só os leitores nominais POR
-   DESENHO, cada um com o motivo escrito ao lado.
-2. **seam → gateway** — toda chamada a um leitor que aceita ``value_column`` passa uma
-   coluna EXPLÍCITA, e uma coluna monetária literal só com motivo escrito. O padrão do
-   leitor (``val_yearfx_usd``) é justamente o nominal silencioso. Uma coluna de QUANTIDADE
-   literal (``qty_base``) é legítima: não há moeda nela para a faixa contradizer. Vale também
-   para o seam que monta o SQL direto, ``sqlbuild.<construtor>(value_column=…)``, sem passar
-   pelo gateway (as metades do preço de exportação, v1.108.13): a coluna chega ao SQL do
-   mesmo jeito.
-3. **rota → seam** — toda rota que chama um seam que resolve a convenção
-   (``effective_value_column``) lê ``currency``/``correction`` e as repassa.
+1. **SQL**: no monetary sum with the column written in the text: it comes from
+   ``{value_column}``. The structural exception is recognized by the ALIAS, not listed: the
+   coverage pair (``total_usd`` / ``unvalued_usd``), which measures in the declared US$ what
+   the convention does not reach; it is the yardstick, not the displayed value. Apart from
+   that, only the readers that are nominal BY DESIGN, each with the reason written beside it.
+2. **seam → gateway**: every call to a reader that accepts ``value_column`` passes an
+   EXPLICIT column, and a literal monetary column only with a written reason. The reader's
+   default (``val_yearfx_usd``) is precisely the silent nominal. A literal QUANTITY column
+   (``qty_base``) is legitimate: there is no currency in it for the band to contradict. It
+   also holds for the seam that builds the SQL directly, ``sqlbuild.<construtor>(value_column=…)``,
+   without going through the gateway (the halves of the export price, v1.108.13): the column
+   reaches the SQL the same way.
+3. **route → seam**: every route that calls a seam that resolves the convention
+   (``effective_value_column``) reads ``currency``/``correction`` and passes them on.
 
-Cada regra tem a sua guarda do instrumento: uma varredura que não sabe reprovar, ou que não
-acha nada, fica verde sobre coisa nenhuma.
+Each rule has its own guard of the instrument: a sweep that cannot fail, or that finds
+nothing, is green over nothing.
 """
 
 from __future__ import annotations
@@ -111,8 +112,8 @@ def _texto(no: ast.AST) -> str:
 
 
 def sql_por_funcao(fonte: str) -> dict[str, str]:
-    """Função → o SQL que ela monta: toda string do corpo que tenha ``select``, menos a
-    docstring. Comentários ``--`` fora — um comentário que CITA a coluna não é soma."""
+    """Function → the SQL it builds: every string in the body that has ``select``, minus the
+    docstring. ``--`` comments out: a comment that QUOTES the column is not a sum."""
     saida: dict[str, str] = {}
     for f in ast.walk(ast.parse(fonte)):
         if not isinstance(f, ast.FunctionDef):
@@ -163,15 +164,15 @@ def _itens_do_select(sql: str) -> list[str]:
 
 
 def _sem_placeholder(item: str) -> str:
-    """O item sem os placeholders de f-string. Um placeholder não é texto do alias: em
-    ``as unvalued_usd{base}`` o alias é ``unvalued_usd``, e ``{base}`` são as colunas DATE da
-    base de preço (``sql._price_base_select``, v1.105.0), que não somam moeda nenhuma."""
+    """The item without the f-string placeholders. A placeholder is not alias text: in
+    ``as unvalued_usd{base}`` the alias is ``unvalued_usd``, and ``{base}`` are the DATE
+    columns of the price base (``sql._price_base_select``, v1.105.0), which sum no currency."""
     return re.sub(r"\{[^}]*\}", "", item)
 
 
 def somas_fixas(fonte: str) -> list[tuple[str, str]]:
-    """(função, item) de todo item de select que soma uma coluna monetária ESCRITA —
-    fora o par de cobertura, reconhecido pelo alias."""
+    """(function, item) of every select item that sums a WRITTEN monetary column, except the
+    coverage pair, recognized by the alias."""
     achadas = []
     for funcao, sql in sql_por_funcao(fonte).items():
         for item in _itens_do_select(sql):
@@ -228,8 +229,8 @@ def test_a_varredura_de_sql_APROVA_a_convencao_e_o_par_de_cobertura():
 
 
 def test_a_base_de_preco_no_fim_do_item_nao_esconde_nem_inventa_culpada():
-    """``{base}`` colado ao último item (v1.105.0): o par de cobertura continua sendo
-    reconhecido pelo alias, e uma soma nominal escrita continua reprovando."""
+    """``{base}`` glued to the last item (v1.105.0): the coverage pair is still recognized by
+    the alias, and a written nominal sum still fails."""
     cobertura = (
         'def leitor():\n    sql = f"""select sum({value_column}) as total_value,\n'
         "        sum(if({value_column} is null, val_yearfx_usd, null)) as unvalued_usd{base}"
@@ -270,8 +271,8 @@ def _leitores_com_coluna() -> set[str]:
 
 
 def _construtores_com_coluna() -> set[str]:
-    """Os construtores do sql.py que recebem ``value_column`` — o caminho do seam que monta o
-    SQL sem passar por um leitor do gateway."""
+    """The builders in sql.py that receive ``value_column``: the path of the seam that builds
+    the SQL without going through a gateway reader."""
     arvore = ast.parse(_SQL_PY.read_text(encoding="utf-8"))
     return {
         f.name
@@ -284,9 +285,9 @@ def _construtores_com_coluna() -> set[str]:
 def chamadas_sem_coluna(
     fonte: str, arquivo: str, leitores: set[str], modulo: str = "gateway"
 ) -> list[str]:
-    """Chamadas ``<modulo>.<leitor>(…)`` que não passam ``value_column``, ou passam uma
-    coluna MONETÁRIA literal — fora das exceções escritas. ``modulo`` é ``gateway`` (os
-    leitores) ou ``sqlbuild`` (os construtores de SQL, quando o seam monta a consulta)."""
+    """Calls ``<modulo>.<leitor>(…)`` that do not pass ``value_column``, or pass a literal
+    MONETARY column, outside the written exceptions. ``modulo`` is ``gateway`` (the readers)
+    or ``sqlbuild`` (the SQL builders, when the seam builds the query)."""
     achadas = []
     for f in ast.walk(ast.parse(fonte)):
         if not isinstance(f, ast.FunctionDef):
@@ -363,9 +364,9 @@ def test_a_varredura_do_seam_acha_os_leitores():
     ],
 )
 def test_a_varredura_do_seam_acha_os_construtores(monkeypatch, funcao, coluna):
-    """Guarda do instrumento do caminho direto: sem a exceção escrita, a varredura APONTA a
-    chamada real do seam que monta o SQL das metades do preço de exportação — a declarada e
-    a corrigida, cada uma pela sua coluna."""
+    """Guard of the direct-path instrument: without the written exception, the sweep POINTS AT
+    the real call of the seam that builds the SQL of the export-price halves, the declared
+    one and the corrected one, each by its own column."""
     construtores = _construtores_com_coluna()
     assert {"cross_price_annual", "product_timeseries"} <= construtores
     chave = ("seam_base.py", funcao, "cross_price_annual")
@@ -379,8 +380,8 @@ def test_a_varredura_do_seam_acha_os_construtores(monkeypatch, funcao, coluna):
 
 @pytest.mark.parametrize("coluna", ["val_real_cpi_usd", "val_real_hicp_eur"])
 def test_a_varredura_conhece_os_deflatores_estrangeiros(coluna):
-    """O CPI-U e o HICP são moeda como o IPCA: escritos no código sem motivo, reprovam nas
-    duas regras — a soma no SQL e a coluna literal passada pelo seam."""
+    """CPI-U and HICP are currency just like IPCA: written in the code without a reason, they
+    fail both rules, the sum in the SQL and the literal column passed by the seam."""
     escrita = 'def leitor():\n    sql = """select sum(' + coluna + ') as value_usd from t"""\n'
     assert somas_fixas(escrita) == [("leitor", f"sum({coluna}) as value_usd")]
     literal = f"def f():\n    return gateway.leitor(value_column={coluna!r})\n"
@@ -432,8 +433,8 @@ def _seams_que_resolvem_a_convencao() -> set[str]:
 
 
 def rotas_sem_convencao(fonte: str, resolvem: set[str]) -> tuple[list[str], set[str]]:
-    """(rotas culpadas, seams alcançados). Culpada é a rota que chama ``seam.<x>`` com x
-    em ``resolvem`` e não lê a convenção, ou lê e não a repassa."""
+    """(guilty routes, seams reached). Guilty is a route that calls ``seam.<x>`` with x in
+    ``resolvem`` and does not read the convention, or reads it and does not pass it on."""
     culpadas, alcancados = [], set()
     for f in ast.parse(fonte).body:
         if not isinstance(f, ast.FunctionDef):
