@@ -73,13 +73,13 @@
   font-size: 13px;
   font-weight: 400;
   opacity: 0.95;
-  /* ENCOLHE em vez de empurrar a barra. Era `flex-shrink: 0`, e o breakpoint de 980px
-     abaixo foi calculado para "clear the natural width with margin" — uma margem que
-     depende do COMPRIMENTO DO NOME. O renome da v1.50.0 a consumiu (o nome ficou 103px
-     mais largo) e a barra passou a transbordar até ~1085px, fora do alcance daquele
-     breakpoint. Com shrink + reticências, nenhum nome futuro pode reabrir essa janela:
-     entre 980px e a largura natural o nome trunca, e o `title` no elemento entrega o
-     texto inteiro. Abaixo de 980px ele some, como já sumia. */
+  /* SHRINKS instead of pushing the bar. It was `flex-shrink: 0`, and the 980px breakpoint
+     below was calculated to "clear the natural width with margin" — a margin that
+     depends on the LENGTH OF THE NAME. The v1.50.0 rename consumed it (the name got 103px
+     wider) and the bar began to overflow up to ~1085px, out of reach of that
+     breakpoint. With shrink + ellipsis, no future name can reopen that window:
+     between 980px and the natural width the name truncates, and the `title` on the element gives
+     the whole text. Below 980px it disappears, as it already did. */
   flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
@@ -314,11 +314,11 @@
   font-size: 12px;
   flex-shrink: 0;
 }
-/* Risquinho entre o "Exportar CSV" e o trio fixo. O export é CONDICIONAL — some nas
-   páginas de informação e nas views sem tabela — e no meio do grupo empurrava "Enviar
-   feedback" de lugar a cada troca de tela. Como `.util` tem `margin-left: auto`, um item no
-   INÍCIO cresce para a esquerda e os três nunca se movem. O separador diz o que a posição
-   já sugere: famílias vizinhas, não a mesma. */
+/* Little divider between "Exportar CSV" and the fixed trio. The export is CONDITIONAL — it disappears on
+   the information pages and on the views with no table — and in the middle of the group it pushed "Enviar
+   feedback" out of place at every screen change. Since `.util` has `margin-left: auto`, an item at the
+   START grows to the left and the three never move. The separator says what the position
+   already suggests: neighboring families, not the same one. */
 .util-sep {
   width: 1px; align-self: stretch; margin: 6px 2px;
   background: rgba(255, 255, 255, 0.22);
@@ -416,15 +416,15 @@
 .cite-body { padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
 
 /* ====================================================================
-   Confirmação do CSV — reaproveita a casca do modal de citação (.cite-backdrop
-   /.cite-modal/.cite-head/.cite-body), para não existir um segundo desenho de janela no
-   produto; o que é próprio daqui são as três métricas, a lista de colunas e o rodapé.
+   CSV confirmation — reuses the shell of the citation modal (.cite-backdrop
+   /.cite-modal/.cite-head/.cite-body), so there is no second window design in the
+   product; what is specific here are the three metrics, the column list and the footer.
    ==================================================================== */
 .csv-modal { max-width: 620px; }
 .csv-body { gap: 16px; }
-/* O tamanho do que vem é o que se confere primeiro: "3 linhas" onde se esperava milhares
-   responde a pergunta antes de qualquer outra leitura. Daí virem em números grandes, no
-   topo, e não como mais uma linha de lista. */
+/* The size of what is coming is what gets checked first: "3 linhas" where thousands were expected
+   answers the question before any other reading. Hence they come as big numbers, at the
+   top, and not as one more list row. */
 .csv-numeros {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
   padding: 14px 4px; border-radius: var(--radius-md);
@@ -445,8 +445,8 @@
   color: var(--fg-3);
 }
 .csv-lista dd { margin: 0; font-size: 13px; color: var(--fg-1); min-width: 0; }
-/* `anywhere` porque o nome do arquivo é uma palavra só, longa, sem espaço onde quebrar —
-   sem isto ele estoura a janela em vez de passar para a linha de baixo. */
+/* `anywhere` because the file name is a single long word with no space to break at —
+   without it it overflows the window instead of moving to the next line. */
 .csv-arquivo {
   font-family: var(--font-mono, monospace); font-size: 12px; color: var(--embrapa-green-darker);
   background: color-mix(in srgb, var(--embrapa-green) 8%, transparent);
@@ -464,8 +464,8 @@
   padding: 3px 8px; border-radius: 4px;
 }
 .csv-nota { margin: 0; }
-/* Rodapé fixo: a lista de colunas pode rolar, mas o par Cancelar/Baixar não sai da vista —
-   a decisão que a janela pede tem de estar sempre ao alcance. */
+/* Fixed footer: the column list may scroll, but the Cancelar/Baixar pair does not leave the view —
+   the decision the window asks for must always be within reach. */
 .csv-foot {
   display: flex; justify-content: flex-end; gap: 10px;
   padding: 14px 22px 18px; border-top: 1px solid var(--border-subtle); flex-shrink: 0;
@@ -473,12 +473,12 @@
 .csv-baixar { display: inline-flex; align-items: center; gap: 7px; }
 .csv-baixar svg { color: rgba(255, 255, 255, 0.92); }
 @media (max-width: 560px) {
-  /* As três métricas continuam lado a lado: 375px/3 ≈ 125px cabe "1 kB"/"TAMANHO", e
-     empilhá-las gastava três vezes a altura no aparelho que menos tem altura. */
+  /* The three metrics stay side by side: 375px/3 ≈ 125px fits "1 kB"/"TAMANHO", and
+     stacking them cost three times the height on the device that has the least height. */
   .csv-numeros { gap: 4px; padding: 12px 2px; }
   .csv-num-v { font-size: 19px; }
-  /* Em coluna, `flex: 0 0 88px` do <dt> deixa de ser LARGURA e vira ALTURA — o rótulo
-     ganhava 88px de caixa e abria um vão enorme antes do valor. */
+  /* In a column, the <dt>'s `flex: 0 0 88px` stops being WIDTH and becomes HEIGHT — the label
+     got an 88px box and opened a huge gap before the value. */
   .csv-lista > div { flex-direction: column; gap: 2px; }
   .csv-lista dt { flex: none; }
   .csv-foot { flex-direction: column-reverse; }
@@ -1687,22 +1687,22 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
   }
   .hs-status-pill { white-space: nowrap; }
 }
-/* Uma tela de TABELA larga sai do limite de leitura que `.content` impõe (max-width 1280px,
-   pensado para prosa a ~65 caracteres). O Cadastro tem 11 colunas que precisam de 884px só
-   de TEXTO; o resto do orçamento é padding. Duas medições corrigiram versões anteriores
-   desta conta: (1) `measureText` do canvas IGNORA `letter-spacing`, então o piso medido por
-   ele saía baixo e o texto quebrava no meio da palavra mesmo com a conta "fechando" — o
-   piso real vem de um Range sobre o nó de texto; (2) um `<select>` não precisa caber a
-   opção mais longa do MENU, que abre em popup com largura própria, só o valor SELECIONADO —
-   exigir a opção mais longa inflava "Agrupamento" em ~20px sem necessidade.
-   Em 1440px o teto de 1280 não é o limite ativo (o ativo é shell − sidebar), então o
-   max-width sozinho não devolvia nada: quem devolve largura de fato é o padding lateral. */
-/* `:has()` porque quem precisa mudar é o PAI: `.screen--wide` está dentro de `.content` e
-   um filho não excede o teto do pai. Onde `:has()` não existir, a regra simplesmente não
-   aplica e a tela volta ao limite de 1280px — degradação silenciosa e aceitável, porque as
-   colunas ainda cabem nos seus pisos ali, só com a Descrição mais quebrada. */
+/* A wide TABLE screen leaves the reading limit that `.content` imposes (max-width 1280px,
+   designed for prose at ~65 characters). The Cadastro has 11 columns that need 884px of
+   TEXT alone; the rest of the budget is padding. Two measurements corrected earlier versions
+   of this calculation: (1) the canvas's `measureText` IGNORES `letter-spacing`, so the floor measured
+   with it came out low and the text broke mid-word even with the calculation "closing" — the
+   real floor comes from a Range over the text node; (2) a `<select>` does not need to fit the
+   longest option of the MENU, which opens in a popup with its own width, only the SELECTED value —
+   requiring the longest option inflated "Agrupamento" by ~20px for no reason.
+   At 1440px the 1280 ceiling is not the active limit (the active one is shell − sidebar), so
+   max-width alone gave nothing back: what really gives width back is the side padding. */
+/* `:has()` because the one that needs to change is the PARENT: `.screen--wide` is inside `.content` and
+   a child does not exceed its parent's ceiling. Where `:has()` does not exist, the rule simply does not
+   apply and the screen goes back to the 1280px limit — a silent and acceptable degradation, because the
+   columns still fit their floors there, only with the Descrição more wrapped. */
 .content:has(.screen--wide) { max-width: 1600px; }
-/* Só no desktop: sob 768px a tabela vira cartões empilhados e o padding normal é o certo. */
+/* Desktop only: under 768px the table becomes stacked cards and the normal padding is the right one. */
 @media (min-width: 769px) {
   .content:has(.screen--wide) { padding-left: 20px; padding-right: 20px; }  /* 32 → 20: +24px */
   .screen--wide .card { padding-left: 16px; padding-right: 16px; }          /* 24 → 16: +16px */
@@ -1755,16 +1755,16 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 .seg-opt.on { background: #fff; color: var(--embrapa-green-darker); box-shadow: var(--shadow-1); }
 .seg-opt:not(.on):hover { color: var(--fg-1); }
 
-/* ── Campo rotulado + select, do bloco "Território em análise" (Perfil do território).
-   `.uf-scope` era uma classe SEM regra nenhuma no CSS, e o <select> ao lado usava
-   `.seg-opt` — que é `border: none; background: transparent`, feita para viver DENTRO da
-   caixa do `.seg`, que fornece a borda. Fora dela o controle virava texto solto com uma
-   setinha: não parecia clicável, e não se distinguia do rótulo à esquerda.
+/* ── Labeled field + select, of the "Território em análise" block (Perfil do território).
+   `.uf-scope` was a class with NO rule at all in the CSS, and the <select> beside it used
+   `.seg-opt` — which is `border: none; background: transparent`, made to live INSIDE the
+   `.seg` box, which supplies the border. Outside it the control became loose text with a
+   little arrow: it did not look clickable, and was not distinguishable from the label on the left.
 
-   `.scope-select` repete as métricas do `.seg` (34px de altura, mesmo raio e borda) para os
-   dois controles da linha ficarem na MESMA base — é isso que faz o conjunto ler como uma
-   barra de controles, e não como texto com uma caixinha no meio. A fonte é a do corpo, não
-   a mono do `.xs-select`: aquela existe para anos, e "MG · Minas Gerais" não é número. */
+   `.scope-select` repeats the `.seg` metrics (34px tall, same radius and border) so the
+   two controls of the row sit on the SAME baseline — that is what makes the set read as
+   a control bar, and not as text with a little box in the middle. The font is the body's, not
+   the mono of `.xs-select`: that one exists for years, and "MG · Minas Gerais" is not a number. */
 .uf-scope { display: inline-flex; align-items: center; gap: 6px; }
 
 .scope-select {
@@ -1778,15 +1778,15 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
     border-radius: var(--radius-sm);
     cursor: pointer;
 }
-/* Afordância: o controle não tinha estado nenhum — nem hover, nem foco visível. */
+/* Affordance: the control had no state at all — neither hover nor visible focus. */
 .scope-select:hover:not(:disabled) { border-color: var(--border-strong); }
 .scope-select:focus-visible {
     outline: 2px solid var(--embrapa-green);
     outline-offset: 1px;
     border-color: var(--embrapa-green);
 }
-/* O select de município nasce desabilitado ("carregando municípios…"); sem estado próprio
-   ele ficava idêntico ao habilitado e convidava um clique que não faz nada. */
+/* The município select is born disabled ("carregando municípios…"); without its own state
+   it was identical to the enabled one and invited a click that does nothing. */
 .scope-select:disabled {
     background: var(--bg-surface-2);
     color: var(--fg-3);
@@ -1810,11 +1810,11 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
   cursor: pointer;
 }
 .btn-secondary:hover:not(:disabled) { background: var(--bg-surface-2); }
-/* Estado desabilitado, acrescentado na v1.47.6 junto com os 13 botões que migraram de
-   `.seg-opt` para cá: TODOS eles têm condição `disabled` (sem colunas para exportar, sem
-   filtro montado, primeira/última página, agrupamento com membros…). Sem este estado a
-   troca teria deixado 13 botões desabilitados com cara de clicáveis — trocando um defeito
-   de afordância por outro. Mesmo par (`opacity` + `not-allowed`) já usado nos chips e no
+/* Disabled state, added in v1.47.6 along with the 13 buttons that migrated from
+   `.seg-opt` to here: ALL of them have a `disabled` condition (no columns to export, no
+   filter built, first/last page, agrupamento with members…). Without this state the
+   swap would have left 13 disabled buttons looking clickable — trading one affordance
+   defect for another. Same pair (`opacity` + `not-allowed`) already used on the chips and on
    `.cur-apply-actions .btn-primary:disabled`. */
 .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-ghost {
@@ -1882,8 +1882,8 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 }
 .kpi-delta.up { background: color-mix(in srgb, var(--embrapa-green) 10%, transparent); color: var(--embrapa-green-darker); }
 .kpi-delta.down { background: color-mix(in srgb, var(--err) 10%, transparent); color: var(--err-ink); }
-/* Variação AUSENTE (o travessão): nem verde nem vermelho, e sem seta. Sem este
-   estado o '—' herdava 'down' e a tela lia "caiu" onde não havia medida. */
+/* ABSENT variation (the dash): neither green nor red, and no arrow. Without this
+   state the '—' inherited 'down' and the screen read "caiu" where there was no measure. */
 .kpi-delta.none { background: var(--bg-2); color: var(--fg-3); }
 
 /* ---------- Cards / grids ---------- */
@@ -2771,19 +2771,19 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
      width (the sidebar decides how much of the window it gets), not on the viewport. */
   container: mc / inline-size;
 }
-/* Duas áreas como .fm-trigger-bar (ver o comentário lá): informação à esquerda, que
-   quebra, e ação à direita, que não. `nowrap` + `flex-start` prendem "Editar métricas" /
-   "Recolher" no topo à direita, no MESMO ponto do "Editar filtros" da faixa de cima e no
-   mesmo ponto entre os dois estados — abrir e fechar não move o botão. */
+/* Two areas like .fm-trigger-bar (see the comment there): information on the left, which
+   wraps, and the action on the right, which does not. `nowrap` + `flex-start` pin "Editar métricas" /
+   "Recolher" at the top right, at the SAME point as the "Editar filtros" of the band above and at the
+   same point between the two states — opening and closing does not move the button. */
 .mc-head {
   display: flex;
   align-items: flex-start;
   gap: 12px;   /* same chip rhythm as .fm-trigger-bar */
   flex-wrap: nowrap;
 }
-/* O estado EXPANDIDO alinha overline/legenda/checkbox pela linha de base, que é o que faz
-   três tipografias diferentes lerem como uma frase só; o recolhido (só chips) centraliza,
-   como a faixa de filtros. A diferença vive aqui dentro, não no pai. */
+/* The EXPANDED state aligns overline/caption/checkbox by the baseline, which is what makes
+   three different typographies read as a single sentence; the collapsed one (chips only) centers,
+   like the filter band. The difference lives in here, not in the parent. */
 .mc-head-info { align-items: baseline; }
 .mc-head.mc-head-compact { align-items: flex-start; }
 /* Mirrors .fm-trigger-bar .fm-tb-label exactly — same longhand, so neither picks up a
@@ -2828,12 +2828,12 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
   border-color: color-mix(in srgb, var(--pres-yale-blue) 32%, transparent);
   color: var(--pres-yale-blue);
 }
-/* ── Duas áreas: VALOR MONETÁRIO | UNIDADES ─────────────────────────────────
-   Até a v1.87 era uma grade única de 4 colunas: a correção (três bandas empilhadas)
-   ocupava duas e ficava alta, Massa sentava ao lado, e Volume caía para uma segunda linha
-   debaixo da Moeda — o vazio que a tela mostrava. Agora cada área tem a altura do próprio
-   conteúdo: à esquerda moeda + correção (uma linha só, com as opções da moeda escolhida) e
-   a frase do que o número é; à direita as famílias físicas, separadas por um fio. */
+/* ── Two areas: MONETARY VALUE | UNITS ─────────────────────────────────
+   Until v1.87 it was a single 4-column grid: the correction (three stacked bands)
+   took two and was tall, Massa sat beside it, and Volume fell to a second row
+   under Moeda — the emptiness the screen showed. Now each area has the height of its own
+   content: on the left currency + correction (a single row, with the options of the chosen currency) and
+   the sentence of what the number is; on the right the physical families, separated by a rule. */
 .mc-groups {
   display: grid;
   grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
@@ -2841,9 +2841,9 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
   align-items: start;
 }
 .mc-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-/* Moeda e Correção lado a lado. A coluna da correção tem largura FIXA na grade e os
-   botões esticam para ocupá-la: com 4 opções (R$) ou 2 (US$, €) o grupo tem o mesmo
-   tamanho, então trocar de moeda não empurra nada na tela. */
+/* Moeda and Correção side by side. The correction column has a FIXED width in the grid and the
+   buttons stretch to fill it: with 4 options (R$) or 2 (US$, €) the group has the same
+   size, so changing currency pushes nothing on the screen. */
 .mc-block-row {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
@@ -2864,7 +2864,7 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
      break 2+1 inside the group, which an equal split did to Volume (L hL / m³) at ~1400px. */
   flex: 1 1 auto;
 }
-/* Banco sem valor monetário: as unidades são o painel inteiro, sem fio à esquerda. */
+/* Banco with no monetary value: the units are the whole panel, with no rule on the left. */
 .mc-block-units.mc-block-solo { grid-column: 1 / -1; padding-left: 0; border-left: 0; }
 .mc-group {
   display: flex;
@@ -2911,10 +2911,10 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 }
 .mc-group .seg-opt.on small { color: var(--embrapa-green-darker); opacity: 0.72; }
 
-/* ── Correção monetária: uma linha, opções da moeda escolhida ─────────────────
-   O rótulo leva ao lado a economia ("inflação do Brasil", "dos EUA"): é o que explica por
-   que as opções mudam quando a moeda muda. Um índice só corrige a moeda da economia que
-   ele mede, então o painel não oferece as combinações cruzadas. */
+/* ── Monetary correction: one row, options of the chosen currency ─────────────────
+   The label carries the economy beside it ("inflação do Brasil", "dos EUA"): that is what explains
+   why the options change when the currency changes. An index only corrects the currency of the economy
+   it measures, so the panel does not offer the crossed combinations. */
 .mc-label-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .mc-label-note {
   font: 400 11px var(--font-body);
@@ -3550,10 +3550,10 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 .cc-hint-ok { color: var(--ok, #1b7f3b); font-weight: 600; }
 .cc-hint-bad { color: var(--err, #b71c1c); font-weight: 600; }
 .cc-add-actions { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
-/* ── Cadastro: busca + agrupamento recolhível ──────────────────────────────────────────
-   Com 31 agrupamentos abertos a tela abria com ~234 linhas, e quem chega aqui quer UM
-   produto. Os cartões passam a nascer recolhidos e a busca vira o caminho principal — daí
-   ela ocupar a primeira linha inteira da barra, e não um canto. */
+/* ── Cadastro: search + collapsible agrupamento ──────────────────────────────────────────
+   With 31 agrupamentos open the screen opened with ~234 rows, and whoever arrives here wants ONE
+   produto. The cards are now born collapsed and the search becomes the main path — hence
+   it takes the whole first row of the bar, and not a corner. */
 .cc-busca-barra { align-items: center; }
 .cc-busca {
   display: flex; align-items: center; gap: 6px; flex: 1 1 320px; min-width: 220px;
@@ -3565,9 +3565,9 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--embrapa-green) 18%, transparent);
 }
 .cc-busca-icone { color: var(--fg-4); font-size: 15px; line-height: 1; flex-shrink: 0; }
-/* Sem borda/fundo próprios: quem desenha o campo é o `.cc-busca` em volta, senão aparecem
-   duas molduras concêntricas. `appearance:none` some com o X nativo do type=search, que
-   duplicaria o nosso botão de limpar. */
+/* No border/background of its own: what draws the field is the `.cc-busca` around it, otherwise
+   two concentric frames appear. `appearance:none` removes the native X of type=search, which
+   would duplicate our clear button. */
 .cc-busca-input {
   flex: 1; min-width: 0; border: none; background: none; outline: none;
   padding: 7px 0; font: inherit; font-size: 12.5px; color: var(--fg-1);
@@ -3581,9 +3581,9 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 }
 .cc-busca-limpar:hover { color: var(--fg-1); }
 .cc-busca-saldo { white-space: nowrap; }
-/* O NOME INTEIRO é o alvo de clique, não só a setinha — área de toque decente e alvo óbvio.
-   Fica com `flex:1` porque herdou esse papel do <strong> que substituiu: é ele que empurra
-   Renomear/Excluir para a direita do cabeçalho. */
+/* The WHOLE NAME is the click target, not just the little arrow — a decent touch area and an obvious target.
+   It keeps `flex:1` because it inherited that role from the <strong> it replaced: it is what pushes
+   Renomear/Excluir to the right of the header. */
 .cc-group-toggle {
   display: flex; align-items: center; gap: 7px; flex: 1; min-width: 160px;
   border: none; background: none; padding: 3px 4px; margin: -3px -4px; border-radius: 6px;
@@ -3594,11 +3594,11 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 .cc-group-toggle:focus-visible {
   outline: 2px solid var(--embrapa-green); outline-offset: 1px;
 }
-/* Largura fixa para a seta: sem ela o nome dança 3px para o lado a cada expandir/recolher. */
+/* Fixed width for the arrow: without it the name jiggles 3px sideways at every expand/collapse. */
 .cc-group-chevron {
   width: 11px; flex-shrink: 0; color: var(--fg-3); font-size: 10px; line-height: 1;
 }
-/* Recolhido o cartão é só o cabeçalho: sem o respiro de baixo ele fica alto e vazio. */
+/* Collapsed, the card is just the header: without the bottom breathing room it is tall and empty. */
 .cc-group-card { transition: padding 120ms; }
 .cc-group-card:not(:has(.cc-table)) { padding-top: 12px; padding-bottom: 12px; }
 /* Inline "sua descrição" editor in the catalog table — borderless/transparent at rest so it
@@ -3636,9 +3636,9 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
 .cc-descricao-input:disabled { cursor: not-allowed; }
 /* status cells in the catalog table */
 .cc-table th.num, .cc-table td.num { text-align: right; }
-/* `overflow-wrap: anywhere` (posto nas células para a Descrição poder quebrar) descia até
-   dentro do pill e partia "OCULT/O" no meio. Um rótulo de status é uma unidade: se algum dia
-   faltar largura, é melhor ele vazar do que virar duas sílabas. */
+/* `overflow-wrap: anywhere` (set on the cells so the Descrição can wrap) went all the way down into
+   the pill and split "OCULT/O" mid-word. A status label is one unit: if width is ever
+   lacking, it is better for it to spill than to become two syllables. */
 .cc-status { white-space: nowrap; overflow-wrap: normal; }
 /* Fixed, IDENTICAL column widths across every agrupamento's table (one <table> per group
    card) — with the default auto layout, each table sized its own columns from its own
@@ -3651,33 +3651,33 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
    never fight the mobile layout's own `width:100%` reset on td/th — nth-child width rules
    are MORE specific than that reset and would otherwise win even under 768px. */
 @media (min-width: 769px) {
-  /* Sem `max-height`: o scroll vertical do `.dt-wrap` (640px) só disparava nos grupos
-     maiores e a barra roubava 15px DELES — 7 dos 31 cartões mediam 1074px contra 1089px
-     dos outros. Ou seja, a barra desalinhava exatamente a grade que o `table-layout:
-     fixed` abaixo existe para igualar, e apertava "Ingestã/o" e o pill "OCUL/TO" só nos
-     cartões grandes. A página inteira já rola; um scroll aninhado dentro dela não pagava
-     esse preço. `overflow: hidden` fica para preservar o border-radius. */
-  /* `overflow-x: auto` + o `min-width` medido abaixo: a tabela para de encolher no piso
-     em que as colunas ainda cabem, e a barra aparece SÓ a partir dali. Acima disso não há
-     transbordo, então não há barra e o layout é o de sempre. `overflow-y` vira `auto` por
-     tabela (o CSS não deixa combinar `auto` com `hidden`), mas sem `max-height` não há
-     transbordo vertical e nenhuma barra vertical nasce — que era o defeito antigo, uma
-     barra de 15px roubando largura só dos cartões grandes e desalinhando a grade. */
+  /* No `max-height`: the vertical scroll of `.dt-wrap` (640px) only fired on the
+     largest groups and the bar stole 15px FROM THEM — 7 of the 31 cards measured 1074px against 1089px
+     for the others. That is, the bar misaligned exactly the grid that the `table-layout:
+     fixed` below exists to equalize, and squeezed "Ingestã/o" and the "OCUL/TO" pill only on the
+     large cards. The whole page already scrolls; a scroll nested inside it did not pay
+     that price. `overflow: hidden` stays to preserve the border-radius. */
+  /* `overflow-x: auto` + the `min-width` measured below: the table stops shrinking at the floor
+     where the columns still fit, and the bar appears ONLY from there. Above that there is no
+     overflow, so there is no bar and the layout is the usual one. `overflow-y` becomes `auto` per
+     table (CSS does not let `auto` be combined with `hidden`), but without `max-height` there is no
+     vertical overflow and no vertical bar is born — which was the old defect, a
+     15px bar stealing width only from the large cards and misaligning the grid. */
   .cc-dt-wrap { overflow-x: auto; max-height: none; }
-  /* 1024px é a SOMA MEDIDA das necessidades das 11 colunas (ver o bloco de larguras
-     abaixo), não um número redondo: abaixo disso alguma coluna começa a apertar. Acima,
-     `width: 100%` manda e as porcentagens distribuem a folga como sempre. */
+  /* 1024px is the MEASURED SUM of the needs of the 11 columns (see the block of widths
+     below), not a round number: below it some column starts to squeeze. Above it,
+     `width: 100%` rules and the percentages distribute the slack as usual. */
   .cc-table { table-layout: fixed; width: 100%; min-width: 1024px; }
   .cc-table thead th, .cc-table tbody td {
-    /* `overflow-wrap: anywhere` só na coluna de PROSA (4). Aplicado a todas as células, era
-       ele que partia "251.7/77", "COMTRAD/E" e "Ex/ib/iç/ão" no meio quando faltava largura
-       — uma quebra dentro do número/palavra lê como defeito, e nas outras colunas nunca há
-       palavra longa demais para justificá-la. Fora dali, `normal`: quebra em espaço e
-       hífen, e no pior caso vaza alguns pixels em vez de partir a palavra. */
+    /* `overflow-wrap: anywhere` only on the PROSE column (4). Applied to every cell, it was
+       what split "251.7/77", "COMTRAD/E" and "Ex/ib/iç/ão" mid-word when width was lacking
+       — a break inside a number/word reads as a defect, and in the other columns there is never
+       a word too long to justify it. Elsewhere, `normal`: breaks at spaces and
+       hyphens, and in the worst case spills a few pixels instead of splitting the word. */
     white-space: normal; overflow-wrap: normal; vertical-align: top;
-    /* 20px de padding horizontal × 11 colunas comiam 220px — um quinto da tabela. 16px
-       devolvem 44px ao conteúdo sem apertar a leitura. Escopo `.cc-table`: a `.dt-table`
-       compartilhada (ViewDados) fica intacta. */
+    /* 20px of horizontal padding × 11 columns ate 220px — a fifth of the table. 16px
+       gives 44px back to the content without tightening the reading. Scope `.cc-table`: the shared
+       `.dt-table` (ViewDados) stays intact. */
     padding-left: 8px; padding-right: 8px;
   }
   /* Each percentage is a MEASURED need, not a guess: the widest string the column must
@@ -3691,28 +3691,28 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
      break on screen: canvas measureText ignores letter-spacing (understating every floor),
      and a <select> was being sized to its longest MENU option rather than its selected
      value. Re-measure with a Range over the text node if these ever need revisiting.
-     Abaixo de ~1024px de largura de tabela as colunas NÃO apertam mais: o `min-width`
-     acima segura o piso e o `.cc-dt-wrap` rola na horizontal. A versão anterior deixava
-     apertar de propósito, com o receio de que uma barra POR cartão quebrasse a grade
-     compartilhada que estas larguras existem para criar — o receio é legítimo e está
-     resolvido pela sincronização de rolagem em `useSyncedTableScroll` (ViewCadastroProdutos):
-     todos os cartões rolam juntos, então a mesma coluna continua no mesmo x em todos. */
-  /* ⚠ Estas larguras são posicionais: inserir uma coluna desloca TODAS as seguintes, e a
-     largura de cada uma passa a valer para a vizinha. Foi o que aconteceu ao acrescentar
-     "Tabela" — "Código" herdou os 16% de "Descrição" e "Exibição" caiu para 42px, com o
-     cabeçalho quebrando em "Ex/ib/iç/ão". Ao mexer na tabela, reveja o bloco inteiro; a
-     soma tem de dar 100%. */
-  .cc-table thead th:nth-child(1), .cc-table tbody td:nth-child(1) { width: 10.47%; }           /* Banco · 114px · a frase "UN COMTRADE" inteira, com respiro */
-  .cc-table thead th:nth-child(2), .cc-table tbody td:nth-child(2) { width: 5.69%; }            /* Tabela · 62px · o CÓDIGO da tabela (3939), não o nome por extenso */
-  .cc-table thead th:nth-child(3), .cc-table tbody td:nth-child(3) { width: 7.16%; }            /* Código · 78px · NCM de 8 dígitos, com respiro */
-  .cc-table thead th:nth-child(4), .cc-table tbody td:nth-child(4) { width: 18.45%; }           /* Descrição (fonte) · 201px · piso 151 + quase toda a folga — é a única coluna de prosa */
+     Below ~1024px of table width the columns NO longer squeeze: the `min-width`
+     above holds the floor and `.cc-dt-wrap` scrolls horizontally. The previous version let
+     them squeeze on purpose, fearing that a bar PER card would break the shared
+     grid these widths exist to create — the fear is legitimate and is
+     resolved by the scroll sync in `useSyncedTableScroll` (ViewCadastroProdutos):
+     all the cards scroll together, so the same column stays at the same x in all of them. */
+  /* ⚠ These widths are positional: inserting a column shifts ALL the following ones, and the
+     width of each starts to apply to its neighbor. That is what happened when "Tabela" was added —
+     "Código" inherited the 16% of "Descrição" and "Exibição" dropped to 42px, with the
+     header breaking into "Ex/ib/iç/ão". When touching the table, review the whole block; the
+     sum must be 100%. */
+  .cc-table thead th:nth-child(1), .cc-table tbody td:nth-child(1) { width: 10.47%; }           /* Banco · 114px · the whole phrase "UN COMTRADE", with breathing room */
+  .cc-table thead th:nth-child(2), .cc-table tbody td:nth-child(2) { width: 5.69%; }            /* Tabela · 62px · the table CODE (3939), not the full name */
+  .cc-table thead th:nth-child(3), .cc-table tbody td:nth-child(3) { width: 7.16%; }            /* Código · 78px · 8-digit NCM, with breathing room */
+  .cc-table thead th:nth-child(4), .cc-table tbody td:nth-child(4) { width: 18.45%; }           /* Descrição (fonte) · 201px · floor 151 + almost all the slack — it is the only prose column */
   .cc-table thead th:nth-child(5), .cc-table tbody td:nth-child(5) { width: 6.34%; }            /* Linhas · 69px · "251.777" */
-  .cc-table thead th:nth-child(6), .cc-table tbody td:nth-child(6) { width: 7.71%; }            /* Período · 84px · "1974–2024" sem quebrar no travessão */
-  .cc-table thead th:nth-child(7), .cc-table tbody td:nth-child(7) { width: 6.89%; }            /* Status · 75px · o pill "Oculto" INTEIRO, com o padding dele */
-  .cc-table thead th:nth-child(8), .cc-table tbody td:nth-child(8) { width: 18.46%; }           /* Agrupamento · 201px · "Casulos do bicho-da-seda" selecionado + a seta */
-  .cc-table thead th:nth-child(9), .cc-table tbody td:nth-child(9) { width: 7.07%; }            /* Ingestão · 77px · o rótulo, mais largo que "Pausada" */
-  .cc-table thead th:nth-child(10), .cc-table tbody td:nth-child(10) { width: 7.90%; }          /* Exibição · 86px · "Visível" + a seta */
-  .cc-table thead th:nth-child(11), .cc-table tbody td:nth-child(11) { width: 3.86%; }          /* Ações · 42px · o botão da lixeira com o padding dele */
+  .cc-table thead th:nth-child(6), .cc-table tbody td:nth-child(6) { width: 7.71%; }            /* Período · 84px · "1974–2024" without breaking at the dash */
+  .cc-table thead th:nth-child(7), .cc-table tbody td:nth-child(7) { width: 6.89%; }            /* Status · 75px · the WHOLE "Oculto" pill, with its padding */
+  .cc-table thead th:nth-child(8), .cc-table tbody td:nth-child(8) { width: 18.46%; }           /* Agrupamento · 201px · "Casulos do bicho-da-seda" selected + the arrow */
+  .cc-table thead th:nth-child(9), .cc-table tbody td:nth-child(9) { width: 7.07%; }            /* Ingestão · 77px · the label, wider than "Pausada" */
+  .cc-table thead th:nth-child(10), .cc-table tbody td:nth-child(10) { width: 7.90%; }          /* Exibição · 86px · "Visível" + the arrow */
+  .cc-table thead th:nth-child(11), .cc-table tbody td:nth-child(11) { width: 3.86%; }          /* Ações · 42px · the trash-can button with its padding */
   .cc-table thead th:nth-child(4), .cc-table tbody td:nth-child(4) { overflow-wrap: anywhere; }
   .cc-table tbody td .cc-group-select, .cc-table tbody td select { width: 100%; max-width: 100%; }
 }
@@ -3789,10 +3789,10 @@ body.sb-resizing .sidebar-resizer { background: color-mix(in srgb, var(--embrapa
   color: var(--warn, #b8860b);
   background: color-mix(in srgb, var(--warn, #b8860b) 14%, transparent);
 }
-/* "Pendente de ingestão" = cadastrado E a busca virá; neutro, é só esperar.
-   "Sem dados" = cadastrado mas ESTA fonte não é dirigida pelo cadastro, então nada
-   está agendado — precisa de ação humana, e por isso usa o tom de aviso em vez do
-   neutro que sugeriria "aguarde". Ver _ccStatus em ViewCadastroProdutos.jsx. */
+/* "Pendente de ingestão" = registered AND the fetch is coming; neutral, just wait.
+   "Sem dados" = registered but THIS source is not driven by the registry, so nothing
+   is scheduled — it needs human action, and so it uses the warning tone instead of the
+   neutral one that would suggest "aguarde". See _ccStatus in ViewCadastroProdutos.jsx. */
 .cc-status-pendente { color: var(--fg-3); background: var(--bg-surface-2); }
 .cc-status-sem-dados {
   color: var(--warn, #b8860b);

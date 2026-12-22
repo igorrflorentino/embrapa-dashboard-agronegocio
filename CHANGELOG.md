@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.90] - 2026-12-22
+
+**Os comentários em português das folhas de estilo e do `vitest.setup.js` passam ao inglês.**
+Quarto dos seis PRs que cumprem a regra de idioma do projeto para comentários (CLAUDE.md, *Code
+Style → Language*). Eram 208 linhas marcadas em 4 arquivos; 190 foram reescritas. Ficam 39, em
+inglês, citando rótulos da tela e nomes, como "Período", "Ingestão" e "Saúde do sistema". As três
+folhas de `frontend/public/assets/` vão ao navegador como estão, então o arquivo servido muda no
+texto dos comentários, e as regras são as mesmas. Muda só comentário; o painel desenha igual (sem
+tag, pela política de release).
+
+### Documentação
+- `dashboard.css` (144 das linhas), `filter-menu.css` e `colors_and_type.css`. Nos comentários de
+  largura das colunas da tabela do Cadastro, o rótulo da coluna fica em português e só a
+  explicação passa ao inglês: `Período · 84px · "1974–2024" without breaking at the dash`.
+- `vitest.setup.js`, que o Vitest roda antes de cada arquivo de teste do painel.
+
+### Validação
+- O código não mudou: sem os comentários (e com os espaços normalizados), cada folha é a mesma
+  sequência de regras que no `main`, e o `vitest.setup.js` é a mesma sequência de símbolos.
+- Build de produção comparado com o do `main`, byte a byte: dos 69 arquivos do `dist`, só estas
+  três folhas diferem. Todo o JavaScript e o `index.html` são idênticos.
+- Os 2 avisos de citação traduzida ("fechando", "ausente") são ênfase, não texto de tela.
+- Vitest: 131 arquivos e 3.501 testes aprovados, como no `main`, numa árvore com os três PRs do
+  painel juntos; a cobertura (92,11% / 84,95% / 91,3% / 94,17%) passa os limites. ESLint limpo.
+
+---
+
 ## [1.108.89] - 2026-12-22
 
 **Os comentários em português dos testes Python passam ao inglês.** Terceiro dos seis PRs que
