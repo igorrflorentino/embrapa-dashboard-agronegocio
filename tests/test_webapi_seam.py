@@ -1480,7 +1480,7 @@ def test_price_spread_sem_codigos_de_producao_recusa_em_vez_de_ler_o_banco_intei
 
 
 def test_price_spread_le_a_PAM_quando_o_agrupamento_e_de_lavoura(monkeypatch):
-    """Soja tem lado PAM e não tem PEVS: o preço de porteira dela existe, e vem da PAM."""
+    """Soja has a PAM side and no PEVS one: its farm-gate price exists, and comes from PAM."""
     seam = _seam()
     monkeypatch.setattr(_cross(), "_is_mass_basis", lambda cid: True)
     monkeypatch.setattr(

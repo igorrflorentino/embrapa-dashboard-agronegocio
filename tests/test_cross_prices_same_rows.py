@@ -107,7 +107,7 @@ def _para_sqlite(sql: str, params) -> str:
 
 @pytest.fixture
 def armazem(monkeypatch):
-    """As três tabelas pré-agregadas que os preços leem, cada uma com UMA linha desemparelhada."""
+    """The three pre-aggregated tables the prices read, each with ONE unpaired row."""
     con = sqlite3.connect(":memory:")
     con.executescript(
         """
@@ -251,7 +251,7 @@ def test_o_valor_exportado_do_cruzamento_soma_a_coluna_corrigida(armazem):
 
 
 def _valor_agregado(monkeypatch, niveis):
-    """``value_added`` com a classificação dada, sobre o armazém; sem agrupamento."""
+    """``value_added`` with the given classification, over the warehouse; no agrupamento."""
     from embrapa_dashboard.webapi import seam_attribute_engineering as atributos
 
     monkeypatch.setattr(atributos, "_current_code_levels", lambda: niveis)

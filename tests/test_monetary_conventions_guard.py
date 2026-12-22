@@ -100,7 +100,7 @@ _SEM_COLUNA_POR_DESENHO = {
 
 
 def _texto(no: ast.AST) -> str:
-    """O texto de uma string do código, com os placeholders de f-string como ``{expr}``."""
+    """The text of a string in the code, with f-string placeholders as ``{expr}``."""
     if isinstance(no, ast.Constant) and isinstance(no.value, str):
         return no.value
     if isinstance(no, ast.JoinedStr):
@@ -139,7 +139,7 @@ def sql_por_funcao(fonte: str) -> dict[str, str]:
 
 
 def _itens_do_select(sql: str) -> list[str]:
-    """Os itens de TOPO de cada lista ``select … from``, contando parênteses."""
+    """The TOP-level items of each ``select … from`` list, counting parentheses."""
     itens: list[str] = []
     plano = " ".join(sql.split())
     for m in re.finditer(r"\bselect\b", plano, re.I):
@@ -204,14 +204,14 @@ def test_nenhuma_soma_monetaria_tem_a_coluna_escrita():
 
 
 def test_as_excecoes_de_sql_ainda_existem():
-    """Uma exceção cujo leitor sumiu é uma licença esquecida esperando o próximo defeito."""
+    """An exception whose reader is gone is a forgotten license waiting for the next defect."""
     funcoes = sql_por_funcao(_SQL_PY.read_text(encoding="utf-8"))
     for nome in _SQL_NOMINAL_POR_DESENHO:
         assert nome in funcoes, f"{nome} não existe mais — tire-o da lista de exceções"
 
 
 def test_a_varredura_de_sql_REPROVA_o_sankey_de_antes():
-    """O texto que vigorou até a v1.77.0 em ``trade_flows``."""
+    """The text in force in ``trade_flows`` until v1.77.0."""
     antes = (
         "def trade_flows():\n"
         '    sql = f"""select x as o, sum(val_yearfx_usd) as value_usd from t"""\n'
@@ -244,7 +244,7 @@ def test_a_base_de_preco_no_fim_do_item_nao_esconde_nem_inventa_culpada():
 
 
 def test_a_varredura_de_sql_acha_as_somas_da_convencao():
-    """Guarda do instrumento: o analisador tem de enxergar o SQL real."""
+    """A guard on the instrument: the analyzer must see the real SQL."""
     funcoes = sql_por_funcao(_SQL_PY.read_text(encoding="utf-8"))
     for nome in ("trade_by_partner", "trade_flows", "comex_seasonality"):
         assert nome in funcoes, f"o analisador não achou o SQL de {nome}"
@@ -335,7 +335,7 @@ def test_todo_leitor_monetario_recebe_a_coluna_explicita():
 
 
 def test_a_varredura_do_seam_REPROVA_o_leitor_sem_coluna():
-    """A forma de antes da v1.77.0 em ``flow_data``: o leitor chamado sem a coluna."""
+    """The form before v1.77.0 in ``flow_data``: the reader called without the column."""
     antes = "def flow_data(b, s):\n    return gateway.fetch_comex_flows(flow='export')\n"
     assert chamadas_sem_coluna(antes, "seam.py", {"fetch_comex_flows"})
 
@@ -348,7 +348,7 @@ def test_a_varredura_do_seam_APROVA_quantidade_literal_e_REPROVA_moeda_literal()
 
 
 def test_a_varredura_do_seam_acha_os_leitores():
-    """Guarda do instrumento: os leitores das telas corrigidas têm de estar na conta."""
+    """A guard on the instrument: the readers of the fixed screens must be counted."""
     leitores = _leitores_com_coluna()
     for nome in ("fetch_comex_partners", "fetch_comex_flows", "fetch_comex_seasonality"):
         assert nome in leitores, f"{nome} deixou de aceitar value_column"
@@ -389,7 +389,7 @@ def test_a_varredura_conhece_os_deflatores_estrangeiros(coluna):
 
 
 def test_a_varredura_do_seam_REPROVA_o_construtor_com_moeda_literal():
-    """O caminho direto sem motivo escrito: a mesma reprovação do leitor do gateway."""
+    """The direct path with no written reason: the same failure as the gateway reader."""
     direto = (
         "def preco():\n"
         "    return sqlbuild.cross_price_annual('t', value_column='val_yearfx_usd', "
@@ -404,7 +404,7 @@ def test_a_varredura_do_seam_REPROVA_o_construtor_com_moeda_literal():
     "chave", [*_LITERAL_POR_DESENHO, *_SEM_COLUNA_POR_DESENHO], ids=lambda c: f"{c[1]}→{c[2]}"
 )
 def test_as_excecoes_do_seam_ainda_existem(chave):
-    """Uma exceção cujo chamador sumiu é uma licença esquecida esperando o próximo defeito."""
+    """An exception whose caller is gone is a forgotten license waiting for the next defect."""
     arquivo, funcao, leitor = chave
     fonte = (_WEBAPI / arquivo).read_text(encoding="utf-8")
     corpos = {
@@ -474,7 +474,7 @@ def test_toda_rota_que_serve_dinheiro_le_a_convencao():
 
 
 def test_a_varredura_de_rotas_REPROVA_a_rota_de_antes():
-    """``/api/partners`` até a v1.77.0: chamava o seam sem ler a moeda."""
+    """``/api/partners`` until v1.77.0: it called the seam without reading the currency."""
     antes = (
         "def partners():\n"
         "    summary = _filter_summary()\n"
@@ -485,7 +485,7 @@ def test_a_varredura_de_rotas_REPROVA_a_rota_de_antes():
 
 
 def test_a_varredura_de_rotas_acha_as_telas():
-    """Guarda do instrumento — âncora feita à mão: as rotas que servem valor de um banco."""
+    """A guard on the instrument — a hand-made anchor: the routes that serve a banco's value."""
     _, alcancados = rotas_sem_convencao(
         _ROUTES_PY.read_text(encoding="utf-8"), _seams_que_resolvem_a_convencao()
     )

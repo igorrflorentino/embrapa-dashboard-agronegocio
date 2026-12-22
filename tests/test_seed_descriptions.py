@@ -33,7 +33,7 @@ def _linhas(arquivo: str) -> list[dict]:
 
 @pytest.mark.parametrize("arquivo,coluna", _ARQUIVOS)
 def test_nenhuma_descricao_e_fragmento_hierarquico(arquivo: str, coluna: str) -> None:
-    """`-` / `--` inicial é o marcador de nível da nomenclatura, não parte do nome."""
+    """A leading `-` / `--` is the nomenclature's level marker, not part of the name."""
     frag = [r for r in _linhas(arquivo) if r[coluna].lstrip().startswith("-")]
     assert not frag, f"{arquivo}: {len(frag)} fragmento(s) — ex.: {frag[:3]}"
 

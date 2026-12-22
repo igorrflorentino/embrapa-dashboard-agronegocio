@@ -33,7 +33,7 @@ def _secao_4_2() -> str:
 
 
 def _campos_emitidos() -> tuple[set[str], set[str]]:
-    """O que `serialize_partner` DEVOLVE — a âncora vem da função, não do documento."""
+    """What `serialize_partner` RETURNS — the anchor comes from the function, not the doc."""
     df = pd.DataFrame(
         [
             {

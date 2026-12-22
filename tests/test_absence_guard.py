@@ -166,7 +166,7 @@ def _fontes() -> list[Path]:
 
 
 def test_a_varredura_encontra_o_que_varrer() -> None:
-    """Guarda do próprio varredor: se o glob quebrar, os testes abaixo passam vazios."""
+    """A guard on the sweep itself: if the glob breaks, the tests below pass empty."""
     assert len(_fontes()) > 30
 
 
@@ -182,7 +182,7 @@ def test_a_varredura_encontra_o_que_varrer() -> None:
     ],
 )
 def test_a_regex_do_or_zero_pega_as_formas_conhecidas(linha: str, pega: bool) -> None:
-    """Uma regex que não casa nada deixa a varredura passar vazia, sem ninguém notar."""
+    """A regex that matches nothing lets the sweep pass empty, with nobody noticing."""
     assert bool(_ZERO_COERCION.search(linha)) is pega
 
 
@@ -234,13 +234,13 @@ def test_nenhum_call_site_responde_zero_a_uma_razao_indefinida() -> None:
 
 @pytest.mark.parametrize(("trecho", "razao"), PERMITIDOS)
 def test_cada_permissao_declara_uma_razao_de_verdade(trecho: str, razao: str) -> None:
-    """A lista de exceções não pode virar despejo."""
+    """The exception list must not become a dumping ground."""
     assert len(razao) > 60, f"sem razão: {trecho}"
     assert not re.search(r"não deu problema|por enquanto|TODO", razao, re.I), trecho
 
 
 @pytest.mark.parametrize(("trecho", "razao"), PERMITIDOS)
 def test_cada_permissao_ainda_corresponde_a_codigo(trecho: str, razao: str) -> None:
-    """A lista não pode apodrecer: uma permissão órfã esconde a próxima reincidência."""
+    """The list must not rot: an orphaned permission hides the next recurrence."""
     todo = "\n".join(p.read_text(encoding="utf-8") for p in _fontes())
     assert trecho in todo, f"permissão obsoleta, remova de PERMITIDOS: {trecho}"

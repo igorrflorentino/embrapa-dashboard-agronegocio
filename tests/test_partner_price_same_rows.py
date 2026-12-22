@@ -10,9 +10,9 @@ without weight, carrying 3,83% of the value. In the *madeira* agrupamento the ef
 a rounding error but a swapped answer: **five of the top ten** of the price ranking were
 artifacts of the very gap they measured:
 
-    Guam                  6th  US$ 1,251/kg   →  41st  US$ 0,567/kg   (+121%, 54,7% sem peso)
-    Oceania, nep          2nd  US$ 1,567/kg   →  13th  US$ 0,715/kg   (+119%, 54,4% sem peso)
-    São Tomé e Príncipe   3rd  US$ 1,461/kg   →  14th  US$ 0,682/kg   (+114%, 53,3% sem peso)
+    Guam                  6th  US$ 1,251/kg   →  41st  US$ 0,567/kg   (+121%, 54,7% no weight)
+    Oceania, nep          2nd  US$ 1,567/kg   →  13th  US$ 0,715/kg   (+119%, 54,4% no weight)
+    São Tomé e Príncipe   3rd  US$ 1,461/kg   →  14th  US$ 0,682/kg   (+114%, 53,3% no weight)
 
 The ranking exists to answer "who pays most per kilo" and was answering "who reports weight
 for the smallest slice of what it trades". COMEX is immune by DATA, not by construction
@@ -74,7 +74,7 @@ def _linha_do(alias: str) -> str:
 
 
 def test_o_extrator_recorta_um_campo_de_cada_vez():
-    """Guarda do próprio instrumento: sem isto os testes abaixo medem a lista inteira."""
+    """A guard on the instrument itself: without it the tests below measure the whole list."""
     assert _linha_do("total_weight_kg") == "sum(net_weight_kg)"
     assert "exp_value" not in _linha_do("total_value")
 

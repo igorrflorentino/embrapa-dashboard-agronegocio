@@ -1118,7 +1118,7 @@ def test_serialize_productivity_area_zero_e_rendimento_AUSENTE_nao_zero():
 
 
 def test_serialize_productivity_cagr_nao_estoura_com_rendimento_ausente():
-    """`None > 0` estoura em Python — a guarda do CAGR tinha de acompanhar a mudança."""
+    """`None > 0` raises in Python — the CAGR guard had to follow the change."""
     linhas = pd.DataFrame(
         [
             {
@@ -2034,7 +2034,7 @@ def test_serialize_partner_populated_path_scales_and_truncates():
 
 
 def _parceiro(nome, valor_usd, peso_kg):
-    """Uma linha do ranking, no formato que ``trade_by_partner`` devolve."""
+    """One ranking row, in the shape ``trade_by_partner`` returns."""
     return {
         "partner_name": nome,
         "exp_value": valor_usd,
@@ -2510,7 +2510,7 @@ def test_serialize_table_page_bq_nullable_na_serializes_to_json_null():
 
 
 def test_measure_preserva_ausencia_enquanto_num_zera():
-    """_measure e _num divergem DE PROPÓSITO: contagem zera, medida não."""
+    """_measure and _num diverge ON PURPOSE: a count zeroes, a measure does not."""
     import numpy as np
 
     from embrapa_dashboard.webapi import serializers as ser
@@ -2656,7 +2656,7 @@ def test_value_era_breaks_vazio_quando_o_seed_nao_tem_linhas(monkeypatch):
 
 
 def test_value_era_breaks_degrada_sem_derrubar_o_snapshot(monkeypatch, caplog):
-    """Leitura quebrada desliga a checagem — mas REGISTRA, nunca em silêncio."""
+    """A broken read turns the check off — but LOGS it, never silently."""
     from embrapa_dashboard.serving import gateway
     from embrapa_dashboard.webapi import seam
 
@@ -2688,7 +2688,7 @@ def test_currency_eras_builder_le_o_seed_sem_parametros():
 
 @pytest.mark.real_currency_eras
 def test_fetch_currency_eras_consulta_o_seed_no_dataset_silver(monkeypatch):
-    """O leitor aponta para o dataset SILVER (onde dbt materializa os seeds), não Gold."""
+    """The reader points at the SILVER dataset (where dbt materializes the seeds), not Gold."""
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import gateway
 
@@ -2722,7 +2722,7 @@ def test_fetch_currency_eras_consulta_o_seed_no_dataset_silver(monkeypatch):
 
 
 def test_measures_recusam_a_razao_indefinida_em_vez_de_responder_zero():
-    """O primitivo que substituiu `x if den else 0` nos seis sítios do seam_cross."""
+    """The primitive that replaced `x if den else 0` at the six sites of seam_cross."""
     from embrapa_dashboard.webapi import measures as m
 
     assert m.ratio_present(10, 4) == 2.5
@@ -2739,7 +2739,7 @@ def test_measures_recusam_a_razao_indefinida_em_vez_de_responder_zero():
 
 
 def test_present_e_scale_present_preservam_a_ausencia():
-    """O substituto de `float(x or 0)` (v1.92.3): a ausência chega à razão como None."""
+    """The replacement for `float(x or 0)` (v1.92.3): absence reaches the ratio as None."""
     from embrapa_dashboard.webapi import measures as m
 
     assert m.present(2.5) == 2.5

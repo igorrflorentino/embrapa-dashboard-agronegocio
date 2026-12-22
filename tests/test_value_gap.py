@@ -97,7 +97,7 @@ def _parceiro(nome, valor, peso, anos=(), sem_valor=0.0, usd=None):
 
 
 def test_a_lacuna_do_ranking_cobre_a_JANELA_e_nao_a_pagina():
-    """O corte top-N não pode esconder a lacuna: ela é calculada antes dele."""
+    """The top-N cut must not hide the gap: it is computed before the cut."""
     df = pd.DataFrame(
         [
             _parceiro("Peru", 67_750_000, 26_000_000, usd=77_650_000),
@@ -259,7 +259,7 @@ def test_a_mensal_marca_o_ano_parcial_e_deixa_vazio_so_o_mes_sem_valor():
 
 
 def _cobertura(*anos):
-    """Linhas de fetch_comex_value_gap: (ano, linhas sem valor, com valor, US$ sem, US$)."""
+    """Rows of fetch_comex_value_gap: (year, rows without value, with value, US$ without, US$)."""
     return pd.DataFrame(
         [
             {

@@ -72,7 +72,7 @@ _ASSIMETRICO = {
 
 @pytest.fixture
 def catalogo_sem_codigos(monkeypatch):
-    """Um agrupamento com código em UMAS fontes e não em outras — o caso perigoso."""
+    """An agrupamento with codes in SOME sources and not in others — the dangerous case."""
     vazio = _ASSIMETRICO
     for mod in _MODULOS:
         monkeypatch.setattr(mod.seam_base, "produto_catalog", lambda: vazio, raising=False)

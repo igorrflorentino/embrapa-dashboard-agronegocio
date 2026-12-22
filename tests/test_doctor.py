@@ -2094,7 +2094,7 @@ class _Cod:
 
 
 def test_shared_code_clean_when_no_banco_shares_a_code(monkeypatch, settings: Settings) -> None:
-    """PEVS e PPM unem duas tabelas SIDRA cada; hoje os códigos são disjuntos."""
+    """PEVS and PPM each union two SIDRA tables; today the codes are disjoint."""
     client = MagicMock()
     client.query.return_value.result.return_value = []
     monkeypatch.setattr("embrapa_dashboard.gcp.clients.resolve_bq_client", lambda s: client)
@@ -2180,7 +2180,7 @@ def test_shared_code_query_groups_by_the_discriminator(monkeypatch, settings: Se
 
 
 def test_shared_code_degrades_to_skipped(monkeypatch, settings: Settings) -> None:
-    """Sem permissão de leitura não há o que julgar — verde."""
+    """Without read permission there is nothing to judge — green."""
 
     def _boom(s):
         raise Forbidden("sem permissão")

@@ -85,7 +85,7 @@ def test_o_leitor_consulta_o_mart_mensal(monkeypatch, settings_factory):
 
 
 def _meses(*linhas):
-    """(ano, mês, linhas sem valor, linhas com valor) → the reader's frame."""
+    """(year, month, rows without value, rows with value) → the reader's frame."""
     return pd.DataFrame(
         [
             {
@@ -166,7 +166,7 @@ def test_o_construtor_anual_recusa_coluna_fora_da_allowlist():
 
 
 def _anual(*linhas):
-    """(ano, linhas sem valor, linhas com valor) → the annual reader's frame."""
+    """(year, rows without value, rows with value) → the annual reader's frame."""
     return pd.DataFrame(
         [
             {"reference_year": a, "rows_without_value": sem, "rows_with_value": com}
@@ -194,7 +194,7 @@ def test_o_ano_anual_so_e_lacuna_quando_nenhuma_linha_tem_valor():
 
 
 def test_a_correcao_que_alcanca_os_anos_da_lacuna_e_nomeada():
-    """v1.81.0: PAM em R$ · IPCA não tem 1974–1979; o IGP-DI, ingerido desde 1974, tem."""
+    """v1.81.0: PAM in R$ · IPCA has no 1974–1979; IGP-DI, ingested since 1974, does."""
     lacuna = s._snapshot_gap(_anual(*[(a, 900, 0) for a in range(1974, 1980)], (1980, 0, 950)))
     igpdi = _anual(*[(a, 0, 900) for a in range(1974, 1981)])
     igpm = _anual(*[(a, 900, 0) for a in range(1974, 1981)])  # IGP-M only exists since 1989

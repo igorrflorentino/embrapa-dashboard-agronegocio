@@ -101,7 +101,7 @@ def test_o_ano_de_exportacao_minuscula_sai_da_serie_e_e_nomeado(armazem_por_uf):
 
 
 def test_o_ano_que_fica_mantem_o_preco_que_tinha(armazem_por_uf):
-    """O piso tira anos; não mexe no preço dos que ficam. 2021: 8.000 US$ ÷ 2.000 kg."""
+    """The floor drops years; the price of the rest is untouched. 2021: 8.000 US$ ÷ 2.000 kg."""
     pontos = {p["y"]: p for p in seam_cross.price_spread("castanha", ("AM",))["series"]}
     assert pontos[2021]["fob"] == pytest.approx(4.0)
     assert pontos[2021]["markup"] == pytest.approx(2.0)
@@ -109,7 +109,7 @@ def test_o_ano_que_fica_mantem_o_preco_que_tinha(armazem_por_uf):
 
 
 def test_no_brasil_nada_muda(armazem_por_uf):
-    """O Brasil é 100% de si mesmo: a prova relativa passa em todo ano por definição."""
+    """Brazil is 100% of itself: the relative test passes in every year by definition."""
     out = seam_cross.price_spread("castanha")
     assert [p["y"] for p in out["series"]] == [2020, 2021, 2022, 2023, 2024]
     assert out["belowFloor"] == []
