@@ -21,8 +21,9 @@ import './seriesUtils.js';
 // The REAL notes (window.NominalSeriesNote) the price-spread and mirror charts render.
 import './MonetaryNotes.jsx';
 import './MaterialityFloorNote.jsx';
-// The REAL names of the PEVS tables (window.TABELA_OPTIONS): the export coefficient names its
-// halves with them, and a stub would let a renamed half pass green.
+// The REAL filter registry, whose table names (window.TABELA_OPTIONS) are the registry's
+// (window.SIDRA_TABLES, which ViewsMultiSource.jsx imports itself): the export coefficient
+// names its halves with them, and a stub would let a renamed half pass green.
 import './filtersSchema.js';
 // The REAL selection module (window.crossAnalysis): the read the views and the detailed
 // reference share (v1.108.64).

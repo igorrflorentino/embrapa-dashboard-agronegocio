@@ -342,8 +342,10 @@ window.crossViewApplies = (viewId) => {
   }
   const sources = v.sources || [];
   const missing = sources.filter((id) => {
+    // No `!b` test: bancoById resolves every id (an unknown one to BANCOS[0]), and every declared
+    // source is a registry id (crossViews.test.js, v1.108.77). A missing banco would still count
+    // as missing: isBancoVisible answers false for it.
     const b = window.bancoById ? window.bancoById(id) : null;
-    if (!b) return true;
     if (window.isBancoVisible && !window.isBancoVisible(b)) return true;
     const m = window.maturityMeta ? window.maturityMeta(b) : null;
     // null/loading maturity → neutral (don't hide on first paint); else need data.

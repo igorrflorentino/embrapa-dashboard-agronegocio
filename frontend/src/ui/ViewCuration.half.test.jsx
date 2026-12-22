@@ -5,9 +5,11 @@
 // the table: two halves of one PEVS code read as two identical rows, each writing to its own
 // table. No classified code is in both halves today, so the case is built here.
 //
-// The half's name must come from the vocabulary the other screens use (window.tabelaOptionsFor,
-// in filtersSchema.js), so this file loads that module for real instead of stubbing it: a
-// renamed half then shows up here, and the test holds no second copy of the names.
+// The half's name must come from the vocabulary the other screens use: the registry of the
+// SIDRA table names (window.SIDRA_TABLES, sidraTables.js), which the "Origem da produção"
+// filter reads too (window.tabelaOptionsFor, in filtersSchema.js). So this file loads both
+// modules for real instead of stubbing them: a renamed half then shows up here, and the test
+// holds no second copy of the names.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -19,11 +21,14 @@ const ROWS = [
     code: '4403', desc: 'Madeira em tora', level: 'commodity_pura' },
   { id: 'ibge_pevs:291:4403', group: 'madeira', source: 'ibge_pevs', tabela: '291',
     code: '4403', desc: 'Madeira em tora', level: null },
-  // PPM's tables have no name in the vocabulary: a code in both shows the id; one in a single
-  // table is not ambiguous and shows nothing.
+  // The PPM's tables are named only where a code repeats (the "Origem da produção" filter has
+  // no PPM halves): a code in two tables shows each name, one in a single table shows nothing.
+  // A table the registry does not name (the '94' here) shows its id.
   { id: 'ibge_ppm:3939:2670', group: 'bovino', source: 'ibge_ppm', tabela: '3939',
     code: '2670', desc: 'Bovino', level: null },
   { id: 'ibge_ppm:74:2670', group: 'bovino', source: 'ibge_ppm', tabela: '74',
+    code: '2670', desc: 'Bovino', level: null },
+  { id: 'ibge_ppm:94:2670', group: 'bovino', source: 'ibge_ppm', tabela: '94',
     code: '2670', desc: 'Bovino', level: null },
   { id: 'ibge_ppm:74:2682', group: 'leite', source: 'ibge_ppm', tabela: '74',
     code: '2682', desc: 'Leite', level: null },
@@ -61,7 +66,7 @@ function fakeEnrichment(setCode) {
     worklist: () => ROWS,
     stats: () => ({ codesTotal: ROWS.length, unclassified: 5, byLevel: { commodity_pura: 1 } }),
     levelDesc: () => '',
-    chapterOf: (src) => (src === 'ibge_pevs' ? 'Produtos madeireiros' : 'Outros'),
+    chaptersOf: (src, rows) => [{ key: src, label: src, rows }],
     setCode,
     apply: vi.fn(),
     discard: vi.fn(),
@@ -74,6 +79,7 @@ function fakeEnrichment(setCode) {
 
 const halfName = (tabela) =>
   window.tabelaOptionsFor('ibge_pevs').find((o) => o.value === tabela).label;
+const ppmName = (tabela) => window.sidraTable('ibge_ppm', tabela).label;
 const rowOf = (select) => select.closest('tr');
 const halfOf = (select) => rowOf(select).querySelector('.cur-half');
 
@@ -108,12 +114,17 @@ describe('the industrialization editor names the table of each row', () => {
     ]);
   });
 
-  it('a table the vocabulary does not name shows its id, and only where the code repeats', () => {
+  it('another banco names its table only where the code repeats, by id when unnamed', () => {
     render(<window.ViewEnrichmentIndustrialization />);
-    const herd = screen.getByLabelText('Nível de industrialização de 2670, tabela 3939');
-    const animal = screen.getByLabelText('Nível de industrialização de 2670, tabela 74');
-    expect(halfOf(herd).textContent).toBe(' · tabela 3939');
-    expect(halfOf(animal).textContent).toBe(' · tabela 74');
+    const herd = screen.getByLabelText(`Nível de industrialização de 2670, ${ppmName('3939')}`);
+    const animal = screen.getByLabelText(`Nível de industrialização de 2670, ${ppmName('74')}`);
+    expect(ppmName('3939')).not.toBe(ppmName('74'));
+    expect(halfOf(herd).textContent).toBe(` · ${ppmName('3939')}`);
+    expect(halfOf(herd).title).toBe('Tabela 3939');
+    expect(halfOf(animal).textContent).toBe(` · ${ppmName('74')}`);
+    const unnamed = screen.getByLabelText('Nível de industrialização de 2670, tabela 94');
+    expect(halfOf(unnamed).textContent).toBe(' · tabela 94');
+    expect(halfOf(unnamed).title).toBe('');
 
     // Leite is in one table only, and COMEX has one table: nothing to tell apart.
     expect(halfOf(screen.getByLabelText('Nível de industrialização de 2682'))).toBeNull();

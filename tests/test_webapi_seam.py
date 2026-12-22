@@ -3865,9 +3865,10 @@ def test_source_meta_comex_unobserved_month_count_is_treated_complete(monkeypatc
 
 
 def test_source_meta_override_flips_maturity_and_coverage(monkeypatch):
-    """An override row in research_inputs.banco_metadata wins over the registry —
-    the no-redeploy Console flip (beta→estavel) + a new note/coverage. NULL columns
-    (here maturity_date) are dropped, so they fall back to the registry default."""
+    """The banco's row in research_inputs.banco_metadata gives its maturity and note —
+    the no-redeploy Console flip (beta→estavel) — and overrides a coverage label. A NULL
+    coverage column keeps the registry's label; the maturity has no registry copy to
+    keep (``test_source_meta_override_table_absent_yields_no_maturity``)."""
     seam = _seam()
     monkeypatch.setattr(
         seam.gateway,
@@ -3880,9 +3881,9 @@ def test_source_meta_override_flips_maturity_and_coverage(monkeypatch):
         lambda banco_id: pd.DataFrame(
             [
                 {
-                    "maturity": "manutencao",  # differs from the estavel registry default
+                    "maturity": "manutencao",  # the only maturity there is: the table's
                     "maturity_note": "Em correção.",
-                    "maturity_date": None,  # NULL → stripped → registry default stands
+                    "maturity_date": None,  # NULL → stripped → no date
                     "cobertura_years": "1997 → presente",
                     "cobertura_atualizacao": None,
                     "cobertura_granularidade": None,
@@ -3891,7 +3892,8 @@ def test_source_meta_override_flips_maturity_and_coverage(monkeypatch):
         ),
     )
     meta = seam.source_meta("un_comtrade")
-    assert meta["maturity"] == "manutencao"  # override beats the registry default (estavel)
+    assert meta["maturity"] == "manutencao"  # straight from the table
+    assert meta["maturity_date"] is None
     assert meta["maturity_note"] == "Em correção."
     assert meta["cobertura"]["years"] == "1997 → presente"  # overridden field
     assert meta["cobertura"]["granularidade"]  # NULL override → registry default kept

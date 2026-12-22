@@ -35,6 +35,10 @@ const REPO = resolve(SRC, '..', '..');
 // ── O que é aceito, e POR QUÊ ────────────────────────────────────────────────
 // Cada entrada: o arquivo, um trecho literal do texto e a razão. "Sempre foi assim" NÃO é
 // razão; "é um nome próprio / um código que o pesquisador digita" é.
+// An entry exempts a finding only when the finding's own match lies inside an occurrence of
+// `trecho` in the same string (`cobre`, below). Every other finding in that string still fails.
+// Matching the string as a whole let the Deflacionar entry hide a "(CAGR)" written into the
+// same glossary text.
 const PERMITIDOS = [
   { arquivo: 'frontend/src/ui/glossary.js', trecho: 'não é o valor presente das finanças',
     razao: 'O verbete Deflacionar nomeia o conceito das finanças uma única vez, para NEGÁ-LO: quem '
@@ -54,7 +58,7 @@ const PROIBIDOS = [
   ...VOCAB.forbidden.map((f) => ({ re: palavra(f.pattern), termo: f.term, use: f.use })),
   ...VOCAB.inventedVerbs.map((v) => ({ re: palavra(v.pattern), termo: 'verbo inventado', use: v.use })),
 ];
-const CAMADAS = new RegExp(palavra(VOCAB.layerNames.pattern).source, 'iu');
+const CAMADAS = palavra(VOCAB.layerNames.pattern);
 const ITALICOS = VOCAB.italic.terms.map((t) => ({ re: palavra(t.pattern), termo: t.term }));
 const MIN_LONGO = VOCAB.italic.longTextMinWords;
 // A marca de itálico, com as mesmas fronteiras de window.comItalico.
@@ -174,18 +178,26 @@ const TEXTO = [join(SRC, 'ui'), join(SRC, 'charts'), join(SRC, 'data')]
   .flatMap((f) => extrairTexto(readFileSync(f, 'utf-8'), relative(REPO, f).replace(/\\/g, '/')));
 
 // ── As regras ────────────────────────────────────────────────────────────────
+// Each finding carries its own match: `achado`, the matched text, and `inicio`, where it starts
+// in `texto`. That span is what a PERMITIDOS entry is matched against (`cobre`).
 export function violacoesDeVocabulario(linha) {
   const out = [];
   for (const p of PROIBIDOS) {
-    for (const m of linha.texto.matchAll(p.re)) out.push({ ...linha, achado: m[0], regra: `${p.termo} → use “${p.use}”` });
+    for (const m of linha.texto.matchAll(p.re)) {
+      out.push({ ...linha, achado: m[0], inicio: m.index, regra: `${p.termo} → use “${p.use}”` });
+    }
   }
   return out;
 }
 
-export function violacaoDeCamada(linha) {
-  if (!CAMADAS.test(linha.texto)) return null;
+// One finding per layer name, so that a permission for one occurrence leaves the others standing.
+// `allowedIn` is a different thing: it names a string that IS an architecture explanation, and
+// that holds for every layer name in it.
+export function violacoesDeCamada(linha) {
   const ok = VOCAB.layerNames.allowedIn.some((a) => a.file === linha.arquivo && linha.texto.includes(a.contains));
-  return ok ? null : { ...linha, regra: 'nome de camada fora de explicação de arquitetura → use “base analítica”' };
+  if (ok) return [];
+  return [...linha.texto.matchAll(CAMADAS)].map((m) => ({ ...linha, achado: m[0], inicio: m.index,
+    regra: 'nome de camada fora de explicação de arquitetura → use “base analítica”' }));
 }
 
 export function violacoesDeItalico(linha) {
@@ -197,13 +209,25 @@ export function violacoesDeItalico(linha) {
     for (const m of linha.texto.matchAll(t.re)) {
       const marcado = linha.tipo === 'str'
         && linha.texto[m.index - 1] === '*' && linha.texto[m.index + m[0].length] === '*';
-      if (!marcado) out.push({ ...linha, achado: m[0], regra: `“${t.termo}” em texto longo sem itálico` });
+      if (!marcado) out.push({ ...linha, achado: m[0], inicio: m.index, regra: `“${t.termo}” em texto longo sem itálico` });
     }
   }
   return out;
 }
 
-const permitido = (v) => PERMITIDOS.some((p) => p.arquivo === v.arquivo && v.texto.includes(p.trecho));
+// Every offset at which `trecho` starts in `texto`, overlapping occurrences included.
+function ocorrencias(texto, trecho) {
+  const out = [];
+  if (!trecho) return out;
+  for (let i = texto.indexOf(trecho); i !== -1; i = texto.indexOf(trecho, i + 1)) out.push(i);
+  return out;
+}
+
+// Whether entry `p` exempts finding `v`: same file, and the finding's span inside one occurrence
+// of the trecho. A trecho that merely occurs in the string, or cuts the match, covers nothing.
+const cobre = (p, v) => p.arquivo === v.arquivo && ocorrencias(v.texto, p.trecho)
+  .some((i) => i <= v.inicio && v.inicio + v.achado.length <= i + p.trecho.length);
+const permitido = (v) => PERMITIDOS.some((p) => cobre(p, v));
 const relatorio = (vs) => vs.map((v) => `${v.arquivo}:${v.linha} — ${v.regra}${v.achado ? ` [${v.achado}]` : ''}: “${v.texto.slice(0, 110)}”`);
 
 describe('controle editorial — o texto que o pesquisador lê', () => {
@@ -218,7 +242,7 @@ describe('controle editorial — o texto que o pesquisador lê', () => {
   });
 
   it('nomes de camada (Bronze/Silver/Gold/Serving) só nas explicações de arquitetura', () => {
-    const vs = TEXTO.map(violacaoDeCamada).filter(Boolean).filter((v) => !permitido(v));
+    const vs = TEXTO.flatMap(violacoesDeCamada).filter((v) => !permitido(v));
     expect(relatorio(vs)).toEqual([]);
   });
 
@@ -238,13 +262,14 @@ describe('controle editorial — o texto que o pesquisador lê', () => {
   it('PERMITIDOS: cada entrada tem razão e ainda corresponde a uma violação real', () => {
     const todas = [
       ...TEXTO.flatMap(violacoesDeVocabulario),
-      ...TEXTO.map(violacaoDeCamada).filter(Boolean),
+      ...TEXTO.flatMap(violacoesDeCamada),
       ...TEXTO.flatMap(violacoesDeItalico),
     ];
     for (const p of PERMITIDOS) {
       expect(p.razao.length, `razão curta demais para ${p.trecho}`).toBeGreaterThanOrEqual(60);
-      expect(todas.some((v) => v.arquivo === p.arquivo && v.texto.includes(p.trecho)),
-        `PERMITIDO obsoleto (nada mais casa): ${p.arquivo} — ${p.trecho}`).toBe(true);
+      // Obsolete when no finding lies inside the trecho, even if the string still has others.
+      expect(todas.some((v) => cobre(p, v)),
+        `PERMITIDO obsoleto (nenhum achado dentro do trecho): ${p.arquivo} — ${p.trecho}`).toBe(true);
     }
   });
 });
@@ -355,10 +380,10 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
   });
 
   it('camada fora de explicação reprova; dentro da explicação, não', () => {
-    expect(violacaoDeCamada(linha('Nova versão da Gold publicada'))).not.toBeNull();
-    expect(violacaoDeCamada(linha('agregada na camada de serving'))).not.toBeNull();
-    expect(violacaoDeCamada(linha('Tabela de referência do banco na camada Gold (a base analítica).',
-      { arquivo: 'frontend/src/ui/MainScreen.jsx' }))).toBeNull();
+    expect(violacoesDeCamada(linha('Nova versão da Gold publicada')).map((v) => v.achado)).toEqual(['Gold']);
+    expect(violacoesDeCamada(linha('agregada na camada de serving')).map((v) => v.achado)).toEqual(['serving']);
+    expect(violacoesDeCamada(linha('Tabela de referência do banco na camada Gold (a base analítica).',
+      { arquivo: 'frontend/src/ui/MainScreen.jsx' }))).toEqual([]);
   });
 
   it('itálico: texto longo sem marca reprova; marcado, rótulo ou dica nativa não', () => {
@@ -383,6 +408,58 @@ describe('controle editorial — as próprias regras (contraprova)', () => {
     expect(porTexto['Dica nativa do navegador'].atributo).toBe('title');
     expect(porTexto.Silver).toMatchObject({ tipo: 'jsx', emItalico: true });
     expect(ls.some((l) => /top-bar|pipeline de teste/.test(l.texto))).toBe(false);
+  });
+
+  describe('PERMITIDOS: an entry covers its own finding, never the whole string', () => {
+    const naoCobertos = (p, vs) => vs.filter((v) => !cobre(p, v)).map((v) => v.achado);
+
+    it('exempts the finding inside its trecho, and not another term in the same string', () => {
+      // The measured defect: a "(CAGR)" written into the Deflacionar glossary text passed the sweep.
+      const texto = 'Por isso o resultado não é o valor presente das finanças; compare o crescimento médio '
+        + 'ao ano (CAGR) da série corrigida.';
+      const vs = violacoesDeVocabulario(linha(texto));
+      expect(vs.map((v) => v.achado)).toEqual(['valor presente', 'CAGR']);
+      expect(naoCobertos({ arquivo: 'x.jsx', trecho: 'não é o valor presente das finanças' }, vs))
+        .toEqual(['CAGR']);
+    });
+
+    it('exempts only the occurrence inside its trecho when the same term repeats outside it', () => {
+      const texto = 'O CAGR da série: taxa de crescimento média anual composta (em inglês, CAGR).';
+      const vs = violacoesDeVocabulario(linha(texto));
+      expect(vs.map((v) => [v.achado, v.inicio])).toEqual([['CAGR', 2], ['CAGR', texto.lastIndexOf('CAGR')]]);
+      const p = { arquivo: 'x.jsx', trecho: '(em inglês, CAGR)' };
+      expect(vs.filter((v) => !cobre(p, v)).map((v) => v.inicio)).toEqual([2]);
+    });
+
+    it('a layer name outside the trecho still fails when one inside it is permitted', () => {
+      const vs = violacoesDeCamada(linha('Tabela de referência na camada Gold, lida a partir da camada Silver'));
+      expect(vs.map((v) => v.achado)).toEqual(['Gold', 'Silver']);
+      expect(naoCobertos({ arquivo: 'x.jsx', trecho: 'na camada Gold' }, vs)).toEqual(['Silver']);
+    });
+
+    it('an italic term outside the trecho still fails when one inside it is permitted', () => {
+      const texto = 'o regime de drawback suspende os tributos, e a commodity exportada segue sem marca';
+      const vs = violacoesDeItalico(linha(texto));
+      expect(vs.map((v) => v.achado)).toEqual(['drawback', 'commodity']);
+      expect(naoCobertos({ arquivo: 'x.jsx', trecho: 'o regime de drawback' }, vs)).toEqual(['commodity']);
+    });
+
+    it('covers nothing when the entry names another file or its trecho cuts the match', () => {
+      const vs = violacoesDeVocabulario(linha('o resultado não é o valor presente das finanças'));
+      expect(vs.map((v) => v.achado)).toEqual(['valor presente']);
+      expect(naoCobertos({ arquivo: 'y.jsx', trecho: 'não é o valor presente das finanças' }, vs))
+        .toEqual(['valor presente']);
+      // Ends inside "valor presente": an overlap is not containment.
+      expect(naoCobertos({ arquivo: 'x.jsx', trecho: 'não é o valor' }, vs)).toEqual(['valor presente']);
+    });
+
+    it('an entry whose trecho holds no finding covers nothing, so the sweep calls it obsolete', () => {
+      // The trecho is in a flagged string, but the finding is elsewhere in it. The obsolescence
+      // check above asks exactly this: whether any finding is covered.
+      const vs = violacoesDeVocabulario(linha('Sobre o dashboard: veja a nota de rodapé'));
+      expect(vs.map((v) => v.achado)).toEqual(['dashboard']);
+      expect(vs.some((v) => cobre({ arquivo: 'x.jsx', trecho: 'veja a nota de rodapé' }, v))).toBe(false);
+    });
   });
 });
 

@@ -164,20 +164,27 @@ build — fully reversible, no data loss). Full method + spec:
 
 The dashboard's per-banco lifecycle metadata — **maturity stage** (`planejado` ·
 `desenvolvimento` · `ingestao` · `beta` · `estavel` · `manutencao` · `descontinuado`), the
-caveat **note**, the planned **date**, and the **coverage** labels — has its
-defaults baked in `registries.py` (backend) and `bancos.js` (the SPA). Those are
-the source of truth, but editing them needs a rebuild + Cloud Run redeploy.
+caveat **note**, the planned **date**, and the **coverage** labels — lives in two
+places, and which one depends on the field:
 
-For the common operational change (e.g. promoting a banco `beta → estavel` once
-its backfill lands, or refreshing a coverage label), there is a **Console-managed
-override table** — no rebuild, no redeploy:
+- **The maturity, the note and the date live ONLY in the table below.** Neither
+  registry carries them (`registries.Banco` and `bancos.js` say so), so nothing
+  falls back: a banco with no row, or with `maturity` NULL, shows the neutral "…"
+  loading tag. Every banco needs its row.
+- **The coverage labels have defaults** in `registries.py` (backend) and `bancos.js`
+  (the SPA), and editing a default needs a rebuild + Cloud Run redeploy. A coverage
+  column of the table overrides its default, with no rebuild and no redeploy.
+
+So the **Console-managed table** is how a maturity changes at all (e.g. promoting a
+banco `beta → estavel` once its backfill lands), and how a coverage label changes
+without a redeploy:
 
 - `<dataset>.banco_metadata` (`<dataset>` = `BQ_RESEARCH_INPUTS_DATASET`, default
   `research_inputs`; table name = `BQ_BANCO_METADATA_TABLE`, default
-  `banco_metadata`). One **sparse** row per banco you have touched: each column is
-  an override; a `NULL` column (or no row at all) falls back to the registry
-  default. The API merges it into `/api/source-meta`, so the SPA's MaturityTag /
-  MaturityBanner / coverage chips reflect the edit.
+  `banco_metadata`). One row per banco. A `NULL` coverage column falls back to the
+  registry default; a `NULL` maturity has nothing to fall back to. The API merges
+  the row into `/api/source-meta`, so the SPA's MaturityTag / MaturityBanner /
+  coverage chips reflect the edit.
 
 ```sql
 -- Promote UN COMTRADE beta → estavel (removes the caveat banner):
@@ -188,7 +195,7 @@ WHEN MATCHED THEN UPDATE SET maturity = s.maturity, updated_at = CURRENT_TIMESTA
 WHEN NOT MATCHED THEN INSERT (banco_id, maturity, updated_at)
   VALUES (s.banco_id, s.maturity, CURRENT_TIMESTAMP());
 
--- Update only the coverage label (leave maturity on the registry default):
+-- Update only a coverage label (the row's maturity stays as it is):
 MERGE `<project>.research_inputs.banco_metadata` t
 USING (SELECT 'ibge_pam' AS banco_id, '1974 → presente' AS cobertura_years) s
 ON t.banco_id = s.banco_id
@@ -196,8 +203,11 @@ WHEN MATCHED THEN UPDATE SET cobertura_years = s.cobertura_years, updated_at = C
 WHEN NOT MATCHED THEN INSERT (banco_id, cobertura_years, updated_at)
   VALUES (s.banco_id, s.cobertura_years, CURRENT_TIMESTAMP());
 
--- Revert a banco to its registry default (drop the override row):
-DELETE FROM `<project>.research_inputs.banco_metadata` WHERE banco_id = 'un_comtrade';
+-- Return a coverage label to its registry default. UPDATE, never DELETE: the row also
+-- holds the maturity, which has no default, and deleting it leaves the "…" tag:
+UPDATE `<project>.research_inputs.banco_metadata`
+SET cobertura_years = NULL, updated_at = CURRENT_TIMESTAMP()
+WHERE banco_id = 'un_comtrade';
 ```
 
 Override columns: `maturity`, `maturity_note`, `maturity_date`, `cobertura_years`,
@@ -218,9 +228,10 @@ Override columns: `maturity`, `maturity_note`, `maturity_date`, `cobertura_years
   `sa-web-dashboard-prod` already has WRITER on `research_inputs`.
 - `maturity` must be one of the seven stage ids above (`ingestao` = pipeline built but data
   still loading, order 3, no data yet; an unknown id falls back to
-  `planejado` rendering in the SPA). Keep the registry the long-term source of
-  truth: fold a lasting change back into `registries.py` + `bancos.js` at the next
-  release so the default and the override agree.
+  `planejado` rendering in the SPA). It has no registry copy: the table is its only
+  source of truth, so a maturity change is done once the MERGE lands.
+- **A lasting COVERAGE change** belongs in `registries.py` + `bancos.js` at the next
+  release, so the default says it too.
 - **Then DROP the override** (`SET <col> = NULL`) — do not leave it duplicating the
   value you just folded back. A duplicate that agrees today is precisely what goes
   stale tomorrow: `un_comtrade` carried `cobertura_years = '1989 → presente'` next to a
@@ -781,7 +792,7 @@ The verdict is the doctor's exit code, never a reading of its table. The table i
 - **The prod Job's environment.** The runner has no `.env`, so the configuration checks prove `config.py`'s defaults, not what `deploy/ingestion/deploy.sh` put on the Job.
 - **A quiet repository.** GitHub disables the scheduled workflows of a public repository after 60 days without activity, and this one would stop with them.
 
-**Each check on the runner.** Measured on 2026-12-22: the eight configuration checks pass with no `.env` and only `GCP_PROJECT_ID` and `BQ_LOCATION` set. The rest is read from the code and has not been seen from a runner, because the identity does not exist yet. Every check that queries BigQuery also needs `roles/bigquery.jobUser`, granted once on the project.
+**Each check on the runner.** Measured on 2026-12-22: the eight configuration checks pass with no `.env` and only `GCP_PROJECT_ID` and `BQ_LOCATION` set. The first run on a runner, the same day, gave every row what this table expects, apart from one source that did not answer (*The first run*, below). Every check that queries BigQuery also needs `roles/bigquery.jobUser`, granted once on the project.
 
 | Check (key) | Needs on the runner | Expected |
 |---|---|---|
@@ -791,10 +802,10 @@ The verdict is the doctor's exit code, never a reading of its table. The table i
 | `Billing enabled` (`billing`) | `roles/cloudscheduler.viewer` | ✓; `skipped:` without the role; ✗ only on `BILLING_DISABLED` |
 | `BigQuery reachable` (`bq`) | `roles/bigquery.jobUser` | ✓; ✗ without it |
 | `GCS bucket` (`gcs`) | `roles/storage.objectViewer` on the bucket | ✓; ✗ without it |
-| `ibge`, `silvicultura`, `pam`, `ppm` | `servicodados.ibge.gov.br` | ✓ expected; the same host answers `geo-mesh-check.yml` on runners |
-| `bcb` | `api.bcb.gov.br` | ✓ expected; not yet seen from a runner |
-| `Foreign inflation reachable` (`foreign-inflation`) | `api.bls.gov`, keyless, and `data-api.ecb.europa.eu` | ✓, usually with ⚠: the keyless BLS endpoint ignores the requested years. ✗ if the runner's IP has used up BLS's keyless quota of 25 requests a day, which every caller on that IP shares; not yet seen |
-| `comex` | `balanca.mdic.gov.br` | ✓ expected; not yet seen from a runner |
+| `ibge`, `silvicultura`, `pam`, `ppm` | `servicodados.ibge.gov.br` | ✓, seen on 2026-12-22 |
+| `bcb` | `api.bcb.gov.br` | ✓, seen on 2026-12-22 |
+| `Foreign inflation reachable` (`foreign-inflation`) | `api.bls.gov`, keyless, and `data-api.ecb.europa.eu` | ✓, usually with ⚠: the keyless BLS endpoint ignores the requested years. ✗ if the runner's IP has used up BLS's keyless quota of 25 requests a day, which every caller on that IP shares (not yet seen), or when the ECB's data endpoint does not answer (seen on 2026-12-22, below) |
+| `comex` | `balanca.mdic.gov.br` | ✓, seen on 2026-12-22 |
 | `COMTRADE reachable` (`comtrade`) | `comtradeapi.un.org` | ✓ with ⚠: `COMTRADE_API_KEY` unset |
 | `Bronze tables` (`bronze`) | `roles/bigquery.metadataViewer` on the 7 `bronze_*` datasets | ✓, naming any missing table; ✗ without the grant, including on a new Bronze dataset |
 | `Serving marts` (`serving`) | `roles/bigquery.dataViewer` on `serving` and `gold` | ✓, naming any missing mart, with ⚠ on an empty one; ✗ without the grant |
@@ -813,6 +824,12 @@ The verdict is the doctor's exit code, never a reading of its table. The table i
 - Five checks turn red, not `skipped:`, when a grant is missing: `bq`, `gcs`, `bronze`, `serving` and `backup`.
 - `Catalog↔env product codes` reads any error as an empty catalog. If it says `vazio→.env` for every banco, the identity cannot read `research_inputs`.
 - Every other check that reads BigQuery or the bucket says `skipped:` without its grant (§ [Um ✓ verde do `doctor` que diz `skipped:`](#um--verde-do-doctor-que-diz-skipped--leia-com-atenção)).
+
+**The first run, 2026-12-22** (dispatched by hand after the merge, run `51065499537`).
+- Every row matched the table above but one: 33 ✓, `bq-spend` among them as `skipped:`, and `Foreign inflation reachable` ✗. The BLS half answered. The ECB's data endpoint did not answer within 10 seconds, on the first attempt or on the retry, and the run opened the issue (#692).
+- Re-running the failed job three minutes later gave 34 ✓ and closed the issue with a comment, as designed.
+- The fault was the ECB's, not the runner's. Its metadata endpoint answered throughout, and the same data query, sent from outside GitHub at 13:19 UTC, got a 504 after 11 seconds.
+- **So a ✗ on a `reachable` row alone is worth one re-run of the failed job, `gh run rerun <id> --failed`, before it is investigated.** Otherwise an issue opened on a Monday stays open until the next Monday's run.
 
 ## BigQuery spend — `embrapa doctor` § `bq-spend`
 

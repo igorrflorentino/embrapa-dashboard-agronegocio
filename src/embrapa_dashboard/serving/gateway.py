@@ -1141,8 +1141,9 @@ def fetch_banco_metadata(banco_id: str):
     """Operator-editable maturity/coverage overrides for one banco
     (research_inputs.<banco_metadata>). Short TTL (like the attribute editors read) so a
     Console flip — e.g. beta→estavel — takes effect within the window. Raises
-    NotFound when the table doesn't exist — the seam treats that as 'no overrides'
-    and uses the registry defaults. Bounded by maximum_bytes_billed."""
+    NotFound when the table doesn't exist — the seam treats that as 'no overrides':
+    the coverage keeps the registry's, and the maturity is None, since no registry
+    holds one. Bounded by maximum_bytes_billed."""
     settings = get_settings()
     table = sqlbuild.table_ref(
         settings, "bq_research_inputs_dataset", settings.bq_banco_metadata_table

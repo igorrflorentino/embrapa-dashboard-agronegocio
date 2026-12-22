@@ -4,8 +4,8 @@
 // every registry helper / child component it reads as plain globals and assert the
 // routing decision per branch — the info pages (glossary / frozen curation / about /
 // referencias / cadastro / health / unknown), the per-banco glossary (present vs
-// missing), the cross-source meta-perspective (picker vs fixed), the selfData preview,
-// the capability-mismatch "não se aplica", the 'soon' banco placeholder, the
+// missing), the cross-source meta-perspective (picker vs fixed), the
+// capability-mismatch "não se aplica", the 'soon' banco placeholder, the
 // perspective-soon placeholder, and the live-banco data view with its hero counters.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -175,9 +175,10 @@ describe('MainScreen — cross-source meta-perspective', () => {
 
 describe('MainScreen — banco/view gating', () => {
   it('shows the SAME generic coming-soon window for a soon banco on ANY perspective (even selfData)', () => {
-    // The banco-level 'soon' check runs FIRST (before the selfData-preview + capability
-    // branches), so every perspective renders the one generic coming-soon window —
-    // never a per-view preview or "não se aplica".
+    // The banco-level 'soon' check runs FIRST (before the capability branch), so every
+    // perspective renders the one generic coming-soon window — never "não se aplica",
+    // and never a per-view preview: PR #221 (v1.12.0) removed the preview a `selfData`
+    // perspective used to draw on a 'soon' banco, and this view keeps the flag to prove it.
     window.viewById = (id) => ({ id, label: 'Sazonalidade', group: { label: 'temporal' }, selfData: true });
     window.viewComponent = () => marker('preview');
     const { container } = render(<MainScreen view="seasonality" database="sefaz_nf" />);
