@@ -71,8 +71,14 @@ ou `deploy/`, então a versão não leva tag.
 - **`docs/operations_runbook.md` § Weekly doctor:** o que cada uma das 34 checagens precisa no
   runner, o que deve dizer lá, e como ler a primeira execução.
 
+### Corrigido
+- **O `ARCHITECTURE.md` passa a citar os dez workflows.** A árvore de pastas e a seção de CI/CD
+  omitiam `geo-mesh-check.yml`, `ingestion-job-deploy.yml` e `webapi-deploy.yml`, e os dois
+  últimos são os que levam à produção o que entra no `main`. Nada reprovava, porque nada comparava
+  as listas com `.github/workflows/`. A lacuna apareceu ao acrescentar o `doctor-weekly.yml` a elas.
+
 ### Testes
-- **35 testes novos:**
+- **37 testes novos:**
   - `tests/test_doctor_weekly_workflow.py`, 20: o agendamento, o `BQ_LOCATION`, o job que pula sem a
     identidade, as permissões, o comando, a ausência de segredo, e os scripts dos passos rodados no
     bash com `gh` e `uv` substituídos: abrir a issue, atualizá-la, fechá-la, não abrir por aviso e
@@ -80,12 +86,18 @@ ou `deploy/`, então a versão não leva tag.
     `tests/test_dbt_prod_vars.py`, e rodam no CI;
   - `tests/test_doctor_weekly_report.py`, 15: a tabela do comando real, renderizada pelo Typer e
     lida de volta inteira na largura do workflow e em 80 colunas, o veredito pelo código de saída e
-    o corpo abaixo do limite do GitHub.
+    o corpo abaixo do limite do GitHub;
+  - `tests/test_architecture_workflows.py`, 2: a árvore de pastas e a seção de CI/CD do
+    `ARCHITECTURE.md` contra `.github/workflows/`, nos dois sentidos. Reprovam o workflow que
+    faltar, o nome cujo arquivo não existir e o nome repetido.
 - **Mutações:** 35, uma regra quebrada por vez numa cópia, 28 no workflow e 7 no script, e cada uma
   derruba ao menos um teste. Para isso os 10 testes de bash rodaram no Git Bash.
-- **Suíte Python completa:** 3.078 testes passaram e 25 foram pulados, com 243 avisos, contra 3.053,
-  15 e 243 no `main` (a contagem da v1.108.74; a v1.108.75 não mexeu em teste). A diferença são os
-  testes novos: 25 rodam no Windows, e os 10 de bash são pulados aqui.
+- **Contraprova do teste do `ARCHITECTURE.md`:** o arquivo de antes da correção reprova os dois
+  testes, com os três nomes que faltavam. Um nome inexistente na árvore, um workflow tirado da seção
+  e um repetido nela derrubam cada um o seu teste.
+- **Suíte Python completa:** 3.080 testes passaram e 25 foram pulados, com 243 avisos, contra 3.053,
+  15 e 243 no `main` (medido no `b770b417`). A diferença são os testes novos: 27 rodam no Windows, e
+  os 10 de bash são pulados aqui.
 
 ### Validação
 - **As oito checagens de configuração,** rodadas num diretório sem `.env` e só com `GCP_PROJECT_ID`
