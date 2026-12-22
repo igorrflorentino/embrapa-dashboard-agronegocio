@@ -1,20 +1,20 @@
-// correctionEconomy.test.jsx — a correção acontece em ALGUMA economia, e o índice
-// acompanha a moeda.
+// correctionEconomy.test.jsx — the correction happens in SOME economy, and the index
+// follows the currency.
 //
-// Até a v1.87 a faixa oferecia duas operações sob o mesmo símbolo: "US$ · IPCA"
-// (val_real_ipca_usd — real deflacionado pelo IPCA e convertido ao câmbio MAIS RECENTE: poder
-// de compra brasileiro, apresentado em dólares) e "US$ · CPI" (val_real_cpi_usd — câmbio
-// do ANO, corrigido pela inflação americana). As duas eram legítimas, mas a primeira
-// confundia mais do que servia — quem pede dólares corrigidos pela inflação espera a
-// inflação do dólar — e exigia três bandas e uma frase de negação para ser lida certo.
-// Desde a v1.88.0 (decisão do mantenedor, 2026-09-23) o painel só oferece, para cada
-// moeda, "sem correção" ou um índice da PRÓPRIA economia dela.
+// Until v1.87 the strip offered two operations under the same symbol: "US$ · IPCA"
+// (val_real_ipca_usd — real deflated by the IPCA and converted at the MOST RECENT exchange rate: Brazilian
+// purchasing power, presented in dollars) and "US$ · CPI" (val_real_cpi_usd — exchange rate
+// of the YEAR, corrected by American inflation). Both were legitimate, but the first
+// confused more than it served — whoever asks for dollars corrected by inflation expects the
+// dollar's inflation — and required three bands and a negating sentence to be read right.
+// Since v1.88.0 (maintainer's decision, 2026-09-23) the panel only offers, for each
+// currency, "sem correção" or an index of its OWN economy.
 //
-// Os testes abaixo guardam três coisas:
-//   1. a regra: R$ → IPCA · IGP-M · IGP-DI; US$ → CPI; € → HICP; Nominal em todas;
-//   2. que NENHUM caminho — clique, troca de moeda, deep link — produz outra combinação,
-//      e que o padrão é o Nominal;
-//   3. que a tela diz de que economia é a inflação oferecida.
+// The tests below guard three things:
+//   1. the rule: R$ → IPCA · IGP-M · IGP-DI; US$ → CPI; € → HICP; Nominal in all;
+//   2. that NO path — click, currency switch, deep link — produces another combination,
+//      and that the default is Nominal;
+//   3. that the screen says which economy the offered inflation belongs to.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
@@ -24,7 +24,7 @@ let MetricConventions;
 beforeEach(async () => {
   await import('./data.js');
   await import('./bancos.js');
-  await import('./MonetaryNotes.jsx'); // window.precosDe / cambioDe (o mês-base, v1.105.0)
+  await import('./MonetaryNotes.jsx'); // window.precosDe / cambioDe (the base month, v1.105.0)
   await import('./seriesUtils.js'); // window.priceBaseFor
   await import('./MetricConventions.jsx');
   MetricConventions = window.MetricConventions;
@@ -35,7 +35,7 @@ afterEach(() => {
   delete window.dataStore;
 });
 
-// O `priceBase` que o servidor manda junto com um valor corrigido (v1.105.0).
+// The `priceBase` the server sends along with a corrected value (v1.105.0).
 const OUTUBRO = { column: 'val_real_ipca_brl', month: '2026-10', fxDate: null };
 
 const BASE = { currency: 'BRL', correction: 'Nominal', units: { mass: 't', volume: 'm³' }, autoScale: false };
@@ -56,8 +56,8 @@ describe('o catálogo de correções sabe qual economia cada índice mede', () =
     expect(window.CORRECTION_ECONOMY).toMatchObject({
       IPCA: 'BR', 'IGP-M': 'BR', 'IGP-DI': 'BR', CPI: 'US', HICP: 'EA',
     });
-    // 'Nominal' não corrige nada, então não tem economia — e não pode ganhar uma por
-    // descuido, senão passaria a ser tratada como uma correção pelas regras abaixo.
+    // 'Nominal' corrects nothing, so it has no economy — and it must not acquire one by
+    // oversight, otherwise the rules below would start treating it as a correction.
     expect(window.CORRECTION_ECONOMY.Nominal).toBeUndefined();
   });
 
@@ -153,8 +153,8 @@ describe('conventionExplain diz o que o número É', () => {
   });
 
   it('num banco de aduana em US$, diz que não passa por câmbio nenhum', () => {
-    // O valor do COMEX JÁ É declarado em dólares, então corrigi-lo pelo CPI não envolve
-    // taxa de câmbio em ponto algum — é a leitura com menos intermediários do painel.
+    // The COMEX value is ALREADY declared in dollars, so correcting it by the CPI involves no
+    // exchange rate anywhere — it is the reading with the fewest intermediaries in the panel.
     const frase = window.conventionExplain({ currency: 'USD', correction: 'CPI' }, 'mdic_comex');
     expect(frase).toContain('não passa por câmbio');
   });
@@ -165,9 +165,9 @@ describe('conventionExplain diz o que o número É', () => {
   });
 
   it('sem o mês-base, diz a verdade sem nomeá-lo — nunca "de hoje"', () => {
-    // Nenhum snapshot carregado: o valor continua a preços do mês mais recente do índice,
-    // a frase só não sabe qual é. "Em reais de hoje" era o texto até a v1.104: um mês que
-    // ninguém nomeava, e que mudava a cada construção da base.
+    // No snapshot loaded: the value is still at the prices of the index's most recent month,
+    // the sentence just does not know which. "Em reais de hoje" was the text until v1.104: a month that
+    // nobody named, and that changed with every build of the base.
     const frase = window.conventionExplain({ currency: 'BRL', correction: 'IPCA' }, 'ibge_pevs');
     expect(frase).toBe('Corrigido pela inflação do Brasil (IPCA), a preços do mês mais recente do índice.');
   });
@@ -176,15 +176,15 @@ describe('conventionExplain diz o que o número É', () => {
     window.dataStore = { get: () => ({ priceBase: OUTUBRO }) };
     expect(window.conventionExplain({ currency: 'BRL', correction: 'IPCA' }, 'ibge_pevs'))
       .toContain('a preços de outubro de 2026');
-    // O mesmo snapshot sob outra correção não empresta o mês: ele data o IPCA, não o IGP-M.
+    // The same snapshot under another correction does not lend the month: it dates the IPCA, not the IGP-M.
     expect(window.conventionExplain({ currency: 'BRL', correction: 'IGP-M' }, 'ibge_pevs'))
       .toContain('a preços do mês mais recente do índice');
   });
 
   it('aceita o banco como id ou como o objeto do registro', () => {
-    // A faixa recebe o OBJETO (main.jsx). Até a v1.105.0 ele ia direto para
-    // canonCurrencyFor, que espera o id e caía no primeiro banco (em R$): o COMEX em
-    // US$ · CPI dizia "convertido pelo câmbio do ano de registro" sem câmbio nenhum.
+    // The strip receives the OBJECT (main.jsx). Until v1.105.0 it went straight to
+    // canonCurrencyFor, which expects the id and fell back to the first banco (in R$): COMEX in
+    // US$ · CPI said "convertido pelo câmbio do ano de registro" with no exchange rate at all.
     const conv = { currency: 'USD', correction: 'CPI' };
     const porObjeto = window.conventionExplain(conv, window.bancoById('mdic_comex'), null);
     expect(porObjeto).toContain('não passa por câmbio');
@@ -200,8 +200,8 @@ describe('conventionExplain diz o que o número É', () => {
   });
 
   it('nenhuma frase, com ou sem mês, chama o valor de "de hoje" ou de "valor presente"', () => {
-    // Deflacionar troca a unidade de medida; não soma juros. "Valor presente" é o termo das
-    // finanças para um valor capitalizado — outra pergunta, que o painel não faz.
+    // Deflating changes the unit of measure; it does not add interest. "Valor presente" is the term of
+    // finance for a capitalized value — another question, which the panel does not ask.
     const bases = [undefined, null, OUTUBRO, { ...OUTUBRO, fxDate: '2026-11-14' }];
     let vistas = 0;
     for (const banco of ['ibge_pevs', 'ibge_pam', 'mdic_comex', 'un_comtrade']) {
@@ -219,7 +219,7 @@ describe('conventionExplain diz o que o número É', () => {
   });
 
   it('diz para que serve o nominal — e para que NÃO serve — na moeda certa', () => {
-    // É a primeira frase que o pesquisador lê: o painel abre no nominal.
+    // It is the first sentence the researcher reads: the panel opens on nominal.
     const reais = window.conventionExplain({ currency: 'BRL', correction: 'Nominal' }, 'ibge_pevs');
     expect(reais).toContain('reais de cada ano');
     expect(reais).toContain('não para comparar anos distantes');
