@@ -397,7 +397,6 @@ def fetch_products_by_municipio(
     value_column: str = "val_real_ipca_brl",
     source: str = "ibge_pevs",
     tabela: str | None = None,
-    include_tabela: bool = False,
     with_price_base: bool = False,
 ):
     """Per-product ranking WITHIN the given municípios — "o que este lugar produz".
@@ -421,7 +420,6 @@ def fetch_products_by_municipio(
         year_start=year_start,
         year_end=year_end,
         tabela=tabela,
-        include_tabela=include_tabela,
         # The herd (stock) has no value by nature; the row must say so, or the screen
         # cannot tell it from a flow the convention does not reach (both arrive null).
         has_measure_kind=source in _MEASURE_KIND_SOURCES,
@@ -909,7 +907,6 @@ def fetch_products_by_uf(
     value_column: str = "val_yearfx_usd",
     flow: str | None = None,
     tabela: str | None = None,
-    include_tabela: bool = False,
     with_price_base: bool = False,
 ):
     """Per-product ranking within a UF selection (backs the 'Base de dados' per-UF
@@ -930,7 +927,6 @@ def fetch_products_by_uf(
         value_column=value_column,
         flow=flow,
         tabela=tabela,
-        include_tabela=include_tabela,
         price_base=_asks_price_base(with_price_base, value_column, "bq_serving_dataset", table_key),
         has_measure_kind=table_key in _MEASURE_KIND_MARTS,
     )
@@ -1434,7 +1430,6 @@ def fetch_products(source: str):
         code_column=code_col,
         name_column=name_col,
         with_measure_kind=source in _MEASURE_KIND_SOURCES,
-        with_tabela=True,
     )
     return run_query(sql, params)
 

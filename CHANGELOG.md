@@ -7,6 +7,118 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.69] - 2026-12-22
+
+**Os leitores de produtos de cada banco passam a agrupar pelo produto, (banco, tabela, código), e o
+índice de família deixa de contar os produtos ocultos.** A lista de produtos do seletor
+(`sql.products`) e as duas leituras de "O que este lugar produz", por UF (`sql.products_by_uf`) e
+por município (`sql.products_by_municipio`), agrupavam pelo código e pegavam a tabela com
+`any_value`. No dia em que um código se repetisse entre as duas tabelas do PEVS ou do PPM, ele
+seria um produto só no seletor, com a tabela e a unidade de uma das metades, e uma linha só em "O
+que este lugar produz", somando as duas metades. E o índice de família
+(`seam_cross._production_family_by_agrupamento`), que decide se um agrupamento tem base em massa
+para o coeficiente de exportação e para "Preço: porteira vs. FOB", lia a ponte dos agrupamentos sem
+o filtro de ocultos: um produto oculto ainda decidia a família do seu agrupamento. A v1.108.65
+relatou os dois casos em "Fora deste PR". Nenhum número muda hoje: nenhum código se repete entre as
+tabelas, e nenhum produto está oculto (medido na produção em 21/12).
+
+### Corrigido
+- **Os três leitores agrupam pelo código e pela tabela, em todos os bancos.** Um código nas duas
+  tabelas de um banco passa a ser dois produtos na lista, cada um com a sua unidade e a sua família,
+  e duas linhas em "O que este lugar produz", cada uma com o seu valor. A tabela era pedida por dois
+  sinalizadores desligados por padrão, `with_tabela` (na lista) e `include_tabela` (nos dois
+  leitores de lugar). Lidos todos os chamadores, o que eles protegiam: a lista os ligava nos cinco
+  bancos, e os leitores de lugar, nos três do IBGE. O único caminho com o sinalizador desligado era
+  o do COMEX por UF, sob uma docstring que dizia que a tabela pré-agregada do COMEX não tinha a
+  coluna `tabela`. Tem, desde a v1.47.0, com a constante `ncm`. O sinalizador só deixava as linhas
+  do COMEX sem a tabela, e os dois saem: um formato só para todos os bancos.
+- **"O que este lugar produz" no COMEX passa a trazer `tabela: "ncm"`**, onde trazia `null`, como a
+  lista de produtos do mesmo banco já trazia. Nada muda na tela: o nome só ganha a metade quando se
+  repete e o banco tem rótulo de metade (`window.labelProductRows`, que só o PEVS tem), e a
+  comparação de produtos de `ViewGeography.jsx` aceita a tabela ausente ou igual.
+- **A família de cada ponto da série por produto** (`serializers._product_families`). A série é por
+  código (`sql.product_timeseries`), e a lista, agora, por produto. Um código listado em duas
+  tabelas com famílias diferentes não tem família única: sai do mapa, e cada ponto da série fica com
+  a família que o SQL escolheu para o seu ano, sobre as linhas que a série leu (com a tela restrita
+  a uma tabela, as daquela tabela). Tomar a família de uma das entradas poria a série da outra
+  metade na faixa de quantidade errada, e a quantidade sairia ausente.
+- **O índice de família aplica o filtro de ocultos**, fonte a fonte, com o mesmo predicado do
+  catálogo (`sql.visibility_clause`). Na ponte, o filtro fica numa subconsulta só dela, com o código
+  qualificado (`x.code`): o `tabela` sem prefixo do predicado precisa nomear a tabela da linha da
+  ponte, e ao lado da tabela do Gold da junção seria ambíguo. Na base `'*'` (a seleção sem
+  agrupamento), o filtro usa `g.product_code`. Ocultar a metade em volume de um agrupamento passa a
+  deixá-lo com base em massa.
+- **Afirmações falsas nos comentários:** as docstrings dos três leitores em `sql.py` (agora em
+  inglês), o comentário de `seam.products_by_municipio` ("Só o PEVS tem a coluna"), a docstring e a
+  mensagem do teste dos leitores em `test_serving.py`, os dois comentários de dados de teste em
+  `test_webapi_serializers.py` e as seções 3.1 e 3.6 de `docs/frontend_data_contract.md`.
+
+### Conferências
+- **`tests/test_code_in_both_tables.py`, 6 testes novos**, com o código 3433 nas duas tabelas do
+  PEVS (toneladas na extração, m³ na silvicultura): a lista de produtos, pelo SQL real num sqlite em
+  memória (com a tradução fiel da escolha ordenada de `test_unit_pick_counts_gold_rows.py`); "O que
+  este lugar produz" por UF e por município; a tabela `ncm` nas linhas do COMEX; a família da série
+  de um código nas duas tabelas; e o índice de família com uma metade oculta, com uma linha de
+  ocultos sem tabela e com um banco de tabela única oculto pelo código.
+- **Em `tests/test_serving.py`**, os dois testes que exigiam a tabela só quando pedida passam a
+  exigir o agrupamento pelo produto, com o COMEX incluído (3 e 4 casos), e outros três conferem o
+  SQL novo: a ordem total da escolha de unidade, a tabela pedida nos cinco bancos e as colunas que
+  ainda saem por `any_value`. Em `test_webapi_seam.py` e `test_geo_subregions.py`, os três testes
+  que fixavam `include_tabela` passam a conferir que o `seam` só passa ao leitor os parâmetros que o
+  leitor real aceita: o substituto aceitava qualquer um e esconderia um `TypeError` de produção. Os
+  dados de teste do COMTRADE em `test_unit_pick_counts_gold_rows.py` ganham a coluna `tabela`.
+- **Contraprova:** com os cinco arquivos de `src/` do `main` (4a9652a4), os 22 casos novos ou
+  alterados falham, todos por asserção: o SQL sem a tabela, a lista com uma entrada só para 3433, a
+  linha que soma as duas metades, a tabela nula no COMEX, a família `{massa, volume}` com a metade
+  oculta. Os outros 126 casos da seleção passam. As conferências de parâmetros passam no `main`,
+  onde o `seam` e os leitores concordam; com só o `seam.py` do `main` sobre os leitores deste ramo,
+  as quatro falham, com `{'include_tabela'}`. Os arquivos voltaram byte a byte (sha256).
+- **Suíte inteira:** 3.010 testes passando e 15 pulados, contra 3.000 e 15 no `main` (a árvore
+  do `main` extraída à parte e rodada com o mesmo ambiente). A lista de testes coletados tem 14
+  casos a mais e 4 a menos: os 6 novos, os 7 casos dos dois testes reescritos e o teste de
+  `test_webapi_serializers.py` com nome novo, contra os 3 casos que os reescritos substituem e o
+  nome antigo.
+- **Na produção, só leitura:** a API local respondeu com o `src/` do `main` e com o deste ramo, 17
+  respostas de cada lado: o catálogo; oito leituras por UF (PEVS, PAM, PPM, COMEX em duas UFs e duas
+  convenções, e PEVS e PPM restritos a uma tabela); quatro por município; e a lista de produtos de
+  quatro bancos. O COMTRADE ficou de fora da lista: são 371 MB por lado, e a tabela dele é a
+  constante `hs`. Seis respostas são idênticas. As outras onze são as mesmas dentro do que o `main`
+  difere de si mesmo, e a única mudança é a esperada: `tabela` de `null` para `"ncm"` nas 142
+  linhas do COMEX. O controle foram quatro leituras do `main` refeitas com o cache do BigQuery
+  desligado, com o mesmo SQL. Elas diferem da primeira leitura nos últimos bits das somas (até
+  4,1e-16, relativo) e na ordem de linhas empatadas no valor: as mesmas diferenças que separam o
+  `main` deste ramo.
+- `ruff check` e `ruff format --check` sem achados.
+
+### Notas
+- **Custo**, pela simulação gratuita (`dry run`), com o SQL que o gateway monta:
+  - os três leitores leem o mesmo em todos os bancos, menos o COMEX por UF, que passa a ler a coluna
+    `tabela`: de 15.708.119 para 16.371.259 bytes. Na comparação, as duas leituras foram faturadas
+    no mínimo, 10 MiB;
+  - o índice de família sobe 88.896 bytes, de 94.093.467 para 94.182.363: o log do catálogo, que a
+    view de ocultos lê. O filtro na base `'*'` não acrescenta nada, porque a junção já lia o código
+    e a tabela das duas tabelas do Gold.
+
+  As medições deste PR faturaram 822 MiB: 144 na conferência de que nenhum código se repete e de
+  que nada está oculto, e 678 na comparação na produção (243 do lado do `main`, em duas rodadas,
+  380 deste ramo e 55 do controle).
+- O merge publica o painel e o Job de ingestão e não precisa de build do dbt: nada em `dbt/` muda.
+
+### Fora deste PR (relatados)
+- **O seletor, a cesta e a série por produto continuam por código.** Um código nas duas tabelas
+  apareceria como duas linhas no seletor, que se marcam juntas, e as duas metades dividiriam uma
+  série (com a tela restrita a uma tabela, a série lê só aquela). Hoje nenhum código se repete, e o
+  `doctor` (`shared-code`) reprova no dia em que um se repetir.
+- **A checagem `shared-code` do `doctor`** ainda lista os leitores de produtos por banco entre o que
+  casa pelo par, no item 1 da docstring e na mensagem. O `doctor.py` está com o PR desta rodada que
+  corrige as gravações por código e a detecção de órfãos (os itens 3 e 4 da mesma docstring), e a
+  correção fica com ele, para os dois não entrarem em conflito.
+- **A ordem das linhas empatadas no valor** em "O que este lugar produz" (`order by total_value
+  desc`, sem desempate) muda de uma leitura para outra, no `main` também: o controle acima a viu
+  mudar entre duas leituras do mesmo SQL. Um desempate pelo código e pela tabela a fixaria.
+
+---
+
 ## [1.108.68] - 2026-12-21
 
 **A tabela pré-agregada do PPM junta o agrupamento às linhas pelo trio (banco, tabela, código), e a

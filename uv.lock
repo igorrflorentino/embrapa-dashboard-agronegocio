@@ -475,7 +475,7 @@ wheels = [
 
 [[package]]
 name = "embrapa-dashboard"
-version = "1.108.68"
+version = "1.108.69"
 source = { editable = "." }
 dependencies = [
     { name = "certifi" },
