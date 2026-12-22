@@ -712,9 +712,11 @@ function ViewCadastroProdutos() {
         </thead>
         <tbody>
           {members.map((e) => {
-            // O status vem do Gold por (banco, código): o FATO não carrega a tabela, então
-            // duas metades de um código compartilhado mostrariam a mesma contagem. É limite
-            // do dado, não chave errada — `doctor → shared-code` avisa se o caso aparecer.
+            // The status comes from Gold by the whole key: `gateway.fetch_source_code_stats`
+            // groups by code AND table, and `seam_curation.catalog_status` keys it
+            // banco:tabela:code, so each half of a code in both tables of a banco reads its
+            // own rows. An entry stored with no table ('-') matches none, which is right: no
+            // Gold row is of that identity.
             const st = statusMap[e.banco + ':' + (e.tabela ?? '-') + ':' + e.codigo_produto];
             return (
               // A key precisa da chave INTEIRA: com banco+código só, as duas metades de um
@@ -936,17 +938,26 @@ function ViewCadastroProdutos() {
           <div className="dt-wrap">
             <table className="dt-table">
               <thead>
-                <tr><th>Agrupamento</th><th>Banco</th><th>Código</th><th>Situação</th><th>Marcado em</th></tr>
+                <tr><th>Agrupamento</th><th>Banco</th><th>Tabela</th><th>Código</th><th>Situação</th><th>Marcado em</th></tr>
               </thead>
               <tbody>
                 {orphans.map((o) => {
                   // Honor the server's per-row status: a re-orphaned code already PURGED reads
                   // 'purged' (its Gold data returned via a rebuild), not a blanket "aguardando".
                   const purged = o.status === 'purged';
+                  // An orphan is a produto, (banco, tabela, código): the two halves of a code
+                  // removed from both tables of PEVS or PPM are two rows, each with its own
+                  // status, and the table is what tells them apart on screen (as in the
+                  // catalog table above, with its meaning in the `title`).
                   return (
-                    <tr key={o.banco + '|' + o.codigo_produto} title={o.warning || ''}>
+                    <tr key={o.banco + '|' + (o.tabela ?? '-') + '|' + o.codigo_produto}
+                        title={o.warning || ''}>
                       <td>{o.agrupamento || '—'}</td>
                       <td>{_CC_BANCO_LABEL[o.banco] || o.banco}</td>
+                      <td className="tnum"
+                          title={_CC_SIDRA_LABEL[o.banco]?.[o.tabela] || _CC_TABELA_NOTA[o.banco]}>
+                        {o.tabela || <span className="dt-null">—</span>}
+                      </td>
                       <td className="tnum">{o.codigo_produto}</td>
                       <td className="caption">{purged ? 'Purgado — dados voltaram à base analítica' : 'Aguardando remoção'}</td>
                       <td className="caption">{o.flagged_at ? String(o.flagged_at).slice(0, 10) : 'detectado agora'}</td>

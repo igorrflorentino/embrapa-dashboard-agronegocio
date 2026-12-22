@@ -15,11 +15,15 @@ reuse the shared primitives in ``serving/research_inputs.py``.
 Design (honouring the lead's decisions):
   * **Append-only** log (``research_inputs.produto_catalog_log``): every edit is
     an immutable, IAP-attributed row; the CURRENT catalog is the latest row per
-    ``(codigo_produto, banco)``. **No row is ever destroyed** — a removal appends
-    an ``active=false`` tombstone (the entry leaves the catalog → its Gold data
-    becomes an orphan, handled non-destructively by the lifecycle, never auto-deleted).
-  * **Composite key** ``(codigo_produto, banco)``: both required — a blank either
-    breaks the key, so the writer REJECTS it (fail loud) rather than ignoring it.
+    ``(codigo_produto, banco, tabela)`` (``sql.CHAVE_CATALOGO``). **No row is ever
+    destroyed** — a removal appends an ``active=false`` tombstone (the entry leaves the
+    catalog → its Gold data becomes an orphan, handled non-destructively by the lifecycle,
+    never auto-deleted).
+  * **Composite key** ``(codigo_produto, banco, tabela)``: code and banco required — a
+    blank either breaks the key, so the writer REJECTS it (fail loud) rather than ignoring
+    it. The table is part of the key on the multi-table bancos (PEVS, PPM), where one code
+    can be two produtos; a write that omits it is resolved to the one entry under the code
+    or refused (``_tabela_alvo``), never sent to either. Single-table bancos store NULL.
   * **Exact code only** (no prefixes): a NEW entry's ``codigo_produto`` need NOT already
     exist in the source's Gold — now that the catalog DRIVES ingestion
     (``catalog_authoritative_ingestion``), a not-yet-ingested code is accepted as
@@ -312,24 +316,41 @@ def tabela_do_produto(
     banco_ou_source: str,
     codigo_produto: str,
     *,
+    tabela: str | None = None,
     settings: Settings | None = None,
     client: bigquery.Client | None = None,
 ) -> str | None:
-    """A tabela SIDRA que a entrada de catálogo deste produto carrega.
+    """The SIDRA table of the produto a per-code write is about, as the log stores it.
 
-    O catálogo é a fonte de verdade da identidade: um produto é `(banco, tabela, código)`, e
-    os OUTROS registros por-código (nível de industrialização, ciclo de vida) precisam da
-    mesma tabela para que suas escritas caiam sobre o mesmo produto. Sem ela, a escrita cai
-    na sentinela `sql.SEM_TABELA` — uma identidade à parte, que não corresponde a dado
-    nenhum e que nenhum erro denuncia.
+    The catalog is the source of truth for identity: a produto is ``(banco, tabela, código)``,
+    and the OTHER per-code records (the industrialization level) need the same table for
+    their writes to land on the same produto. Without it a write lands on the
+    ``sql.SEM_TABELA`` sentinel, an identity of its own that matches no data and that no
+    error reports.
 
-    Aceita tanto o token de banco (`pevs`) quanto o de fonte (`ibge_pevs`). Devolve None
-    quando não há entrada de catálogo ou quando o banco é de uma tabela só — nos dois casos
-    o `ifnull` da chave colapsa na sentinela, que é o comportamento certo.
+    ``tabela`` is the table the REQUEST names. When given it wins: it is validated against
+    the banco (a table of another banco, or any table on a single-table banco, is a 400),
+    and a single-table banco's default table (``ncm``, ``hs``, ``5457``, which the catalog
+    reader fills in and the screens send back) becomes None, the form its log has always
+    stored. When omitted on a multi-table banco, the table is read from the catalog
+    (``_current_tabela``), which refuses with a 400 a code that has entries in two tables of
+    the banco instead of picking one. A single-table banco has nothing to look up: its log
+    stores NULL for every entry (``_sem_tabela_padrao`` on every write; measured all-NULL in
+    prod on 2026-12-21), so the answer is None without a query, the same row as before.
+
+    Accepts the banco token (``pevs``) or the source id (``ibge_pevs``). Returns None when
+    there is no catalog entry or the banco has one table only: in both cases the key's
+    ``ifnull`` collapses to the sentinel, which is the right behaviour.
     """
     cfg = settings or get_settings()
-    bq = client or _bq_client(cfg)
     banco = _SOURCE_PARA_BANCO.get(banco_ou_source, banco_ou_source)
+    tabela = _sem_tabela_padrao(banco, tabela.strip() if tabela else None, cfg)
+    if tabela is not None:
+        _validate_tabela(banco, tabela, cfg, require_for_ppm=False)
+        return tabela
+    if banco not in _BANCOS_MULTI_TABELA:
+        return None
+    bq = client or _bq_client(cfg)
     return _current_tabela(bq, _catalog_log_ref(cfg), codigo_produto, banco)
 
 
@@ -367,23 +388,47 @@ def _validate_catalog_edit(codigo_produto: str, banco: str, ciclo_de_vida: str |
 _BANCO_TO_SOURCE = sqlbuild.BANCO_TO_SOURCE
 
 
-def _is_active_entry(bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str) -> bool:
-    """Whether (codigo_produto, banco) is CURRENTLY an active catalog entry (latest-wins)
-    — i.e. this write is an UPDATE, not a new registration. ``False`` when the log table
-    doesn't exist yet."""
+# The filter that reads ONE produto out of the catalog log: the whole key, not the pair.
+# `(codigo_produto, banco)` names two produtos when a code has an entry in each table of a
+# multi-table banco, and the readers that filtered by the pair took the first of the rows it
+# returned: an update of one half read the other half's note and lifecycle, and "is this an
+# update?" answered for either half. The table goes through the same `ifnull` as
+# `sql.CHAVE_CATALOGO`, so a single-table banco's NULL matches its NULL.
+# `test_curation_writes_by_trio.py` sweeps the module for a pair filter without it.
+_UM_PRODUTO = (
+    "codigo_produto = @codigo and banco = @banco and "
+    f"ifnull(tabela, '{sqlbuild.SEM_TABELA}') = ifnull(@tabela, '{sqlbuild.SEM_TABELA}')"
+)
+
+
+def _produto_params(
+    codigo_produto: str, banco: str, tabela: str | None
+) -> list[bigquery.ScalarQueryParameter]:
+    """The bind parameters of ``_UM_PRODUTO``."""
+    return [
+        bigquery.ScalarQueryParameter("codigo", "STRING", codigo_produto),
+        bigquery.ScalarQueryParameter("banco", "STRING", banco),
+        bigquery.ScalarQueryParameter("tabela", "STRING", tabela),
+    ]
+
+
+def _is_active_entry(
+    bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str, *, tabela: str | None
+) -> bool:
+    """Whether the produto ``(banco, tabela, codigo_produto)`` is CURRENTLY an active catalog
+    entry (latest-wins), i.e. this write is an UPDATE, not a new registration. ``tabela`` is
+    the table as the log stores it (None for a single-table banco); it has no default, so a
+    caller cannot leave it out by accident. ``False`` when the log table doesn't exist yet."""
     sql = f"""
         select active from (
           select active, row_number() over (
             partition by {sqlbuild.CHAVE_CATALOGO} order by edited_at desc, change_id desc
           ) as _rn
           from `{table_fqn}`
-          where codigo_produto = @codigo and banco = @banco
+          where {_UM_PRODUTO}
         ) where _rn = 1
     """
-    params = [
-        bigquery.ScalarQueryParameter("codigo", "STRING", codigo_produto),
-        bigquery.ScalarQueryParameter("banco", "STRING", banco),
-    ]
+    params = _produto_params(codigo_produto, banco, tabela)
     try:
         rows = list(
             bq.query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params)).result()
@@ -473,13 +518,41 @@ def _validate_tabela(
         )
 
 
+def _tabela_ambigua(codigo_produto: str, banco: str, tabelas: list[str | None]) -> str:
+    """The 400 a researcher reads when a write names by code a produto the code cannot pick.
+
+    pt-BR: it reaches the screen verbatim (``routes._api_value_error``)."""
+    nomes = [t or "sem tabela" for t in sorted(tabelas, key=lambda t: (t is None, t or ""))]
+    lista = ", ".join(nomes[:-1]) + " e " + nomes[-1]
+    return (
+        f"O código {codigo_produto!r} está no cadastro em mais de uma tabela do banco "
+        f"{banco!r} ({lista}), e cada tabela é um produto diferente. Informe a tabela para "
+        "dizer qual deles esta alteração atinge."
+    )
+
+
 def _current_tabela(
     bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str
 ) -> str | None:
-    """The active entry's stored ``tabela`` — reused to PRESERVE it on a PPM update
-    that doesn't re-send it (the admin table's inline ciclo/agrupamento edits). Returns None
-    when absent / the column doesn't exist yet — wrapped so a pre-migration table can't break
-    the write."""
+    """The stored ``tabela`` of the ONE catalog entry under ``(codigo_produto, banco)``.
+
+    For a write that names a produto by code alone: an update that doesn't re-send the table
+    keeps the stored one, a tombstone lands on the entry it removes, and the industrialization
+    level takes its identity from the catalog.
+
+    The pair can name TWO produtos: a code with an entry in each table of a multi-table banco
+    (pevs 289/291, ppm 3939/74). The latest row per key is then one row per table, and taking
+    the first of them, as this did until v1.108.70, sent the write to whichever half BigQuery
+    returned first (the query has no ORDER BY). So the answer is the table only when the pair
+    names one produto: no entry → None, one → its table, more → ValueError, whose pt-BR
+    message the 400 shows the researcher (``_tabela_ambigua``). Every state counts, a removed
+    entry included: it is still a produto the write could mean. A caller that knows the table
+    passes it and never gets here.
+
+    Returns None when absent / the column doesn't exist yet — wrapped so a pre-migration
+    table can't break the write. This is the one catalog read filtered by the pair on purpose:
+    the question it answers is which tables the pair names.
+    """
     sql = f"""
         select tabela from (
           select tabela, row_number() over (
@@ -505,11 +578,26 @@ def _current_tabela(
         # NULL tag on an update (require_for_ppm=False), so the append-only overwrite would
         # DROP the PPM routing tag and silently exclude the code from catalog-driven ingestion.
         return None
+    if len(rows) > 1:
+        raise ValueError(_tabela_ambigua(codigo_produto, banco, [r.tabela for r in rows]))
     return rows[0].tabela if rows else None
 
 
+def _tabela_alvo(
+    bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str, tabela: str | None
+) -> str | None:
+    """The table of the produto a catalog write is about, in the log's form.
+
+    The request's table when it sent one; on a multi-table banco that omitted it, the table
+    of the ONE entry under the code (``_current_tabela``, which refuses two). A single-table
+    banco has nothing to resolve: its log stores NULL, and NULL is its key."""
+    if tabela is not None or banco not in _BANCOS_MULTI_TABELA:
+        return tabela
+    return _current_tabela(bq, table_fqn, codigo_produto, banco)
+
+
 def _current_descricao(
-    bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str
+    bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str, *, tabela: str | None
 ) -> str | None:
     """The active entry's stored ``descricao_produto`` — the researcher's own annotation —
     so an update that doesn't re-send it PRESERVES it instead of erasing it.
@@ -524,6 +612,9 @@ def _current_descricao(
     (preserve), while ``''`` is an explicit CLEAR the researcher asked for (the ✎ field
     commits a trimmed empty string). Never normalize ``''`` to None on the way in.
 
+    Read by the whole key (``_UM_PRODUTO``): with the pair, the note of a code's OTHER table
+    could be copied onto this one.
+
     Returns None when absent / the column doesn't exist yet; any other BQ fault PROPAGATES
     rather than silently clearing the note."""
     sql = f"""
@@ -532,13 +623,10 @@ def _current_descricao(
             partition by {sqlbuild.CHAVE_CATALOGO} order by edited_at desc, change_id desc
           ) as _rn
           from `{table_fqn}`
-          where codigo_produto = @codigo and banco = @banco
+          where {_UM_PRODUTO}
         ) where _rn = 1
     """
-    params = [
-        bigquery.ScalarQueryParameter("codigo", "STRING", codigo_produto),
-        bigquery.ScalarQueryParameter("banco", "STRING", banco),
-    ]
+    params = _produto_params(codigo_produto, banco, tabela)
     try:
         rows = list(
             bq.query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params)).result()
@@ -549,7 +637,7 @@ def _current_descricao(
 
 
 def _current_lifecycle(
-    bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str
+    bq: bigquery.Client, table_fqn: str, codigo_produto: str, banco: str, *, tabela: str | None
 ) -> tuple[str | None, str | None]:
     """The active entry's EFFECTIVE (ingestao, visibilidade) — legacy prose already
     translated — so an update that doesn't re-send them PRESERVES them.
@@ -561,6 +649,9 @@ def _current_lifecycle(
     and relied on the UI always re-sending the whole entry — that coupling is what this
     replaces, so any client (or a script) is now safe by default.
 
+    Read by the whole key (``_UM_PRODUTO``): with the pair, an update of one table of a code
+    could take the other table's axes, un-hiding a produto the researcher had hidden.
+
     Returns (None, None) only when there is genuinely no prior row / the table predates the
     columns; a transient BQ fault PROPAGATES rather than silently clearing the axes."""
     sql = f"""
@@ -569,13 +660,10 @@ def _current_lifecycle(
             partition by {sqlbuild.CHAVE_CATALOGO} order by edited_at desc, change_id desc
           ) as _rn
           from `{table_fqn}`
-          where codigo_produto = @codigo and banco = @banco
+          where {_UM_PRODUTO}
         ) where _rn = 1
     """
-    params = [
-        bigquery.ScalarQueryParameter("codigo", "STRING", codigo_produto),
-        bigquery.ScalarQueryParameter("banco", "STRING", banco),
-    ]
+    params = _produto_params(codigo_produto, banco, tabela)
     try:
         rows = list(
             bq.query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params)).result()
@@ -702,22 +790,28 @@ def _preserve_omitted_fields(
     re-send the tag DROPPED it, moving the entry to the ``sql.SEM_TABELA`` sentinel — a
     produto that vanishes from both halves. That is the "conditional naming ONE banco"
     pattern: it encodes a census of the world, and the world grew when silviculture
-    arrived."""
+    arrived.
+
+    The stored note and axes are read for THIS produto, the whole key with the table just
+    resolved: read by the pair, an update of one table of a shared code took the other
+    table's note and axes."""
     if banco in _BANCOS_MULTI_TABELA and tabela is None and is_active:
         tabela = _current_tabela(bq, table_fqn, codigo_produto, banco)
     if descricao_produto is None and is_active:
-        descricao_produto = _current_descricao(bq, table_fqn, codigo_produto, banco)
+        descricao_produto = _current_descricao(bq, table_fqn, codigo_produto, banco, tabela=tabela)
     # On an UPDATE, keeping what is stored (an unrelated edit must never un-hide a produto
     # or resume a paused one); on a NEW entry, the safe defaults — ingest it (that is why it
     # was registered) and show it (hiding is an explicit act).
     if ingestao is None or visibilidade is None:
         stored_ingestao, stored_visibilidade = (
-            _current_lifecycle(bq, table_fqn, codigo_produto, banco) if is_active else (None, None)
+            _current_lifecycle(bq, table_fqn, codigo_produto, banco, tabela=tabela)
+            if is_active
+            else (None, None)
         )
-        # `is None`, não `or`: um `''` seria falsy e cairia no default. Hoje o chamador
-        # normaliza `''` para None antes de chegar aqui, mas depender disso amarraria esta
-        # função a uma linha quarenta acima — e "omitido" é o que None significa, não o que
-        # falsy significa.
+        # `is None`, not `or`: a `''` would be falsy and fall to the default. The caller
+        # turns `''` into None before this today, but relying on that would tie this
+        # function to a line forty lines up, and "omitted" is what None means, not what
+        # falsy means.
         if ingestao is None:
             ingestao = stored_ingestao or INGESTAO_ATIVA
         if visibilidade is None:
@@ -745,8 +839,9 @@ def record_produto_catalog(
     """Append one commodity-catalog edit (upsert by latest-wins). IAP author capture +
     read-after-write + optional ``change_id`` idempotency, mirroring the
     attribute-engineering writers. Each commodity is registered by its EXACT source code
-    (no prefixes); ``agrupamento_id`` defaults to the agrupamento slug. ``tabela``
-    (PPM only: '3939' herd / '74' animal) routes catalog-driven ingestion. Validates the
+    (no prefixes); ``agrupamento_id`` defaults to the agrupamento slug. ``tabela`` (on the
+    multi-table bancos: PPM '3939' herd / '74' animal, PEVS '289' extração / '291'
+    silvicultura) names the produto and routes catalog-driven ingestion. Validates the
     key (numeric code), the agrupamento, and the tabela rule; a NEW code need NOT yet
     exist in Gold — it registers as *pendente de ingestão*.
 
@@ -762,8 +857,12 @@ def record_produto_catalog(
     means "leave it alone", and only an explicit value (including ``''`` for the note) changes
     it. That makes a partial write from any client safe by construction.
 
-    Raises ValueError on a bad key / over-length / a bad tabela / an out-of-vocabulary
-    lifecycle code."""
+    Every stored-state read is of the produto the write targets, the whole key. An omitted
+    table on a multi-table banco is resolved first (``_tabela_alvo``): a code with entries in
+    two tables makes that a 400, since either answer would be a guess.
+
+    Raises ValueError on a bad key / over-length / a bad tabela / an ambiguous code / an
+    out-of-vocabulary lifecycle code."""
     cfg = settings or get_settings()
     codigo_produto = (codigo_produto or "").strip()
     banco = (banco or "").strip()
@@ -799,8 +898,12 @@ def record_produto_catalog(
     table_fqn = _catalog_log_ref(cfg)
     ensure_produto_catalog_log_table(cfg, bq)
 
+    # The produto this write targets. An omitted table on a multi-table banco is read from
+    # the catalog, and a code with entries in two tables refuses here (400) instead of
+    # writing to either half.
+    alvo = _tabela_alvo(bq, table_fqn, codigo_produto, banco, tabela)
     # Whether this write UPDATES an already-active entry (vs a new registration).
-    is_active = _is_active_entry(bq, table_fqn, codigo_produto, banco)
+    is_active = _is_active_entry(bq, table_fqn, codigo_produto, banco, tabela=alvo)
     # Validate the banco and note whether the code already has Gold data (a not-yet-
     # ingested code is accepted as *pendente de ingestão*). Read state AFTER ensure.
     _check_code_status(bq, table_fqn, codigo_produto, banco, is_active=is_active)
@@ -810,15 +913,18 @@ def record_produto_catalog(
         codigo_produto,
         banco,
         is_active=is_active,
-        tabela=tabela,
+        # On an UPDATE the target IS the stored entry, so passing it keeps the stored table
+        # and points the reads at this produto. A NEW entry keeps what the request sent: an
+        # omitted table there is refused by the gate below, as it always was.
+        tabela=alvo if is_active else tabela,
         descricao_produto=descricao_produto,
         ingestao=ingestao,
         visibilidade=visibilidade,
     )
-    # O portão fica AQUI, no fluxo principal, e não dentro do preservador: exigir a tag numa
-    # entrada nova é uma recusa, e uma recusa tem de ser legível onde a escrita acontece.
-    # Roda para todo banco — num de tabela única `_validate_tabela` só recusa uma tag
-    # indevida, que a checagem antecipada lá em cima já teria pego.
+    # The gate lives HERE, in the main flow, not inside the preserver: requiring the tag on a
+    # new entry is a refusal, and a refusal must be readable where the write happens. It runs
+    # for every banco; on a single-table one `_validate_tabela` only refuses a stray tag,
+    # which the early check above would already have caught.
     _validate_tabela(banco, tabela, cfg, require_for_ppm=not is_active)
 
     if supplied and _change_id_seen(bq, table_fqn, change_id):
@@ -827,12 +933,12 @@ def record_produto_catalog(
         )
         # Return the STORED row (read-after-write consistency), not the retried request body.
         stored = _row_for_change_id(bq, table_fqn, change_id)
-        # A change_id reused for a DIFFERENT produto — a chave INTEIRA, tabela SIDRA
-        # inclusa — ou um flip record/remove não é replay seguro → 409 (não a linha
-        # anterior errada). Sem a tabela, o mesmo change_id nas DUAS metades de um banco
-        # multi-tabela passaria por replay e a segunda edição sumiria em silêncio. Uma
-        # divergência só de atributos sob a mesma chave segue sendo no-op benigno
-        # (seed_catalog_from_env depende disso).
+        # A change_id reused for a DIFFERENT produto (the WHOLE key, SIDRA table included)
+        # or a record/remove flip is not a safe replay → 409 (not the wrong prior row).
+        # Without the table, one change_id on BOTH halves of a multi-table banco would pass
+        # as a replay and the second edit would vanish in silence. A divergence in the
+        # attributes alone under the same key stays a benign no-op (seed_catalog_from_env
+        # relies on it).
         ensure_no_change_id_conflict(
             stored,
             {
@@ -912,6 +1018,7 @@ def remove_produto_catalog(
     banco: str,
     headers: Mapping[str, str],
     *,
+    tabela: str | None = None,
     change_id: str | None = None,
     settings: Settings | None = None,
     client: bigquery.Client | None = None,
@@ -919,11 +1026,18 @@ def remove_produto_catalog(
 ) -> dict:
     """Append an ``active=false`` TOMBSTONE — the entry leaves the catalog (its Gold
     data becomes an orphan, handled non-destructively by the lifecycle; NEVER auto-
-    deleted). The historical rows stay; only the current state flips to removed."""
+    deleted). The historical rows stay; only the current state flips to removed.
+
+    ``tabela`` names the produto when the code has entries in two tables of a multi-table
+    banco; the Cadastro sends the row's own. Omitted, the stored entry's table is used, and a
+    code with entries in two tables is refused (400) rather than tombstoning either half."""
     cfg = settings or get_settings()
     codigo_produto = (codigo_produto or "").strip()
     banco = (banco or "").strip()
     _validate_catalog_edit(codigo_produto, banco, None)
+    # The screen sends back the default table the reader filled in; in the log it is NULL.
+    tabela = _sem_tabela_padrao(banco, tabela.strip() if tabela else None, cfg)
+    _validate_tabela(banco, tabela, cfg, require_for_ppm=False)
     edited_by = author_email_from_headers(
         headers, dev_fallback=cfg.dev_author, audience=cfg.iap_audience
     )
@@ -931,6 +1045,12 @@ def remove_produto_catalog(
     bq = client or _bq_client(cfg)
     table_fqn = _catalog_log_ref(cfg)
     ensure_produto_catalog_log_table(cfg, bq)
+    # The SIDRA table is part of the KEY. A tombstone without it does not mark the real
+    # entry: it marks the `sql.SEM_TABELA` sentinel, an identity of its own, and the entry
+    # would stay active with the delete reporting success. Resolving the table first is
+    # what lands the tombstone on the right produto, and on a code with entries in two
+    # tables the resolution refuses instead of choosing.
+    alvo = _tabela_alvo(bq, table_fqn, codigo_produto, banco, tabela)
     if supplied and _change_id_seen(bq, table_fqn, change_id):
         stored = _row_for_change_id(bq, table_fqn, change_id)
         # A reused change_id whose stored row has a different key / active state is not a safe
@@ -940,7 +1060,7 @@ def remove_produto_catalog(
             {
                 "codigo_produto": codigo_produto,
                 "banco": banco,
-                "tabela": _current_tabela(bq, table_fqn, codigo_produto, banco),
+                "tabela": alvo,
                 "active": False,
             },
             ("codigo_produto", "banco", "tabela", "active"),
@@ -959,18 +1079,14 @@ def remove_produto_catalog(
             edited_by,
             change_id,
             deduped=True,
+            tabela=alvo,
         )
     # A tombstone must reference a currently-ACTIVE entry (removing a never-cataloged key
-    # would write a phantom tombstone → a false orphan). Orphan detection now keys off the
-    # exact codigo_produto (no prefixes).
-    if not _is_active_entry(bq, table_fqn, codigo_produto, banco):
-        raise ValueError(
-            f"{codigo_produto!r} não está cadastrada (ativa) em {banco!r} — nada a remover."
-        )
-    # A tabela SIDRA faz parte da CHAVE. Um tombstone sem ela não marca a entrada real:
-    # marca a sentinela `sql.SEM_TABELA`, uma identidade à parte — e a entrada continuaria
-    # ativa, com o delete reportando sucesso. Preservar a tag guardada é o que faz o
-    # tombstone cair sobre o produto certo.
+    # would write a phantom tombstone → a false orphan), and the produto it removes is the
+    # whole key: another table of the same code being active does not make this one so.
+    if not _is_active_entry(bq, table_fqn, codigo_produto, banco, tabela=alvo):
+        onde = f"na tabela {alvo} do banco {banco!r}" if alvo else f"em {banco!r}"
+        raise ValueError(f"{codigo_produto!r} não está cadastrada (ativa) {onde} — nada a remover.")
     _insert_catalog_row(
         bq,
         table_fqn,
@@ -983,9 +1099,11 @@ def remove_produto_catalog(
         False,
         edited_by,
         change_id,
-        tabela=_current_tabela(bq, table_fqn, codigo_produto, banco),
+        tabela=alvo,
     )
-    logger.info("Catalog: %s:%s -> removed (tombstone) by %s", banco, codigo_produto, edited_by)
+    logger.info(
+        "Catalog: %s:%s:%s -> removed (tombstone) by %s", banco, alvo, codigo_produto, edited_by
+    )
     if invalidate_cache:
         invalidate_produto_catalog_cache()
     return _catalog_row(
@@ -999,6 +1117,7 @@ def remove_produto_catalog(
         edited_by,
         change_id,
         deduped=False,
+        tabela=alvo,
     )
 
 

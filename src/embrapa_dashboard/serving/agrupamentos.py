@@ -122,7 +122,9 @@ def _active_member_rows(bq: bigquery.Client, catalog_fqn: str, group_id: str) ->
             ) where _rn = 1 and active and agrupamento_id = @group_id
         """
 
-    base_cols = "codigo_produto, banco, descricao_produto, ciclo_de_vida"
+    # `tabela` names each member: a code registered in both tables of a banco is two members,
+    # and a rename re-stamps each on its own key (the partition already reads the column).
+    base_cols = "codigo_produto, banco, tabela, descricao_produto, ciclo_de_vida"
     params = [bigquery.ScalarQueryParameter("group_id", "STRING", group_id)]
     try:
         job = bq.query(
@@ -336,6 +338,10 @@ def _restamp_members(bq, cfg, headers, group_id, group_name) -> None:
             ingestao=getattr(m, "ingestao", None),
             visibilidade=getattr(m, "visibilidade", None),
             agrupamento_id=group_id,
+            # The member's own table. Without it the writer resolves the table by code,
+            # which refuses (400) a code with entries in two tables — until v1.108.70 it
+            # re-stamped one half twice and left the other with the old name.
+            tabela=getattr(m, "tabela", None),
             settings=cfg,
             client=bq,
             invalidate_cache=False,

@@ -11,8 +11,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 const WORKLIST = {
   rows: [
-    { source: 'ibge_pevs', code: '1.1', name: 'Mandioca', commodity: 'mandioca', agrupamento_nome: 'Mandioca', level: null },
-    { source: 'mdic_comex', code: '4407', name: 'Madeira serrada', commodity: 'madeira', agrupamento_nome: 'Madeira', level: 'processada' },
+    { source: 'ibge_pevs', tabela: '289', code: '1.1', name: 'Mandioca', commodity: 'mandioca', agrupamento_nome: 'Mandioca', level: null },
+    { source: 'mdic_comex', tabela: 'ncm', code: '4407', name: 'Madeira serrada', commodity: 'madeira', agrupamento_nome: 'Madeira', level: 'processada' },
   ],
 };
 
@@ -65,10 +65,10 @@ describe('enrichment — code-level worklist', () => {
     await vi.waitFor(() => expect(e.worklist().length).toBe(2));
 
     const rows = e.worklist();
-    expect(rows.find((r) => r.id === 'ibge_pevs:1.1')).toMatchObject({
+    expect(rows.find((r) => r.id === 'ibge_pevs:289:1.1')).toMatchObject({
       group: 'mandioca', desc: 'Mandioca', level: null, status: 'a-classificar',
     });
-    expect(rows.find((r) => r.id === 'mdic_comex:4407')).toMatchObject({
+    expect(rows.find((r) => r.id === 'mdic_comex:ncm:4407')).toMatchObject({
       level: 'processada', status: 'classificado',
     });
   });
@@ -77,15 +77,78 @@ describe('enrichment — code-level worklist', () => {
     const e = await load(worklistFetch());
     await vi.waitFor(() => expect(e.worklist().length).toBe(2));
 
-    e.setCode('mdic_comex:4407', { level: 'bruta' }); // API level is 'processada'
+    e.setCode('mdic_comex:ncm:4407', { level: 'bruta' }); // API level is 'processada'
     expect(e.pendingCount()).toBe(1);
-    expect(e.worklist().find((r) => r.id === 'mdic_comex:4407').level).toBe('bruta');
+    expect(e.worklist().find((r) => r.id === 'mdic_comex:ncm:4407').level).toBe('bruta');
 
-    e.setCode('mdic_comex:4407', { level: 'processada' }); // back to API → unstaged
+    e.setCode('mdic_comex:ncm:4407', { level: 'processada' }); // back to API → unstaged
     expect(e.pendingCount()).toBe(0);
 
-    e.setCode('ibge_pevs:1.1', { level: '' }); // empty level is ignored by the guard
+    e.setCode('ibge_pevs:289:1.1', { level: '' }); // empty level is ignored by the guard
     expect(e.pendingCount()).toBe(0);
+  });
+});
+
+// One code in BOTH tables of the PEVS: extração (289) and silvicultura (291) are two produtos.
+// No code repeats between the halves today (measured on prod 2026-12-21), so this is the case
+// prod cannot show. Keyed by source and code alone, the two rows shared one id: one select
+// staged a level for both halves, and the write carried no table, so the server picked one.
+const TWO_HALVES = {
+  rows: [
+    { source: 'ibge_pevs', tabela: '289', code: '4403', name: 'Madeira em tora', commodity: 'madeira', agrupamento_nome: 'Madeira', level: 'bruta' },
+    { source: 'ibge_pevs', tabela: '291', code: '4403', name: 'Madeira em tora', commodity: 'madeira', agrupamento_nome: 'Madeira', level: null },
+  ],
+};
+
+describe('enrichment — a code in both tables of a banco', () => {
+  function halvesFetch(posts, payload = TWO_HALVES) {
+    return vi.fn((url, opts) => {
+      if (url.includes('/attributes/worklist')) return jsonRes(payload);
+      if (opts && opts.method === 'POST') {
+        posts.push(JSON.parse(opts.body));
+        return jsonRes({});
+      }
+      return jsonRes({}, { ok: false, status: 404 });
+    });
+  }
+
+  it('lists the two halves as two rows, each with its own level', async () => {
+    const e = await load(halvesFetch([]));
+    await vi.waitFor(() => expect(e.worklist().length).toBe(2));
+    const rows = e.worklist();
+    expect(new Set(rows.map((r) => r.id)).size).toBe(2);
+    expect(rows.find((r) => r.id === 'ibge_pevs:289:4403')).toMatchObject({ tabela: '289', level: 'bruta' });
+    expect(rows.find((r) => r.id === 'ibge_pevs:291:4403')).toMatchObject({ tabela: '291', level: null });
+  });
+
+  it('stages and writes ONE half, and the write names its table', async () => {
+    const posts = [];
+    const e = await load(halvesFetch(posts));
+    await vi.waitFor(() => expect(e.worklist().length).toBe(2));
+
+    e.setCode('ibge_pevs:291:4403', { level: 'processada' });
+    expect(e.pendingCount()).toBe(1);
+    // The other half keeps its own level: the draft is per produto, not per code.
+    expect(e.worklist().find((r) => r.id === 'ibge_pevs:289:4403').level).toBe('bruta');
+
+    e.apply();
+    await vi.waitFor(() => expect(e.pendingCount()).toBe(0));
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ source: 'ibge_pevs', tabela: '291', code: '4403', level: 'processada' });
+  });
+
+  it('sends no table for a row that carries none, and the server resolves it', async () => {
+    const posts = [];
+    const semTabela = { rows: [{ source: 'mdic_comex', code: '4407', name: 'Madeira serrada', commodity: 'madeira', level: null }] };
+    const e = await load(halvesFetch(posts, semTabela));
+    await vi.waitFor(() => expect(e.worklist().length).toBe(1));
+    const [row] = e.worklist();
+    expect(row).toMatchObject({ id: 'mdic_comex::4407', tabela: null });
+
+    e.setCode(row.id, { level: 'bruta' });
+    e.apply();
+    await vi.waitFor(() => expect(e.pendingCount()).toBe(0));
+    expect(posts[0]).toMatchObject({ source: 'mdic_comex', code: '4407', tabela: null, level: 'bruta' });
   });
 });
 
@@ -140,7 +203,7 @@ describe('enrichment — apply() commit lifecycle', () => {
     await vi.waitFor(() => expect(e.worklist().length).toBe(2));
     await vi.waitFor(() => expect(e.pairMarket('C04', 'import')).toBe('consumo'));
 
-    e.setCode('ibge_pevs:1.1', { level: 'bruta' });
+    e.setCode('ibge_pevs:289:1.1', { level: 'bruta' });
     e.setPair('C03', 'export', 'processamento');
     expect(e.pendingCount()).toBe(2);
 
@@ -149,7 +212,7 @@ describe('enrichment — apply() commit lifecycle', () => {
 
     const codePost = posts.find((p) => p.url.includes('/attributes/code-level')).body;
     const flowPost = posts.find((p) => p.url.includes('/attributes/flow-market')).body;
-    expect(codePost).toMatchObject({ source: 'ibge_pevs', code: '1.1', level: 'bruta' });
+    expect(codePost).toMatchObject({ source: 'ibge_pevs', tabela: '289', code: '1.1', level: 'bruta' });
     expect(flowPost).toMatchObject({ customs_code: 'C03', flow_code: 'export', market: 'processamento' });
     expect(codePost.change_id).not.toBe(flowPost.change_id); // independent idempotency keys
   });
@@ -174,7 +237,7 @@ describe('enrichment — apply() commit lifecycle', () => {
     await vi.waitFor(() => expect(e.worklist().length).toBe(2));
     expect(worklistGets).toBe(1);
 
-    e.setCode('ibge_pevs:1.1', { level: 'bruta' });
+    e.setCode('ibge_pevs:289:1.1', { level: 'bruta' });
     expect(e.pendingCount()).toBe(1);
 
     // the server now reports the code as classified (proves the refetch is live)
@@ -187,13 +250,13 @@ describe('enrichment — apply() commit lifecycle', () => {
     expect(done).toBe(true);
     expect(e.lastError()).toBe(null);
     const codePost = posts.find((p) => p.url.includes('/attributes/code-level')).body;
-    expect(codePost).toMatchObject({ source: 'ibge_pevs', code: '1.1', level: 'bruta' });
+    expect(codePost).toMatchObject({ source: 'ibge_pevs', tabela: '289', code: '1.1', level: 'bruta' });
     // the staged edit carries an idempotency key (a string)
     expect(typeof codePost.change_id).toBe('string');
 
     // invalidate → the next worklist() re-fetches and reflects the new server state
     await vi.waitFor(() => {
-      const row = e.worklist().find((r) => r.id === 'ibge_pevs:1.1');
+      const row = e.worklist().find((r) => r.id === 'ibge_pevs:289:1.1');
       expect(row && row.level).toBe('bruta');
     });
     expect(worklistGets).toBe(2);
@@ -208,7 +271,7 @@ describe('enrichment — apply() commit lifecycle', () => {
     const e = await load(fetchImpl);
     await vi.waitFor(() => expect(e.worklist().length).toBe(2));
 
-    e.setCode('ibge_pevs:1.1', { level: 'bruta' });
+    e.setCode('ibge_pevs:289:1.1', { level: 'bruta' });
     e.apply();
     await vi.waitFor(() => expect(e.isCommitting()).toBe(false));
 
@@ -236,7 +299,7 @@ describe('enrichment — apply() commit lifecycle', () => {
     const e = await load(fetchImpl);
     await vi.waitFor(() => expect(e.worklist().length).toBe(2));
 
-    e.setCode('ibge_pevs:1.1', { level: 'bruta' });
+    e.setCode('ibge_pevs:289:1.1', { level: 'bruta' });
     e.apply();
     await vi.waitFor(() => expect(e.isCommitting()).toBe(false));
     expect(e.pendingCount()).toBe(1); // failed → draft kept for retry
@@ -250,7 +313,7 @@ describe('enrichment — apply() commit lifecycle', () => {
     const priorKey = posts[0].change_id;
 
     // a fresh staging of the same row is a NEW logical edit → a new key (always lands)
-    e.setCode('ibge_pevs:1.1', { level: 'bruta' });
+    e.setCode('ibge_pevs:289:1.1', { level: 'bruta' });
     e.apply();
     await vi.waitFor(() => expect(e.pendingCount()).toBe(0));
     expect(posts).toHaveLength(3);

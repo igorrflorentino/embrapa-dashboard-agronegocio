@@ -107,20 +107,29 @@ same boundary the catalog diff is computed.
 # 1. Print the scoped DELETE plan (backup-gated; nothing is deleted):
 uv run --extra webapi embrapa purge-orphan --banco pevs --code 3405
 
-# 2. After you have run the printed DELETEs yourself, record the terminal event:
-uv run --extra webapi embrapa purge-orphan --banco pevs --code 3405 --mark-purged
+# 2. After you have run the printed DELETEs yourself, record the terminal event (the plan
+#    prints this line; on PEVS and PPM it names the table, here 289, the extração):
+uv run --extra webapi embrapa purge-orphan --banco pevs --code 3405 --tabela 289 --mark-purged
 ```
 
 `purge-orphan` **never deletes anything itself** — by default it only **prints** the
 scoped `DELETE` statements for you to run manually (the repo's destructive-command hooks
 block `bq rm` / `DROP` for automation anyway; see *Destructive-command safety hooks*
-below). Two guards:
+below). Three guards:
 
 - **Backup-first hard gate.** Without a fresh Gold snapshot the DELETEs are **not even
   printed** — run `make dbt-build-prod-with-backup` first. `--force` overrides the gate
   and prints them anyway with a warning (NOT recommended: no restore point).
-- **Descontinuado-only.** Only a code currently marked Descontinuado (by `mark-orphans`)
-  can be purged; a re-added or never-marked code is refused.
+- **Descontinuado-only.** Only a produto currently marked Descontinuado (by `mark-orphans`)
+  can be purged; one re-added to the catalog or never marked is refused.
+- **One produto, not one code** (since v1.108.70). An orphan is a produto, (banco, tabela,
+  código). On the two banks that hold two SIDRA tables, PEVS (289 extração / 291
+  silvicultura) and PPM (3939 rebanho / 74 produção animal), the printed DELETE also
+  filters `AND tabela = '<table>'`, so the other table's rows of the same code stay, and
+  the other table being back in the catalog does not block the purge. The table is read
+  from the lifecycle; `--tabela` is required only when the code is marked in both tables,
+  where the plan refuses to guess. A single-table banco's DELETE is by code, as before:
+  its Gold table holds one table.
 
 `--mark-purged` appends the terminal `purged` audit event **after** you have run the
 DELETEs (who/when — it does not delete data). It is idempotent per descontinuado

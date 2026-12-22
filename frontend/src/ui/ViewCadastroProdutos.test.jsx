@@ -705,6 +705,41 @@ describe('ViewCadastroProdutos — the Curadoria catalog editor', () => {
     expect(container.textContent).toContain('nunca automaticamente');
   });
 
+  it('lists the two halves of a discontinued code as two rows, each with its table', async () => {
+    // An orphan is a produto, (banco, tabela, código). A code removed from both tables of the
+    // PEVS is two orphans with their own status; keyed by banco and code they shared a React
+    // key and nothing on screen said which half each row was.
+    mockFetch({
+      orphans: {
+        orphans: [
+          { codigo_produto: '4403', banco: 'pevs', tabela: '289', agrupamento: 'Madeira',
+            status: 'descontinuado', flagged_at: '2026-12-01T10:00:00Z' },
+          { codigo_produto: '4403', banco: 'pevs', tabela: '291', agrupamento: 'Madeira',
+            status: 'purged', flagged_at: '2026-12-02T10:00:00Z' },
+        ],
+        total: 2,
+      },
+    });
+    const { container } = render(<ViewCadastroProdutos />);
+    await waitFor(() => expect(container.textContent).toContain('Descontinuados'));
+
+    const tabela = [...container.querySelectorAll('table.dt-table')]
+      .find((t) => t.querySelector('thead').textContent.includes('Marcado em'));
+    const cabecalhos = [...tabela.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    expect(cabecalhos).toEqual(['Agrupamento', 'Banco', 'Tabela', 'Código', 'Situação', 'Marcado em']);
+
+    const linhas = [...tabela.querySelectorAll('tbody tr')]
+      .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()));
+    expect(linhas).toHaveLength(2);
+    expect(linhas.map((l) => l.slice(2, 4))).toEqual([['289', '4403'], ['291', '4403']]);
+    // Each half keeps its own status.
+    expect(linhas[0][4]).toBe('Aguardando remoção');
+    expect(linhas[1][4]).toMatch(/^Purgado/);
+    // The table's meaning is in the cell's title, as in the catalog table.
+    const titulos = [...tabela.querySelectorAll('tbody tr td:nth-child(3)')].map((td) => td.title);
+    expect(titulos).toEqual(['Extração vegetal', 'Silvicultura']);
+  });
+
   it('a coluna Tabela existe, é documentada e as larguras somam 100%', async () => {
     // Três coisas que só quebram juntas. As larguras da tabela são POSICIONAIS
     // (`nth-child`), então inserir uma coluna desloca todas as seguintes: ao acrescentar

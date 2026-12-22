@@ -1477,11 +1477,36 @@ def _operator_identity() -> str:
     return f"operator:{user}" if user else "operator:unknown"
 
 
+def _multi_tabela(banco: str) -> bool:
+    """Whether the banco's produtos are told apart by table (pevs 289/291, ppm 3939/74), as
+    the catalog writer declares it; imported lazily, like every serving import here."""
+    from embrapa_dashboard.serving.curation import _BANCOS_MULTI_TABELA
+
+    return banco in _BANCOS_MULTI_TABELA
+
+
+def _produto_do_plano(banco: str, code: str, tabela: str | None) -> str:
+    """How the purge output names the produto: on a multi-table banco the table is part of
+    it, since the DELETE leaves the other table's rows of the code alone."""
+    if _multi_tabela(banco) and tabela:
+        return f"{banco}:{code} (table {tabela} only, exact code)"
+    return f"{banco}:{code} (exact code)"
+
+
 @app.command("purge-orphan")
 def purge_orphan_cmd(
     banco: str = typer.Option(..., help="Source token / banco (pevs, comex, comtrade, pam, ppm)"),
     code: str = typer.Option(
         ..., help="The codigo_produto of the orphan (the exact Gold code purged)"
+    ),
+    tabela: str | None = typer.Option(
+        None,
+        "--tabela",
+        help=(
+            "The table of the orphan on a multi-table banco (pevs: 289/291, ppm: 3939/74). "
+            "Required only when the code is marked in both tables; otherwise read from the "
+            "lifecycle. The DELETE then matches that table only."
+        ),
     ),
     mark_purged: bool = typer.Option(
         False, "--mark-purged", help="Record a 'purged' event AFTER you ran the DELETEs."
@@ -1498,7 +1523,10 @@ def purge_orphan_cmd(
     """HUMAN-GATED purge of a Descontinuado orphan's Gold data. By default only PRINTS the
     backup-gated plan (the scoped DELETEs to run yourself — the project hands destructive
     deletes to a human; the agent never runs `bq rm`). After running them, re-run with
-    --mark-purged to record the terminal audit event. Requires the `webapi` extra."""
+    --mark-purged to record the terminal audit event. Requires the `webapi` extra.
+
+    The orphan is a produto, (banco, tabela, code): on pevs/ppm the plan's DELETE filters by
+    the table too, so the other table's rows of the same code stay."""
     from embrapa_dashboard.serving.catalog_lifecycle import (
         mark_purged as _mark_purged,
     )
@@ -1509,22 +1537,27 @@ def purge_orphan_cmd(
     if mark_purged:
         operator = author or _operator_identity()
         try:
-            res = _with_webapp_context(lambda: _mark_purged(banco, code, edited_by=operator))
+            res = _with_webapp_context(
+                lambda: _mark_purged(banco, code, tabela=tabela, edited_by=operator)
+            )
         except ValueError as exc:
             # A not-Descontinuado / re-added code raises — surface it cleanly, not a traceback.
             console.print(f"[red]✗[/red] {exc}")
             raise typer.Exit(1) from exc
         verb = "already recorded" if res.get("deduped") else "recorded"
-        console.print(f"[green]✓[/green] purge {verb}: {banco}:{code} → purged (by {operator})")
+        console.print(
+            f"[green]✓[/green] purge {verb}: {_produto_do_plano(banco, code, res.get('tabela'))}"
+            f" → purged (by {operator})"
+        )
         return
 
     try:
-        plan = _with_webapp_context(lambda: purge_plan(banco, code))
+        plan = _with_webapp_context(lambda: purge_plan(banco, code, tabela=tabela))
     except ValueError as exc:
         console.print(f"[red]✗[/red] {exc}")
         raise typer.Exit(1) from exc
 
-    console.print(f"[bold]Purge plan[/bold] — {banco}:{code} (exact code)")
+    console.print(f"[bold]Purge plan[/bold] — {_produto_do_plano(banco, code, plan.get('tabela'))}")
     # Backup-FIRST is a hard gate, not a warning: without a fresh Gold snapshot the DELETEs
     # are not even printed (the project's rollback posture), unless the operator opts in with
     # --force. This closes the "printed anyway" gap where an operator could copy the DELETEs
@@ -1551,9 +1584,14 @@ def purge_orphan_cmd(
         "scope (config.py or the catalog). Otherwise the data returns on the next dbt build, "
         "while the lifecycle stays 'purged' — a silent divergence."
     )
+    # The hint names the table whenever the banco has two, so the record lands on the half
+    # the DELETE removed even if the other half is marked later.
+    tabela_plano = plan.get("tabela")
+    flag_tabela = f" --tabela {tabela_plano}" if _multi_tabela(banco) and tabela_plano else ""
     console.print(
         f"\n  After running, record it: "
-        f"[cyan]embrapa purge-orphan --banco {banco} --code {code} --mark-purged[/cyan]"
+        f"[cyan]embrapa purge-orphan --banco {banco} --code {code}{flag_tabela} "
+        f"--mark-purged[/cyan]"
     )
 
 
