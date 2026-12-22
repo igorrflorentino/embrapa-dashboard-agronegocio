@@ -40,8 +40,9 @@ nível no PEVS ou no PPM era recusado com 409. Corrigido aqui também.
   (`curation._check_code_status`). A linha de log "pendente de ingestão" não saía para a metade
   nova de um código cujo dado no Gold está todo na outra metade. Agora o par (código, tabela) é
   comparado com os do Gold. Num banco de tabela única, o NULL do registro vira a tabela padrão
-  (`ncm`, `hs`, `5457`), pelo mesmo mapa que os leitores usam (`tabela_padrao_por_banco`).
-  Continua sendo só uma linha de log.
+  (`ncm`, `hs`, `5457`), pelo mesmo mapa que os leitores usam (`tabela_padrao_por_banco`). Um
+  código novo do PEVS ou do PPM sem tabela deixa de sair como pendente: não nomeia produto
+  nenhum, e a gravação é recusada logo depois. Continua sendo só uma linha de log.
 - **A gravação do nível devolve `tabela`** (`attribute_engineering.record_code_industrialization`)
   nos três caminhos: a gravação nova, a repetição que devolve a linha guardada e a repetição cuja
   linha guardada não volta na leitura, que devolve o pedido. É a tabela como o registro a guarda:
@@ -60,7 +61,7 @@ nível no PEVS ou no PPM era recusado com 409. Corrigido aqui também.
   tabela por `None`.
 
 ### Testes
-- **5 testes Python novos** em `tests/test_curation_writes_by_trio.py`, que roda o SQL dos módulos
+- **6 testes Python novos** em `tests/test_curation_writes_by_trio.py`, que roda o SQL dos módulos
   num sqlite:
   - a gravação nova e o recurso da repetição devolvem a tabela, inclusive quando é o cadastro que
     a escolhe, e `null` num banco de tabela única;
@@ -69,6 +70,8 @@ nível no PEVS ou no PPM era recusado com 409. Corrigido aqui também.
   - a metade nova de um código com dado só na outra metade sai como pendente de ingestão;
   - num banco de tabela única, a conferência usa a tabela padrão (uma guarda: passa nos dois
     lados);
+  - um código novo do PEVS sem tabela não sai como pendente de ingestão, porque a gravação é
+    recusada logo depois. O `main` escrevia a linha antes de recusar;
   - a recusa da purga descrita nas notas (outra guarda).
 
   O sqlite passa a devolver linhas que se leem também por chave (`r["code"]`), como as do
@@ -82,18 +85,19 @@ nível no PEVS ou no PPM era recusado com 409. Corrigido aqui também.
   preparando o nível do seu produto; a tabela sem nome só onde o código se repete; e as linhas
   aninhadas do agrupamento por banco.
 - **Contraprova**, com os fontes do `main` e os testes deste ramo:
-  - com `attribute_engineering.py` e `curation.py` do `main`, 4 dos 344 testes dos quatro arquivos
+  - com `attribute_engineering.py` e `curation.py` do `main`, 5 dos 345 testes dos quatro arquivos
     Python que os exercitam (`test_curation_writes_by_trio`, `test_change_id_readback`,
     `test_cov_curation` e `test_serving`) falham, cada um pelo motivo esperado: a resposta sem
-    `tabela` (2), a repetição respondida com 409 em vez do eco, e nenhuma linha de pendente para a
-    metade nova. As duas guardas passam;
+    `tabela` (2), a repetição respondida com 409 em vez do eco, nenhuma linha de pendente para a
+    metade nova, e a linha de pendente para o código sem tabela. As duas guardas passam;
   - com o `ViewCuration.jsx` do `main`, os 3 testes novos do vitest falham, sem o seletor que
     nomeia a metade, e os 18 do outro arquivo da tela passam.
 
 ### Validação
 - Na árvore deste ramo, sobre o `main` b770b417 (v1.108.75):
-  - pytest: 3.058 testes passam e 15 são pulados (os 3.053 do `main` mais os 5 novos), com a
-    varredura editorial, o `test_release.py` e o `test_doc_file_references.py` entre eles;
+  - pytest: 3.059 testes passam e 15 são pulados (os 3.053 do `main` mais os 6 novos), com a
+    varredura editorial, o `test_release.py` e o `test_doc_file_references.py` entre eles, e as
+    linhas alteradas do servidor têm 100% de cobertura (o CI exige 90%);
   - vitest: 129 arquivos e 3.443 testes (os 128 e 3.440 do `main` mais o arquivo novo, com 3), com
     a varredura editorial do painel;
   - ruff (`check` e `format --check`) e ESLint (`src/data`, `src/charts` e `src/ui`) não acusam

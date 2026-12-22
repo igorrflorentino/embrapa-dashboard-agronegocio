@@ -539,6 +539,21 @@ def test_a_single_table_banco_is_checked_under_its_default_table(warehouse, monk
     assert len(pending) == 1 and "comex:9999" in pending[0]
 
 
+def test_a_two_table_banco_without_a_table_logs_no_pending_line(warehouse, monkeypatch, caplog):
+    """A new PEVS entry with no table names no produto: the check has nothing to look for and
+    logs nothing, and the gate right after it refuses the write. A pending line there would
+    announce the ingestion of a produto that is never registered."""
+    monkeypatch.setattr(gateway, "fetch_source_code_stats", _stats({"pevs": [("4403", "289")]}))
+    caplog.set_level("INFO", logger=curation.logger.name)
+    kw = {"settings": warehouse.cfg, "client": warehouse.bq, "invalidate_cache": False}
+
+    with pytest.raises(ValueError, match="tabela é obrigatória"):
+        curation.record_produto_catalog(
+            "5555", "pevs", {}, agrupamento="Madeira", agrupamento_id="madeira", **kw
+        )
+    assert _pending_lines(caplog) == []
+
+
 def test_the_catalog_remove_route_lands_on_the_half_the_screen_names(warehouse, monkeypatch):
     client = _client(monkeypatch, dev_author="pesquisa@embrapa.br")
     monkeypatch.setattr(seam, "catalog_editor_emails", lambda resource=None: set())
