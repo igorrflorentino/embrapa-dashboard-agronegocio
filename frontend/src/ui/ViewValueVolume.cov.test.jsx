@@ -397,7 +397,7 @@ describe('ViewValueVolume — value-less herd + combo-pending branches', () => {
   });
 });
 
-// ── Um recorte sub-UF, em qualquer estado, e o cubo produto × UF que falhou (v1.108.2) ───
+// ── A sub-UF recorte, in any state, and the product × UF cube that failed (v1.108.2) ───
 // The per-product compositions read productTS, which has no geography: under a sub-UF
 // recorte they put the whole country's products beneath its chip — while it loaded, after it
 // failed and once it had loaded. They are withheld in every state, and the screen says why.

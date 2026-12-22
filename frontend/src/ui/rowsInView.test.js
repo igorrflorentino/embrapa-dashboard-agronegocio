@@ -275,7 +275,7 @@ describe('rowsInView — um recorte abaixo da UF', () => {
   });
 });
 
-// ── Uma resposta sem contagem ────────────────────────────────────────────────────────────────
+// ── A response with no count ────────────────────────────────────────────────────────────────
 describe('rowsInView — sem a contagem na resposta, a contagem é desconhecida, nunca menor', () => {
   it('uma resposta de antes da v1.108.9: nulo, e a estimativa segue disponível', async () => {
     // The basket asks for the cube too, and an old server also returns it without a count.

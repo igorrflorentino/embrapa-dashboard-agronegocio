@@ -58,7 +58,7 @@ describe('as duas ações de bloco têm as mesmas dimensões', () => {
       .filter(([, sel]) => sel.trim() !== '.fm-edit-btn')
       .filter(([, , corpo]) => /(^|;|\s)(min-)?width\s*:|(^|;|\s)height\s*:/.test(corpo));
     expect(especificos.map(([, sel]) => sel.trim())).toEqual([]);
-    // E nenhum dos dois componentes passa largura por style inline.
+    // And neither of the two components passes width via an inline style.
     for (const f of FONTES) {
       expect(ler(f), f).not.toMatch(/className="fm-edit-btn"[^>]*style=/);
     }
@@ -77,7 +77,7 @@ describe('as duas ações de bloco têm as mesmas dimensões', () => {
       'Editar filtros',            // 122px
       'Editar métricas',           // 138px ← this is the one that defines the min-width
       'Recolher',                  // 102px
-      'Ver dimensões previstas',   // 194px, naturalmente maior; vive sozinho na barra de preview
+      'Ver dimensões previstas',   // 194px, naturally larger; lives alone in the preview bar
     ]);
   });
 });

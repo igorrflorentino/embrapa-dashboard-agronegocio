@@ -374,7 +374,7 @@ describe('roundPresent — Math.round(null) é 0, e isso apagava a ausência', (
 
   it('encadeia com numBR: a ausência chega à tela como travessão, não como zero', () => {
     expect(window.numBR(window.roundPresent(null), 0)).toBe('—');
-    expect(window.numBR(Math.round(null), 0)).toBe('0'); // o que a tela mostrava antes
+    expect(window.numBR(Math.round(null), 0)).toBe('0'); // what the screen showed before
   });
 });
 
