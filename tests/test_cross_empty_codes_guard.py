@@ -29,9 +29,9 @@ import pytest
 from embrapa_dashboard.config import Settings
 from embrapa_dashboard.webapi import seam_attribute_engineering, seam_base, seam_cross
 
-# Toda entrada pública que recebe um agrupamento e consulta um banco por códigos.
-# Uma entrada NOVA que não esteja aqui é o buraco por onde a quarta instância entra —
-# `test_a_varredura_cobre_toda_entrada_publica` falha quando alguém acrescenta uma.
+# Every public entry that receives an agrupamento and queries a banco by codes.
+# A NEW entry that is not here is the hole through which the fourth instance gets in —
+# `test_a_varredura_cobre_toda_entrada_publica` fails when someone adds one.
 ENTRADAS = [
     ("export_coefficient", lambda: seam_cross.export_coefficient("assimetrico")),
     ("price_spread", lambda: seam_cross.price_spread("assimetrico")),
@@ -44,18 +44,18 @@ ENTRADAS = [
 _MODULOS = (seam_cross, seam_attribute_engineering)
 
 
-# O agrupamento ASSIMÉTRICO é a sonda certa, e descobri isso errando primeiro: uma
-# sonda "sem código em fonte alguma" é barrada pela PRIMEIRA guarda de qualquer view
-# (todas checam ao menos uma fonte), então ela passava mesmo com o defeito injetado.
+# The ASYMMETRIC agrupamento is the right probe, and I found that out by getting it wrong first: a
+# probe "with no code in any source" is stopped by the FIRST guard of any view
+# (all of them check at least one source), so it passed even with the defect injected.
 #
-# Os três defeitos reais eram todos assimétricos — o agrupamento TEM código numa fonte e
-# não tem em outra, a view guarda a que tem e lê a que não tem sem filtro. Soja é o caso
-# vivo: NCM sim, PAM sim, PEVS não — e o preço de porteira lia a PEVS inteira.
+# The three real defects were all asymmetric — the agrupamento HAS a code in one source and none in
+# another, the view guards the one that has it and reads the one that does not with no filter. Soja
+# is the live case: NCM yes, PAM yes, PEVS no — and the preço de porteira read the whole PEVS.
 _ASSIMETRICO = {
     "assimetrico": {
         "name": "Assimétrico",
         "family": "massa",
-        "pevs": [],  # AUSENTE de propósito: é aqui que a leitura sem filtro entra
+        "pevs": [],  # ABSENT on purpose: this is where the unfiltered read gets in
         "pam": ["40124"],
         "ppm": [],
         "comex": ["12010010"],
@@ -145,11 +145,11 @@ def gateway_que_recusa_escopo_vazio(monkeypatch):
     return chamadas
 
 
-# Os leitores INTERNOS que recebem uma lista de códigos e consultam um banco. A
-# varredura de entradas acima só alcança os que a primeira etapa do fluxo chama — com o
-# gateway devolvendo vazio, a interseção de anos fecha e as etapas seguintes não rodam.
-# Encher a barreira com um DataFrame que satisfizesse todos os leitores criaria um
-# esquema-sombra que apodrece; cobrir cada leitor DIRETAMENTE é robusto e completo.
+# The INTERNAL readers that receive a list of codes and query a banco. The
+# sweep of entries above only reaches those that the first stage of the flow calls — with the
+# gateway returning empty, the intersection of years closes and the following stages do not run.
+# Filling the barrier with a DataFrame that satisfied every reader would create a
+# shadow schema that rots; covering each reader DIRECTLY is robust and complete.
 LEITORES = [
     # The export coefficient's only production reader since v1.108.41: one read per
     # (code, table), so an empty side must read nothing at all.
@@ -203,7 +203,7 @@ def test_a_varredura_cobre_toda_entrada_publica():
             if nome.startswith("_") or not inspect.isfunction(fn):
                 continue
             if fn.__module__ != mod.__name__:
-                continue  # re-exportada de outro módulo; testada lá
+                continue  # re-exported from another module; tested there
             params = inspect.signature(fn).parameters
             if "agrupamento_id" in params and nome not in cobertas:
                 faltando.append(f"{mod.__name__.rsplit('.', 1)[-1]}.{nome}")

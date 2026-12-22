@@ -264,8 +264,8 @@ def test_catalog_status_joins_gold_stats_per_code(monkeypatch):
         return pd.DataFrame(
             [
                 {"codigo_produto": "4403", "banco": "comtrade", "tabela": "hs"},
-                # mesmo CÓDIGO, outra tabela: duas entradas legítimas do catálogo, que a
-                # chave por (banco, código) fundia numa só.
+                # same CODE, another table: two legitimate catalog entries, which the
+                # key by (banco, código) merged into one.
                 {"codigo_produto": "4403", "banco": "comtrade", "tabela": "outra"},
                 # cataloged, no Gold rows
                 {"codigo_produto": "9999", "banco": "comtrade", "tabela": "hs"},
@@ -303,8 +303,8 @@ def test_catalog_status_joins_gold_stats_per_code(monkeypatch):
         "year_end": 2024,
         "has_data": True,
     }
-    # A OUTRA metade do mesmo código mantém o SEU estado — com a chave por par, uma das
-    # duas sobrescrevia a outra e as duas linhas do editor mostravam o mesmo número.
+    # The OTHER half of the same code keeps ITS state — with the key by pair, one of the
+    # two overwrote the other and the two editor rows showed the same number.
     assert status["comtrade:outra:4403"] == {
         "n_rows": 7,
         "year_start": 2010,
