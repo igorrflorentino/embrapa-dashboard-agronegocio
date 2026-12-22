@@ -45,7 +45,10 @@ Nada muda em `src/`, `frontend/src/`, `dbt/` ou `deploy/`, então a versão não
     que a segunda não terminou, não que as duas falharam nem que um passo anterior falhou.
 - **`docs/operations_runbook.md` § Weekly doctor:** a issue abre pela segunda tentativa e fecha na
   primeira execução que passa em qualquer das duas. Um parágrafo novo diz por que, o que se guarda
-  da primeira tentativa e quanto tempo cabe no passo.
+  da primeira tentativa e quanto tempo cabe no passo. O conselho que a v1.108.82 deixou na seção da
+  primeira execução, de rodar de novo à mão a tarefa com um ✗ só numa linha de alcance de fonte,
+  passa a valer quando as duas tentativas reprovaram: a primeira repetição agora é do próprio
+  workflow, 5 minutos depois.
 
 ### Testes
 - **17 testes novos, nenhum removido:**

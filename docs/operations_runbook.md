@@ -829,7 +829,7 @@ The verdict is the doctor's exit code, never a reading of its table. The table i
 - Every row matched the table above but one: 33 ✓, `bq-spend` among them as `skipped:`, and `Foreign inflation reachable` ✗. The BLS half answered. The ECB's data endpoint did not answer within 10 seconds, on the first attempt or on the retry, and the run opened the issue (#692).
 - Re-running the failed job three minutes later gave 34 ✓ and closed the issue with a comment, as designed.
 - The fault was the ECB's, not the runner's. Its metadata endpoint answered throughout, and the same data query, sent from outside GitHub at 13:19 UTC, got a 504 after 11 seconds.
-- **So a ✗ on a `reachable` row alone is worth one re-run of the failed job, `gh run rerun <id> --failed`, before it is investigated.** Otherwise an issue opened on a Monday stays open until the next Monday's run.
+- **The workflow now makes that re-run itself** (v1.108.86, the second try above): a doctor that does not exit 0 runs once more 5 minutes later, and only the second try's exit code decides. When the only ✗ is on a source's `reachable` row and it failed both tries, one re-run of the failed job, `gh run rerun <id> --failed`, is still worth it before the row is investigated: an outage can last past the second try, and otherwise an issue opened on a Monday stays open until the next Monday's run.
 
 ## BigQuery spend — `embrapa doctor` § `bq-spend`
 
