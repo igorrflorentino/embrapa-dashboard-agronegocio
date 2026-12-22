@@ -14,9 +14,9 @@
 import * as React from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
-// O seriesUtils e a nota REAIS: `materialityFloor` + `PRODUCAO_FLOOR` decidem quem entra
-// no ranking, e a nota é a metade "nada some em silêncio" da regra. Stubá-los examinaria
-// o stub — e uma nota stubada deixaria a filtragem invisível passar verde.
+// The REAL seriesUtils and note: `materialityFloor` + `PRODUCAO_FLOOR` decide who enters
+// the ranking, and the note is the "nada some em silêncio" half of the rule. Stubbing them would examine
+// the stub — and a stubbed note would let invisible filtering pass green.
 import './seriesUtils.js';
 // The REAL notes (window.NominalSeriesNote) the price-spread and mirror charts render.
 import './MonetaryNotes.jsx';
@@ -57,7 +57,7 @@ function stubWidgets() {
   window.LineChart = () => <div className="line" />;
   window.MultiLineChart = () => <div className="mlc" />;
   window.BarChart = () => <div className="bar" />;
-  // Expõe as séries empilhadas: é o card novo da composição da produção.
+  // Exposes the stacked series: it is the new production-composition card.
   window.StackedBars = (props) => (
     <div className="stacked"
          data-series={(props.series || []).map((f) => f.id).join(',')}
@@ -143,8 +143,8 @@ describe('ViewExportCoef', () => {
   function goodData() {
     return {
       incompatible: false,
-      // O formato REAL desde a v1.58.0: a produção vem partida em extração (PEVS) +
-      // lavoura (PAM), e `production` é a soma — é o que a barra empilhada desenha.
+      // The REAL format since v1.58.0: production comes split into extração (PEVS) +
+      // lavoura (PAM), and `production` is the sum — it is what the stacked bar draws.
       national: {
         coefPct: 12.5, production: 1234, productionExtractive: 900, productionCrop: 334,
       },
@@ -186,8 +186,8 @@ describe('ViewExportCoef', () => {
     const card = [...container.querySelectorAll('.kpi')]
       .find((e) => e.dataset.label === 'Produção considerada');
     expect(card, 'card de produção não encontrado').toBeTruthy();
-    // O total continua sendo o valor; a COMPOSIÇÃO vai no sub. A razão fica UMA só —
-    // "todas as exportações ÷ só a extração" seria o próprio defeito com outro rótulo.
+    // The total remains the value; the COMPOSITION goes in the sub. The ratio stays ONE only —
+    // "todas as exportações ÷ só a extração" would be the very defect under another label.
     expect(card.querySelector('.kpi-value').textContent).toContain('1234');
     expect(card.querySelector('.kpi-sub').textContent).toContain('extração');
     expect(card.querySelector('.kpi-sub').textContent).toContain('lavoura');
@@ -199,13 +199,13 @@ describe('ViewExportCoef', () => {
     const emp = container.querySelector('.stacked');
     expect(emp, 'card de composição não renderizou').toBeTruthy();
     expect(emp.getAttribute('data-series')).toBe('productionExtractive,productionCrop');
-    // Ordenada por produção total (PA 800 > AM 400), não pela ordem de chegada.
+    // Sorted by total production (PA 800 > AM 400), not by arrival order.
     expect(emp.getAttribute('data-ufs')).toBe('PA,AM');
   });
 
   it('só extração: o sub do KPI não inventa uma metade de lavoura que não existe', () => {
-    // A castanha-do-pará tem `pam: []` no catálogo — a produção é inteiramente extrativa e o
-    // card deve dizer isso, não "lavoura 0,0". Since v1.108.41 the server says so in
+    // Castanha-do-pará has `pam: []` in the catalog — production is entirely extractive and the
+    // card must say so, not "lavoura 0,0". Since v1.108.41 the server says so in
     // `sideTables`, instead of the screen guessing it from a zero.
     window.exportCoefficient = () => ({
       ...goodData(),
@@ -220,9 +220,9 @@ describe('ViewExportCoef', () => {
   });
 
   it('o piso tira do topo a UF que produz quase nada, e a tela diz quem saiu', () => {
-    // ÂNCORA EXTERNA, medida em produção 2026-09-07: Minas produz 5 t de castanha-do-pará
-    // e aparecia como "UF mais exportadora" com 786,0%; o Pará, com 208 mil t e 52,0%,
-    // ficava abaixo dela. Todo coeficiente acima de 100% vinha de UF com menos de 10 t.
+    // EXTERNAL ANCHOR, measured in production 2026-09-07: Minas produces 5 t of castanha-do-pará
+    // and showed up as "UF mais exportadora" at 786,0%; Pará, with 208 mil t and 52,0%,
+    // ranked below it. Every coefficient above 100% came from a UF with under 10 t.
     window.exportCoefficient = () => ({
       ...goodData(),
       byUf: [
@@ -238,10 +238,10 @@ describe('ViewExportCoef', () => {
     const topo = [...container.querySelectorAll('.kpi')]
       .find((e) => e.dataset.label === 'UF mais exportadora');
     expect(topo.querySelector('.kpi-value').textContent).toBe('PA');
-    // E nada some em silêncio: a nota nomeia Minas com a produção dela.
+    // And nothing disappears silently: the note names Minas with its production.
     expect(container.textContent).toContain('Fora do ranking por produção');
     expect(container.textContent).toContain('MG');
-    // O ranking também: 2 linhas, não 3.
+    // The ranking too: 2 rows, not 3.
     expect(container.querySelectorAll('.pc-table tbody tr').length).toBe(2);
   });
 
@@ -256,11 +256,11 @@ describe('ViewExportCoef', () => {
   });
 
   it('sem NCM, a recusa diz que falta o NUMERADOR — não repete a nota de família', () => {
-    // Desde a v1.58.0 o gate de família lê as DUAS pesquisas de produção, então
-    // agrupamentos só-PAM chegam a esta view. Dois deles (café, cana-de-açúcar; o abacaxi
-    // era um terceiro até a v1.100.0, quando ganhou NCM) não têm NCM no cruzamento: sem
-    // lado aduaneiro não existe coeficiente, e "—" em
-    // todos os KPIs deixaria o pesquisador sem saber se falta dado ou se algo quebrou.
+    // Since v1.58.0 the family gate reads BOTH production surveys, so
+    // PAM-only agrupamentos reach this view. Two of them (café, cana-de-açúcar; abacaxi
+    // was a third until v1.100.0, when it gained an NCM) have no NCM in the cross-source view: with no
+    // customs side there is no coefficient, and "—" in
+    // every KPI would leave the researcher unable to tell whether data is missing or something broke.
     window.exportCoefficient = () => ({
       incompatible: true, incompatibleReason: 'sem-ncm',
       byUf: [], national: {}, timeseries: [],
@@ -268,7 +268,7 @@ describe('ViewExportCoef', () => {
     const { container } = render(<ViewExportCoef />);
     expect(container.textContent).toContain('correspondência na NCM');
     expect(container.textContent).not.toContain('mistura famílias de unidade');
-    expect(container.querySelector('.line')).toBeNull(); // sem gráficos em branco
+    expect(container.querySelector('.line')).toBeNull(); // no blank charts
   });
 
   it('an incompatible (volume/mixed) selection renders the honest note instead of charts', () => {
@@ -1986,10 +1986,10 @@ describe('ViewMirror', () => {
   });
 
   it('"Maior reporte" CONTA os anos em vez de afirmar uma tendência fixa', () => {
-    // Era a string literal "Parceiros" com o sub "tendem a registrar mais que a
-    // origem" — afirmada como se medida NESTA seleção. A tendência existe (medido em
-    // produção 2026-09-08: parceiros reportam mais em 18 dos 26 anos), mas os anos
-    // recentes ao lado do card a contradiziam: em 2022, 2023 e 2024 reportaram MENOS.
+    // It was the literal string "Parceiros" with the sub "tendem a registrar mais que a
+    // origem" — asserted as if measured on THIS selection. The tendency exists (measured in
+    // production 2026-09-08: partners report more in 18 of the 26 years), but the recent
+    // years beside the card contradicted it: in 2022, 2023 and 2024 they reported LESS.
     window.tradeMirror = () => ({
       series: [
         { y: 2021, mdic: 54.1, comtrade: 54.1, partners: 60.6 },  // parceiros +
@@ -2020,8 +2020,8 @@ describe('ViewMirror', () => {
   });
 
   it('anos SEM linha de parceiros não entram na contagem', () => {
-    // O ano mais recente vem com `partners: null` desde a v1.64.0 — os parceiros
-    // atrasam 1–2 anos e a linha cairia como se o comércio tivesse encolhido.
+    // The latest year comes with `partners: null` since v1.64.0 — partners
+    // lag 1–2 years and the line would fall as if trade had shrunk.
     window.tradeMirror = () => ({
       series: [
         { y: 2024, mdic: 64.0, comtrade: 64.0, partners: 63.7 },
