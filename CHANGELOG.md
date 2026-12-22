@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.89] - 2026-12-22
+
+**Os comentários em português dos testes Python passam ao inglês.** Terceiro dos seis PRs que
+cumprem a regra de idioma do projeto para comentários (CLAUDE.md, *Code Style → Language*). Em
+`tests/` eram 416 linhas marcadas em 47 arquivos; 394 linhas foram reescritas em 32 arquivos.
+Ficam 52 linhas marcadas: inglês que cita nomes como município, extração e "Visão geral", e um
+cabeçalho de seção com o nome da funcionalidade, nível de industrialização. Muda só teste; nada
+chega ao painel (sem tag, pela política de release).
+
+### Documentação
+- Os comentários de 32 arquivos de teste, entre eles `test_webapi_seam.py`, `test_serving.py`,
+  `test_cross_empty_codes_guard.py`, `test_absence_guard.py` e `test_editorial_guard.py`.
+- Ficam como estavam os nomes dos testes, as docstrings e toda string, mesmo em português: muitos
+  testes comparam texto de tela, e essas strings são código.
+
+### Validação
+- O código não mudou: a árvore sintática dos 32 arquivos é idêntica à do `main`, e a sequência
+  de símbolos sem os comentários também.
+- Os fatos ficaram: números com a pontuação original, versões, referências a PR, URLs, trechos
+  entre crases e nomes de código são os mesmos em cada arquivo.
+- Dos 13 avisos de citação traduzida, nove são ênfase ou a leitura que um resultado sugeriria
+  ("não falhe", "nunca examinada"), e quatro são o verificador pareando aspas de comentários
+  vizinhos. Cada citação foi procurada no código fora de comentário; as duas que aparecem lá
+  ("alcança", "sem filtro") foram lidas, e nenhuma é texto de tela.
+- pytest: 3.159 aprovados e 32 pulados, o mesmo resultado e a mesma lista de pulos do `main`,
+  numa árvore com os três PRs de Python juntos. `ruff check` e `ruff format --check` limpos.
+
 ## [1.108.86] - 2026-12-22
 
 **O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda
