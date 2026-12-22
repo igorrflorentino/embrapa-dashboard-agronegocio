@@ -91,16 +91,24 @@ def _casos():
             {"group_id": "madeira", "group_name": "Madeira"},
             id="agrupamentos",
         ),
+        # A half of a two-table banco: the replay guard compares the TABLE, so the echo must
+        # carry the stored one (v1.108.78; without it every PEVS/PPM retry was a 409).
         pytest.param(
             attribute_engineering._code_row_for_change_id,
             {
-                "source": "comex",
+                "source": "ibge_pevs",
                 "code": "4403",
+                "tabela": "291",
                 "industrialization_level": "bruto",
                 "note": None,
                 "edited_by": "a@b.c",
             },
-            {"source": "comex", "code": "4403", "industrialization_level": "bruto"},
+            {
+                "source": "ibge_pevs",
+                "code": "4403",
+                "tabela": "291",
+                "industrialization_level": "bruto",
+            },
             id="attr_code",
         ),
         pytest.param(

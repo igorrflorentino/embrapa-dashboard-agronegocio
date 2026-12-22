@@ -139,11 +139,12 @@ generation. `--author` stamps who purged; it defaults to the OS login user
 
 > **Permanence caveat.** Gold is rebuilt from Bronze by dbt, so the DELETEs alone are
 > temporary. For a purge to survive the next build you must ALSO: (1) delete the matching
-> Bronze rows; (2) rebuild the affected Silver models with `--full-refresh`
-> (`silver_ibge_pevs` / `silver_comtrade_flows` are incremental and otherwise retain the
-> rows); (3) drop the product from the ingestion scope (`config.py` or the catalog).
+> Bronze rows; (2) drop the product from the ingestion scope (`config.py` or the catalog).
 > Otherwise the data returns on the next `dbt build` while the lifecycle stays `purged` —
-> a silent divergence. The command prints this reminder after the plan.
+> a silent divergence. The command prints this reminder after the plan. Silver needs
+> nothing more: it is rebuilt from the whole Bronze on every build (until v1.108.80, when
+> `silver_ibge_pevs` and `silver_comtrade_flows` were incremental, it took a
+> `--full-refresh`).
 
 Spec: [`PLANS/curadoria_catalogo.md`](../PLANS/curadoria_catalogo.md).
 
@@ -506,35 +507,27 @@ PowerShell's array operator, `gcloud.ps1` joins the array with a space, and gclo
 token. `--remove-env-vars A,B` answered "successfully updated" while removing nothing — only
 a before/after diff of the Job showed it.
 
-## Editing a dbt seed (currency factors, unit conversions) → run `--full-refresh`
+## Editing a dbt seed (currency factors, unit conversions) → a plain build applies it
 
-**⚠ A seed edit does NOT propagate on a plain `dbt build`.** `silver_ibge_pevs` is
-incremental (insert_overwrite by `reference_year`) and its incremental gate keys off NEW
-Bronze `ingestion_timestamp`s only. A seed edit bumps none, so the corrected values never
-reach the already-built partitions — most dangerously the **pre-1994 partitions** that
-depend on `historical_currency_factors` for the currency-reform correction. The same holds
-for `unit_family_conversions` and `product_unit_factors`.
+**Since v1.108.80 a seed edit reaches every year on the next plain `dbt build`.** Every
+model that joins a seed is a table, rebuilt whole on every build. Until then
+`silver_ibge_pevs`, `silver_ibge_pam` and their siblings were incremental, keyed on NEW
+Bronze `ingestion_timestamp`s: a seed edit bumped none, so without a `--full-refresh` it
+never reached the years already built — most dangerously the **pre-1994** years that
+depend on `historical_currency_factors` for the currency-reform correction.
 
-After editing any of those seeds, rebuild the affected model(s) with a full refresh, e.g.:
+A seed whose COLUMNS change is the one case left for `--full-refresh` (workflow dispatch
+with `full_refresh=true`), which drops and recreates the seed table.
 
-```bash
-# prod, via the GitHub Actions "dbt build prod" workflow with full_refresh=true, OR locally:
-scripts/dbt-with-env.sh build --select silver_ibge_pevs+ --full-refresh --target prod
-```
+When the edit changes values already published, run `backup-gold` before the build, and
+re-run `embrapa doctor` after. (The dbt guard tests — `assert_currency_factor_no_overlap`,
+`assert_pre1994_real_per_unit_bounded`, … — are post-hoc: they validate the built output.)
 
-Do this at the release boundary and re-run `embrapa doctor` after. (The dbt guard tests —
-`assert_currency_factor_no_overlap`, `assert_pre1994_real_per_unit_bounded`, … — are
-post-hoc: they validate the built output, so they only re-fire once Silver is reprocessed.)
-
-The same applies to **`pam_fruit_unit_eras`** (v1.99.0), which `silver_ibge_pam` joins to turn
-the pre-2001 *mil frutos* / *mil cachos* of laranja, limão, tangerina and banana (and, inert until
-registered, the 13 other fruits of IBGE's list) into tonnes.
-Its first rollout changes already-published banana values, so it needs
-`--select silver_ibge_pam+ --full-refresh` (workflow dispatch with `full_refresh=true`) — and a
-`backup-gold` before it. Until that run, the partitions a plain build does not re-scan stay
-unconverted (`gold_pam_production.qty_is_estimated` reads FALSE there by design) and
-`assert_pam_quantity_no_unit_cliff` warns on the banana 2000→2001 step: that warning is the
-signal that the full refresh has not happened yet.
+That is how **`pam_fruit_unit_eras`** (v1.99.0) went out: `silver_ibge_pam` joins it to
+turn the pre-2001 *mil frutos* / *mil cachos* of laranja, limão, tangerina and banana (and,
+inert until registered, the 13 other fruits of IBGE's list) into tonnes, and its first
+rollout changed already-published banana values. `assert_pam_quantity_no_unit_cliff` warns
+on a fruit's 2000→2001 step when a conversion is missing.
 
 ### Adding a PAM product in prod (the catalog decides, not `config.py`)
 
@@ -543,11 +536,11 @@ variable (read from `gcloud run jobs describe embrapa-ingest-all`, 2026-10-20), 
 `PAM_PRODUCT_CODES` is only the dev/fallback list. What enters prod is what the Curadoria
 catalog lists for banco `ibge_pam`. Order that avoids publishing a wrong series:
 
-1. Merge the code (seed + Silver conversion) and run the **full-refresh** build above, so the
-   conversion is live BEFORE any new fruit lands. **For a fruit on IBGE's list of 17 this step is
-   already done** (v1.102.0): just confirm its row is in the prod seed table
-   (`select * from <silver-dataset>.pam_fruit_unit_eras where product_code = '<code>'`); no
-   full refresh, because the product is new to Bronze.
+1. Merge the code (seed + Silver conversion) and let a prod build run, so the conversion is
+   live BEFORE any new fruit lands (a plain build applies a seed edit since v1.108.80). **For a
+   fruit on IBGE's list of 17 this step is already done** (v1.102.0): just confirm its row is
+   in the prod seed table
+   (`select * from <silver-dataset>.pam_fruit_unit_eras where product_code = '<code>'`).
 2. Register the produto in "Cadastro de produtos" (banco PAM, ingestão ativa, visível).
 3. Ingest it. **Prefer a run restricted to the NEW codes** (used for laranja/limão/tangerina,
    v1.99.0, ~10 min, 4.3 M rows): the delta notices a code absent from Bronze and re-fetches the
@@ -602,8 +595,7 @@ product is ingested) and `pam_count_unit_products` carries abacaxi and coco, so 
 of them needs **no new seed row** — the conversion is live the day it lands, and
 `tests/test_pam_counted_fruits.py` pins the list. Order for one of these: let a prod `dbt build`
 load the seed (any build after v1.102.0 does), then register and ingest. No `--full-refresh` is
-needed for a product new to Bronze: all its years carry a fresh `ingestion_timestamp`, so the
-incremental Silver rewrites every one of those partitions with the conversion applied.
+needed: Silver is rebuilt whole on every build, with the conversion applied.
 
 **Before registering ANY product of an IBGE table (PAM, PEVS, PPM), run the check on its
 national series** — it takes seconds and reads only SIDRA:
@@ -862,9 +854,34 @@ The earlier figures in § Pruning superseded Bronze rows (2.63 TiB / 1.72 TiB, m
 - the PAM uniqueness test 0.71;
 - `serving_comtrade_annual` 0.66.
 
+**Baseline, 2026-12-22 (30 days, counted once): 0.647 TiB, 65% of the free 1 TiB/month.**
+
+| Principal | Billed | Share |
+|---|---|---|
+| Prod build (`sa-dbt-build-ci`) | 433.6 GiB | 65% |
+| Local development and audits (user accounts) | 168.6 GiB | 25% |
+| `sa-secret-reader-prod` (the identity `dbt/profiles.yml.example` impersonates) | 35.3 GiB | 5% |
+| The panel (`sa-web-dashboard-prod`) | 22.9 GiB | 3% |
+| Ingestion (`sa-data-pipeline-prod`) | 1.9 GiB | 0.3% |
+
+**The five incremental Silvers became tables (v1.108.80).** On the prod builds of
+2026-12-21/22 each incremental build read the whole Bronze — the year filter was a join,
+which BigQuery cannot prune on — and then merged the partitions in a second job: 8.30 GiB
+per build for the five, against 7.64 GiB for the full rebuild of the same day. The `>=`
+boundary of v1.33.22, listed here as the biggest lever until then, was never the cost: that
+day it re-ran 2 of PEVS' 40 years and 2 of PAM's 52, and each scan was still the whole
+table. `silver_ibge_pam`, `silver_ibge_pevs` and `silver_ibge_ppm` billed 116.0 GiB over the
+30 days, about 18% of the project.
+
 **Levers not pulled yet**, in the order the numbers suggest:
-- the Silver `>=` boundary that makes the "incremental" models re-read every year (header of `silver_ibge_pevs.sql`);
-- `silver_comtrade_flows`;
+- **Reading only the newest Bronze.** Each Silver build reads its whole Bronze (per build:
+  PAM 2.51 GiB, COMTRADE 2.72, PEVS 1.31, PPM 0.83). What would cut it: an incremental
+  model that reads only the newest ingestion partitions — a CONSTANT `ingestion_timestamp`
+  filter, which the DAY partitioning prunes — and merges them by natural key, keeping the
+  newer row. It must reproduce the full dedup exactly (ties, the unit normalization in the
+  key), keep the constant out of the compiled SQL the build fingerprint hashes (or every
+  push builds), and it brings back the seed trap v1.108.80 retired. Worth that risk only
+  near the free tier: the trigger is `doctor`'s `bq-spend` warning at 80%.
 - local development, which is the second-largest consumer. Two cheap habits:
   - **Build only the touched models in dev, deferring the rest to prod:** `dbt parse --target prod --target-path <dir>` writes the prod manifest without querying anything; then `dbt build --target dev --select <models> --defer --favor-state --state <dir>` reads unselected upstream from prod instead of rebuilding it. The full dev build in `docs/testing.md` is for dbt upgrades, where every model must be compared.
   - **Run `--dry_run` before any large ad-hoc query.**

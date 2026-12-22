@@ -5,11 +5,16 @@
 // derived analytics. Controlled via { value, onChange } so the selection
 // travels in the shared URL / citation (see src/main.jsx + AppShell).
 
-// Default landing selection — the flagship cross-source question:
-// IBGE annual production value × MDIC annual export value. The PEVS side is the
-// native-extraction half only (SIDRA 289); until v1.106.0 it silently summed the
-// planted half too, and in 2024 that sum read 7.3× the extraction value. Silviculture is
-// `silv_value`.
+// Default landing selection — the flagship cross-source question: IBGE annual production value
+// × MDIC annual export value, with BOTH halves of the PEVS as separate series, never summed: the
+// native extraction (`prod_value`, SIDRA 289) and the planted forest (`silv_value`, SIDRA 291).
+// Until v1.106.0 the PEVS series summed the two halves (in 2024 that sum read 7.3× the extraction
+// value); from then until v1.108.77 the landing showed the extraction alone, and the larger half
+// waited in the picker. The silviculture comes THIRD so that the headline pair keeps its place:
+// its colours (CS_COLORS, by index) and the "Correlação (par principal)" card, which reads the
+// first two series. The common window is per banco (crossCommonWindow), so a second PEVS series
+// cannot narrow it. Every link the panel writes carries `xs=` (urlState.js), so a link or a
+// citation made before v1.108.77 reopens its own two series; only a link without `xs` opens this.
 
 // window.PartialSupportNote — names the years whose price rests on part of the value.
 import './PartialSupportNote.jsx';
@@ -18,6 +23,7 @@ window.DEFAULT_CROSS_STATE = {
   series: [
     { b: 'ibge_pevs', m: 'prod_value' },
     { b: 'mdic_comex', m: 'exp_value' },
+    { b: 'ibge_pevs', m: 'silv_value' },
   ],
   mode: 'base100',   // one of window.CROSS_MODES
   y0: null,          // null → use the common comparable window
@@ -547,15 +553,15 @@ function ViewCrossSource({ value, onChange }) {
               itens={semDadosNomes}
               substantivo="séries"
               regra={semDadosNomes.length === 1
-                ? 'Nenhum ano da janela selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada, do CAGR e da correlação.'
-                : 'Nenhum ano da janela selecionada tem dados dessas séries, por isso elas ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
+                ? 'Nenhum ano da janela selecionada tem dados dessa série, por isso ela fica fora do índice, da variação acumulada, do crescimento médio e da correlação.'
+                : 'Nenhum ano da janela selecionada tem dados dessas séries, por isso elas ficam fora do índice, da variação acumulada, do crescimento médio e da correlação.'} />
             <window.CollapsingNameList
               titulo="Nenhum ano acima de zero na janela"
               itens={zeradaNomes}
               substantivo="séries"
               regra={zeradaNomes.length === 1
-                ? 'De zero a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, do CAGR e da correlação.'
-                : 'De zero a zero não há variação a medir, por isso elas ficam fora do índice, da variação acumulada, do CAGR e da correlação.'} />
+                ? 'De zero a zero não há variação a medir, por isso ela fica fora do índice, da variação acumulada, do crescimento médio e da correlação.'
+                : 'De zero a zero não há variação a medir, por isso elas ficam fora do índice, da variação acumulada, do crescimento médio e da correlação.'} />
           </>
         )}
         {/* The two caveats of the other screens, for the series that need them (v1.108.42):
@@ -569,8 +575,9 @@ function ViewCrossSource({ value, onChange }) {
         {mesesParciais.length > 0 && (
           <p className="caption" style={{ padding: '8px 4px 0' }}>
             <strong>{effY1} (parcial):</strong> o ano cobre apenas {mesesParciais.join(' e ')}.
-            Os valores de {effY1}, a variação acumulada e o CAGR refletem esse ano parcial, conforme o
-            período selecionado — a comparação com os anos completos não é direta.
+            Os valores de {effY1}, a variação acumulada e o crescimento médio refletem esse ano
+            parcial, conforme o período selecionado — a comparação com os anos completos não é
+            direta.
           </p>
         )}
         {window.SeriesValueGapNote && lacunas.map(({ it, conv }) => (
@@ -607,7 +614,7 @@ function ViewCrossSource({ value, onChange }) {
                 <th className="num">{rotuloAno(effY0)}</th>
                 <th className="num">{rotuloAno(effY1)}</th>
                 <th className="num">Variação acumulada</th>
-                <th className="num">CAGR (a.a.)</th>
+                <th className="num">Crescimento médio ao ano</th>
               </tr>
             </thead>
             <tbody>
@@ -629,8 +636,8 @@ function ViewCrossSource({ value, onChange }) {
             and the table says why (v1.108.25). */}
         {effY0 === effY1 && (
           <p className="caption" style={{ margin: '8px 2px 0' }}>
-            <strong>{effY1}</strong> é o único ano da janela: a variação acumulada e o CAGR medem a
-            mudança entre dois anos, e não há um segundo ano para comparar.
+            <strong>{effY1}</strong> é o único ano da janela: a variação acumulada e o crescimento
+            médio ao ano medem a mudança entre dois anos, e não há um segundo ano para comparar.
           </p>
         )}
       </div>

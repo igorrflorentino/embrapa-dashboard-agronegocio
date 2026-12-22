@@ -1,7 +1,7 @@
 ﻿# Cost Safety — Budget Alerts and Quotas on GCP
 
 Even running manually, **one misbehaving query** (a loop in a dashboard, a full-scan
-without partition, an accidental full-refresh in prod) can generate an unexpected bill
+without partition) can generate an unexpected bill
 within hours. This document lists the 2 cost guardrails that need to be
 configured **once** in the Cloud Console — they are not code.
 

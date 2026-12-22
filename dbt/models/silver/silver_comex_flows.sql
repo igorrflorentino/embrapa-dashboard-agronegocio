@@ -7,11 +7,11 @@
 }}
 
 {#-
-    Stays materialized=table for now. The filtered scope (castanha NCMs + HS
-    chapter 44) across month×NCM×country×UF×route is small enough that a full
-    rebuild is cheap; revisit with an insert_overwrite incremental (like
-    silver_ibge_pevs, partitioned on reference_date) if the chapter-44 volume
-    over decades makes the rebuild costly.
+    Stays materialized=table. The filtered scope (castanha NCMs + HS chapter 44)
+    across month×NCM×country×UF×route is small enough that a full rebuild is cheap.
+    If it ever grows costly, an insert_overwrite incremental is NOT the answer: the
+    five Silver models that had one read their whole Bronze anyway (silver_ibge_pevs's
+    header, v1.108.80). A cheaper build needs a filter BigQuery can prune on.
 
     Grain: the FULL source grain — one row per
     (flow, year, month, NCM, country, UF, transport route, customs office,

@@ -1,32 +1,26 @@
 {{
     config(
-        materialized='incremental',
-        incremental_strategy='insert_overwrite',
+        materialized='table',
         partition_by={
             'field': 'reference_year',
             'data_type': 'int64',
             'range': {'start': 1970, 'end': 2050, 'interval': 1}
         },
-        cluster_by=['state_acronym', 'product_code', 'variable_code'],
-        on_schema_change='append_new_columns'
+        cluster_by=['state_acronym', 'product_code', 'variable_code']
     )
 }}
 
 {#-
     Silver for IBGE PAM (Produção Agrícola Municipal, SIDRA 5457).
 
-    Same incremental + dedupe shape as silver_ibge_pevs (insert_overwrite by
-    reference_year; keep the latest ingestion per natural key), but for PAM's five
-    measures (área plantada, área colhida, quantidade, rendimento, valor). It also
-    shares the MEASURED SCOPE caveat documented in silver_ibge_pevs's header: this does not
-    behave incrementally today — billed bytes are flat at ~3.1 GB/build, the signature of a
-    full rebuild, because the `>=` boundary keeps re-including a whole-history ingestion
-    batch (the monthly `reconcile`) until something newer displaces it. Not fixed on
-    purpose: the `>=` is what prevents a same-second append from being skipped forever. (The
-    "costs nothing" premise no longer holds since 2026-09 — see silver_ibge_pevs's header;
-    the superseded Bronze rows this re-read were pruned on 2026-09-26.) LONG
-    format — one row per (year, city, product, variable); gold_pam_production
-    pivots it into measure columns.
+    Same dedupe shape as silver_ibge_pevs (keep the latest ingestion per natural key) and,
+    like it, a table rebuilt whole on every build since v1.108.80 — that model's header has
+    the measurement. Here, with 2 of the 52 years affected, the incremental run billed
+    2.877 GiB (2.674 read + 0.203 merge) against 2.513 GiB for the full rebuild. So a seed
+    edit (pam_fruit_unit_eras, pam_count_unit_products and the three this model shares with
+    PEVS) reaches every year on the next plain build. PAM's five measures (área plantada,
+    área colhida, quantidade, rendimento, valor) land in LONG format — one row per (year,
+    city, product, variable); gold_pam_production pivots it into measure columns.
 
     CURRENCY REFORM: the monetary variable (215) is converted to nominal Reais by
     the date-aware historical_currency_factors join (same as silver_ibge_pevs) — the
@@ -46,31 +40,6 @@
     var_value,
 ] %}
 
-{% if is_incremental() %}
-with affected_years as (
-
-    -- `>=` (not `>`): re-scan the boundary year so a clock-identical double load
-    -- isn't skipped forever; insert_overwrite makes re-processing a year idempotent.
-    select distinct ano
-    from {{ source('bronze_pam', 'sidra_raw') }}
-    where ingestion_timestamp >= (select coalesce(max(ingestion_timestamp), timestamp '1970-01-01') from {{ this }})
-
-),
-
-deduplicated as (
-
-    select b.*
-    from {{ source('bronze_pam', 'sidra_raw') }} b
-    inner join affected_years ay on b.ano = ay.ano
-    where b.variavel_codigo in ({{ "'" ~ kept_variables | join("','") ~ "'" }})
-      and b.nivel_territorial = 'Município'
-    qualify row_number() over (
-        partition by b.ano, b.municipio_codigo, b.produto_das_lavouras_temporarias_e_permanentes_codigo, b.variavel_codigo, lower(trim(b.unidade_de_medida))
-        order by b.ingestion_timestamp desc
-    ) = 1
-
-),
-{% else %}
 with deduplicated as (
 
     -- Bronze is append-only; keep only the latest ingestion per natural key.
@@ -84,7 +53,6 @@ with deduplicated as (
     ) = 1
 
 ),
-{% endif %}
 
 parsed as (
 
