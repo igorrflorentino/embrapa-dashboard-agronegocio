@@ -7,6 +7,149 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.85] - 2026-12-22
+
+**Saem do painel dez classes CSS que nenhuma tela usa e uma linha de `crossViewApplies` que nunca
+rodava, e três textos escritos para quem mantém o código passam a dizer o que ele faz.** São os
+três itens de "Fora deste PR (relatados)" da v1.108.77 e dois dos cinco de "Fora deste PR" da
+v1.108.79. Nenhuma tela muda: nenhum elemento tem essas classes, e a linha removida nunca rodava.
+Os três textos são o comentário da ordem das checagens em `MainScreen.jsx`, a docstring de
+`routes._uf_codes` e a tabela de maturidade dos bancos em `docs/frontend_data_contract.md`,
+relida na produção. Muda `frontend/` e `src/embrapa_dashboard/`, então leva tag.
+
+### Removido
+- **Dez classes CSS sem uso** (`frontend/public/assets/dashboard.css`): `.cs-hero`,
+  `.cs-hero-l`, `.cs-hero-r`, `.cs-meta-row`, `.cs-grid`, `.cs-cols`, `.cs-col-row`,
+  `.cs-col-name`, `.cs-col-desc` e `.cs-cov`, e a regra de tela estreita
+  (`@media (max-width: 980px)`), que só tinha regras delas.
+  - Eram da janela "Em breve" antiga, que o PR #221 (2026-07-05, v1.12.0) tornou genérica. A
+    v1.108.79 listou nove; faltava `.cs-hero-l`.
+  - Ficam as que as telas usam: `.cs-simple*`, da janela "Em breve" de um banco sem dados;
+    `.cs-stack`, `.cs-eyebrow`, `.cs-title`, `.cs-sub` e `.cs-note`, das janelas "Em breve" e
+    "Não se aplica" de uma perspectiva; e `.cs-badge`, só da primeira. A `.cs-note` também
+    estiliza as notas de `Atoms.jsx` e `RecorteNote.jsx`. O cabeçalho da seção passa a dizer
+    isso.
+- **A linha `if (!b) return true;` de `crossViewApplies`** (`views.js`). O `bancoById` resolve
+  qualquer id, e um desconhecido cai no primeiro banco do registro, a PEVS; por isso a linha
+  nunca rodava. Se rodasse, a seguinte daria a mesma resposta: para um banco que não existe, o
+  `isBancoVisible` responde que ele não está visível, e a fonte conta como faltante. Um
+  comentário no lugar diz isso.
+
+### Corrigido
+- **O comentário da checagem de capacidade em `MainScreen.jsx`** dizia que ela roda antes do
+  bloco "Em breve". Roda depois, desde o PR #221, e por isso só vê banco com dados: um banco sem
+  dados já devolveu a sua janela "Em breve", também numa perspectiva que ele não suporta, e o
+  menu de perspectivas marca essa "Não se aplica" antes do clique. O comentário citava ainda o
+  ramo de prévia das perspectivas `selfData`, que o mesmo PR removeu do `MainScreen.jsx`.
+- **A docstring de `routes._uf_codes`** dizia que só a PEVS e o COMEX respeitam a UF. Agora diz,
+  rota por rota, quais bancos a respeitam:
+  - nas séries do Cruzamento entre fontes, a PEVS, nas duas tabelas, e as quatro séries do COMEX
+    (valor exportado, valor importado, peso exportado e preço de exportação). As do UN Comtrade
+    não, e a PAM e a PPM não têm série ali;
+  - no Coeficiente de exportação e no Preço: porteira vs. FOB, todos os lados: a produção da PEVS
+    e da PAM e o COMEX;
+  - no Valor agregado, o COMEX, que é o seu único lado.
+
+  Diz também que, no COMEX, a UF é a do produto (`SG_UF_NCM`): a de origem numa exportação, a de
+  destino numa importação. As outras rotas cruzadas não leem a UF.
+- **A tabela de maturidade dos bancos** (`docs/frontend_data_contract.md`, § 9.1) foi relida na
+  produção em 2026-12-22, em `research_inputs.banco_metadata`: os cinco bancos com dados estão em
+  `beta`, o SEFAZ NFe em `planejado`, e nenhum tem data. A tabela dizia PEVS e COMEX `estavel`,
+  não listava a PPM e chamava a maturidade de configuração do `bancos.js`. Agora:
+  - nomeia a tabela do BigQuery, o caminho dela até a tela e a data da leitura;
+  - diz o que acontece com um banco sem linha: nenhum dos dois registros guarda maturidade por
+    banco, e a tela fica no estágio neutro de carregamento ("…");
+  - troca `implNote` e `implDate`, que o código não usa, por `maturityNote` e `maturityDate`;
+  - tira a frase de que a `crossSeries.preview` deriva da maturidade das fontes. Ela é sempre
+    `false`, e a prévia é só das duas análises sem dado, o Balanço da cadeia e a Defasagem
+    safra → embarque;
+  - e, na § 9.2, deixa de chamar a maturidade de configuração.
+
+### Testes
+- **Nenhum teste novo nem alterado:** nada do que o painel faz muda. As provas:
+  - **a linha removida nunca rodou.** No relatório de cobertura (v8) dos 12 arquivos do vitest
+    que carregam o `views.js`, rodados com o `views.js` do `main`, o lado verdadeiro do `if (!b)`
+    tem 0 execuções em 45 avaliações. A cobertura por linha não mostra isso, porque o teste do
+    `if` roda e marca a linha;
+  - **esses 12 arquivos rodam os mesmos 394 testes** com o `views.js` do `main` e com o deste
+    ramo, e todos passam;
+  - **um teste descartável, fora do commit,** faz o `bancoById` responder `null` para a PAM. Com
+    o `views.js` do `main` e com o deste ramo, o Coeficiente de exportação fica indisponível, com
+    "Fonte indisponível: ibge_pam.". Contraprova: sem também a linha do `isBancoVisible`, o mesmo
+    teste falha, com a perspectiva disponível. É essa linha que já fazia o trabalho da removida;
+  - **os dois testes que leem o `dashboard.css`** (`ccTableWidths.test.js` e
+    `scopeSelect.test.js`) conferem outros seletores e passam.
+- **Suítes completas**, na árvore deste ramo, sobre o `main` c675d599 (v1.108.79):
+  - vitest: 129 arquivos e 3.476 testes passam, nos mesmos arquivos de teste do `main`. A
+    cobertura fica em 91,97% das instruções, 94,04% das linhas, 91,05% das funções e 84,86% dos
+    ramos (o CI exige 81, 84, 79 e 67);
+  - pytest: 3.101 testes passam e 15 são pulados, com a varredura editorial, o `test_release.py`
+    e o `test_doc_file_references.py` entre eles, e a cobertura total fica em 99,41% (o CI exige
+    98%);
+  - ruff (`check` e `format --check`), `uv lock --check` e o ESLint (`src/data`, `src/charts` e
+    `src/ui`) não acusam nada;
+  - nenhuma linha alterada conta para a cobertura: no servidor, a mudança é só a docstring, e o
+    diff-cover não acha no diff linha com cobertura, e passa; no painel, são comentários e a linha
+    removida.
+
+### Validação
+- **As classes, no pacote construído** (`npx vite build`, com o `main` e com este ramo):
+  - o JavaScript não cita nenhuma das dez, nos dois lados, e cita as nove que ficam o mesmo número
+    de vezes;
+  - no `dashboard.css` que o build copia para `dist/`, as dez saem e as regras das nove ficam;
+  - a busca por nome montado (`'cs-' +`, `` `cs-${` `` e o prefixo `cs` sozinho) em
+    `frontend/src/` não achou nada.
+- **As 40 chamadas de `bancoById` no código do painel, fora testes, foram lidas.** Os ids que vêm
+  de fora do painel (`?b=` e `?xs=`) são conferidos por pertencimento ao registro antes de chegar
+  ao `bancoById`, e os demais saem do próprio registro ou, no editor do nível de
+  industrialização, de um mapa do servidor que só produz ids dele. Nenhuma chamada recebe hoje um
+  id que o registro não tenha.
+- **Por que a linha saiu, em vez de a busca passar a responder `null` para um id desconhecido:**
+  com a busca estrita, falham só 2 dos 3.476 testes, os dois que prendem a queda na PEVS
+  (`views_bancos.cov.test.js` e `deepLinkBanco.test.jsx`). O segundo registra a decisão da
+  v1.107.1 (#574) de manter a queda, da qual as telas dependem para desenhar um banco já escolhido
+  dentro do painel. Mudar isso é mudar o que as 40 chamadas fazem com um id desconhecido, uma
+  decisão maior que esta limpeza.
+- **A leitura do BigQuery:** a do esquema e uma consulta, só de leitura, de três colunas
+  (`banco_id`, `maturity` e `maturity_date`). A tabela tem uma linha por banco, mantida por
+  MERGE, e não acumula versões; o servidor lê a linha do banco (`where banco_id = @banco_id`).
+  Vieram seis linhas, uma por banco.
+- A tela não foi lida num navegador: nada do que ela mostra muda.
+
+### Notas
+- **A premissa da v1.108.77 sobre a tabela de maturidade estava invertida.** Ela apontava a PAM e
+  o UN Comtrade em `beta` como o erro, porque a v1.0.0 os registra passando a `estavel`. Estão de
+  fato em `beta`, e a v1.33.11 (2026-08-28) já tratava o UN Comtrade assim; o que estava errado
+  eram a PEVS e o COMEX `estavel` e a PPM ausente. A volta a `beta` não está registrada neste
+  arquivo: a maturidade é dado e muda por MERGE, sem nova versão, e a leitura não trouxe
+  `updated_at`.
+- Com a PAM em `beta`, que tem dado, o Coeficiente de exportação e o Preço: porteira vs. FOB, que
+  a declaram como fonte desde a v1.108.77, seguem disponíveis.
+- O merge publica o painel e o Job de ingestão (os dois gatilhos olham `src/embrapa_dashboard/**`,
+  `pyproject.toml` e `uv.lock`, e o do painel também `frontend/**`), e não precisa de build do
+  dbt: nada em `dbt/` nem o `config.py` muda.
+
+### Fora deste PR (relatados)
+- **`MainScreen.cov.test.jsx` ainda cita o ramo de prévia `selfData`** que o PR #221 removeu do
+  `MainScreen.jsx`, no cabeçalho (linha 7) e no comentário de um teste (linha 178). A marca
+  `selfData` das perspectivas continua existindo.
+- **A docstring de `seam_cross.cross_series`** fala só da exportação do COMEX; toda série do
+  COMEX, importação incluída, recebe a UF.
+- **O primeiro parágrafo de `docs/operations_runbook.md`, § "Changing a banco's maturity / note /
+  coverage without a redeploy",** diz que os padrões de maturidade estão em `registries.py` e
+  `bancos.js`, contra o código e contra a própria nota do runbook de que a maturidade não tem
+  padrão no registro. O comentário de `dataStore.overlayBancoMetadata` também fala de um valor do
+  `bancos.js` que vale quando o servidor não manda nenhum, e para a maturidade ele não existe.
+- **Outras guardas contra um `bancoById` vazio, que no painel nunca rodam pelo mesmo motivo:**
+  `overlayBancoMetadata` e `meta` (`dataStore.js`), três leitores de `producers.js`,
+  `geoLevelFor` (`bancos.js`), `viewAppliesTo` (`views.js`), `prepareTableCSV` (`csvExport.js`),
+  o `activeBanco` de `AppShell.jsx`, o DataGate de `main.jsx` e, no próprio `crossViewApplies`, o
+  `|| {}` que dá nome à fonte faltante. Lidas no código, não medidas.
+- **O comentário do teste de `geoLevelFor` em `views_bancos.cov.test.js`** (linha 142) diz que
+  usa um id desconhecido, e o teste usa `ibge_pevs` e um banco temporário.
+
+---
+
 ## [1.108.79] - 2026-12-22
 
 **O SEFAZ NFe deixa de oferecer "Qualidade dos dados", e o registro de bancos perde a lista de

@@ -1673,22 +1673,39 @@ status-agnostic; what follows is what the BFF must report and how to derive it.
 
 | Axis | What | Source |
 |---|---|---|
-| `maturity` | backend readiness, one of `planejado · desenvolvimento · ingestao · beta · estavel · manutencao · descontinuado` (+ optional `implNote`, `implDate`) | BFF/`bancos.js` runtime config |
+| `maturity` | backend readiness, one of `planejado · desenvolvimento · ingestao · beta · estavel · manutencao · descontinuado` (+ optional `maturityNote`, `maturityDate`) | BigQuery `research_inputs.banco_metadata` (below) |
 | `visible` | bool — hide the bank from the whole UI when false | BFF/`bancos.js` |
 | *uso* (active) | derived at runtime (the bank feeding the current view) | not a field |
 
-Per-source `maturity` for this project (config, not data):
+Per-source `maturity` is DATA, in `research_inputs.banco_metadata` (columns `maturity`,
+`maturity_note`, `maturity_date`): one sparse row per banco, changed in place by a MERGE with
+no redeploy (`docs/operations_runbook.md` § "Changing a banco's maturity / note / coverage
+without a redeploy"). `gateway.fetch_banco_metadata` reads the banco's row,
+`seam._apply_banco_metadata` copies it into the banco's metadata, `/api/source-meta` serves it
+as `maturity`, `maturityNote` and `maturityDate` (`serializers.py`), and
+`dataStore.overlayBancoMetadata` writes it onto the SPA's banco. Neither registry
+(`registries.py`, `bancos.js`) holds a per-banco maturity, so nothing falls back: a banco with
+no row reports `maturity: null`, and the SPA keeps the neutral loading stage
+(`MATURITY_LOADING`, a "…" tag). The values below were read on prod 2026-12-22 (`banco_id`,
+`maturity` and `maturity_date` of `embrapa-dashboard-commodities.research_inputs.banco_metadata`,
+one row per banco). They record that reading; the table is what decides:
 
-| source | maturity | implDate |
+| source | maturity | maturity_date |
 |---|---|---|
-| `ibge_pevs` | `estavel` | — |
-| `mdic_comex` | `estavel` | — |
-| `un_comtrade` | `beta` | — |
+| `ibge_pevs` | `beta` | — |
 | `ibge_pam` | `beta` | — |
-| `sefaz_nf` | `planejado` (planned, no deadline; no Gold table yet) | none |
+| `ibge_ppm` | `beta` | — |
+| `mdic_comex` | `beta` | — |
+| `un_comtrade` | `beta` | — |
+| `sefaz_nf` | `planejado` (no Gold table yet) | — |
 
-`status:'live'` is derived from `MATURITY[b.maturity].hasData`; `crossSeries.preview` derives
-from the **source banks' maturity** — true if any source lacks real data (`MATURITY[b.maturity].hasData` is false).
+`status:'live'` is derived from `MATURITY[b.maturity].hasData` (`bancos.js`), so a banco whose
+maturity has not arrived reads `'soon'`. A cross series carries no such flag:
+`crossSeries.preview` is always `false` (the BFF's `serialize_cross_series`, and the SPA's
+loading shell), and a banco with no data has no series to flag, since `/api/cross/series`
+answers `null` outside the five bancos with a Gold table (`seam_base._LIVE_SOURCES`).
+`preview: true` belongs to the two data-blocked producers, `chainBalance` and
+`harvestShipmentLag`.
 
 ### 9.2 Provenance seam — `dataStore.meta(id)` ← `gold_source_metadata`
 
@@ -1708,9 +1725,10 @@ rename / new cadence / extended coverage / fresh load propagates to the whole UI
 | `lastCrop` (PEVS) | `year_end` |
 | `refresh` / `goldVersion.at` / `isStale` | `last_refresh` |
 
-`maturity` / `visible` are **not** in this table — they
-are runtime config (§9.1). `source`, `granularity/scope`, and the human source name
-are constants the BFF maps from `source` + this contract.
+`maturity` / `visible` are **not** in this table: maturity comes from
+`research_inputs.banco_metadata`, visible from the registries (§9.1). `source`,
+`granularity/scope`, and the human source name are constants the BFF maps from `source` +
+this contract.
 
 ---
 

@@ -1191,10 +1191,24 @@ def cross_metric_refs():
 
 
 def _uf_codes() -> tuple[str, ...]:
-    """Origin-UF acronyms from the ``states`` param (cross-source per-UF scoping).
+    """UF acronyms from the ``states`` param (cross-source per-UF scoping).
 
-    Empty = national (no UF filter). Only the UF-capable sides (IBGE PEVS, MDIC
-    COMEX) honour it; COMTRADE-origin series ignore it (the view notes that)."""
+    Empty = national (no UF filter). Which bancos honour it depends on the view:
+
+    - ``/cross/series``: IBGE PEVS (both tables, 289 and 291) and every MDIC COMEX series
+      (export and import value, export weight, export price). A COMTRADE series ignores it
+      (its origin is a reporter country; the view notes that), and IBGE PAM and IBGE PPM
+      have no series there.
+    - ``/cross/export-coef``: every side of the ratio, the IBGE PEVS and IBGE PAM production
+      and the COMEX exports.
+    - ``/cross/price-spread``: the farm-gate side (IBGE PEVS and IBGE PAM) and the FOB side
+      (COMEX).
+    - ``/cross/value-added``: the COMEX exports, its only side.
+
+    In IBGE the UF is where the product was produced. In COMEX it is SG_UF_NCM, the UF *of
+    the product*: its origin on an export series, the UF it went to on an import series.
+    The other cross routes (``/cross/market-share``, ``/cross/mirror``,
+    ``/cross/market-nature``, ``/cross/metric-refs``) do not read ``states``."""
     return tuple(_csv_param(request.args.get("states")))
 
 
