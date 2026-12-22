@@ -2,7 +2,8 @@
 // the remaining branches the contract test (filtersSchema.test.js) leaves: the
 // auditFilterSchemaCoverage drift detector (an unknown `requires` capability and a
 // serverParam-without-FLOW_OPTIONS both reach the warn path; check 3, a banco that
-// provides a filterable capability with no backed dim for it, with its `planned` and
+// provides a filterable capability with no backed dim for it, with its `planned` rules — no
+// backed dim, and a previewed dim for each filterable capability — and its
 // `unfilteredCapabilities` rules), the once-per-run guard, the document.readyState
 // 'complete' immediate-run branch at module load, and the wait while views.js'
 // CAPABILITIES or bancos.js' BANCOS is absent (an absent registry is not an empty one).
@@ -201,7 +202,7 @@ describe('auditFilterSchemaCoverage — check 3 (capability with no backed dim)'
     );
   });
 
-  it('skips a planned schema, and reports a backed dim in one', () => {
+  it('does not ask a planned schema for backed dims, and reports a backed dim in one', () => {
     window.BANCOS = [
       { id: 'a', provides: ['product'] },
       { id: 'later', provides: ['product'] },
@@ -216,6 +217,28 @@ describe('auditFilterSchemaCoverage — check 3 (capability with no backed dim)'
     later.planned = true;
     later.dims = [dim('p', 'product', true)];
     expect(audit()).toContain('later.p: backed, but the schema is planned');
+  });
+
+  it('holds a planned schema to its preview: a dim for each filterable capability claimed', () => {
+    // Until v1.108.79 the lint skipped a planned schema whole, and SEFAZ claimed 'quality'
+    // with no quality dim among the 7 its preview lists.
+    window.BANCOS = [
+      { id: 'a', provides: ['product', 'quality'] },
+      { id: 'later', provides: ['product', 'quality', 'monthly'] },
+    ];
+    const a = { table: 't', dims: [dim('p', 'product', true), dim('q', 'quality', true)] };
+    const later = {
+      table: 'x', planned: true, dims: [dim('p', 'product', false), dim('q', 'quality', false)],
+    };
+    window.FILTER_SCHEMAS = { a, later };
+    // Each filterable claim previewed; 'monthly' gates perspectives, no dim requires it.
+    expect(audit()).toBe('');
+    later.dims = [dim('p', 'product', false)];
+    expect(audit()).toContain("later: provides 'quality' but its planned schema previews no dim for it");
+    // Filterable is still derived from backed dims: with no banco filtering by quality, no
+    // preview is missing it.
+    a.dims = [dim('p', 'product', true)];
+    expect(audit()).toBe('');
   });
 
   it('exempts what unfilteredCapabilities lists, and reports each kind of stale entry', () => {

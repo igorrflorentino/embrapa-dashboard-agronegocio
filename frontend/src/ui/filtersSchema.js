@@ -26,7 +26,8 @@
 // planned (schema level): the banco's Gold table does not exist yet. Its dims are what the
 //   menu previews for it, so their columns are provisional names (the preview says so) and
 //   none can be backed. The same test fails when a planned table becomes a dbt model, and
-//   the coverage lint below fails on a backed dim in a planned schema.
+//   the coverage lint below fails on a backed dim in a planned schema, and on a filterable
+//   capability the banco provides with no dim in the preview.
 //
 // unfilteredCapabilities (schema level): a capability the banco provides with no filter by
 //   it, listed so the coverage lint does not report it as drift. The comment beside each
@@ -248,12 +249,20 @@ window.FILTER_SCHEMAS = {
 
   mdic_comex: {
     table: 'gold_comex_flows',
-    // OPEN DECISION (v1.108.71): COMEX provides 'partner' (country_code is in Gold and in
-    // the grain of serving_comex_annual, and the Parceiros comerciais perspective reads it),
-    // but no reader takes a country filter for COMEX: the menu's country pickers are
-    // COMTRADE's alone (hasCountryFilters). Either a COMEX country filter is built and
-    // `pais` becomes backed, which turns this entry stale in the coverage lint, or the
-    // capability stays view-only here and this comment says so.
+    // DECIDED (v1.108.79): 'partner' stays view-only in COMEX, and no COMEX country filter is
+    // built. The menu's country pickers stay COMTRADE's alone (hasCountryFilters). Why:
+    //   - Among the COMEX serving tables, only serving_comex_annual has country_code in its
+    //     grain (the per-UF reads come from it too). serving_comex_seasonality does not, and
+    //     it backs the Sazonalidade e tendências perspective and the coverage (valueGap) of
+    //     the partner ranking, of the Sankey and of the snapshot. Honoring the filter there
+    //     means adding the country to that grain: one row per partner country where there is
+    //     one per flow × NCM × UF × month today, in every read and every build.
+    //   - A filter honored by some COMEX perspectives and ignored by others would contradict
+    //     its own chip, which the filter bar picks by banco, not by perspective.
+    //   - The partner question already has its perspective: Parceiros comerciais ranks
+    //     country_code from serving_comex_annual (gateway.fetch_comex_partners).
+    // The coverage lint keeps the entry honest: it reports it as stale the day a backed dim
+    // here requires 'partner'.
     unfilteredCapabilities: ['partner'],
     dims: [
       { id: 'periodo',   tier: 'universal', type: 'date-range',
@@ -287,11 +296,11 @@ window.FILTER_SCHEMAS = {
         requires: 'quality', backed: true,
         label: 'Qualidade dos dados',      column: 'data_quality_flag',
         hint: 'Marca de qualidade de cada linha. Recorta só a perspectiva Qualidade dos dados. As séries das outras perspectivas não mudam, e nenhuma linha sai do acervo.' },
-      // ── Declared in the source but NOT filterable yet (backed:false → hidden) ──
-      // País parceiro: see the open decision above. `via` (transport route) is summed away
-      // at the SERVING layer (serving_comex_annual); Silver and Gold both keep
-      // transport_route_code. Surfaced here for documentation + a future backend pass, but
-      // hidden from the menu until a real filter path exists.
+      // ── Declared in the source but NOT filterable (backed:false → hidden) ──
+      // País parceiro: view-only by decision (`unfilteredCapabilities` above says why). `via`
+      // (transport route) is summed away at the SERVING layer (serving_comex_annual); Silver
+      // and Gold both keep transport_route_code, so a filter by it needs a backend pass
+      // first. Both stay here as documentation, hidden from the menu.
       { id: 'pais',      tier: 'specific',  type: 'multi-search',
         requires: 'partner', backed: false,
         label: 'País parceiro',            column: 'country_code',
@@ -369,7 +378,9 @@ window.FILTER_SCHEMAS = {
     table: 'gold_nfe_flows',
     // SEFAZ NFe is not ingested yet (maturity 'planejado'): gold_nfe_flows is no dbt model,
     // so the menu shows these dims as a read-only preview and none is backed. Their columns
-    // are the names the table was planned with, provisional until it exists.
+    // are the names the table was planned with, provisional until it exists. There is no
+    // quality dim because no quality mark is planned, and since v1.108.79 the banco does not
+    // claim the capability either (bancos.js says where that was checked).
     planned: true,
     dims: [
       { id: 'periodo',     tier: 'universal', type: 'date-range',
@@ -544,10 +555,10 @@ window.hasCountryFilters = (bancoId) => bancoId === 'un_comtrade';
 //   1. a dim whose `requires` is not a known capability token;
 //   2. a serverParam:'flow' dim with no FLOW_OPTIONS for its banco;
 //   3. a banco that `provides` a FILTERABLE capability with no backed dim for it.
-// Plus the consistency of a `planned` schema (no backed dim) and of each
-// `unfilteredCapabilities` entry (not stale). Console-only, once per run — never
-// touches data. Check 3 was described here from the lint's first version and written
-// only in v1.108.71.
+// Plus the consistency of a `planned` schema (no backed dim, and a dim in its preview for
+// each filterable capability the banco provides) and of each `unfilteredCapabilities`
+// entry (not stale). Console-only, once per run — never touches data. Check 3 was
+// described here from the lint's first version and written only in v1.108.71.
 //
 // FILTERABLE is derived from the schemas, not listed by hand: a capability is filterable
 // when some banco has a BACKED dim requiring it, that is, when a working filter by it
@@ -559,8 +570,10 @@ window.hasCountryFilters = (bancoId) => bancoId === 'un_comtrade';
 //
 // Check 3 walks BANCOS, not FILTER_SCHEMAS, and reads each schema directly instead of
 // through filterSchemaFor, whose PEVS fallback would hide a banco with no schema at all.
-// It skips a `planned` schema: with no Gold table, no dim can be backed, so every
-// capability would be reported and none of it would be drift.
+// A `planned` schema is held to its preview instead: with no Gold table no dim can be
+// backed, so check 3 would report every capability and none of it would be drift. What
+// does drift there is a capability the banco claims with no dim previewed for it, which is
+// how SEFAZ claimed 'quality' until v1.108.79 (the lint skipped planned schemas whole).
 window.__filterSchemaAudited = false;
 window.auditFilterSchemaCoverage = () => {
   if (window.__filterSchemaAudited) return;
@@ -592,9 +605,14 @@ window.auditFilterSchemaCoverage = () => {
   });
   bancos.forEach(b => {
     const schema = schemas[b.id];
-    if (schema && schema.planned) return;
     const dims = (schema && schema.dims) || [];
     const provides = b.provides || [];
+    if (schema && schema.planned) {
+      provides.filter(c => filterable.has(c) && !dims.some(d => d.requires === c)).forEach(c => {
+        problems.push(`${b.id}: provides '${c}' but its planned schema previews no dim for it`);
+      });
+      return;
+    }
     const unfiltered = (schema && schema.unfilteredCapabilities) || [];
     const backedFor = (c) => dims.some(d => d.backed && d.requires === c);
     provides.filter(c => filterable.has(c) && !unfiltered.includes(c) && !backedFor(c)).forEach(c => {

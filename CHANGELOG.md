@@ -7,6 +7,124 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.79] - 2026-12-22
+
+**O SEFAZ NFe deixa de oferecer "Qualidade dos dados", e o registro de bancos perde a lista de
+colunas do protótipo que nenhuma tela desenhava.** Fecha três itens que a v1.108.71 deixou em "Fora
+deste PR (relatados)". Com o SEFAZ escolhido, o menu de perspectivas mostrava "Qualidade dos dados"
+como qualquer perspectiva disponível, para um banco em que nada do que está planejado tem marca de
+qualidade. Agora mostra "Não se aplica", como já mostrava em Rebanho e Produtividade. E o filtro de
+país no COMEX fica decidido: não será construído, e o país parceiro fica com a perspectiva
+Parceiros comerciais. Muda `frontend/` e `src/embrapa_dashboard/`, então leva tag.
+
+### Corrigido
+- **O SEFAZ NFe deixa de declarar a capacidade `quality`** (`bancos.js`, e a cópia de referência
+  em `registries.py`). Com ele escolhido, "Qualidade dos dados" passa a "Não se aplica" no menu de
+  perspectivas, com "disponível em IBGE PEVS · IBGE PAM · IBGE PPM · MDIC COMEX · UN COMTRADE" e a
+  dica "Requer dimensão de qualidade — não disponível em SEFAZ NFe".
+- **A direção veio das evidências: nada do que está planejado para o SEFAZ tem marca de
+  qualidade.** Por isso a declaração saiu, em vez de a prévia ganhar uma dimensão de qualidade com
+  nome provisório, que inventaria uma coluna que nenhum plano nomeia:
+  - o `PLANS/` não tem plano do SEFAZ. A única menção, em `react_migration_contract_map.md`, o põe
+    entre as fontes que faltam às análises ainda sem dado, como o balanço da cadeia;
+  - as 7 dimensões da prévia do filtro (`filtersSchema.js`) não incluem qualidade;
+  - os 8 termos do glossário do SEFAZ não incluem `data_quality_flag`, que está no glossário de
+    cada um dos 5 bancos com dados;
+  - as 6 entradas que o `plannedScope` do SEFAZ listava não incluíam qualidade, e a lista do UN
+    Comtrade tinha uma (`data_quality`);
+  - as 3 métricas declaradas (valor das operações, peso movimentado, ICMS recolhido) também não, nem
+    o grão que o glossário descreve para `gold_nfe_flows` (ano-mês × par UF/município × CFOP × NCM).
+
+  A declaração veio do protótipo adotado no PR #74 (2026-06-10), que já a trazia sem dimensão nem
+  coluna planejada para ela.
+
+### Alterado
+- **A conferência do registro de filtros** (`auditFilterSchemaCoverage`, em `filtersSchema.js`)
+  passa a cobrar do esquema planejado o que a prévia mostra: uma dimensão para cada capacidade
+  filtrável que o banco declara. Até aqui ela pulava o esquema planejado inteiro, e foi assim que a
+  declaração do SEFAZ passou. "Filtrável" continua derivado das dimensões que filtram de verdade em
+  algum banco, então `monthly`, que só habilita perspectivas, nunca é cobrado.
+- **`plannedScope` sai de `bancos.js`.** Eram 27 entradas em 5 bancos, a lista de colunas do
+  protótipo, com nomes que nenhum modelo dbt usa (`peso_kg`, `qtd_est`, `data_quality`). Nenhuma
+  tela a desenha desde o PR #221 (2026-07-05, v1.12.0), que tornou genérica a janela "Em breve".
+  O comentário que dizia que `cobertura` descreve só o banco ainda não construído passa a dizer o
+  que ela é: declarada para todo banco, e substituível por `research_inputs.banco_metadata`.
+- **Filtro de país no COMEX: decidido, não será construído.** O comentário "OPEN DECISION" de
+  `filtersSchema.js` vira a decisão, e `partner` continua em `unfilteredCapabilities`. As razões,
+  conferidas nos modelos dbt e nos leitores do servidor:
+  - das tabelas pré-agregadas do COMEX, só `serving_comex_annual` tem `country_code` no grão, e é
+    dela que vêm também as leituras por UF. `serving_comex_seasonality` (ano × mês × fluxo × NCM ×
+    UF) não tem. Ela sustenta a perspectiva Sazonalidade e tendências e a cobertura (`valueGap`) de
+    Parceiros comerciais, de Fluxos territoriais e do `/api/snapshot`. Honrar o filtro ali poria o
+    país no grão: uma linha por país parceiro onde hoje há uma por fluxo × NCM × UF × mês, em toda
+    leitura e em todo build. Quanto a tabela cresceria não foi medido;
+  - um filtro respeitado por umas perspectivas do COMEX e ignorado por outras contradiria o próprio
+    chip, que a barra de filtros escolhe pelo banco, e não pela perspectiva;
+  - a pergunta do parceiro já tem perspectiva: Parceiros comerciais classifica os países a partir
+    de `serving_comex_annual`.
+
+  A conferência acusa a entrada de obsoleta no dia em que uma dimensão com filtro exigir `partner`.
+
+### Testes
+- **1 teste novo no vitest** (`filtersSchema.cov.test.js`): o esquema planejado cobrado pela
+  prévia, com controle positivo e negativo, e o caso em que nenhum banco filtra pela capacidade.
+  Dois testes mudam de nome sem mudar o que conferem, um em cada arquivo
+  (`filtersSchema.cov.test.js`, `atoms.cov.test.jsx`). Em `atoms.cov.test.jsx`, o teste de que a
+  janela "Em breve" é genérica deixa o `plannedScope` e passa a conferir que ela não imprime a
+  cobertura que o teste entrega a `bancoMeta`.
+- **3 testes novos no pytest** (`tests/test_filter_schema_columns.py`): a mesma regra nos dois
+  registros, o do painel e a cópia de referência do servidor (2 casos), e uma guarda de que o
+  leitor encontra o `provides` de cada banco em `window.BANCOS`.
+- **Contraprovas**, uma mudança por vez, desfeita em seguida:
+  - com `quality` de volta no SEFAZ em `bancos.js`, falham o teste do registro entregue ("does not
+    warn…", em `filtersSchema.test.js`: 1 dos 44 testes dos dois arquivos do registro de filtros)
+    e o caso `[spa]` do pytest (1 de 11);
+  - de volta só em `registries.py`, falha o caso `[backend]` (1 de 11);
+  - com o `filtersSchema.js` do `main`, falha só o teste novo do vitest (1 de 44): é a regra nova
+    que pega a declaração.
+- **Suítes completas:** o vitest passa com 128 arquivos e 3.441 testes (3.440 no `main`), e o
+  ESLint sem aviso. O pytest passa com 3.056 testes e 15 pulados (3.053 e 15 no `main`), e o ruff
+  sem aviso.
+
+### Validação
+- **O menu foi lido** com o `AppShell` de verdade sobre os registros de verdade, num teste
+  descartável fora do commit, com o SEFAZ escolhido:
+  - na v1.108.75, "Qualidade dos dados" aparecia como perspectiva disponível, sem etiqueta e com a
+    dica que descreve a perspectiva;
+  - neste ramo, "Não se aplica", com a linha "disponível em …" e a dica citadas acima;
+  - Rebanho e Produtividade dizem o mesmo nos dois lados ("disponível em IBGE PPM", "disponível em
+    IBGE PAM").
+- **A conferência nova sobre os registros da v1.108.75** acusa uma única coisa: `sefaz_nf: provides
+  'quality' but its planned schema previews no dim for it`. Sobre os deste ramo, nada; a do `main`
+  sobre os do `main`, também nada.
+- **Ninguém lê `plannedScope`:** a busca por `planned.?scope` (sem distinguir maiúsculas) no
+  repositório inteiro, fora `node_modules` e `.git`, só o achou em `bancos.js`,
+  `atoms.cov.test.jsx` e neste arquivo. No pacote construído (`npm run build`), as 5 ocorrências do
+  `main` eram todas chaves de objeto (`plannedScope:[`), nenhuma leitura; neste ramo são 0.
+
+### Notas
+- **Clicada, "Qualidade dos dados" ainda abre a janela "Em breve"**, a mesma de antes. Para um
+  banco sem dados, ela vem antes da checagem de capacidade (`MainScreen.jsx`, linha 257), e é o
+  que já acontecia com Rebanho e Produtividade. O que muda é o menu avisar antes do clique.
+- **A cópia do servidor não muda resposta nenhuma.** O servidor lê o `provides` só para `geo`,
+  `yield`, `flow`, `partner` e `monthly`, nunca para `quality`, e só nos 5 bancos com dados
+  (`_LIVE_SOURCES`, em `seam_base.py`).
+
+### Fora deste PR
+- **Classes CSS mortas:** 9 classes da janela "Em breve" antiga em
+  `frontend/public/assets/dashboard.css` (`.cs-hero`, `.cs-hero-r`, `.cs-meta-row`, `.cs-grid`,
+  `.cs-cols`, `.cs-col-row`, `.cs-col-name`, `.cs-col-desc`, `.cs-cov`), que nenhum arquivo de
+  `frontend/src/` usa.
+- **Comentário desatualizado em `MainScreen.jsx`** (linhas 288–290): diz que a checagem de
+  capacidade roda antes do bloco "Em breve", e o código a roda depois (linha 291, contra 257).
+- **A cópia de referência (`registries.py`) não tem `unfilteredCapabilities`**, e o teste de
+  paridade (`_structure`) não o compara.
+- **Nenhum teste compara o `provides` do painel com o do servidor:** cada registro é conferido só
+  contra os próprios esquemas.
+- Segue em aberto o item da v1.108.71 sobre a descrição de `transport_route_code` no `_gold.yml`.
+
+---
+
 ## [1.108.78] - 2026-12-22
 
 **O editor do nível de industrialização mostra a tabela de cada linha, o cadastro de um produto

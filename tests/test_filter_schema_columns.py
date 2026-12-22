@@ -17,6 +17,10 @@ What this file holds, for BOTH registries:
   per produto in `dim_code_industrialization_scd2`, not stored in Gold);
 * a schema is `planned` exactly when its table is no dbt model, and a planned schema backs
   no dimension: with no table, there is nothing to filter;
+* a planned schema previews a dimension for every filterable capability its banco provides
+  (filterable: some banco has a backed dimension requiring it). Until v1.108.79 SEFAZ
+  provided 'quality' with no quality dimension among the 7 of its preview, and the
+  perspectives menu offered "Qualidade dos dados" for it;
 * the backend copy mirrors the SPA's STRUCTURE: the bancos, each table, the dimensions in
   order, and what each one is (tier, type, requires, backed, column, options). Labels and
   hints are prose and are not pinned, for the reason `test_view_registry_parity.py` gives:
@@ -39,6 +43,7 @@ from embrapa_dashboard.webapi import registries as reg
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_JS = ROOT / "frontend" / "src" / "ui" / "filtersSchema.js"
+BANCOS_JS = ROOT / "frontend" / "src" / "ui" / "bancos.js"
 DBT_MODELS = ROOT / "dbt" / "models"
 
 # The separator a composite `column` uses ('state_acronym · city_code').
@@ -181,6 +186,13 @@ def spa_filter_schemas() -> dict:
     return _JsLiteral(src, start).value()
 
 
+def spa_bancos_provides() -> dict[str, tuple[str, ...]]:
+    """What each banco of the SPA's `window.BANCOS` provides, as the browser reads it."""
+    src = BANCOS_JS.read_text("utf-8")
+    start = src.index("[", src.index("window.BANCOS = "))
+    return {b["id"]: tuple(b.get("provides") or ()) for b in _JsLiteral(src, start).value()}
+
+
 def dbt_model_columns() -> dict[str, set[str]]:
     """Every dbt model the YAML declares, with the columns it documents."""
     models: dict[str, set[str]] = {}
@@ -202,6 +214,12 @@ REGISTRIES = {
     "backend": lambda: reg.FILTER_SCHEMAS,
 }
 
+# What each banco provides, read from the registry that sits beside each FILTER_SCHEMAS.
+PROVIDES = {
+    "spa": spa_bancos_provides,
+    "backend": lambda: {b.id: tuple(b.provides) for b in reg.BANCOS},
+}
+
 
 def test_the_reader_finds_a_schema_for_every_banco() -> None:
     """Guard the guard: a reader that stopped early would make every check below pass over
@@ -211,6 +229,15 @@ def test_the_reader_finds_a_schema_for_every_banco() -> None:
     assert all(schema["dims"] for schema in schemas.values())
     assert "dim_code_industrialization_scd2" in dbt_model_columns()
     assert {"gold_pevs_production", "gold_comex_flows"} <= dbt_model_names()
+
+
+def test_the_reader_finds_what_every_banco_provides() -> None:
+    """The same guard for `window.BANCOS`: a banco read with no `provides` would claim
+    nothing, and the planned-preview check below would pass over it."""
+    provides = spa_bancos_provides()
+    assert set(provides) == {b.id for b in reg.BANCOS}
+    assert all(provides.values())
+    assert "product" in provides["sefaz_nf"]
 
 
 @pytest.mark.parametrize("registry", sorted(REGISTRIES))
@@ -260,6 +287,40 @@ def test_a_planned_schema_backs_no_dimension(registry: str) -> None:
         if dim.get("backed")
     ]
     assert not backed, f"{registry}: backed dimensions with no table to filter: {backed}"
+
+
+@pytest.mark.parametrize("registry", sorted(REGISTRIES))
+def test_a_planned_schema_previews_every_filterable_capability_its_banco_provides(
+    registry: str,
+) -> None:
+    """A planned banco has no table, so none of its dimensions is backed and the check the
+    live bancos get (each filterable capability has a backed dimension) cannot apply. What
+    the menu shows for it is the PREVIEW, and the perspectives menu reads the capabilities:
+    a capability claimed with no dimension in the preview is a claim nothing planned
+    supports. Filterable mirrors the coverage lint in filtersSchema.js: some banco has a
+    backed dimension requiring the capability (so 'monthly', which gates perspectives and
+    has no filter, is never asked for)."""
+    schemas = REGISTRIES[registry]()
+    provides = PROVIDES[registry]()
+    filterable = {
+        dim["requires"]
+        for schema in schemas.values()
+        for dim in schema["dims"]
+        if dim.get("backed") and dim.get("requires")
+    }
+    assert {"product", "geo", "flow", "quality"} <= filterable  # guard the derivation
+    unpreviewed = [
+        f"{banco}: provides {capability!r}"
+        for banco, schema in schemas.items()
+        if schema.get("planned")
+        for capability in provides[banco]
+        if capability in filterable
+        and not any(dim.get("requires") == capability for dim in schema["dims"])
+    ]
+    assert not unpreviewed, (
+        f"{registry}: a planned banco claims a capability its preview lists no dimension "
+        f"for: {unpreviewed}"
+    )
 
 
 def _structure(schemas: dict) -> dict:

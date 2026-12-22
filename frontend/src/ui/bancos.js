@@ -39,8 +39,12 @@
 // (defined via Object.defineProperty after the array) so existing routing,
 // CSV gating and cross-source preview logic keep working unchanged.
 //
-// Provenance (`prov`) applies to bancos with data; `plannedScope`/`cobertura`
-// describe what a not-yet-built banco will expose.
+// Provenance (`prov`) applies to bancos with data. `cobertura` (years, cadence, grain…) is
+// declared for every banco, and research_inputs.banco_metadata can override it
+// (dataStore.overlayBancoMetadata). Until v1.108.79 five bancos also carried a
+// `plannedScope`, the prototype's list of planned columns (`val_fob_usd · peso_kg ·
+// qtd_est`, `data_quality`…), which no screen had drawn since the window of a banco with
+// no data became generic (PR #221, 2026-07-05).
 
 // ── Maturity registry (single source of truth) ─────────────────────────
 // Ordered along the dataset lifecycle (Planejado → … → Descontinuado).
@@ -209,14 +213,6 @@ window.BANCOS = [
     prov: {
       lastCrop: 'PAM 2024',
     },
-    plannedScope: [
-      { col: 'produto (lavoura)',            desc: 'Cultura agrícola — temporária ou permanente.' },
-      { col: 'uf · município',               desc: 'Localização da lavoura (até o nível municipal).' },
-      { col: 'area_plantada · area_colhida', desc: 'Área destinada e efetivamente colhida (ha) — já na base analítica; gráfico em seguida.' },
-      { col: 'quantidade_produzida',         desc: 'Produção colhida (t) — disponível.' },
-      { col: 'rendimento_medio',             desc: 'Produtividade = produção ÷ área colhida (kg/ha) — já na base analítica; gráfico em seguida.' },
-      { col: 'valor_producao',               desc: 'Valor da produção (R$) — disponível.' },
-    ],
     cobertura: {
       years:      '1974 → presente',
       atualizacao:'anual (atualização mensal automática)',
@@ -256,13 +252,6 @@ window.BANCOS = [
     prov: {
       lastCrop: 'PPM 2024',
     },
-    plannedScope: [
-      { col: 'rebanho / produto animal', desc: 'Tipo de rebanho (bovino, suíno…) ou produto de origem animal (leite, ovos, mel, lã).' },
-      { col: 'uf · município',           desc: 'Localização (até o nível municipal).' },
-      { col: 'efetivo (cabeças)',        desc: 'Efetivo dos rebanhos — um estoque, sem valor monetário.' },
-      { col: 'quantidade_produzida',     desc: 'Produção animal (mil litros, mil dúzias, kg) — por produto.' },
-      { col: 'valor_producao',           desc: 'Valor da produção animal (R$) — disponível.' },
-    ],
     cobertura: {
       years:      '1974 → presente',
       atualizacao:'anual (atualização mensal)',
@@ -310,13 +299,6 @@ window.BANCOS = [
     prov: {
       lastCrop: 'COMEX 2024 · M12',
     },
-    plannedScope: [
-      { col: 'NCM · SH4 · SH6',                 desc: 'Classificação harmonizada do produto exportado.' },
-      { col: 'uf_origem',                       desc: 'UF onde a mercadoria foi produzida ou está estabelecido o exportador.' },
-      { col: 'pais_destino · pais_origem',      desc: 'Parceiro comercial na operação.' },
-      { col: 'via',                             desc: 'Modalidade de transporte (marítima · aérea · rodoviária).' },
-      { col: 'val_fob_usd · peso_kg · qtd_est', desc: 'Valor FOB em USD, peso líquido e quantidade estatística.' },
-    ],
     cobertura: {
       years:      '1997 → presente',
       atualizacao:'mensal (D+30)',
@@ -366,13 +348,6 @@ window.BANCOS = [
     prov: {
       lastCrop: 'Comtrade 2023',
     },
-    plannedScope: [
-      { col: 'reporter · partner',          desc: 'Países envolvidos no fluxo declarado.' },
-      { col: 'flow',                        desc: 'Direção do fluxo (export · import · re-export).' },
-      { col: 'HS6',                         desc: 'Sistema Harmonizado a 6 dígitos.' },
-      { col: 'val_usd · qty · qty_unit',    desc: 'Valor FOB/CIF, quantidade líquida e unidade estatística.' },
-      { col: 'data_quality',                desc: 'Bandeira (final · preliminar · estimado · mirror).' },
-    ],
     cobertura: {
       // 2000, não 1989: o redesenho totals-only da v1.13.0 passou a ingerir a partir de
       // COMTRADE_START_YEAR=2000 e o Silver tem piso rígido em var('comtrade_min_year')
@@ -394,9 +369,16 @@ window.BANCOS = [
     scope:  'UF ↔ UF · município ↔ município',
     source: 'Receita · SEFAZ',
     table:  'gold_nfe_flows',
-    // Internal trade: UF↔UF / município↔município flows, daily, with
-    // product (NCM), partner (the counterpart UF), monthly+ and quality.
-    provides: ['product', 'geo', 'flow', 'partner', 'monthly', 'quality'],
+    // Internal trade: UF↔UF / município↔município flows, daily, with product (NCM),
+    // partner (the counterpart UF) and monthly+. No 'quality': nothing planned for this
+    // banco has a quality mark. PLANS/ has no SEFAZ plan; the 7 dims of its filter preview
+    // (filtersSchema.js), its 8 glossary terms and its 3 metrics name none, and the glossary
+    // describes a gold_nfe_flows row as year-month × UF/município pair × CFOP × NCM. Until
+    // v1.108.79 it claimed 'quality' anyway, as it came from the prototype, so the perspectives
+    // menu marked "Qualidade dos dados" available for a banco that plans no quality mark. The
+    // coverage lint (filtersSchema.js) now holds a planned banco's filterable claims to its
+    // preview.
+    provides: ['product', 'geo', 'flow', 'partner', 'monthly'],
     // Values in BRL; geography down to municipality level (origin/destination).
     baseCurrency: 'BRL',
     geoLevel: 'municipio',
@@ -410,14 +392,6 @@ window.BANCOS = [
       { id: 'internal_value',  label: 'Valor das operações', family: 'currency', unit: 'R$', agg: 'Soma do valor das NFe inter/intraestaduais' },
       { id: 'internal_weight', label: 'Peso movimentado',    family: 'mass',     unit: 'kg', agg: 'Soma do peso transportado' },
       { id: 'icms_total',      label: 'ICMS recolhido',      family: 'currency', unit: 'R$', agg: 'Soma do ICMS das operações' },
-    ],
-    plannedScope: [
-      { col: 'cfop',                         desc: 'Natureza da operação fiscal.' },
-      { col: 'uf_origem · municipio_origem', desc: 'Localização do remetente.' },
-      { col: 'uf_destino · municipio_destino', desc: 'Localização do destinatário.' },
-      { col: 'ncm',                          desc: 'Classificação do produto.' },
-      { col: 'val_operacao · val_icms',      desc: 'Valor total da operação e do imposto recolhido.' },
-      { col: 'cnae_remetente · cnae_destino',desc: 'Setor de atividade econômica das partes.' },
     ],
     cobertura: {
       years:      '2010 → presente',
