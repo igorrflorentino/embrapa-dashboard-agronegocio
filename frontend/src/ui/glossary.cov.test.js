@@ -160,7 +160,9 @@ describe('GLOSSARY structure', () => {
   it('métodos group glosses the statistical concepts used in perspective names', () => {
     const terms = GLOSSARY.metodos.terms.map((t) => t.term);
     expect(terms).toContain('Índice de Gini');
-    expect(terms).toContain('CAGR');
+    // The native name the screens use (v1.108.76); the acronym lives in the definition only.
+    expect(terms).toContain('Crescimento médio ao ano');
+    expect(terms).not.toContain('CAGR');
     expect(terms).toContain('HHI (Herfindahl-Hirschman)');
   });
 });

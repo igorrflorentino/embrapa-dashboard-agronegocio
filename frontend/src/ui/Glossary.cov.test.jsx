@@ -168,4 +168,14 @@ describe('Glossary — itálico dos conceitos estrangeiros (glossário real)', (
     const termos = [...container.querySelectorAll('.gloss-term')].map((e) => e.textContent);
     expect(termos).toEqual(expect.arrayContaining(['Par regime × fluxo', 'Regime aduaneiro']));
   });
+
+  // The verbete is named as the screens name the rate, and names the English acronym exactly once,
+  // so a researcher who searches "CAGR" lands on it and on nothing else (v1.108.76).
+  it('a busca por "CAGR" acha o crescimento médio ao ano, e só ele', () => {
+    window.GLOSSARY = real;
+    const { container } = render(<Glossary scope="global" />);
+    fireEvent.change(container.querySelector('.gloss-search input'), { target: { value: 'CAGR' } });
+    const termos = [...container.querySelectorAll('.gloss-term')].map((e) => e.textContent);
+    expect(termos).toEqual(['Crescimento médio ao ano']);
+  });
 });

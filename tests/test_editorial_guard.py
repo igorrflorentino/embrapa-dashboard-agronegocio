@@ -177,6 +177,19 @@ def test_permitidos_tem_razao_e_nao_estao_obsoletos() -> None:
         # E o país do UN COMTRADE, que até a v1.108.51 tinha dois nomes na tela.
         ("Dimensão de área M49 da ONU → ISO-3 + nome (reporter e parceiro).", "reporter"),
         ("Total mundial do produto (todos reporters)", "reporter"),
+        # A descrição do Comparativo entre produtos até a v1.108.75, congelada, e o produto que a
+        # Curadoria tira das leituras com o nome que o Cadastro de produtos não usa.
+        (
+            "Selecione 2 a 4 produtos e compare: séries base 100, variação acumulada, CAGR e "
+            "correlação cruzada.",
+            "CAGR",
+        ),
+        (
+            "os códigos vêm de outro banco ou de produtos que a Curadoria marcou como "
+            "indisponíveis.",
+            "indisponível (produto oculto)",
+        ),
+        ("Exportação só em código indisponível em 2008–2017", "indisponível (produto oculto)"),
     ],
 )
 def test_reprova(texto: str, termo: str) -> None:
@@ -202,6 +215,14 @@ def test_reprova(texto: str, termo: str) -> None:
         "Dimensão de área M49 da ONU → ISO-3 + nome (país declarante e parceiro).",
         # O nome de coluna é dado: a fronteira de palavra deixa reporter_iso de fora.
         "As colunas reporter_iso e partner_iso da base analítica dizem o país de cada lado",
+        # O texto que substituiu os de cima (v1.108.76), e "indisponível" nos sentidos que o
+        # backend ainda escreve: a lista que não carregou, a moeda que o dado não traz e o valor
+        # do ciclo de vida aposentado do cadastro, que o código ainda precisa ler.
+        "Selecione 2 a 4 produtos e compare: séries base 100, variação acumulada, crescimento "
+        "médio ao ano e correlação cruzada.",
+        "Lista de editores indisponível no momento. Tente novamente.",
+        "Valor real (IGP-M) — R$ (moeda indisponível nos dados → R$) · FOB",
+        "Fazer Ingestão mas deixar indisponível",
     ],
 )
 def test_aprova(texto: str) -> None:

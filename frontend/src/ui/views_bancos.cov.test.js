@@ -517,7 +517,7 @@ describe('crossViewApplies — multi-fonte usability gate', () => {
     const comex = window.bancoById('mdic_comex');
     try {
       comex.visible = false;
-      const r = window.crossViewApplies('cross_export_coef'); // sources: pevs + comex
+      const r = window.crossViewApplies('cross_export_coef'); // sources: pevs + pam + comex
       expect(r.usable).toBe(false);
       expect(r.state).toBe('na');
     } finally {

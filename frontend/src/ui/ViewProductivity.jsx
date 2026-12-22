@@ -204,7 +204,7 @@ function ViewProductivity({ summary, conventions, database }) {
           sparkColor="var(--viz-2)"
         />
         <window.KpiCardSpark
-          label="CAGR do rendimento"
+          label="Crescimento médio do rendimento ao ano"
           value={semSerie ? vazio : window.fmtSigned(yieldCagr)}
           sub={semSerie ? subVazio
             : umAno ? `${last.y} · ${window.UNICO_ANO_NA_JANELA}`
