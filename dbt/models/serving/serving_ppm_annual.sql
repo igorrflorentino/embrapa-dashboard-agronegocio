@@ -25,8 +25,10 @@
 -- Backs (frontend_data_contract.md §3): overviewTS (GROUP BY year), productTS
 -- (GROUP BY year, product_code), ufData (GROUP BY state_acronym).
 --
--- Grain: one row per (reference_year, state_acronym, product_code, family, absent_measures);
--- the last key adds a row only while some Gold rows of a key lack a measure others carry
+-- Grain: one row per (reference_year, state_acronym, product_code, tabela, family,
+-- absent_measures). `tabela` keeps a herd (3939) apart from an animal product (74): a produto
+-- is (banco, tabela, código), so a code in both tables is two produtos. The last key adds a
+-- row only while some Gold rows of a key lack a measure others carry
 -- (macros/absent_measures.sql).
 -- ────────────────────────────────────────────────────────────────────────────
 
@@ -107,8 +109,8 @@ with ppm as (
 
 ppm_codes as (
 
-    -- `tabela` is in the distinct because the join below uses it: without it the CTE would
-    -- collapse the two halves into one code and the join would lose the key it came for.
+    -- `tabela` is in the distinct because both joins below use it: without it the CTE would
+    -- collapse the two halves into one code and the joins would lose the key they came for.
     select distinct product_code, tabela
     from ppm
 
@@ -124,14 +126,15 @@ ppm_xwalk as (
     select distinct
         x.agrupamento_id,
         x.agrupamento_nome,
-        c.product_code as code
+        c.product_code as code,
+        c.tabela
     from ppm_codes c
     -- Joins on the WHOLE KEY (source, code, tabela), the dim's grain since v1.39.0.
     -- Until v1.46.0 this join left the table out, and that was a documented ASSUMPTION:
     -- Gold carried a semantic discriminator (`measure_kind`), not the table id, and
     -- writing the `stock↔3939 / flow↔74` mapping here would have been a fourth copy of it.
     -- A code present in both tables would return TWO rows and the join would silently
-    -- duplicate the fact's values. Now the id travels in the fact and the assumption is gone.
+    -- duplicate the fact's values.
     join {{ ref('dim_produto_catalog') }} x
         on x.source = 'ppm'
         and c.product_code = x.codigo_produto
@@ -183,5 +186,10 @@ select
 from ppm p
 left join {{ ref('dim_geo_br') }} g
     on g.state_acronym = p.state_acronym
+-- The catalog row comes back to the fact on the same whole key. This join used to take the
+-- code alone, so the agrupamento of a code registered in ONE table reached the other table's
+-- rows too, and a code registered in both tables under two agrupamentos joined two rows here
+-- and doubled its fact's values.
 left join ppm_xwalk x
     on x.code = p.product_code
+    and x.tabela = p.tabela

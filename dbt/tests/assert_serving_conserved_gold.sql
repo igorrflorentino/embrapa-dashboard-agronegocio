@@ -18,11 +18,12 @@
 -- Fails (returns a row) when |serving_total - gold_total| exceeds 1e-6 of the Gold
 -- total, per source.
 
--- PPM is the source MOST exposed to a future crosswalk fan-out: serving_ppm_annual
--- LEFT JOINs a hand-rolled exact-code ppm_xwalk against dim_produto_catalog, where a
--- duplicate (source='ppm', product_code) catalog row would duplicate rows. Its stock rows
--- carry NULL val_yearfx_usd, but SUM skips NULLs identically on both sides (as for
--- PEVS/PAM pre-1994), so the comparison stays exact (DBT-1).
+-- PPM was the source MOST exposed to a crosswalk fan-out: serving_ppm_annual LEFT JOINs a
+-- hand-rolled exact-code ppm_xwalk against dim_produto_catalog, and until v1.108.68 it
+-- joined that CTE back to the facts on the code alone, so a code catalogued in both of
+-- its tables would have duplicated rows. It joins on (code, tabela) now, the dim's grain.
+-- Its stock rows carry NULL val_yearfx_usd, but SUM skips NULLs identically on both sides
+-- (as for PEVS/PAM pre-1994), so the comparison stays exact (DBT-1).
 -- serving_comex_seasonality is also a value rollup of gold_comex_flows (it just keeps
 -- reference_month + a 1:1 dim_date LEFT JOIN, which dim_date.date_month's unique test
 -- keeps fan-out-free), so reconcile it too — making the conservation guarantee explicit

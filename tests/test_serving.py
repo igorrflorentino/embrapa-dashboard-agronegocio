@@ -599,38 +599,38 @@ def test_comex_seasonality_sums_the_convention_column():
             {"uf_codes": ("MG",)},
         ),
         (
+            sql.products_by_uf,
+            "p.serving.serving_comex_annual",
+            "ncm_code",
+            "ncm_description",
+            {"uf_codes": ("PA",), "flow": "export"},
+        ),
+        (
             sql.products_by_municipio,
-            "p.serving.gold_pevs_production",
+            "p.gold.gold_pevs_production",
             "product_code",
             "product_description",
             {"city_codes": ("3136702",)},
         ),
     ],
-    ids=["por_uf", "por_municipio"],
+    ids=["por_uf", "por_uf_comex", "por_municipio"],
 )
-def test_products_readers_carry_the_pevs_half_only_when_asked(
+def test_products_readers_group_by_the_produto_in_every_banco(
     builder, table, code_col, name_col, escopo
 ):
-    """``include_tabela`` faz a metade do PEVS viajar junto com cada linha — e só quando
-    pedida, porque o COMEX não tem a coluna e um select fixo quebraria o banco inteiro.
+    """One row per produto, (banco, tabela, código): grouped by the code AND the table, with
+    the table selected as it is, in every banco, COMEX's export side included.
 
-    Quem exibe precisa dela: madeira, lenha e carvão existem nas DUAS metades com o MESMO
-    nome, e uma tela que rotule as linhas pelo nome funde duas linhas legítimas (o Plotly
-    junta categorias homônimas). Sem esta asserção, remover a coluna do select passava a
-    suíte inteira — a tela voltaria a borrar os rótulos sem nenhum teste vermelho."""
-    comum = dict(code_column=code_col, name_column=name_col, **escopo)
-
-    ligada, _ = builder(table, include_tabela=True, **comum)
-    assert "any_value(tabela) as tabela" in ligada.lower()
-
-    desligada, _ = builder(table, **comum)
-    assert "tabela" not in desligada.lower().split("from")[0], (
-        "sem include_tabela o select não pode citar a tabela — o COMEX não tem a coluna"
-    )
-    # E o sinalizador mexe SÓ no select: o agrupamento continua por produto nos dois casos,
-    # senão a linha extra viria de um grão diferente.
-    for q in (ligada, desligada):
-        assert f"group by {code_col}" in q.lower()
+    The screens need the table: madeira, lenha and carvão exist in BOTH halves of PEVS under
+    the SAME name, and a screen that labels the rows by name merges two legitimate rows (Plotly
+    joins same-named categories). Until v1.108.69 both readers grouped by the code alone and
+    lifted the table with ``any_value`` behind an ``include_tabela`` flag, off for COMEX on
+    the grounds that its mart had no such column. Every mart has had it since v1.47.0."""
+    query, _ = builder(table, code_column=code_col, name_column=name_col, **escopo)
+    plain = " ".join(query.lower().split())
+    assert f"{code_col} as product_code, tabela," in plain
+    assert f"group by {code_col}, tabela" in plain
+    assert "any_value(tabela)" not in plain
 
 
 @pytest.mark.parametrize(
@@ -1186,18 +1186,12 @@ def _pick_order(query: str, picked: str) -> list[str]:
 _PRODUCTS_VARIANTS = [
     pytest.param("serving_comtrade_annual", "cmd_code", "cmd_description", {}, id="comtrade"),
     pytest.param("serving_comex_annual", "ncm_code", "ncm_description", {}, id="comex"),
-    pytest.param(
-        "serving_pevs_annual",
-        "product_code",
-        "product_description",
-        {"with_tabela": True},
-        id="pevs",
-    ),
+    pytest.param("serving_pevs_annual", "product_code", "product_description", {}, id="pevs"),
     pytest.param(
         "serving_ppm_annual",
         "product_code",
         "product_description",
-        {"with_tabela": True, "with_measure_kind": True},
+        {"with_measure_kind": True},
         id="ppm",
     ),
 ]
@@ -1207,8 +1201,9 @@ _PRODUCTS_VARIANTS = [
 def test_products_takes_family_and_units_from_one_row(table, code_col, name_col, flags):
     """``family``, ``unit`` and ``unit_native`` come out of ONE ordered pick of the struct of
     the three, so a count family can never leave with a mass unit. The only ``any_value``
-    left wraps columns that are constant per code (name, table, measure_kind: 0 codes with
-    more than one in the five marts, measured on prod 2026-11-23)."""
+    left wraps columns that are constant per produto (name and measure_kind: 0 codes with
+    more than one in the five marts, measured on prod 2026-11-23). The table is a grouping
+    key since v1.108.69, never an ``any_value``."""
     query, _ = sql.products(
         f"p.serving.{table}", code_column=code_col, name_column=name_col, **flags
     )
@@ -1216,7 +1211,7 @@ def test_products_takes_family_and_units_from_one_row(table, code_col, name_col,
     for field in _UNIT_FIELDS:
         assert f"any_value({field})" not in query
     wrapped = set(re.findall(r"any_value\((\w+)\)", query))
-    assert wrapped <= {name_col, "name", "tabela", "measure_kind"}, wrapped
+    assert wrapped <= {name_col, "name", "measure_kind"}, wrapped
     # The unit fields of the answer are the struct's, field by field.
     assert re.search(r"unit_pick\.base_unit\s+as unit\b", query)
     assert re.search(r"unit_pick\.unit_native\s+as unit_native\b", query)
@@ -1225,9 +1220,10 @@ def test_products_takes_family_and_units_from_one_row(table, code_col, name_col,
 
 @pytest.mark.parametrize(("table", "code_col", "name_col", "flags"), _PRODUCTS_VARIANTS)
 def test_products_ranks_units_in_a_total_order(table, code_col, name_col, flags):
-    """The pick is deterministic only if no two distinct units of a code can tie. The rows
-    are grouped by (code, family, base_unit, unit_native) first, so two candidates differ in
-    at least one of the three — and the order ends on the three, ascending: total.
+    """The pick is deterministic only if no two distinct units of a produto can tie. The rows
+    are grouped by (code, tabela, family, base_unit, unit_native) first, so two candidates of
+    a produto differ in at least one of the three — and the order ends on the three,
+    ascending: total.
 
     Before that, the order says which unit names the code: a known family before an unknown
     one ("Sem unidade (N/A)" carries no quantity and says nothing of how the code is
@@ -1246,12 +1242,12 @@ def test_products_ranks_units_in_a_total_order(table, code_col, name_col, flags)
         "unit_native",
     ]
     # The candidates ARE the distinct units: the group that counts unit_rows is the struct.
-    assert f"group by {code_col}, family, base_unit, unit_native" in query
+    assert f"group by {code_col}, tabela, family, base_unit, unit_native" in query
     # It counts rows of the analytical base, not of the mart (v1.108.40): since v1.108.33 one
     # Gold group can fold into two mart rows (absent_measures), and count(*) added one for it.
     assert "sum(source_rows)         as unit_rows" in query
     assert "count(*)" not in query
-    assert "sum(unit_rows) over (partition by code, family) as family_rows" in query
+    assert "sum(unit_rows) over (partition by code, tabela, family) as family_rows" in query
 
 
 def test_product_timeseries_ranks_the_years_family_by_the_products_rule():
@@ -1289,28 +1285,27 @@ def test_product_timeseries_ranks_the_years_family_by_the_products_rule():
         assert predicate in inner, predicate
 
 
-def test_products_adds_the_sidra_table_only_when_requested():
-    """A TABELA SIDRA — o terceiro componente da identidade `(banco, tabela, código)` — só
-    entra quando pedida, porque só os marts de bancos multi-tabela a carregam.
+@pytest.mark.parametrize(("table", "code_col", "name_col", "flags"), _PRODUCTS_VARIANTS)
+def test_products_lists_one_entry_per_produto(table, code_col, name_col, flags):
+    """The SIDRA table, the third part of a produto's identity (banco, tabela, código), is a
+    grouping key at each of the three levels of the list, and leaves as it is: one entry per
+    produto, in every banco.
 
-    Quem exibe precisa dela: madeira, lenha e carvão existem nas DUAS tabelas do PEVS com o
-    MESMO nome, e uma tela que rotule as linhas pelo nome mostra duas entradas idênticas —
-    foi o que restou no Donut "Participação por produto" e no comparativo entre produtos.
-    Sem esta asserção, remover a coluna do select passava a suíte inteira."""
-    ligada, _ = sql.products(
-        "p.serving.serving_pevs_annual",
-        code_column="product_code",
-        name_column="product_description",
-        with_tabela=True,
+    The screens need it: madeira, lenha and carvão exist in BOTH tables of PEVS under the SAME
+    name, and without it the "Participação por produto" donut and the product comparison
+    showed two identical entries. Until v1.108.69 the list grouped by the code alone and
+    lifted the table with ``any_value`` behind a ``with_tabela`` flag, kept off for the
+    single-table marts on the grounds that they had no such column; all five have one."""
+    query, _ = sql.products(
+        f"p.serving.{table}", code_column=code_col, name_column=name_col, **flags
     )
-    assert "any_value(tabela) as tabela" in ligada
-
-    # E desligada por padrão: um mart de tabela única não tem a coluna, e um select fixo
-    # quebraria o banco inteiro.
-    desligada, _ = sql.products(
-        "p.serving.serving_comex_annual", code_column="ncm_code", name_column="ncm_description"
-    )
-    assert "tabela" not in desligada
+    plain = " ".join(query.split())
+    assert f"group by {code_col}, tabela, family, base_unit, unit_native" in plain
+    assert "partition by code, tabela, family" in plain
+    assert "group by code, tabela )" in plain
+    assert plain.startswith("select code, tabela, name,")
+    assert plain.endswith("order by code, tabela")
+    assert "any_value(tabela)" not in plain
 
 
 def test_products_adds_measure_kind_only_when_requested():
@@ -3174,16 +3169,17 @@ def test_fetch_products_requests_measure_kind_for_livestock(monkeypatch):
     ],
 )
 def test_fetch_products_requests_the_table_for_every_banco(monkeypatch, source, mart, pede_tabela):
-    """A TABELA viaja na lista de produtos de TODOS os bancos, desde a v1.47.0.
+    """The table travels in the product list of EVERY banco, since v1.47.0.
 
-    O elo original: madeira, lenha e carvão existem nas duas tabelas do PEVS com o mesmo
-    nome, e sem a coluna o Donut e o comparativo mostram duas entradas idênticas.
+    The original link: madeira, lenha and carvão exist in both tables of PEVS under the same
+    name, and without the column the donut and the comparison show two identical entries.
 
-    Antes esta lista tinha `False` para pam/comex — a coluna não existia no mart deles e
-    pedi-la quebrava a consulta. Agora existe nos cinco, e o `False` sumiu junto com o ramo
-    "este banco tem tabela?" que todo consumidor precisava fazer antes de ler a identidade.
-    Os cinco bancos estão parametrizados de propósito: é a varredura que acusa se um voltar
-    a ficar de fora."""
+    This list once had `False` for pam/comex: their marts had no such column, and asking for
+    it broke the query. All five have it now, and the `False` went with the "does this banco
+    have a table?" branch every consumer had to take before reading the identity. Since
+    v1.108.69 the table is a grouping key of the list (one entry per produto), not an
+    ``any_value``. The five bancos are parametrized on purpose: the sweep is what notices if
+    one is left out again."""
     pytest.importorskip("flask_caching")
     from embrapa_dashboard.serving import gateway
 
@@ -3198,7 +3194,8 @@ def test_fetch_products_requests_the_table_for_every_banco(monkeypatch, source, 
         gateway.fetch_products(source)
 
     assert f"p.serving.{mart}" in recorded["query"]
-    tem = "any_value(tabela) as tabela" in recorded["query"]
+    plain = " ".join(recorded["query"].split())
+    tem = "group by code, tabela )" in plain and plain.startswith("select code, tabela,")
     assert tem is pede_tabela, f"{source}: pediu a tabela={tem}, esperado={pede_tabela}"
 
 

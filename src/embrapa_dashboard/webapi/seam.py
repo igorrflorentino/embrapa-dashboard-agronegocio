@@ -1023,9 +1023,6 @@ def products_by_municipio(
             value_column=value_col,
             source=banco_id,
             tabela=_tabela_from_summary(summary),
-            # A metade viaja junto com a linha: madeira, lenha e carvão existem nas DUAS
-            # com o mesmo nome, e quem exibe precisa distingui-las. Só o PEVS tem a coluna.
-            include_tabela=True,
             # Read from GOLD, which can carry a different base than the marts when a build
             # stopped between the two — so this payload dates itself (serializer-side).
             with_price_base=True,
@@ -1375,11 +1372,6 @@ def products_by_uf(
         uf_codes=states,
         value_column=value_col,
         tabela=_tabela_from_summary(summary),
-        # A tabela viaja junto com a linha: madeira, lenha e carvão existem nas DUAS metades
-        # do PEVS com o mesmo nome, e quem exibe precisa distingui-las. A PPM também tem
-        # duas tabelas (rebanho e produção animal); na PAM ela é constante, e constante é
-        # mais simples que ausente.
-        include_tabela=True,
         with_price_base=True,
     )
 

@@ -414,11 +414,13 @@ def test_serialize_snapshot_empty_is_safe():
 
 
 def test_products_emit_the_sidra_table_only_when_present():
-    """A tabela SIDRA viaja na lista de produtos quando o mart a carrega.
+    """The SIDRA table travels in the product list, one entry per produto.
 
-    É ela que permite distinguir dois produtos que dividem o NOME — madeira, lenha e carvão
-    existem nas duas tabelas do PEVS. Um mart de tabela única omite a chave, mantendo o
-    payload daqueles bancos byte-idêntico."""
+    It is what tells apart two produtos that share a NAME: madeira, lenha and carvão exist in
+    both tables of PEVS. Every mart carries the table since v1.47.0 (a constant in the
+    single-table bancos: 5457, ncm, hs), so the key is in every banco's list; a row with no
+    value (NaN, as a frame without the column gives) leaves the key out rather than sending
+    an empty one."""
     snap = {
         "products": pd.DataFrame(
             [
@@ -438,7 +440,7 @@ def test_products_emit_the_sidra_table_only_when_present():
                     "family": "volume",
                     "tabela": "289",
                 },
-                # sem a coluna (banco de tabela única) → chave ausente
+                # a row with no table value → the key is absent, never an empty string
                 {
                     "code": "4403",
                     "name": "Madeira em toras (NCM)",
@@ -2147,12 +2149,13 @@ def test_serialize_partner_unit_follows_the_column_actually_summed():
     assert s.serialize_partner(None, value_column="val_yearfx_brl")["unit"] == "R$"
 
 
-def test_serialize_products_by_uf_carries_the_sidra_table_when_the_reader_selects_it() -> None:
-    """A TABELA viaja junto quando o leitor a seleciona (só bancos multi-tabela a têm).
+def test_serialize_products_by_uf_carries_the_sidra_table_of_each_row() -> None:
+    """The TABLE travels with each row: both readers group by the produto, (code, tabela), in
+    every banco (v1.108.69; until then COMEX's rows came without it).
 
-    Madeira, lenha e carvão existem nas DUAS metades com o MESMO nome. Sem esta coluna a
-    tela não tem como distinguir duas linhas legítimas — e o gráfico "O que <lugar>
-    produz" desenhava uma barra só, com os dois rótulos por cima um do outro."""
+    Madeira, lenha and carvão exist in BOTH halves of PEVS under the SAME name. Without this
+    column the screen cannot tell two legitimate rows apart, and the chart "O que <lugar>
+    produz" drew one bar, with the two labels on top of each other."""
     import pandas as pd
 
     from embrapa_dashboard.webapi import serializers as s
@@ -2216,10 +2219,10 @@ def test_serialize_products_by_uf_scales_value_and_quantities():
         # No count column → no count (v1.108.26; it read 0.0). A herd row carries it, for the
         # 'Produtos do estado' rank by headcount.
         "q_count": None,
-        # Sem coluna `tabela` no df (banco de tabela única) → None, e a chave CONTINUA
-        # presente: uma chave que aparece e some por banco faz o consumidor adivinhar.
+        # No `tabela` column in this frame → None, and the key is STILL present: a key that
+        # comes and goes makes the consumer guess. (The readers select it in every banco.)
         "tabela": None,
-        # Idem para o discriminador estoque|fluxo, que só a PPM tem.
+        # Likewise the stock|flow discriminator, which only PPM has.
         "measure_kind": None,
     }
     assert out["products"][1]["q_mass"] is None  # None stays None (v1.108.26; it read 0.0)

@@ -2098,6 +2098,12 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
     - since v1.108.65 so do the panel's cross-source readers: the catalog and its gate, the
       production of the export coefficient, the farm-gate side of the price spread, the
       family index and the industrialization levels;
+    - since v1.108.68 so does every serving mart's catalog join: ``serving_ppm_annual`` used
+      to join the agrupamento back to the facts by code alone, lending a code registered in
+      one table to the other half;
+    - since v1.108.69 so do the per-banco product readers (``sql.products``,
+      ``products_by_uf``, ``products_by_municipio``): they group by code and table, so a
+      shared code is two products in the list and two rows in what a place produces;
     - since v1.108.70 so do the per-code writers and the orphan lifecycle: a catalog write,
       a tombstone and an industrialization level take the table from the request (the
       screens send the row's own) and, without one, refuse a code with entries in both
@@ -2108,16 +2114,11 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
 
     What still identifies a produto by (banco, code), and would go wrong in silence:
 
-    1. The per-banco product readers (``sql.products``, ``products_by_uf``,
-       ``products_by_municipio``) group by code and lift the table with ``any_value``, on
-       the stated assumption that a code belongs to one table: a shared code would be ONE
-       product in the picker, with either half's table on it, summing both halves unless the
-       screen is filtered to one table.
-    2. ``serving_ppm_annual`` resolves the agrupamento on the trio but joins it back to the
-       facts by code alone: a PPM code registered in one table would lend its agrupamento to
-       the other half (registered in both, ``assert_catalog_join_cannot_fan_out`` fails the
-       build).
-    3. With ``catalog_authoritative_ingestion`` on, the resolver filters by table: a half not
+    1. The picker's selection, the basket and the per-product series
+       (``sql.product_timeseries``) still key by code: a shared code would be two rows in
+       the picker that are ticked together, and both halves would share one series unless
+       the screen is filtered to one table.
+    2. With ``catalog_authoritative_ingestion`` on, the resolver filters by table: a half not
        registered in the catalog would silently stop being fetched.
 
     FAILS (ok=False): the condition is never benign. A missing table or permission degrades
@@ -2149,9 +2150,9 @@ def _check_shared_code_across_tables(settings: Settings) -> CheckResult:
                 False,
                 "code(s) present in BOTH tables of a banco — "
                 + "; ".join(achados)
-                + ". The per-banco product readers would merge the two halves into one "
-                "product, and serving_ppm_annual joins the agrupamento by code alone. See "
-                "this check's docstring before registering the code.",
+                + ". The product picker would tick both halves together, and they would "
+                "share one per-product series. See this check's docstring before "
+                "registering the code.",
             )
         return CheckResult(
             "Shared code across SIDRA tables",

@@ -25,15 +25,14 @@
 -- cross-source agrupamento_id (from gold_produto_agrupamento) so a row can be
 -- linked to its commodity — column-identical with serving_pam_annual.
 --
--- Grain: one row per (reference_year, state_acronym, product_code, family).
--- `tabela` (t289 | t291) rides along as a filterable axis AND as the third
--- component of a produto's identity (banco, tabela, código). It does NOT split the
--- grain: the product code determines the table (3433-3435 vs 3455-3457), so it is
--- functionally dependent on a column already in the key and every pre-existing row
--- count and total is unchanged by its presence. Until v1.46.0 this carried the prose
--- `tabela` instead; the human name of each half is now derived from the id.
--- `absent_measures` IS in the grain (macros/absent_measures.sql): it adds a row only while
--- some Gold rows of a key lack a measure others carry.
+-- Grain: one row per (reference_year, state_acronym, product_code, tabela, family,
+-- absent_measures). `tabela` (289 | 291) is a filterable axis AND the third component of
+-- a produto's identity (banco, tabela, código), so a code present in both halves stays two
+-- produtos instead of one sum. No code is in both today (measured 2026-12-21: 7 codes in
+-- 289, 3 in 291), so it splits no row. Until v1.46.0 this mart carried the prose `origem`
+-- (extrativa | silvicultura) instead; the human name of each half is now derived from the
+-- id. `absent_measures` (macros/absent_measures.sql) adds a row only while some Gold rows
+-- of a key lack a measure others carry.
 -- ────────────────────────────────────────────────────────────────────────────
 
 with pevs as (
