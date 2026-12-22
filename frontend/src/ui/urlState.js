@@ -108,11 +108,11 @@ window.buildUrlState = ({
     pb: arr(s.basket),
     fl: arr(s.flags),
     st: arr(s.states),
-    // A região (v1.93.7). O mapa da Geografia é uma trilha Brasil › região › estado, e a
-    // região só aparece nela quando o filtro traz UMA região. Sem esta chave, recarregar a
-    // página ou abrir um link compartilhado em "Brasil › Norte › Pará" voltava como
-    // "Brasil › Pará": a URL guardava o estado e perdia o degrau. Todas as regiões = sem
-    // recorte, então não viaja (a URL não cresce à toa).
+    // The região (v1.93.7). The Geografia map is a Brasil › região › estado trail, and the
+    // região only appears in it when the filter carries ONE região. Without this key, reloading the
+    // page or opening a shared link at "Brasil › Norte › Pará" came back as
+    // "Brasil › Pará": the URL kept the state and lost the rung. All regiões = no
+    // recorte, so it does not travel (the URL does not grow for nothing).
     rg: Array.isArray(s.regions) && s.regions.length
       && s.regions.length < ((window.REGIONS || []).length || 5) ? arr(s.regions) : '',
     // Sub-UF / município geography (v1.5.2). null = "all" → arr yields '' → dropped.
@@ -128,11 +128,11 @@ window.buildUrlState = ({
     // Server-side SIDRA-table filter (t289 extração | t291 silvicultura); omitted when
     // 'all'/absent, so a permalink to an unfiltered panel keeps meaning "every table" —
     // the survey's own total — rather than freezing today's default into the link.
-    // Escreve `tb` desde v1.46.0. O `or=extrativa|silvicultura` dos links antigos deixou de
-    // ser lido na v1.47.0, de propósito (ver readStateFromURL, abaixo): um link desses abre
-    // com as duas metades.
+    // Writes `tb` since v1.46.0. The `or=extrativa|silvicultura` of old links stopped being
+    // read in v1.47.0, on purpose (see readStateFromURL, below): a link like that opens
+    // with both halves.
     tb: s.tabela && s.tabela !== 'all' ? s.tabela : '',
-    // Níveis de industrialização; omitido quando nada está selecionado.
+    // Níveis de industrialização; omitted when nothing is selected.
     ni: window.urlEncodeArr(s.niveis),
     // Server-side customs-procedure filter (regime aduaneiro, COMTRADE); omitted when
     // 'all'/absent so a non-narrowed request stays clean.
@@ -265,7 +265,7 @@ window.readStateFromURL = (search = location.search) => {
     basket: window.urlDecodeArr(q, 'pb'),
     flags: window.urlDecodeArr(q, 'fl'),
     states: window.urlDecodeArr(q, 'st'),
-    // A região viaja desde a v1.93.7 (ver urlState.buildUrlState); ausente = sem recorte.
+    // The região travels since v1.93.7 (see urlState.buildUrlState); absent = no recorte.
     regions: window.urlDecodeArr(q, 'rg'),
     // Sub-UF / município geography (v1.5.2); absent → null = "all" (no narrowing).
     mesos: window.urlDecodeArr(q, 'me'),
@@ -277,12 +277,12 @@ window.readStateFromURL = (search = location.search) => {
     endDate: q.get('ed') || null,
     // Server-side flow filter (export/import); absent → all flows.
     flow: q.get('fx') || null,
-    // Qual TABELA SIDRA (t289 extração | t291 silvicultura); ausente = todas.
-    // O `or=extrativa|silvicultura` dos links anteriores à v1.46.0 deixou de ser traduzido
-    // na v1.47.0, de propósito (registrado no CHANGELOG): um link desses abre com as duas
-    // metades.
+    // Which SIDRA TABLE (t289 extração | t291 silvicultura); absent = all.
+    // The `or=extrativa|silvicultura` of links older than v1.46.0 stopped being translated
+    // in v1.47.0, on purpose (recorded in the CHANGELOG): a link like that opens with both
+    // halves.
     tabela: q.get('tb') || null,
-    // Níveis de industrialização selecionados (CSV); ausente = todos.
+    // Selected níveis de industrialização (CSV); absent = all.
     niveis: window.urlDecodeArr(q, 'ni'),
     // Server-side customs-procedure filter (regime aduaneiro, COMTRADE); absent → all regimes.
     customs: q.get('cx') || null,

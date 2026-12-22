@@ -148,8 +148,8 @@ const GLOSSARY = {
     ],
   },
 
-  // Engenharia de atributos — o nível de industrialização é editável pelo pesquisador; o
-  // tipo de mercado (finalidade econômica) vem de um seed (Contrato de Dados).
+  // Engenharia de atributos — the industrialization level is editable by the researcher; the
+  // market type (finalidade econômica) comes from a seed (Contrato de Dados).
   curadoria: {
     label: 'Engenharia de atributos',
     sub:   'Atributos derivados: conhecimento do pesquisador (industrialização) + tabela de referência (tipo de mercado)',

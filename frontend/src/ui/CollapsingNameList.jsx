@@ -1,22 +1,23 @@
-// CollapsingNameList — uma nota que enumera nomes sem virar paredão.
+// CollapsingNameList — a note that enumerates names without turning into a wall.
 //
-// A regra do projeto proíbe filtragem invisível e, no mesmo espírito, proíbe uma
-// ressalva que não diga SOBRE QUEM: quem procura um nome específico tem de conseguir
-// achá-lo, e um "e mais 30" quebra exatamente isso. Mas a regra "enumere todos" foi
-// escrita para listas de cinco ou seis nomes. Acima de LISTA_LONGA a enumeração vai para
-// um <details> RECOLHIDO: a contagem e a regra ficam à vista, e a lista inteira está a um
-// clique. Recolher não é omitir.
+// The project rule forbids invisible filtering and, in the same spirit, forbids a caveat
+// that does not say ABOUT WHOM: someone looking for a specific name must be able to find
+// it, and an "e mais 30" breaks exactly that. But the "enumere todos" rule was
+// written for lists of five or six names. Above LISTA_LONGA the enumeration goes into a
+// COLLAPSED <details>: the count and the rule stay in view, and the whole list is one
+// click away. Collapsing is not omitting.
 //
-// Isto vivia DENTRO do MaterialityFloorNote, e por isso a nota de cobertura de preço
-// (ViewPartners, v1.70.0) nasceu sem ele — enumerava 19 dos 30 parceiros exibidos num
-// parágrafo corrido, medido no agrupamento madeira, com a nota que recolhe logo abaixo na
-// MESMA tela. É o padrão de defeito mais frequente desta base: a regra certa existia num
-// lugar e não se propagou. Um átomo compartilhado é o que impede a terceira repetição.
+// This used to live INSIDE MaterialityFloorNote, and so the price-coverage note
+// (ViewPartners, v1.70.0) was born without it — it enumerated 19 of the 30 partners shown in
+// a run-on paragraph, measured in the madeira agrupamento, with the note that collapses right
+// below it on the SAME screen. It is the most frequent defect pattern of this codebase: the
+// right rule existed in one place and did not propagate. A shared atom is what prevents the
+// third repetition.
 function CollapsingNameList({
   titulo,       // 'Fora do ranking por produção' · 'Preço apoiado em parte do comércio'
-  itens,        // as linhas JÁ FORMATADAS: ['Guam (55%)', 'Fiji (81%)', …]
-  substantivo,  // 'UFs' / 'parceiros' — o que a contagem conta quando a lista recolhe
-  regra,        // o texto que enuncia POR QUE estes nomes estão aqui (JSX)
+  itens,        // the rows ALREADY FORMATTED: ['Guam (55%)', 'Fiji (81%)', …]
+  substantivo,  // 'UFs' / 'parceiros' — what the count counts when the list collapses
+  regra,        // the text that states WHY these names are here (JSX)
   marginTop = 10,
   // For names that are not a plain list (v1.108.39): the territorial recorte joins mesorregiões
   // and municípios with " · " and " e ", and has a counted form of its own ("Marajó (PA) ·
@@ -47,8 +48,8 @@ function CollapsingNameList({
   );
 }
 
-// Acima disto a enumeração recolhe. 10 cabe em duas linhas na largura de um card; 19 (a
-// nota de cobertura em madeira) ocupa cinco, e 38 (o piso de preço no COMEX) ocupa oito.
+// Above this the enumeration collapses. 10 fits in two lines at the width of a card; 19 (the
+// coverage note in madeira) takes five, and 38 (the price floor in COMEX) takes eight.
 const LISTA_LONGA = 10;
 
 window.CollapsingNameList = CollapsingNameList;

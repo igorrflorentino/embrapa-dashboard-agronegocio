@@ -261,23 +261,23 @@ function ViewConcentration({ summary, conventions, database }) {
     s.forEach((v, i) => { cum += (i + 1) * v; });
     return (2 * cum) / (n * total) - (n + 1) / n;
   };
-  // HHI devolve NULL sem unidades — não 0. Um 0 aqui era lido pela faixa como "baixa
-  // concentração", em VERDE, para um conjunto vazio: um sinal de tudo-certo sobre nada.
-  // O Gini ao lado já recusava com "n/d" (giniInfo, abaixo) e o comentário dele explica
-  // por quê; a mesma regra faltava no gêmeo, no mesmo arquivo, 27 linhas depois.
+  // HHI returns NULL without units — not 0. A 0 here was read by the strip as "baixa
+  // concentração", in GREEN, for an empty set: an all-clear signal about nothing.
+  // The Gini beside it already refused with "n/d" (giniInfo, below) and its comment explains
+  // why; the same rule was missing in the twin, in the same file, 27 lines later.
   const hhi = (vals) => {
     const total = window.sumPresent(vals);
     if (!total || !vals.length) return null;
     return vals.reduce((s, v) => s + Math.pow((v / total) * 100, 2), 0);
   };
-  // A MESMA regra do HHI acima, que faltava aqui: `total = ... || 1` devolvia 0/1 = 0
-  // para um conjunto vazio, e "0% concentrado" se lê como "perfeitamente disperso" — a
-  // afirmação oposta de "não há o que concentrar". `hasGeo` só exige LINHAS de UF, não
-  // valores positivos, então um recorte cujos produtos não produzem nada em UF alguma
-  // chega até aqui com a lista cheia e os valores zerados. null vira '—' no fmtPct.
+  // The SAME rule as the HHI above, which was missing here: `total = ... || 1` returned 0/1 = 0
+  // for an empty set, and "0% concentrado" reads as "perfeitamente disperso" — the opposite
+  // of "não há o que concentrar". `hasGeo` only requires UF ROWS, not
+  // positive values, so a recorte whose produtos produce nothing in any UF
+  // gets here with the full list and zeroed values. null becomes '—' in fmtPct.
   //
-  // Uma UF só NÃO é recusa: 100% é a resposta certa, e o piso aqui é sobre a ausência
-  // de base, não sobre base pequena.
+  // A single UF is NOT a refusal: 100% is the right answer, and the floor here is about the absence
+  // of a base, not about a small base.
   const topNShare = (sorted, n) => {
     const total = window.sumPresent(sorted.map(x => x.value));
     if (!total || total <= 0) return null;
@@ -296,7 +296,7 @@ function ViewConcentration({ summary, conventions, database }) {
     : h > 2500 ? { label: 'alta concentração', color: 'var(--err)' }
     : h > 1500 ? { label: 'concentração moderada', color: 'var(--warn)' }
     : { label: 'baixa concentração', color: 'var(--ok)' };
-  // O número do HHI na tela: 'n/d' quando não há conjunto para medir.
+  // The HHI number on screen: 'n/d' when there is no set to measure.
   const hhiValue = (h) => (Number.isFinite(h) ? Math.round(h).toLocaleString('pt-BR') : 'n/d');
   const giniBand = (g) =>
     g > 0.6 ? { label: 'muito desigual', color: 'var(--err)' }

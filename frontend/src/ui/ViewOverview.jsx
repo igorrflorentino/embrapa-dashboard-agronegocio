@@ -21,8 +21,8 @@ function ViewOverview({ families, summary, database, conventions }) {
   const ufFactor  = window.convFactorFor(baseCcy, conv);
 
   const filtered = window.applyFilters(summary || {}, database);
-  // Anos de reforma monetária que se aplicam à convenção ATIVA (vazio fora de R$
-  // nominal — quem decide é o seam, que já resolveu a coluna). Ver seriesUtils.
+  // Monetary-reform years that apply to the ACTIVE convention (empty outside nominal R$
+  // — the seam decides, having already resolved the column). See seriesUtils.
   const eraBreaks = window.valueEraBreaksFor(database);
 
   // ts.v is in R$ bi; scale to absolute.
@@ -54,9 +54,9 @@ function ViewOverview({ families, summary, database, conventions }) {
   // back to `last`, and the card compared a year with itself: "+0,0% · 2024 vs. 2024" (v1.108.25).
   const prev      = ts.length >= 2 ? ts[ts.length - 2] : null;
   const first     = ts[0] || last;
-  // null (= '—' na tela) quando os extremos não são comparáveis; ver seriesUtils.
-  // A acumulada é montada por window.deltaTitle direto de (first, last), que já
-  // acrescenta o MOTIVO da recusa — por isso não há um deltaTotV aqui.
+  // null (= '—' on screen) when the endpoints are not comparable; see seriesUtils.
+  // The accumulated one is built by window.deltaTitle straight from (first, last), which already
+  // adds the REASON for the refusal — hence there is no deltaTotV here.
   const deltaV    = window.deltaPctIn(prev, last, eraBreaks);
   // The counted PRODUCTION of the basket (eggs, fruits) — the one count a headline can
   // carry: a year's flow, of ONE thing counted. The herd is a stock and stays out of the
@@ -64,10 +64,10 @@ function ViewOverview({ families, summary, database, conventions }) {
   // headline at all (CountRefusedNote). countUnits.js.
   const countGroups = filtered.countGroups || [];
   const flowCount = countGroups.find(g => g.total === 'flow' && !g.mixed) || null;
-  // A variação de cada família de quantidade, nomeada uma vez: o número no card e a
-  // direção da seta têm de sair da MESMA conta. Comparar `last.q >= prev.q` colore a
-  // seta a partir de outra grandeza, e as duas só divergem onde importa — na ausência,
-  // onde `null >= null` é true e pintava de verde o próprio travessão.
+  // The change of each quantity family, named once: the number on the card and the
+  // direction of the arrow must come from the SAME computation. Comparing `last.q >= prev.q` colours the
+  // arrow from another quantity, and the two only diverge where it matters — in absence,
+  // where `null >= null` is true and painted the dash itself green.
   const dMass     = window.deltaPctOf(prev, last, 'q_mass');
   const dVol      = window.deltaPctOf(prev, last, 'q_vol');
   const dCount    = flowCount ? window.deltaPctOf(prev, last, 'q_count_flow') : null;
@@ -100,40 +100,40 @@ function ViewOverview({ families, summary, database, conventions }) {
   const recorteProds = window.recorteProducts
     ? window.recorteProducts(filtered, summary || {}, database, conv) : null;
 
-  // Quality digest. Lê a lista COMPLETA, não a recortada pelas chips de flag: este card
-  // se declara "acervo do banco" no próprio subtítulo, e um número do acervo não muda
-  // porque o leitor desmarcou uma chip. Antes, desmarcar "Sem base para avaliar" fazia o card ler
-  // "99,6%" com o subtítulo ainda dizendo "acervo do banco" — certo como aritmética,
-  // respondendo outra pergunta. As chips seguem valendo na perspectiva Qualidade, que é
-  // onde elas escolhem o que olhar.
+  // Quality digest. It reads the FULL list, not the one cut by the flag chips: this card
+  // declares itself "acervo do banco" in its own subtitle, and a number of the acervo does not change
+  // because the reader unchecked a chip. Before, unchecking "Sem base para avaliar" made the card read
+  // "99,6%" with the subtitle still saying "acervo do banco" — right as arithmetic,
+  // answering another question. The chips stay in force in the Qualidade perspectiva, which is
+  // where they choose what to look at.
   const qFlags    = filtered.qualityFlagsFull || filtered.qualityFlags;
   const okFlag    = qFlags.find(f => f.id === 'OK');
   const okShare   = okFlag ? okFlag.share : 0;
   const okCount   = okFlag ? okFlag.count : 0;
-  // Desde a v1.49.0 'OK' significa EXAMINADA pelo detector de preço implícito e sem
-  // ressalva — as linhas que ele não pôde escorar saíram para 'UNSCORED'. Isso derrubou
-  // o número de 99,8% para 33,5% na PAM, e o rótulo antigo ("Linhas íntegras") passaria
-  // a soar como se dois terços do acervo estivessem quebrados. Não estão: a maior parte
-  // é célula vazia do cubo (município que não produz aquilo) e valor abaixo do piso de
-  // materialidade. O card nomeia o que MEDE, e a linha de baixo diz o que é o resto.
+  // Since v1.49.0 'OK' means EXAMINED by the implied-price detector and without
+  // caveat — the rows it could not score moved to 'UNSCORED'. That brought down
+  // the number from 99,8% to 33,5% in PAM, and the old label ("Linhas íntegras") would now
+  // sound as if two thirds of the acervo were broken. They are not: most
+  // is empty cube cells (a município that does not produce that) and value below the
+  // materiality floor. The card names what it MEASURES, and the line below says what the rest is.
   const naoAvaliada = qFlags.find(f => f.id === 'UNSCORED');
   const naoAvaliadaShare = naoAvaliada ? naoAvaliada.share : 0;
-  // A MESMA fração pesada por dinheiro (v1.56.0). Sem ela o card conta só metade da
-  // história: no PEVS, 81,6% das LINHAS não foram avaliadas e 0,7% do VALOR — porque o
-  // que o detector pula são células vazias do cubo do IBGE e remessas abaixo do piso de
-  // materialidade, numerosas e economicamente irrelevantes. "33,5%" sozinho diz ao
-  // pesquisador que dois terços do acervo não foram examinados: verdade sobre as LINHAS,
-  // falso sobre o ASSUNTO.
-  // "Examinado" inclui o que o detector olhou E MARCOU (outlier, problemático): essas
-  // linhas passaram pelo exame. Usar só o valueShare do OK subestimaria — no PEVS daria
-  // 79% em vez de 99,3% — e poria um número sob um rótulo que nomeia outra coisa.
+  // The SAME fraction weighted by money (v1.56.0). Without it the card tells only half the
+  // story: in PEVS, 81,6% of the ROWS were not scored and 0,7% of the VALUE — because what
+  // the detector skips is empty cells of the IBGE cube and shipments below the materiality
+  // floor, numerous and economically irrelevant. "33,5%" alone tells the
+  // researcher that two thirds of the acervo were not examined: true about the ROWS,
+  // false about the SUBJECT.
+  // "Examinado" includes what the detector looked at AND FLAGGED (outlier, problemático): those
+  // rows went through the examination. Using only the OK valueShare would underestimate — in PEVS it would give
+  // 79% instead of 99,3% — and would put a number under a label that names something else.
   //
-  // Somamos as flags EXAMINADAS em vez de fazer `1 - UNSCORED`. O complemento parece a
-  // mesma conta e não é: incompleto, valor/quantidade/peso ausente e área inconsistente
-  // também nunca passaram pelo detector, e o complemento os contava como examinados. No
-  // COMTRADE são 0,893% do valor (medido em produção 2026-09-08). `sumPresent`, não `+`:
-  // num banco sem valor algum a fração é NULA, e somar null como zero afirmaria que
-  // nenhum dinheiro passou pelo exame quando o certo é "não há base para a fração".
+  // We sum the EXAMINED flags instead of doing `1 - UNSCORED`. The complement looks like the
+  // same computation and is not: incompleto, absent value/quantity/weight and inconsistent area
+  // also never went through the detector, and the complement counted them as examined. In
+  // COMTRADE that is 0,893% of the value (measured in production 2026-09-08). `sumPresent`, not `+`:
+  // in a banco with no value at all the fraction is NULL, and summing null as zero would assert that
+  // no money went through the examination when the right answer is "não há base para a fração".
   const valorExaminado = window.sumPresent(
     qFlags
       .filter(f => window.EXAMINED_FLAGS.includes(f.id))
@@ -272,9 +272,9 @@ function ViewOverview({ families, summary, database, conventions }) {
             // `(n / 1e6).toFixed(1)` wrote PEVS's 312.426 rows as "0,3 mi", and fewer than
             // 50 mil as "0,0 mi", beside a card that says "312 mil".
             ? `${window.fmtRows(okCount)} linhas · acervo do banco`
-              // A cobertura em VALOR vem primeiro quando existe: é ela que diz se o
-              // número acima é motivo de preocupação. `!= null` e não truthy — 0% é uma
-              // fração medida e precisa aparecer.
+              // The coverage in VALUE comes first when it exists: it is what says whether the
+              // number above is cause for concern. `!= null` and not truthy — 0% is a
+              // measured fraction and has to appear.
               // Short of the whole it never reads "100,0%": PAM's 99,938% is 0,012 point
               // from where one decimal would round it up (2026-11-29).
               + (valorExaminado != null
@@ -352,15 +352,15 @@ function ViewOverview({ families, summary, database, conventions }) {
             const aviso = (texto) => (
               <p className="caption" style={{ padding: '24px 4px', textAlign: 'center' }}>{texto}</p>
             );
-            // O Donut rotula cada fatia por `name`. Sem desambiguar, duas metades do
-            // PEVS que dividem o nome viram duas fatias com o MESMO rótulo — "Madeira em
-            // tora 57%" e "Madeira em tora 7%" — e o leitor não sabe qual é qual. Não
-            // funde nada (a chave é o índice), mas informa igualmente mal.
+            // The Donut labels each slice by `name`. Without disambiguating, two halves of
+            // PEVS that share a name become two slices with the SAME label — "Madeira em
+            // tora 57%" and "Madeira em tora 7%" — and the reader does not know which is which. It does not
+            // merge anything (the key is the index), but it informs just as badly.
             // The donut and, under it, every basket product it leaves out, each list with its
-            // reason: value zero (v1.108.24 — açaí × RS entrava como "Açaí 0%" ao lado da soja),
+            // reason: value zero (v1.108.24 — açaí × RS came in as "Açaí 0%" beside soja),
             // no value in this convention, no data in the year, a herd (v1.108.25 — these left
-            // the card unnamed). Rotulados junto com as fatias, porque o nome que se repete
-            // entre as listas também precisa da metade do PEVS. `vazio` stands in for a donut
+            // the card unnamed). Labelled along with the slices, because a name that repeats
+            // across the lists also needs PEVS's half. `vazio` stands in for a donut
             // with no slice, and the lists still say why. `onde` says where the source has no row
             // ("nos municípios do recorte"); empty for the national composition. `ondeOperacao`
             // is the place of the products COMEX's rule set at zero, with no operation in the

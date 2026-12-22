@@ -10,7 +10,7 @@ import { chipsToCompute, patchSummary, resolveChipBasket, resolveChipCoverage } 
 import { subscribe as subscribeResource } from './data/resource';
 
 // ── registries + utils ────────────────────────────────────────────────────────
-import './ui/produto.js'; // window.PRODUTO — o nome do produto, fonte única (renome = 1 linha)
+import './ui/produto.js'; // window.PRODUTO — the product name, single source (a rename = 1 line)
 import './ui/data.js'; // static registries (UF tiles, REGIONS, QUALITY_FLAGS, UNIT_FAMILIES) + pt-BR formatters
 import './ui/bancos.js';
 import './ui/views.js';
@@ -109,7 +109,7 @@ import './ui/ViewCrossSource.jsx';
 import './ui/ViewsMultiSource.jsx';
 import './ui/ViewsChain.jsx';
 // Engenharia de Atributos: the industrialization editor (ViewCuration) + the two curated
-// analyses (ViewCuratedAnalyses — Valor agregado editável, Finalidade econômica seed-driven).
+// analyses (ViewCuratedAnalyses — Valor agregado, editable; Finalidade econômica, seed-driven).
 import './ui/ViewCuration.jsx';
 import './ui/ViewCuratedAnalyses.jsx';
 import './ui/ViewAbout.jsx';
@@ -243,8 +243,8 @@ function withChips(summary, database, conventions) {
     // The recorte, or the UFs, in full, for the citation (null when the chip says it all: the
     // citation then quotes the chip).
     geoLonga,
-    // Nível de industrialização: mesma regra do chip do menu — "Todos (N)" quando nada
-    // estreita, o rótulo quando é um só, a contagem quando são vários.
+    // Nível de industrialização: same rule as the menu chip — "Todos (N)" when nothing
+    // narrows, the label when there is just one, the count when there are several.
     nivel: (() => {
       const opts = (window.nivelOptionsFor && window.nivelOptionsFor(database)) || null;
       if (!opts) return null;
@@ -556,11 +556,11 @@ function Dashboard() {
   // the cross-banco perspectives, which have no single-banco filter surface).
   const vm = window.viewById ? window.viewById(view) : null;
   const banco = window.bancoById ? window.bancoById(database) : null;
-  // Decidido AQUI, uma vez, e passado adiante: a faixa de filtros, a de convenções e o
-  // "Exportar CSV" do topbar dependem todos da mesma pergunta — há dado em tela? Numa página
-  // de informação (Sobre, Glossário, Cadastro…) não há o que filtrar nem o que baixar. O
-  // topbar recebe o valor em vez de recalcular a regra, senão seriam duas cópias que saem de
-  // sincronia na primeira vez que esta mudar.
+  // Decided HERE, once, and passed along: the filter strip, the conventions strip and the
+  // topbar's "Exportar CSV" all depend on the same question — is there data on screen? On an
+  // information page (Sobre, Glossário, Cadastro…) there is nothing to filter or download. The
+  // topbar receives the value instead of recomputing the rule, otherwise there would be two
+  // copies that drift apart the first time this one changes.
   const isDataView = !infoPage && !(vm && vm.crossBanco) && !!banco;
   const displaySummary = isDataView ? withChips(summary, database, conventions) : summary;
 
@@ -574,9 +574,9 @@ function Dashboard() {
   const viewControls = (
     <>
       {isDataView && window.FilterTriggerBar && (
-        // O export saiu daqui para o topbar (AppShell), que já recebe as mesmas quatro
-        // entradas — {view, database, summary, conventions} — e é onde moram as outras
-        // ações que levam o estado atual embora (Citar painel, Compartilhar).
+        // The export moved from here to the topbar (AppShell), which already receives the same
+        // four inputs — {view, database, summary, conventions} — and is where the other
+        // actions that carry the current state away live (Citar painel, Compartilhar).
         <window.FilterTriggerBar
           summary={displaySummary}
           onOpen={() => setFilterOpen(true)}

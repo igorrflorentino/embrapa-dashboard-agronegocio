@@ -580,18 +580,18 @@ window.agrupamentoCatalog = function agrupamentoCatalog() {
       code: c.id,
       name: c.name,
       family: c.family ? CATALOG_FAMILY_JS[c.family] || c.family : null,
-      // Tem lado aduaneiro? As views cruzadas que dividem por peso exportado precisam
-      // saber: desde a v1.58.0 o gate de família lê as DUAS pesquisas de produção, e
-      // agrupamentos só-PAM (café, cana-de-açúcar) não têm NCM no cruzamento. (O abacaxi
-      // era um terceiro até a v1.100.0, quando ganhou NCM; como é CONTADO, não passa pelo
-      // gate de massa de qualquer forma.)
-      // Eles CONTINUAM na lista — esconder seria filtragem invisível, e o pesquisador
-      // que procura café tem de achá-lo e ler o motivo — mas não servem de padrão.
+      // Has a customs side? The cross views that divide by exported weight need to
+      // know: since v1.58.0 the family gate reads BOTH production surveys, and
+      // PAM-only agrupamentos (café, cana-de-açúcar) have no NCM in the cross. (Abacaxi
+      // was a third until v1.100.0, when it got an NCM; as it is COUNTED, it does not pass the
+      // mass gate anyway.)
+      // They STAY in the list — hiding would be invisible filtering, and the researcher
+      // looking for café must be able to find it and read the reason — but they do not serve as a default.
       hasCustoms: (c.comex || []).length > 0,
-      // Tem lado no UN Comtrade? Mercado mundial e Espelho comercial leem os dois lados
-      // do comércio, e o servidor devolve a série vazia quando falta um deles (nunca o
-      // total de todos os produtos). Açaí e cupuaçu têm NCM e nenhum código SH: sem esta
-      // bandeira a tela mostrava "—" e gráficos em branco, sem dizer o que falta.
+      // Has a side in UN Comtrade? Mercado mundial and Espelho comercial read both sides
+      // of trade, and the server returns the empty series when one of them is missing (never the
+      // total of all produtos). Açaí and cupuaçu have an NCM and no HS code: without this
+      // flag the screen showed "—" and blank charts, without saying what is missing.
       hasComtrade: (c.comtrade || []).length > 0,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
@@ -648,11 +648,11 @@ window.valueAddedAnalysis = crossAnalytic('value-added', 'value-added', {
 // ── data-blocked producers (no upstream source — honest preview shells) ───────
 // chainBalance needs SEFAZ inter-UF flows; harvestShipmentLag needs MONTHLY PEVS
 // (annual-only). The views render their blocked-source banner.
-// As MEDIDAS saem `null`, não 0. O banner já diz que a perspectiva é demonstração, mas
-// "Produção = 0 mil t" e "Exportado = 0,0%" se leem como medida — um zero é uma
-// afirmação, e aqui não há nem fonte para afirmar. Com null, numBR/pctBR rendem '—' e a
-// tela diz o que é verdade: não há número porque não há dado. As LISTAS seguem vazias
-// (uma série inexistente é uma série vazia, não uma série de nulos).
+// The MEASURES come out `null`, not 0. The banner already says the perspectiva is a demonstration, but
+// "Produção = 0 mil t" and "Exportado = 0,0%" read as a measurement — a zero is an
+// assertion, and here there is not even a source to assert from. With null, numBR/pctBR yield '—' and the
+// screen says what is true: there is no number because there is no data. The LISTS stay empty
+// (a nonexistent series is an empty series, not a series of nulls).
 window.chainBalance = function chainBalance(_code, year) {
   return {
     preview: true, unit: 'mil t', year: year || 2024,
@@ -767,7 +767,7 @@ window.partnerData = function partnerData(bancoId, summary, metric) {
 };
 
 // The shell both per-product breakdowns return. FOUR states, kept apart because only one
-// of them is a measurement (ausência não é zero):
+// of them is a measurement (absence is not zero):
 //   loading     — the request is in flight, or a transient failure is being retried
 //                 (errorOf stays null until MAX_ATTEMPTS, on purpose);
 //   loadError   — every retry failed;

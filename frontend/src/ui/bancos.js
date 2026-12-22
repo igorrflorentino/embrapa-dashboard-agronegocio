@@ -186,9 +186,9 @@ window.BANCOS = [
     scope:  'Brasil · UF · município',
     source: 'IBGE',
     table:  'gold_pam_production',
-    // Beta: live first cut — 5 principais lavouras (soja, milho, café, cana,
-    // Estável: histórico completo (1974+), 8 lavouras (incl. banana, mandioca,
-    // açaí) com quantidade, valor, área e rendimento (produtividade no painel).
+    // Beta: live first cut — 5 main lavouras (soja, milho, café, cana,
+    // Estável: complete history (1974+), 8 lavouras (incl. banana, mandioca,
+    // açaí) with quantity, value, area and yield (productivity in the painel).
     // LEAN surface: product + geography + quality + yield. The PEVS-shaped views
     // AND the PAM-only Produtividade (área × rendimento) view are wired end-to-end:
     // gold_pam_production carries area_planted/harvested_ha + production, surfaced
@@ -229,11 +229,11 @@ window.BANCOS = [
     scope:  'Brasil · UF · município',
     source: 'IBGE',
     table:  'gold_ppm_production',
-    // PPM is LIVESTOCK — efetivo dos rebanhos (estoque, cabeças) + produção de origem
-    // animal (leite/ovos/mel/lã, com valor). Capability-wise PEVS-shaped: product +
-    // geography + quality, WITHOUT 'yield' (não há área plantada → a view Produtividade
-    // fica escura). Múltiplas famílias de unidade (contagem/volume/massa) já existem em
-    // UNIT_FAMILIES, então MetricConventions renderiza as unidades automaticamente.
+    // PPM is LIVESTOCK — efetivo of the herds (stock, head count) + production of animal
+    // origin (leite/ovos/mel/lã, with value). Capability-wise PEVS-shaped: product +
+    // geography + quality, WITHOUT 'yield' (there is no planted area → the Produtividade view
+    // stays dark). Multiple unit families (count/volume/mass) already exist in
+    // UNIT_FAMILIES, so MetricConventions renders the units automatically.
     // 'herd' (efetivo, estoque em cabeças) gates the dedicated 'Rebanho' perspective —
     // PPM is the only banco that carries an animal stock (measure_kind='stock').
     provides: ['product', 'geo', 'quality', 'herd'],
@@ -349,11 +349,11 @@ window.BANCOS = [
       lastCrop: 'Comtrade 2023',
     },
     cobertura: {
-      // 2000, não 1989: o redesenho totals-only da v1.13.0 passou a ingerir a partir de
-      // COMTRADE_START_YEAR=2000 e o Silver tem piso rígido em var('comtrade_min_year')
-      // — não existe COMTRADE pré-2000 em Bronze, Silver nem Gold. Medido: Bronze
-      // 2000–2025 (21.110.724 linhas), Gold 2000–2025 (26 anos). O rótulo antigo
-      // afirmava onze anos que o painel não tem.
+      // 2000, not 1989: the v1.13.0 totals-only redesign began ingesting from
+      // COMTRADE_START_YEAR=2000 and Silver has a hard floor at var('comtrade_min_year')
+      // — there is no pre-2000 COMTRADE in Bronze, Silver or Gold. Measured: Bronze
+      // 2000–2025 (21.110.724 rows), Gold 2000–2025 (26 years). The old label
+      // claimed eleven years that the painel does not have.
       years:      '2000 → presente',
       atualizacao:'anual + revisões',
       granularidade: 'HS6 × par de países × ano',

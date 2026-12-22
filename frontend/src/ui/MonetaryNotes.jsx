@@ -66,46 +66,46 @@ function _anoParcial(y, months) {
   return `${y} (${window.listaComE(ms.map((m) => _MESES[m - 1]).filter(Boolean))})`;
 }
 
-// ── O mês-base de um valor corrigido (v1.105.0) ─────────────────────────────────────────────
-// `pb` é o `priceBase` do servidor: { column, month: 'AAAA-MM', fxDate: 'AAAA-MM-DD' | null },
-// ou null. Espelha webapi/price_base.py: as mesmas palavras dos dois lados, porque o rótulo
-// do servidor e a frase desta tela aparecem juntos.
+// ── The base month of a corrected value (v1.105.0) ──────────────────────────────────────────
+// `pb` is the server's `priceBase`: { column, month: 'AAAA-MM', fxDate: 'AAAA-MM-DD' | null },
+// or null. Mirrors webapi/price_base.py: the same words on both sides, because the server's
+// label and this screen's sentence appear together.
 const _PRECOS_SEM_MES = 'a preços do mês mais recente do índice';
 
-// "outubro de 2026", ou null sem mês conhecido.
+// "outubro de 2026", or null without a known month.
 window.mesBase = (pb) => {
   const m = pb && typeof pb.month === 'string' ? /^(\d{4})-(\d{2})/.exec(pb.month) : null;
   const nome = m ? _MESES[Number(m[2]) - 1] : null;
   return nome ? `${nome} de ${m[1]}` : null;
 };
 
-// "a preços de outubro de 2026". Sem mês conhecido a frase continua verdadeira — todo valor
-// corrigido está a preços do mês mais recente do seu índice —, só não o nomeia.
+// "a preços de outubro de 2026". Without a known month the sentence stays true — every corrected
+// value is at the prices of the latest month of its index —, it just does not name it.
 window.precosDe = (pb) => {
   const mes = window.mesBase(pb);
   return mes ? `a preços de ${mes}` : _PRECOS_SEM_MES;
 };
 
-// "ao câmbio de 14/11/2026" — o dia de PTAX de uma coluna cruzada (índice brasileiro sob
-// US$ ou €). Sem o dia, "ao câmbio mais recente".
+// "ao câmbio de 14/11/2026" — the PTAX day of a crossed column (Brazilian index under
+// US$ or €). Without the day, "ao câmbio mais recente".
 window.cambioDe = (pb) => {
   const d = pb && typeof pb.fxDate === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(pb.fxDate) : null;
   return d ? `ao câmbio de ${d[3]}/${d[2]}/${d[1]}` : 'ao câmbio mais recente';
 };
 
-// ── O que é o valor de uma série do Cruzamento entre fontes (v1.108.42) ──────────────────────
-// O Cruzamento não segue a convenção da faixa: o servidor fixa a de cada série (o valor do
-// PEVS em R$ corrigidos pelo IPCA; o do comércio, desde a v1.108.44, em US$ corrigidos pelo
-// CPI dos EUA — até então, nos US$ declarados). Até a v1.108.42 a
-// referência escrevia a convenção global, "Nominal", sobre a série corrigida. Estas frases
-// saem da PRÓPRIA resposta da série: `valueColumn`, a coluna que o servidor leu, e o mês do
-// `priceBase`. Um `priceBase` nulo sozinho NÃO quer dizer nominal: é também o de uma série
-// corrigida cujas tabelas ainda não têm as colunas de mês-base, e chamá-la de nominal seria o
-// mesmo erro ao contrário. A coluna é o inverso de window.valueColumnFor (seriesUtils.js).
+// ── What the value of a Cruzamento entre fontes series is (v1.108.42) ────────────────────────
+// The Cruzamento does not follow the bar's convention: the server fixes that of each series (PEVS
+// value in R$ corrected by IPCA; trade's, since v1.108.44, in US$ corrected by the US
+// CPI — until then, in the declared US$). Until v1.108.42 the
+// reference wrote the global convention, "Nominal", over the corrected series. These sentences
+// come from the series' OWN response: `valueColumn`, the column the server read, and the month of
+// `priceBase`. A null `priceBase` alone does NOT mean nominal: it is also that of a
+// corrected series whose tables do not yet have the base-month columns, and calling it nominal would be the
+// same error in reverse. The column is the inverse of window.valueColumnFor (seriesUtils.js).
 const _INDICE_DA_COLUNA = { ipca: 'IPCA', igpm: 'IGP-M', igpdi: 'IGP-DI', cpi: 'CPI', hicp: 'HICP' };
 const _MOEDA_DA_COLUNA = { brl: 'BRL', usd: 'USD', eur: 'EUR' };
 
-// { currency: 'BRL', correction: 'IPCA' } para 'val_real_ipca_brl'; null para outra coluna.
+// { currency: 'BRL', correction: 'IPCA' } for 'val_real_ipca_brl'; null for any other column.
 window.convencaoDaColuna = (column) => {
   const m = typeof column === 'string' ? /^val_real_([a-z]+)_([a-z]+)$/.exec(column) : null;
   const correction = m ? _INDICE_DA_COLUNA[m[1]] : null;
@@ -113,14 +113,14 @@ window.convencaoDaColuna = (column) => {
   return correction && currency ? { currency, correction } : null;
 };
 
-// A série está na moeda declarada, sem correção: o servidor leu uma coluna `val_yearfx_*`.
+// The series is in the declared currency, with no correction: the server read a `val_yearfx_*` column.
 window.serieNominal = (serie) => !!serie && typeof serie.valueColumn === 'string'
   && serie.valueColumn.startsWith('val_yearfx_');
 
-// "corrigido pelo IPCA, a preços de outubro de 2026" · "valores nominais" · null (uma
-// quantidade, uma série que não diz a coluna, ou uma ainda a caminho, que não afirma nada).
-// Sem o mês, a frase do índice continua verdadeira e não o nomeia (window.precosDe); uma base
-// de coluna desconhecida diz só o mês.
+// "corrigido pelo IPCA, a preços de outubro de 2026" · "valores nominais" · null (a
+// quantity, a series that does not say its column, or one still on its way, which asserts nothing).
+// Without the month, the index sentence stays true and does not name it (window.precosDe); a base
+// of an unknown column says only the month.
 window.correcaoDaSerie = (serie) => {
   if (!serie || serie.loading) return null;
   if (window.serieNominal(serie)) return 'valores nominais';
@@ -130,9 +130,9 @@ window.correcaoDaSerie = (serie) => {
   return pb ? window.precosDe(pb) : null;
 };
 
-// "soma de 1997 a 2026" — os anos que um total de vários anos REALMENTE soma (`sumRange`, os
-// anos com valor na convenção; os que ela não alcança a nota de lacuna já nomeia). null sem
-// período conhecido: a tela cala em vez de inventar um.
+// "soma de 1997 a 2026" — the years that a multi-year total ACTUALLY sums (`sumRange`, the
+// years with value in the convention; the ones it does not reach the gap note already names). null without a
+// known period: the screen stays silent instead of inventing one.
 window.periodoDaSoma = (range) => {
   if (!Array.isArray(range) || range.length !== 2) return null;
   const [a, b] = range.map((y) => (y == null ? NaN : Number(y)));
@@ -150,9 +150,9 @@ function _motivo({ inteiros, parciais, unit, correcao, valuedRange }) {
     return 'O euro só existe desde 1999, e a série sem correção não o converte para trás.';
   }
   if (!corrigida) return null;
-  // NENHUM ano tem valor: não é uma série que começa tarde nem um mês que falta no fim —
-  // é um índice que ainda não foi ingerido. Sem esta frase o aviso diz "sem valor em
-  // 1974–2026" e cala o motivo, que é justamente o único acionável (um `embrapa ingest`).
+  // NO year has a value: it is not a series that starts late nor a month missing at the end —
+  // it is an index that has not been ingested yet. Without this sentence the warning says "sem valor em
+  // 1974–2026" and keeps the reason quiet, which is precisely the only actionable one (an `embrapa ingest`).
   if (primeiro == null && ultimo == null) {
     return `A série do ${correcao} ainda não entrou na base — nenhum ano tem valor nesta convenção.`;
   }
@@ -170,18 +170,18 @@ function ValueGapNote({ gap, unit, correcao, alvo = 'soma' }) {
   const parciais = (gap.partial || []).filter((y) => gap.years.includes(y));
   const inteiros = gap.years.filter((y) => !parciais.includes(y));
   const motivo = _motivo({ inteiros, parciais, unit, correcao, valuedRange: gap.valuedRange });
-  // Outra correção, na mesma moeda, que alcança esses anos — o servidor PERGUNTOU aos dados
-  // (v1.81.0): PAM/PPM em IPCA não têm 1974–1979, o IGP-DI tem.
+  // Another correction, in the same currency, that reaches those years — the server ASKED the data
+  // (v1.81.0): PAM/PPM in IPCA do not have 1974–1979, IGP-DI does.
   const alternativa = Array.isArray(gap.coveredBy) && gap.coveredBy.length && inteiros.length
     ? `${window.listaComE(gap.coveredBy)} ${gap.coveredBy.length > 1 ? 'alcançam' : 'alcança'} ${inteiros.length === 1 ? 'esse ano' : 'esses anos'}. `
     : '';
   const destino = _DESTINO[alvo] || _DESTINO.soma;
-  // Uma fração pequena com zero casas vira "0%", que se lê como "não ficou nada de fora".
+  // A small fraction with zero decimals becomes "0%", which reads as "não ficou nada de fora".
   const parte = typeof gap.share === 'number'
     ? ` — ${window.fmtPct(gap.share, gap.share < 0.1 ? 1 : 0)} do comércio do recorte, medido no US$ declarado`
     : '';
-  // Quem fica de fora: anos inteiros, ou só uma parte de um ano — nunca "o ano" quando
-  // faltou um mês.
+  // Who is left out: whole years, or only part of a year — never "o ano" when
+  // a month was missing.
   const sujeito = parciais.length
     ? 'Isso fica'
     : inteiros.length === 1 ? 'Esse ano fica' : 'Esses anos ficam';
@@ -247,23 +247,23 @@ window.valueGapMotivo = (gap, conv) => {
   };
 };
 
-// ── Uma série do Cruzamento com parte do valor sem correção (v1.108.44) ─────────────────────
-// O Cruzamento compara anos, e por isso corrige cada série de dinheiro pelo índice da moeda
-// dela: o comércio em US$ pelo CPI dos EUA. Um mês do COMEX pode chegar antes do CPI daquele
-// mês, e o Gold deixa o valor corrigido do mês vazio até o índice entrar — o IPCA chegou depois
-// do seu mês do COMEX em cinco dos seis meses de maio a outubro de 2026. A soma do ano pulava
-// esse mês calada, e o ponto do ano caía com ele. O servidor diz onde, no formato do `valueGap`
-// do snapshot (ValueGapNote, acima): os anos (`years`), quais deles têm valor corrigido no resto
-// do ano (`partial`), o primeiro e o último ano com valor (`valuedRange`, de onde sai o motivo)
-// e, POR ANO, quanto do valor declarado ficou de fora (`shares`) — aqui cada ano é um ponto da
-// série, não a parcela de uma soma. Uma soma de parte do ano cai junto com o que falta; um preço
-// não cai, mas se apoia só no restante — daí `preco`.
+// ── A Cruzamento series with part of the value uncorrected (v1.108.44) ──────────────────────
+// The Cruzamento compares years, and so it corrects each money series by the index of its
+// own currency: trade in US$ by the US CPI. A COMEX month can arrive before that month's CPI,
+// and Gold leaves the month's corrected value empty until the index comes in — the IPCA arrived after
+// its COMEX month in five of the six months from May to October 2026. The year's sum skipped
+// that month silently, and the year's point fell with it. The server says where, in the format of the snapshot's
+// `valueGap` (ValueGapNote, above): the years (`years`), which of them have a corrected value in the rest
+// of the year (`partial`), the first and last year with value (`valuedRange`, from which the reason comes)
+// and, PER YEAR, how much of the declared value was left out (`shares`) — here each year is a point of the
+// series, not the share of a sum. A sum over part of the year falls along with what is missing; a price
+// does not fall, but rests only on the remainder — hence `preco`.
 function SeriesValueGapNote({ nome, gap, correcao, preco = false }) {
   if (!gap || !Array.isArray(gap.years) || !gap.years.length) return null;
   const parciais = (gap.partial || []).filter((y) => gap.years.includes(y));
   const inteiros = gap.years.filter((y) => !parciais.includes(y));
   const motivo = _motivo({ inteiros, parciais, unit: null, correcao, valuedRange: gap.valuedRange });
-  // fmtPctSig: uma parcela pequena não vira "0,0%", que se leria como nada de fora.
+  // fmtPctSig: a small share does not become "0,0%", which would read as nothing left out.
   const formata = window.fmtPctSig || window.fmtPct;
   const parcela = (y) => {
     const s = gap.shares && gap.shares[String(y)];
@@ -304,22 +304,22 @@ function SeriesValueGapNote({ nome, gap, correcao, preco = false }) {
   );
 }
 
-// ── Anos de inflação muito alta ─────────────────────────────────────────────────────────────
-// O valor anual de cada produto é corrigido pela MÉDIA do índice do ano (v1.103.0; antes era o
-// índice de dezembro, que subestimava os anos até 1994 em 1,1× a 3,5×). A média é o estimador
-// certo para um fluxo de volume uniforme ao longo do ano, mas o IBGE só publica o valor do ano:
-// não se sabe como ele se distribuiu entre os meses, e com inflação de dois dígitos por mês isso
-// pesa. Medido em produção 2026-10-21: de 1987 a 1994, em CADA ano, houve pelo menos seis
-// meses acima de 10% no IGP-DI (de 1995 a 2026: nenhum, o máximo mensal é 5,8%). Por isso os
-// valores corrigidos dos anos até 1994 são indicativos — e a nota existe para que ninguém leia a
-// série corrigida desses anos como uma trajetória real
+// ── Years of very high inflation ────────────────────────────────────────────────────────────
+// The annual value of each product is corrected by the AVERAGE of the year's index (v1.103.0; before it was the
+// December index, which underestimated the years up to 1994 by 1,1× to 3,5×). The average is the right
+// estimator for a flow of uniform volume across the year, but IBGE publishes only the year's value:
+// how it was distributed among the months is not known, and with double-digit monthly inflation that
+// weighs. Measured in production 2026-10-21: from 1987 to 1994, in EVERY year, there were at least six
+// months above 10% in IGP-DI (from 1995 to 2026: none, the monthly maximum is 5,8%). So the
+// corrected values of the years up to 1994 are indicative — and the note exists so that nobody reads the
+// corrected series of those years as a real trajectory
 // (docs/audits/deflacao_indice_medio_2026-10-21.md).
 //
-// Só vale para R$ corrigido por índice brasileiro: o nominal tem a sua própria regra (as
-// reformas monetárias), e US$/€ só começam em 1994/1999. `start` é o primeiro ano que a tela
-// mostra, e quem o calcula é o MainScreen, a partir da série filtrada: um `startDate` vazio quer
-// dizer a cobertura inteira, não "não se sabe" (v1.104.2; até então a nota sumia na tela padrão).
-// Sem início nenhum, não se afirma nada.
+// It only applies to R$ corrected by a Brazilian index: nominal has its own rule (the monetary
+// reforms), and US$/€ only start in 1994/1999. `start` is the first year the screen
+// shows, and MainScreen computes it, from the filtered series: an empty `startDate` means
+// the whole coverage, not "não se sabe" (v1.104.2; until then the note vanished on the default screen).
+// With no start at all, nothing is asserted.
 const _CORRECOES_DO_REAL = ['IPCA', 'IGP-M', 'IGP-DI'];
 const _ULTIMO_ANO_INFLACAO_ALTA = 1994;
 
@@ -342,24 +342,24 @@ function HighInflationNote({ conventions, start }) {
   );
 }
 
-// ── Dois meses-base numa tela só ────────────────────────────────────────────────────────────
-// Toda leitura de uma tela vem do mesmo build, mas o servidor guarda cada uma por 10 minutos:
-// uma feita antes de um build e outra feita depois chegam a preços de meses diferentes — o
-// snapshot, os cubos (por UF e por município) e as leituras próprias de uma perspectiva. A nota
-// não escolhe um dos meses — diz que diferem, e que a próxima leitura os iguala. `bases` são
-// `priceBase`s (null ignorado); `database`/`conventions`, quando vierem, juntam a base do
-// snapshot à comparação.
+// ── Two base months on one screen ───────────────────────────────────────────────────────────
+// Every read of a screen comes from the same build, but the server keeps each for 10 minutes:
+// one made before a build and another made after reach prices of different months — the
+// snapshot, the cubes (by UF and by município) and a perspectiva's own reads. The note
+// does not pick one of the months — it says they differ, and that the next read equalizes them. `bases` are
+// `priceBase`s (null ignored); `database`/`conventions`, when given, add the snapshot's base
+// to the comparison.
 //
-// `jaComparadas`: bases que OUTRO aviso desta mesma tela já confronta com o snapshot — o da
-// MainScreen, com os cubos de applyFilters. Se elas já divergem, aquele aviso está na tela e
-// este não o repete; se não, entram na conta junto com as desta perspectiva.
+// `jaComparadas`: bases that ANOTHER warning on this same screen already compares with the snapshot — MainScreen's,
+// with the applyFilters cubes. If they already diverge, that warning is on the screen and
+// this one does not repeat it; if not, they enter the count along with this perspectiva's.
 function _mesesNaTela(bases, database, conventions) {
   const doSnapshot = database && window.priceBaseFor ? window.priceBaseFor(database, conventions) : null;
   const meses = new Set();
   for (const pb of [doSnapshot, ...(bases || [])]) {
     if (window.mesBase(pb)) meses.add(pb.month.slice(0, 7));
   }
-  // 'AAAA-MM' ordena como data: o aviso lista os meses em ordem, não na ordem das leituras.
+  // 'AAAA-MM' sorts like a date: the warning lists the months in order, not in the order of the reads.
   return [...meses].sort().map((m) => window.mesBase({ month: m }));
 }
 

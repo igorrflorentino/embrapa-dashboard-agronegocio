@@ -44,11 +44,11 @@ function UfScopePicker({ value, onChange, label = 'Recorte por UF' }) {
   return (
     <label className="uf-scope">
       <span className="caption">{label}</span>
-      {/* `.scope-select`, não `.seg-opt`: aquela é `border: none; background: transparent`
-          porque foi feita para viver DENTRO da caixa do `.seg`, que fornece a borda. Solta,
-          o controle media 24px sem borda nem fundo — lia como legenda, não como campo. Este
-          átomo é renderizado em CINCO pontos (ViewCrossSource, ViewsMultiSource ×3,
-          ViewCuratedAnalyses), então o defeito aparecia nos cinco. */}
+      {/* `.scope-select`, not `.seg-opt`: the latter is `border: none; background: transparent`
+          because it was made to live INSIDE the `.seg` box, which supplies the border. Loose,
+          the control measured 24px with no border or background — it read as a caption, not as
+          a field. This atom is rendered in FIVE places (ViewCrossSource, ViewsMultiSource ×3,
+          ViewCuratedAnalyses), so the defect showed up in all five. */}
       <select
         className="scope-select"
         value={value || ''}

@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.91] - 2026-12-22
+
+**Os comentários em português do código do painel passam ao inglês.** Quinto dos seis PRs que
+cumprem a regra de idioma do projeto para comentários (CLAUDE.md, *Code Style → Language*). Em
+`frontend/src/` (sem os testes) eram 1.783 linhas marcadas em 73 arquivos; 1.149 linhas foram
+reescritas em 45 arquivos. Ficam 766 linhas marcadas, porque os comentários do painel citam muito
+o que o pesquisador lê: rótulos, avisos, legendas, nomes de perspectiva. Esse texto fica em
+português, palavra por palavra. Muda só comentário, e o pacote que o navegador recebe é o mesmo
+(sem tag, pela política de release).
+
+### Documentação
+- Os comentários de 45 arquivos de `frontend/src/`, 42 deles em `ui/`, entre eles
+  `seriesUtils.js`, `dataFilters.js`, `FilterMenu.jsx`, `MetricConventions.jsx`,
+  `MonetaryNotes.jsx`, `ViewCadastroProdutos.jsx` e `ViewGeography.jsx`.
+- Fica em português o texto de tela citado, como "UFs cobertas" e "Enviar feedback", e os nomes
+  do domínio e das perspectivas, como município, agrupamento e "Visão geral".
+
+### Validação
+- O código não mudou: sem os comentários, cada arquivo é a mesma sequência de símbolos que no
+  `main`, pelo `@babel/parser`, e as seis linhas `eslint-disable-next-line` estão idênticas.
+- Build de produção comparado com o do `main`, byte a byte: todo o JavaScript e o `index.html`
+  são idênticos, porque a minificação descarta os comentários. Dos 69 arquivos do `dist`, só
+  diferem as três folhas de estilo da v1.108.90 (o build juntou os três PRs do painel).
+- Os fatos ficaram: números com a pontuação original, versões, referências a PR, URLs, trechos
+  entre crases e nomes de código são os mesmos em cada arquivo.
+- Os 5 avisos de citação traduzida são a leitura de um número ou de uma regra ("perfeitamente
+  disperso", "pico ÷ 1"), e nenhum aparece no código fora de comentário.
+- Vitest: 131 arquivos e 3.501 testes aprovados, como no `main`, e ESLint limpo.
+
+---
+
 ## [1.108.90] - 2026-12-22
 
 **Os comentários em português das folhas de estilo e do `vitest.setup.js` passam ao inglês.**

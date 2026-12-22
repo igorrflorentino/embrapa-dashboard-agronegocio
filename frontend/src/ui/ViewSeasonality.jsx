@@ -8,7 +8,7 @@
 // heatmap and the Capital axis alike (the same defect ViewFlows had). Weight stays in the
 // contract's `mil t`: its unit label already carries the magnitude.
 //
-// A `null` cell is a month the chosen convention cannot value (€ sem correção before
+// A `null` cell is a month the chosen convention cannot value ("€ sem correção" before
 // 1999): it stays null — a gap in the heatmap, out of the averages server-side — because
 // `Number(null) * 1e6` would draw it as a measured zero (v1.78.0).
 const _MI = 1e6;
@@ -73,9 +73,9 @@ function ViewSeasonality({ summary, conventions, database }) {
 
   const peakIdx = Math.max(0, avg.indexOf(Math.max(...avg)));
   const lowIdx  = Math.max(0, avg.indexOf(Math.min(...avg)));
-  // `avg[lowIdx] || 1` não protegia nada: com vale ZERO a razão virava "pico ÷ 1",
-  // um múltiplo inventado do tamanho do próprio pico. Sem vale positivo não há
-  // amplitude — ratioPresent devolve null e o card mostra '—'.
+  // `avg[lowIdx] || 1` protected nothing: with a ZERO trough the ratio became "peak ÷ 1",
+  // an invented multiple the size of the peak itself. With no positive trough there is no
+  // amplitude — ratioPresent returns null and the card shows '—'.
   const amplitude = window.ratioPresent(avg[peakIdx], avg[lowIdx]);
   const fmt = (v) => {
     const n = v == null ? NaN : Number(v);
@@ -125,9 +125,9 @@ function ViewSeasonality({ summary, conventions, database }) {
       </div>
 
       <div className="card">
-        {/* A convenção que o número REALMENTE carrega, dita pelo servidor — inclusive
-            quando a base mensal ainda não tem a correção escolhida e o servidor serve o
-            nominal: o rótulo diz isso, em vez de a tela afirmar uma correção que não houve. */}
+        {/* The convention the number REALLY carries, dictated by the server — even
+            when the monthly base does not yet have the chosen correction and the server serves the
+            nominal: the label says so, instead of the screen claiming a correction that did not happen. */}
         <window.SectionHeader
           overline="Mapa de calor · mês × ano"
           title="Padrão sazonal ao longo dos anos"

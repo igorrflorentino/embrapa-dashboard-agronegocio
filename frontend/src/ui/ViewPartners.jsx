@@ -2,19 +2,19 @@
 // the partnerData contract (real Gold data).
 //
 // The ranking dimension is switchable between Capital (valor, in the currency ×
-// correction of the conventions strip — `data.unit`), Volume (peso líquido) and Preço
+// correction of the conventions strip — `data.unit`), Volume (net weight) and Preço
 // médio (valor ÷ peso, per kg in that same currency). The metric is sent to the
 // producer so the ranking is recomputed SERVER-SIDE (a niche high-unit-price
 // buyer tops the price ranking but has a small total value — re-sorting a
 // value-ranked page client-side would drop it). See serving/sql.trade_by_partner.
 //
-// Esse mesmo comentário descrevia o defeito e tirava a conclusão oposta: garantiu que o
-// comprador de nicho SUBISSE, e o topo de "Preço médio" virou o Lesoto com 1 kg — US$
-// 11,00 de comércio em toda a história. Um quilo não é um preço. Desde a v1.59.0 o
-// serializer aplica um piso de materialidade ANTES do corte top-N (o SQL não tem LIMIT,
-// o `head` do serializer É o corte), e manda em `belowFloor` quem ficou de fora, para a
-// nota abaixo nomeá-los — o nicho REAL continua subindo: a Estônia, com 3.604 t a
-// US$ 2,20/kg, é o topo agora.
+// That same comment described the defect and drew the opposite conclusion: it guaranteed that the
+// niche buyer would RISE, and the top of "Preço médio" became Lesotho with 1 kg — US$
+// 11,00 of trade in all of history. A kilo is not a price. Since v1.59.0 the
+// serializer applies a materiality floor BEFORE the top-N cut (the SQL has no LIMIT,
+// the serializer's `head` IS the cut), and sends in `belowFloor` whoever was left out, so the
+// note below can name them — the REAL niche keeps rising: Estonia, with 3.604 t at
+// US$ 2,20/kg, is the top now.
 
 // window.PartialSupportNote — names the partners whose price rests on part of their trade.
 import './PartialSupportNote.jsx';
@@ -62,8 +62,8 @@ function ViewPartners({ summary, conventions, database }) {
   };
 
   const partners = data.partners || [];
-  // Só no ranking de PREÇO: nos aditivos (capital, volume) a soma cobre tudo o que o
-  // parceiro comercia, e não há parte nenhuma de fora para enunciar.
+  // Only in the PRICE ranking: in the additive ones (capital, volume) the sum covers everything the
+  // partner trades, and there is no part left out to state.
   // pricedShareLow refuses an unknown share: `null < 0.9` is true in JS, and would name as
   // "low coverage" exactly the partner whose coverage we do not know.
   const parcial = metric !== 'price' ? [] : partners.filter((p) => window.pricedShareLow(p && p.pricedShare));
@@ -73,8 +73,8 @@ function ViewPartners({ summary, conventions, database }) {
 
   // top-3 concentration only makes sense for additive metrics (valor, peso); for
   // preço médio (a ratio) show the value range across the ranked partners instead.
-  // ratioPresent, não `|| 1`: sem parceiro algum a concentração top-3 saía "0%",
-  // que se lê como "perfeitamente disperso" — o oposto de "não há o que concentrar".
+  // ratioPresent, not `|| 1`: with no partner at all the top-3 concentration came out "0%",
+  // which reads as "perfectly dispersed" — the opposite of "there is nothing to concentrate".
   const sumField = window.sumPresent(partners.map(valOf));
   const kpi3 = spec.additive
     ? {
@@ -124,14 +124,14 @@ function ViewPartners({ summary, conventions, database }) {
             </div>
           }
         />
-        {/* A convenção que o número REALMENTE carrega, dita pelo servidor. Sem ela a
-            faixa de convenções dizia "IPCA" sobre uma soma nominal, e ninguém na tela
-            tinha como saber: num ranking histórico a correção pesa mais nos fluxos
-            antigos e pode reordenar os países. Volume não tem moeda. */}
-        {/* E o período: cada total é UM número sobre muitos anos, e a tela dizia a moeda e a
-            correção mas não QUAIS anos (v1.105.0). `sumRange` são os anos com valor na
-            convenção — por isso só no Capital e no Preço médio: o Volume soma também os anos
-            que a convenção não valora, e o mesmo período diria menos do que ele soma. */}
+        {/* The convention the number REALLY carries, dictated by the server. Without it the
+            conventions strip said "IPCA" over a nominal sum, and nobody on the screen
+            had a way to know: in a historical ranking the correction weighs more on the
+            older flows and can reorder the countries. Volume has no currency. */}
+        {/* And the period: each total is ONE number over many years, and the screen stated the currency and the
+            correction but not WHICH years (v1.105.0). `sumRange` is the years with a value in the
+            convention — hence only in Capital and Preço médio: Volume also sums the years
+            the convention does not value, and the same period would say less than what it sums. */}
         {metric !== 'weight' && data.valueLabel && (
           <p className="caption ptn-valuation" style={{ marginBottom: 8 }}>
             {data.valueLabel}
@@ -139,7 +139,7 @@ function ViewPartners({ summary, conventions, database }) {
               && ` · ${window.periodoDaSoma(data.sumRange)}`}
           </p>
         )}
-        {/* O peso não depende da moeda: a lacuna só vale para Capital e Preço médio. */}
+        {/* Weight does not depend on the currency: the gap only applies to Capital and Preço médio. */}
         {metric !== 'weight' && <window.ValueGapNote gap={data.valueGap} unit={data.unit} />}
         <div className="ptn-list">
           {partners.map((p, i) => (
@@ -160,17 +160,17 @@ function ViewPartners({ summary, conventions, database }) {
             </div>
           ))}
         </div>
-        {/* Quem o piso de materialidade tirou do ranking de PREÇO (só ele: valor e volume
-            são aditivos, e um parceiro minúsculo afunda sozinho — já uma RAZÃO sobe ao
-            topo com a base minúscula). Medido em produção: o topo era o Lesoto com 1 kg,
-            US$ 11,00 de comércio em toda a história. O piso vem do servidor, porque o
-            corte top-N acontece lá; `belowFloor` é o que permite nomeá-los aqui.
-            A grandeza sai sempre em kg: por definição do piso tudo aqui está abaixo de
-            100 t, e em toneladas os 1.522 kg de Mônaco viravam "2 t" — um arredondamento
-            que apaga justamente a informação pela qual ele saiu do ranking. */}
-        {/* O autocomércio sai do ranking no SERVIDOR (sql._exclude_self_partner), e some
-            em silêncio se ninguém disser. É determinístico — é sempre o próprio
-            declarante —, então uma frase fixa é exata e não precisa de dado no contrato. */}
+        {/* Whoever the materiality floor took out of the PRICE ranking (only it: value and volume
+            are additive, and a tiny partner sinks on its own — a RATIO, however, rises to the
+            top with a tiny base). Measured in production: the top was Lesotho with 1 kg,
+            US$ 11,00 of trade in all of history. The floor comes from the server, because the
+            top-N cut happens there; `belowFloor` is what lets us name them here.
+            The magnitude always comes out in kg: by the floor's definition everything here is below
+            100 t, and in tonnes Monaco's 1.522 kg became "2 t" — a rounding
+            that erases precisely the information for which it left the ranking. */}
+        {/* Self-trade leaves the ranking on the SERVER (sql._exclude_self_partner), and vanishes
+            silently if nobody says so. It is deterministic — it is always the reporter
+            itself —, so a fixed sentence is exact and needs no data in the contract. */}
         <p className="caption" style={{ marginTop: 10 }}>
           O <strong>autocomércio</strong> fica fora deste ranking: a linha em que o
           parceiro é o próprio país declarante registra mercadoria nacional retornada

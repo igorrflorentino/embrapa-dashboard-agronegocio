@@ -261,8 +261,8 @@ function ViewMarketNature() {
   }
 
   const L = data.latest;
-  // Sem total positivo não há composição: um donut de zeros rotula "0%" em cada
-  // fatia (Donut.jsx desenha o rótulo), afirmando participação nula onde não há dado.
+  // Without a positive total there is no composition: a donut of zeros labels "0%" on every
+  // slice (Donut.jsx draws the label), asserting a null share where there is no data.
   const total = window.sumPresent(window.ENRICH_MARKETS.map(m => L[m.id]));
   const areaSeries = window.ENRICH_MARKETS.map(m => ({
     name: m.short, color: m.color, data: data.series.map(d => ({ y: d.y, v: d[m.id] })),
@@ -281,10 +281,10 @@ function ViewMarketNature() {
         {window.ENRICH_MARKETS.map(m => (
           <window.KpiCardSpark key={m.id} label={m.label}
             value={'US$ ' + caNum(L[m.id], 1) + ' bi'}
-            // ratioPresent: quando não há total, `L[m.id] / null` dá Infinity — pior que
-            // o "0,0% do total" que o `|| 1` produzia antes da v1.61.0, e foi ELA que
-            // introduziu isto aqui, ao tornar `total` anulável vinte linhas acima sem
-            // olhar este bloco. pctBR devolve '—' para null.
+            // ratioPresent: when there is no total, `L[m.id] / null` gives Infinity — worse than
+            // the "0,0% do total" that `|| 1` produced before v1.61.0, and it was THAT change that
+            // introduced this here, by making `total` nullable twenty lines above without
+            // looking at this block. pctBR returns '—' for null.
             sub={caPct(window.scalePresent(window.ratioPresent(L[m.id], total), 100)) + ' do total'} />
         ))}
         <window.KpiCardSpark label="Janela" value={`${data.series[0].y}–${L.y}`} sub="cobertura comparável" />

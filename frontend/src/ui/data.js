@@ -217,12 +217,12 @@ window.UF_DATA = [
 // BELOW it. Re-measure before changing a number here.
 window.QUALITY_FLAGS = [
   { id: 'OK',                   label: 'Sem ressalva',                      color: 'var(--ok)',     desc: 'O registro tem quantidade e valor, e o sistema conseguiu conferir se os dois combinam. A conferência divide o valor pela quantidade e compara o preço por unidade com o preço típico daquele produto. Nesta linha, nada fugiu do normal.' },
-  // A distinção que faltava: "examinada e aprovada" ≠ "nunca examinada". Até a v1.49.0
-  // as duas eram 'OK' — na PAM, só 33,6% das linhas 'OK' tinham de fato passado pelo
-  // detector (medido em produção 2026-09-06).
-  // A descrição enumera os MOTIVOS porque a versão anterior citava só a lacuna do
-  // deflator — 12,8% dos casos na PAM, medido em 2026-09-08. O motivo dominante (70%)
-  // é o zero medido, e a legenda oficial "o que significa cada flag" não o mencionava.
+  // The missing distinction: "examinada e aprovada" ≠ "nunca examinada". Until v1.49.0
+  // both were 'OK' — in PAM, only 33,6% of the 'OK' rows had actually gone through the
+  // detector (measured in production 2026-09-06).
+  // The description enumerates the REASONS because the previous version cited only the gap in the
+  // deflator — 12,8% of the cases in PAM, measured on 2026-09-08. The dominant reason (70%)
+  // is the measured zero, and the official legend "o que significa cada flag" did not mention it.
   { id: 'UNSCORED',             label: 'Sem base para avaliar',             color: 'var(--fg-4)',   desc: 'O sistema não teve como conferir esta linha, o que não quer dizer que ela tenha algum problema. Os casos mais comuns são o município que não produziu nada naquele ano, o registro pequeno demais para uma comparação confiável (abaixo de R$ 100 mil ou US$ 100 mil), o produto com poucos registros para se saber qual é o preço típico e os rebanhos, que são contados em cabeças e não têm preço. É a situação da maioria das linhas, mas elas somam uma parte muito pequena do valor total.' },
   { id: 'MISSING_VALUE',        label: 'Sem valor',                         color: 'var(--warn)',   desc: 'A fonte informou a quantidade, mas deixou o valor em branco. Nas pesquisas do IBGE isso não acontece, porque quando falta informação falta o registro inteiro, e ele nem entra na base. Um município que não teve nenhuma extração vegetal no ano, por exemplo, simplesmente não aparece.' },
   { id: 'MISSING_QUANTITY',     label: 'Sem quantidade',                    color: 'var(--info)',   desc: 'A fonte informou o valor, mas deixou a quantidade em branco. Hoje isso não aparece em nenhuma base, porque no IBGE falta sempre o registro inteiro e, no comércio exterior, o que falta é o peso, que tem marca própria.' },
@@ -239,8 +239,8 @@ window.QUALITY_FLAGS = [
   { id: 'PROBLEMATIC_QUANTITY', label: 'Quantidade provavelmente errada',   color: 'var(--viz-9)',  desc: 'O preço por unidade ficou mais de 100 vezes acima ou abaixo do preço típico do produto, e a quantidade é o número que parece fora do lugar. Quase sempre é erro de digitação na fonte. O caso mais comum é o peso registrado como 1 kg numa carga de alto valor, e também aparecem pesos com zeros a mais.' },
   { id: 'OUTLIER_VALUE',        label: 'Valor muito alto',                  color: 'var(--viz-5)',  desc: 'O valor é muito maior do que esse produto costuma registrar, mas o preço por unidade fica a menos de 100 vezes do preço típico. Por isso o registro é tratado como um número grande de verdade, como o de um grande produtor, e não como erro. Essa margem é larga, e uma parte desses registros tem preço 10 vezes ou mais longe do típico, então vale conferir antes de usar um deles como referência. A comparação considera toda a história do produto, e quem cresceu muito tende a ter mais registros assim nos anos recentes.' },
   { id: 'PROBLEMATIC_VALUE',    label: 'Valor provavelmente errado',        color: 'var(--err)',    desc: 'O preço por unidade ficou mais de 100 vezes acima ou abaixo do preço típico do produto, e o valor é o número que parece fora do lugar. Quase sempre é erro de digitação na fonte, como um valor com zeros a mais ou a menos.' },
-  // IBGE bancos (v1.92.0): o detector de preço não vê um produto lançado na tabela errada a
-  // preço de mercado. Este olha a série no tempo. Medido: 138 linhas em 60 saltos estaduais.
+  // IBGE bancos (v1.92.0): the price detector does not see a produto booked in the wrong table at a
+  // market price. This one looks at the series over time. Measured: 138 rows in 60 state jumps.
   { id: 'ISOLATED_SPIKE',       label: 'Pico num único ano',                color: 'var(--viz-1)',  desc: 'Um valor grande que aparece num único ano, sem produção no ano anterior nem no seguinte, e que faz o total do estado dar um salto justamente naquele ano. O preço pode parecer normal, mas esse padrão costuma indicar um registro lançado no lugar errado pela fonte. Um exemplo é a madeira nativa registrada em Ortigueira e Telêmaco Borba (PR) só em 2011, que sozinha equivale a quase metade do Paraná naquele ano. Vale olhar o registro antes de usar esse ano na série do estado.' },
   // PAM-only: a SIDRA source error preserved faithfully and now surfaced in-product.
   { id: 'AREA_INCONSISTENT',    label: 'Área plantada menor que a colhida', color: 'var(--viz-6)',  desc: 'A área plantada informada pelo IBGE é menor que a área colhida, o que não é possível, já que não se colhe mais do que se planta. É um erro da própria fonte. O registro fica como veio e recebe esta marca, em vez de ser corrigido sem aviso. Acontece só nas lavouras (PAM).' },
@@ -249,9 +249,9 @@ window.QUALITY_FLAGS = [
   { id: 'INFERRED_VALUE',       label: 'Valor estimado',                    color: 'var(--viz-10)', reserved: true, desc: 'Reservada para uma etapa futura que completaria automaticamente um valor que veio em branco. Ainda não é usada.' },
 ];
 
-// Como a legenda "O que significa cada flag?" agrupa as marcas. Cada id do registro acima
-// entra em exatamente um grupo (testado em data_contracts.cov.test.js): um id esquecido
-// aqui sumiria da legenda sem aviso. A ordem dos grupos e dentro deles é a de leitura.
+// How the legend "O que significa cada flag?" groups the flags. Each id of the registry above
+// goes into exactly one group (tested in data_contracts.cov.test.js): an id forgotten
+// here would vanish from the legend without notice. The order of the groups and within them is the reading order.
 window.QUALITY_FLAG_GROUPS = [
   { title: 'Conferidas pelo sistema', ids: ['OK', 'OUTLIER_VALUE', 'OUTLIER_QUANTITY', 'ISOLATED_SPIKE', 'PROBLEMATIC_VALUE', 'PROBLEMATIC_QUANTITY'] },
   { title: 'Sem como conferir', ids: ['UNSCORED'] },
@@ -259,17 +259,17 @@ window.QUALITY_FLAG_GROUPS = [
   { title: 'Reservadas para o futuro', ids: ['INFERRED_QUANTITY', 'INFERRED_VALUE'] },
 ];
 
-// As flags que significam "o detector de preço implícito RODOU nesta linha" — as que
-// ele examinou e liberou (OK) e as que ele examinou e MARCOU (atípico, problemático).
-// Existe porque "examinado" não é o complemento de "não avaliada": as linhas incompletas
-// (valor/quantidade/peso ausente) e a área inconsistente também nunca passaram pelo
-// detector, e `1 - UNSCORED` as contava como examinadas. No COMTRADE isso são 0,893% do
-// valor (25.630 linhas com valor e sem quantidade), medido em produção 2026-09-08 — o
-// número saía 96,8% sob um rótulo que promete 95,9%. Pequeno, e é justamente o formato de
-// erro que este projeto persegue: aritmética certa respondendo outra pergunta.
+// The flags that mean "o detector de preço implícito RODOU nesta linha" — the ones
+// it examined and cleared (OK) and the ones it examined and FLAGGED (atypical, problematic).
+// It exists because "examinado" is not the complement of "não avaliada": incomplete rows
+// (value/quantity/weight absent) and the inconsistent area also never went through the
+// detector, and `1 - UNSCORED` counted them as examined. In COMTRADE that is 0,893% of the
+// value (25.630 rows with a value and no quantity), measured in production 2026-09-08 — the
+// number came out 96,8% under a label promising 95,9%. Small, and precisely the shape of
+// error this project hunts: right arithmetic answering a different question.
 window.EXAMINED_FLAGS = [
   'OK', 'OUTLIER_VALUE', 'OUTLIER_QUANTITY', 'PROBLEMATIC_VALUE', 'PROBLEMATIC_QUANTITY',
-  // Marcada por um detector que examinou a linha (o de picos no tempo, v1.92.0) — examinada.
+  // Flagged by a detector that examined the row (the one for spikes over time, v1.92.0) — examined.
   'ISOLATED_SPIKE',
 ];
 
