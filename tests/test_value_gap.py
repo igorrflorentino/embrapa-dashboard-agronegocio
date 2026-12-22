@@ -1,18 +1,18 @@
-"""A convenção pode não ter valor em parte da janela — e a tela tem de dizer onde (v1.78.0).
+"""The convention may have no value in part of the window, and the screen must say where (v1.78.0).
 
-O euro só existe desde 1999 e o COMEX começa em 1997: na coluna `val_yearfx_eur` as 1.665
-linhas de 1997 e as 1.758 de 1998 são NULL (medido em produção 2026-09-13). Um SUM pula o
-NULL em silêncio, então com "€ · Sem correção" as três telas de comércio exterior mentiam
-de três jeitos diferentes:
+The euro exists only since 1999 and COMEX starts in 1997: in the `val_yearfx_eur` column the
+1.665 rows of 1997 and the 1.758 of 1998 are NULL (measured in production 2026-09-13). A SUM
+skips NULL silently, so with "€ · Sem correção" the three foreign-trade screens lied in three
+different ways:
 
-* **Parceiros e Sankey** somavam 1999–2026 sob um período que dizia 1997–2026;
-* **o preço médio por parceiro** dividia o valor de 1999 em diante pelo peso desde 1997 —
-  a quarta regra do projeto, as duas metades de uma razão sobre as mesmas linhas;
-* **Sazonalidade** desenhava os 12 meses de 1998 como 0,0, e esses zeros entravam nas médias.
+* **Parceiros and Sankey** summed 1999–2026 under a period that said 1997–2026;
+* **the average price per partner** divided the value from 1999 onward by the weight since
+  1997, the fourth rule of the project: the two halves of a ratio over the same rows;
+* **Sazonalidade** drew the 12 months of 1998 as 0,0, and those zeros went into the averages.
 
-Enquanto as telas somavam só dólar a lacuna era inalcançável; a v1.77.0 as ligou à faixa de
-convenções e a abriu. As âncoras abaixo são o recorte medido em produção: Acre ×
-castanha-do-pará, exportação.
+While the screens summed only dollars the gap was unreachable; v1.77.0 wired them to the
+conventions band and opened it. The anchors below are the cut measured in production: Acre ×
+castanha-do-pará, exports.
 """
 
 from __future__ import annotations

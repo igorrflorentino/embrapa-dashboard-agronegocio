@@ -1,13 +1,13 @@
-"""O classificador do registro de divergências das nomenclaturas de comércio.
+"""The classifier for the register of divergences in the trade nomenclatures.
 
-COMEX e COMTRADE não trazem descrição nos dados — o arquivo do MDIC tem código e números,
-o Bronze do COMTRADE também. O nome que o pesquisador lê é um artefato editorial deste
-repositório, então a política (2026-08-29) é: usar o texto pleno da nomenclatura e
-REGISTRAR toda divergência contra o campo de exibição do MDIC.
+COMEX and COMTRADE carry no description in the data: the MDIC file has code and numbers, and
+so does the COMTRADE Bronze. The name the researcher reads is an editorial artifact of this
+repository, so the policy (2026-08-29) is: use the full text of the nomenclature and
+REGISTER every divergence against the MDIC display field.
 
-O que se testa aqui são as funções puras (a rede fica no script, operado à mão): o
-detector de texto degradado e o classificador. Errar o detector é o risco real — ele é o
-que impede que `Outs.painéis` entre no lugar de um rótulo bom.
+What is tested here are the pure functions (the network stays in the script, run by hand):
+the degraded-text detector and the classifier. Getting the detector wrong is the real risk:
+it is what keeps `Outs.painéis` from taking the place of a good label.
 """
 
 from __future__ import annotations
@@ -52,9 +52,9 @@ def test_nao_acusa_texto_bom(texto: str) -> None:
 
 
 def test_ponto_seguido_de_MAIUSCULA_ou_espaco_nao_e_abreviacao() -> None:
-    """O detector procura ponto colado em MINÚSCULA. `Espécie. Outra` e `Fagus spp.` são
-    prosa normal e não podem ser acusados — um falso positivo aqui reclassificaria um
-    rótulo bom como degradado e o mandaria ser reescrito."""
+    """The detector looks for a period glued to a LOWERCASE letter. `Espécie. Outra` and
+    `Fagus spp.` are normal prose and must not be flagged: a false positive here would
+    reclassify a good label as degraded and get it rewritten."""
     assert not _mod._degradado("Madeira de faia (Fagus spp.), em bruto, mesmo descascada")
     assert not _mod._degradado("Uma frase. Outra frase completa aqui")
 
@@ -67,8 +67,8 @@ def test_classifica_cada_caso_no_seu_balde() -> None:
 
 
 def test_registro_committado_tem_as_quatro_classes_e_os_dois_seeds() -> None:
-    """Guarda o artefato, não só o gerador: um registro vazio ou truncado passaria
-    despercebido, e ele é a resposta a 'de onde veio esse texto?'."""
+    """Guards the artifact, not just the generator: an empty or truncated register would go
+    unnoticed, and it is the answer to 'where did this text come from?'."""
     doc = (Path(__file__).resolve().parents[1] / "docs/nomenclatura_divergencias.md").read_text(
         encoding="utf-8"
     )
@@ -92,10 +92,10 @@ _SILVERS = [
 
 @pytest.mark.parametrize("modelo", _SILVERS)
 def test_o_prefixo_removido_e_ancorado_a_digitos(modelo: str) -> None:
-    """`^[0-9]+(?:\\.[0-9]+)*\\s-\\s` só casa com um ordinal. O padrão anterior,
-    `^([^-]+)\\s-\\s`, removia QUALQUER prefixo sem hífen: "Açaí - fruto" virava "fruto".
-    Texto informativo não pode casar com [0-9.]+, então a perda fica impossível por
-    construção — desde que ninguém troque o padrão de volta."""
+    """`^[0-9]+(?:\\.[0-9]+)*\\s-\\s` matches only an ordinal. The previous pattern,
+    `^([^-]+)\\s-\\s`, removed ANY prefix without a hyphen: "Açaí - fruto" became "fruto".
+    Informative text cannot match [0-9.]+, so the loss is impossible by construction, as
+    long as nobody swaps the pattern back."""
     sql = (Path(__file__).resolve().parents[1] / modelo).read_text(encoding="utf-8")
     assert r"r'^[0-9]+(?:\.[0-9]+)*\s-\s'" in sql, f"{modelo}: padrão do prefixo afrouxou"
     assert r"r'^([^-]+)\s-\s'" not in sql, f"{modelo}: voltou o padrão que comia texto"
@@ -103,8 +103,8 @@ def test_o_prefixo_removido_e_ancorado_a_digitos(modelo: str) -> None:
 
 @pytest.mark.parametrize("modelo", _SILVERS)
 def test_so_o_prefixo_e_removido_da_descricao(modelo: str) -> None:
-    """Uma segunda remoção qualquer sobre a mesma coluna passaria despercebida pelo teste
-    acima, que só confere o padrão do ordinal."""
+    """Any second removal on the same column would go unnoticed by the test above, which
+    only checks the ordinal pattern."""
     sql = (Path(__file__).resolve().parents[1] / modelo).read_text(encoding="utf-8")
     linha = next(x for x in sql.split("\n") if "as product_description" in x)
     assert linha.count("regexp_replace") == 1, f"{modelo}: mais de uma remoção na descrição"
@@ -112,10 +112,10 @@ def test_so_o_prefixo_e_removido_da_descricao(modelo: str) -> None:
 
 
 def test_o_registro_explica_a_classe_ausente_no_mdic() -> None:
-    """`ausente no MDIC` parece lacuna e não é: a tabela do MDIC cobre o SH da nomenclatura
-    BRASILEIRA, e o COMTRADE é comércio mundial numa janela de 25 anos. Sem essa nota, um
-    mantenedor futuro caçaria entradas que não existem — os três casos (aposentado,
-    vigente-que-o-Brasil-não-usa, seed sem dado) precisam estar nomeados no documento."""
+    """`ausente no MDIC` looks like a gap and is not: the MDIC table covers the HS of the
+    BRAZILIAN nomenclature, and COMTRADE is world trade over a 25-year window. Without this
+    note, a future maintainer would hunt for entries that do not exist; the three cases
+    (retired, current-but-unused-by-Brazil, seed with no data) must be named in the document."""
     doc = (Path(__file__).resolve().parents[1] / "docs/nomenclatura_divergencias.md").read_text(
         encoding="utf-8"
     )

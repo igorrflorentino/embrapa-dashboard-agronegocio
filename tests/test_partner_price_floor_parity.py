@@ -1,16 +1,16 @@
-"""O piso do preço médio por parceiro vive em DOIS lugares — e em unidades diferentes.
+"""The floor of the average price per partner lives in TWO places, in different units.
 
-Quem APLICA o corte é o Python (``serializers._PARTNER_PRICE_FLOOR``, em kg): o SQL de
-``trade_by_partner`` não tem ``LIMIT``, e o ``head(max_rows)`` do serializer É o corte
-top-N, então um piso a jusante receberia uma página já feita só de artefatos.
+What APPLIES the cut is Python (``serializers._PARTNER_PRICE_FLOOR``, in kg): the SQL of
+``trade_by_partner`` has no ``LIMIT``, and the serializer's ``head(max_rows)`` IS the top-N
+cut, so a floor applied downstream would receive a page already made up of artifacts only.
 
-Quem ENUNCIA a regra na tela é o JS (``window.PARTNER_PRICE_FLOOR``, em mil t), porque a
-nota tem de dizer ao pesquisador qual limiar foi aplicado — e uma nota que anuncia um
-número diferente do que o servidor usou é pior que nota nenhuma.
+What STATES the rule on screen is JS (``window.PARTNER_PRICE_FLOOR``, in mil t), because the
+note has to tell the researcher which threshold was applied, and a note that announces a
+different number from the one the server used is worse than no note.
 
-A conversão entre as duas unidades é onde a divergência entraria em silêncio: 1e5 kg são
-0,1 mil t, e trocar um dos dois sem o outro deixaria a tela afirmando um piso que
-ninguém aplicou. Este arquivo lê os dois textos-fonte e confere.
+The conversion between the two units is where a divergence would creep in silently: 1e5 kg
+is 0,1 mil t, and changing one without the other would leave the screen asserting a floor
+that nobody applied. This file reads both source texts and checks them.
 """
 
 from __future__ import annotations
@@ -28,11 +28,11 @@ _KG_POR_MIL_T = 1e6  # 1 mil t = 1.000 t = 1.000.000 kg
 
 
 def _js_floor() -> dict[str, float]:
-    """A calibração declarada no seriesUtils.js, lida do texto-fonte.
+    """The calibration declared in seriesUtils.js, read from the source text.
 
-    Sem regex frouxa: a linha é ancorada pelo nome, e o corpo do objeto é convertido
-    para dict de verdade. Uma linha ausente ou reescrita falha aqui em vez de devolver
-    silenciosamente um dicionário vazio que passaria em qualquer comparação.
+    No loose regex: the line is anchored by name, and the object body is converted to a
+    real dict. A missing or rewritten line fails here instead of silently returning an
+    empty dictionary that would pass any comparison.
     """
     texto = _JS.read_text(encoding="utf-8")
     m = re.search(r"window\.PARTNER_PRICE_FLOOR\s*=\s*\{([^}]*)\}", texto)
@@ -61,14 +61,14 @@ def test_o_piso_relativo_e_o_mesmo_dos_dois_lados():
 
 
 def test_a_calibracao_e_a_medida_em_producao():
-    """ÂNCORA EXTERNA, medida em 2026-09-07 sobre ``serving_comex_annual``.
+    """EXTERNAL ANCHOR, measured on 2026-09-07 over ``serving_comex_annual``.
 
-    100 t é a fronteira que o dado indica, não um número redondo escolhido: abaixo dela
-    os 16 parceiros excluídos somam de US$ 11 (Lesoto, 1 kg) a US$ 68 mil de comércio
-    ACUMULADO em toda a série; logo acima está a Estônia, com 3.604 t a US$ 2,20/kg — um
-    mercado pequeno de alto valor, que é exatamente a resposta que este ranking existe
-    para achar. Este teste falha se alguém apertar o piso a ponto de cortar a Estônia
-    junto com os artefatos, que é o erro que o piso relativo mais apertado cometia.
+    100 t is the boundary the data indicates, not a round number picked: below it, the 16
+    excluded partners add up to between US$ 11 (Lesoto, 1 kg) and US$ 68 mil of trade
+    ACCUMULATED over the whole series; just above it is Estonia, with 3.604 t at US$ 2,20/kg,
+    a small high-value market, which is exactly the answer this ranking exists to find. This
+    test fails if someone tightens the floor to the point of cutting Estonia along with the
+    artifacts, which is the mistake the tightest relative floor made.
     """
     piso = serializers._PARTNER_PRICE_FLOOR
     assert piso["min_abs"] == 1e5, "o piso absoluto saiu dos 100 t medidos"
