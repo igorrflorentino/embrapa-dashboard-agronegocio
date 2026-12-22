@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.88] - 2026-12-22
+
+**Os comentários em português do código Python do servidor passam ao inglês.** Segundo dos seis
+PRs que cumprem a regra de idioma do projeto para comentários (CLAUDE.md, *Code Style →
+Language*). Em `src/embrapa_dashboard/` eram 275 linhas marcadas em 20 arquivos; 193 linhas foram
+reescritas em 11 arquivos, o `doctor.py` e dez em `serving/` e `webapi/`. Nos outros 9 o
+comentário já era inglês e só cita nomes. Muda só comentário; o painel não muda (sem tag, pela
+política de release).
+
+### Documentação
+- `doctor.py` e, em `serving/`, `attribute_engineering.py`, `catalog_lifecycle.py`,
+  `curation.py`, `gateway.py` e `sql.py`.
+- Em `webapi/`, `registries.py`, `routes.py`, `seam_cross.py`, `seam_curation.py` e
+  `serializers.py`.
+- Fica em português o que o comentário cita da tela ou do domínio, como as colunas Linhas e
+  Período do Cadastro de produtos. As docstrings ficaram fora desta rodada.
+
+### Validação
+- O código não mudou: a árvore sintática dos 11 arquivos é idêntica à do `main`, e a sequência
+  de símbolos sem os comentários também.
+- Os fatos ficaram: números com a pontuação original, versões, referências a PR, URLs, trechos
+  entre crases e nomes de código são os mesmos em cada arquivo.
+- Dos 10 avisos de citação traduzida, nove são a leitura que um número errado sugeriria ou uma
+  pergunta de projeto ("o Brasil tem 0% do mercado", "este banco tem tabela?"), e um é o
+  verificador pareando aspas de dois comentários vizinhos. Cada citação foi procurada no código
+  fora de comentário: sete não aparecem, e as três que aparecem estão em docstrings ou na
+  continuação de um comentário. Nenhuma é texto de tela.
+- pytest: 3.159 aprovados e 32 pulados, o mesmo resultado e a mesma lista de pulos do `main`,
+  numa árvore com os três PRs de Python juntos. `ruff check` e `ruff format --check` limpos.
+
 ## [1.108.86] - 2026-12-22
 
 **O `doctor` semanal tenta de novo, cinco minutos depois, quando não sai com 0, e só a segunda
