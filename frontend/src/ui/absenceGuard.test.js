@@ -1,16 +1,16 @@
-// absenceGuard.test.js — a VARREDURA que impede a instância nº 16.
+// absenceGuard.test.js — the SWEEP that prevents instance no. 16.
 //
-// A v1.49.0 encontrou o mesmo defeito em 15 pontos: `x ? a/x : 0` — responder ZERO a uma
-// pergunta INDEFINIDA. Corrigi os 15 e centralizei as primitivas em seriesUtils. Mas o
-// padrão desta base de código é justamente esse: em TODOS os casos a regra certa já
-// existia em algum lugar e não tinha se propagado (o Gini recusava com "n/d" 27 linhas
-// antes do HHI que não recusava; `price` já preservava `None` no serializer; o
-// `latestYearComplete` já resolvia isto na outra ponta da série).
+// v1.49.0 found the same defect at 15 points: `x ? a/x : 0` — answering ZERO to an
+// UNDEFINED question. I fixed the 15 and centralized the primitives in seriesUtils. But the
+// pattern of this codebase is precisely this: in ALL cases the right rule already
+// existed somewhere and had not propagated (the Gini refused with "n/d" 27 lines
+// before the HHI that did not refuse; `price` already preserved `None` in the serializer; the
+// `latestYearComplete` already solved this at the other end of the series).
 //
-// Sem guarda, o 16º é questão de tempo. Este arquivo falha quando um call site NOVO
-// reintroduz a forma, e obriga quem o escreveu a ou usar as primitivas, ou registrar aqui
-// por que aquele caso é benigno. É o mesmo idioma de test_filter_axes_wiring.py e
-// producers.axes.wiring.test.js — varrer o domínio, não somar casos.
+// Without a guard, the 16th is a matter of time. This file fails when a NEW call site
+// reintroduces the form, and forces whoever wrote it either to use the primitives or to record here
+// why that case is benign. It is the same idiom as test_filter_axes_wiring.py and
+// producers.axes.wiring.test.js — sweep the domain, do not add cases.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -33,15 +33,15 @@ function fontes(dir) {
   return saida;
 }
 
-// ── O que conta como benigno, e POR QUÊ ──────────────────────────────────────
-// Cada entrada é um trecho literal + a razão. Uma razão só é aceitável se o zero for
-// MEDIDO (uma contagem de verdade) ou se não houver divisão por medida ausente.
-// "Não deu problema até agora" NÃO é razão.
+// ── What counts as benign, and WHY ───────────────────────────────────────────
+// Each entry is a literal snippet + the reason. A reason is only acceptable if the zero is
+// MEASURED (a real count) or if there is no division by an absent measure.
+// "It has caused no problem so far" is NOT a reason.
 const PERMITIDOS = [
-  // ── Os `= ... || 1;` que são GEOMETRIA, não afirmação ──────────────────────
-  // O total mascarado é legítimo quando o resultado vira desenho: um total zero desenha
-  // nada, e nada é o certo. É ilegítimo quando vira NÚMERO NA TELA — foi por isso que os
-  // outros seis do mesmo padrão foram corrigidos, não permitidos.
+  // ── The `= ... || 1;` that are GEOMETRY, not a claim ───────────────────────
+  // The masked total is legitimate when the result becomes a drawing: a zero total draws
+  // nothing, and nothing is right. It is illegitimate when it becomes a NUMBER ON THE SCREEN — that is why the
+  // other six of the same pattern were fixed, not allowed.
   {
     trecho: 'const span = max - min || 1;',
     razao: 'Sparkline: `span` é a ESCALA VERTICAL do traço, não um valor exibido. Série ' +
@@ -83,40 +83,40 @@ const PERMITIDOS = [
   },
 ];
 
-// Ternário cujo ramo verdadeiro divide e cujo ramo falso é 0.
+// Ternary whose true branch divides and whose false branch is 0.
 const RAZAO_FALLBACK = /\?[^?:\n]*\/[^?:\n]*:\s*0(?![.0-9])/;
 // Denominador mascarado: `/ (algo || 1)`.
 const DENOMINADOR_MASCARADO = /\/\s*\([^()\n]*\|\|\s*1\s*\)/;
 
-// O MESMO denominador mascarado, uma linha antes: `const total = ... || 1;` e a divisão
-// depois. Escapava da regex acima, que exige o `|| 1` dentro da própria divisão — e foi
-// exatamente por aí que a concentração top-N devolvia "0%" para um conjunto vazio, no
-// mesmo arquivo em que o HHI já recusava com null, 20 linhas acima.
+// The SAME masked denominator, one line earlier: `const total = ... || 1;` and the division
+// afterwards. It escaped the regex above, which requires the `|| 1` inside the division itself — and it was
+// exactly through there that the top-N concentration returned "0%" for an empty set, in the
+// same file where the HHI already refused with null, 20 lines above.
 //
-// O `|| 1` é LEGÍTIMO quando o resultado vira geometria (largura de barra, ângulo de
-// fatia, amplitude de sparkline): ali um total zero desenha nada, e nada é o certo. É
-// ilegítimo quando o resultado vira NÚMERO NA TELA, porque "0% concentrado" se lê como
-// "perfeitamente disperso" — a afirmação oposta de "não há o que concentrar".
+// The `|| 1` is LEGITIMATE when the result becomes geometry (bar width, slice
+// angle, sparkline amplitude): there a zero total draws nothing, and nothing is right. It is
+// illegitimate when the result becomes a NUMBER ON THE SCREEN, because "0% concentrado" reads as
+// "perfeitamente disperso" — the opposite claim of "there is nothing to concentrate".
 const TOTAL_MASCARADO = /\b(?:const|let|var)\s+\w+\s*=[^;\n]*\|\|\s*1\s*;/;
 
-// ── AS DUAS FAMÍLIAS QUE ESCAPARAM DA VARREDURA ACIMA ────────────────────────
+// ── THE TWO FAMILIES THAT ESCAPED THE SWEEP ABOVE ────────────────────────────
 //
-// A varredura das 22 perspectivas (v1.61.0–v1.67.0) achou 15 defeitos, e duas famílias
-// passaram por TODAS as guardas existentes:
+// The sweep of the 22 perspectivas (v1.61.0–v1.67.0) found 15 defects, and two families
+// got past ALL the existing guards:
 //
-//   1. Aritmética CRUA sobre uma medida que pode faltar — `null * fator`,
-//      `Math.round(null)` e `null / fator` são todos 0 em JS. Três instâncias, três
-//      versões. As regex acima procuram RAZÕES (`x ? a/x : 0`, `|| 1`), e nenhuma delas
-//      é uma razão: multiplicar e arredondar não são dividir.
-//   2. `.toFixed()` sobre um valor anulável — `null.toFixed` LEVANTA, e derrubou a
-//      perspectiva inteira duas vezes (Comparação entre fontes, na v1.66.1).
+//   1. RAW arithmetic over a measure that may be missing — `null * fator`,
+//      `Math.round(null)` and `null / fator` are all 0 in JS. Three instances, three
+//      versions. The regexes above look for REASONS (`x ? a/x : 0`, `|| 1`), and none of them
+//      is a reason: multiplying and rounding are not dividing.
+//   2. `.toFixed()` over a nullable value — `null.toFixed` THROWS, and brought down the
+//      whole perspectiva twice (Comparação entre fontes, in v1.66.1).
 //
-// As duas famílias têm a mesma origem: um contrato virou anulável e os consumidores dele
-// não foram varridos. Estas varreduras são o passo que faltava nesse procedimento.
+// The two families have the same origin: a contract became nullable and its consumers
+// were not swept. These sweeps are the step that was missing from that procedure.
 
-// Os campos que os serializers emitem por uma função ANULÁVEL. A lista é derivada do
-// Python em tests/test_absence_contract_fields.py, que falha se ela divergir — assim ela
-// não apodrece quando um serializer novo emitir outro campo anulável.
+// The fields the serializers emit through a NULLABLE function. The list is derived from the
+// Python in tests/test_absence_contract_fields.py, which fails if it diverges — so it
+// does not rot when a new serializer emits another nullable field.
 // `q`, `vPriced` and `qPriced` (the per-product series) reach their dict through a local
 // variable, a form the derivation recognizes only since v1.108.10: `q` was nullable since
 // v1.108.8, and the per-product CSV's `(d.q || 0)` went through this sweep unseen. `shareV`
@@ -138,12 +138,12 @@ const CAMPOS_ANULAVEIS = [
 ];
 const _campos = CAMPOS_ANULAVEIS.join('|');
 
-// `<algo>.<campo anulável> * x` ou `/ x` — aritmética direta sobre o que pode faltar.
+// `<something>.<nullable field> * x` or `/ x` — direct arithmetic over what may be missing.
 const ARITMETICA_CRUA = new RegExp(`\\.(?:${_campos})\\s*[*/]\\s*[A-Za-z0-9_$(]`);
 // `Math.round(<algo>.<campo anulável>)` — Math.round(null) === 0.
 const ARREDONDA_AUSENTE = new RegExp(`Math\\.round\\([A-Za-z_$][\\w$]*\\.(?:${_campos})\\b`);
-// `<identificador ou índice>.toFixed(` — o receptor NÃO é uma expressão entre parênteses
-// (essas sempre produzem número). É a forma exata dos dois crashes.
+// `<identifier or index>.toFixed(` — the receiver is NOT a parenthesized expression
+// (those always produce a number). It is the exact form of the two crashes.
 const TOFIXED_NU = /(?<!\))\b[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])*\.toFixed\(/;
 
 const PERMITIDOS_ARITMETICA = [
@@ -196,8 +196,8 @@ describe('varredura: aritmética crua sobre medida ausente', () => {
         const t = linha.trimStart();
         if (t.startsWith('//') || t.startsWith('*')) return;
         if (!ARITMETICA_CRUA.test(linha) && !ARREDONDA_AUSENTE.test(linha)) return;
-        if (linha.includes('Present(')) return;  // já passa por uma primitiva
-        // Guarda na MESMA linha: o ternário que recusa a ausência antes de operar.
+        if (linha.includes('Present(')) return;  // already goes through a primitive
+        // Guard on the SAME line: the ternary that refuses the absence before operating.
         if (/Number\.isFinite|== *null|!= *null/.test(linha)) return;
         if (PERMITIDOS_ARITMETICA.some((p) => linha.includes(p.trecho))) return;
         achados.push(`${relative(SRC, caminho)}:${i + 1}\n      ${linha.trim()}`);
@@ -220,7 +220,7 @@ describe('varredura: aritmética crua sobre medida ausente', () => {
         const t = linha.trimStart();
         if (t.startsWith('//') || t.startsWith('*')) return;
         if (!TOFIXED_NU.test(linha)) return;
-        // Guarda na MESMA linha: o ternário que já recusa a ausência.
+        // Guard on the SAME line: the ternary that already refuses the absence.
         if (/Number\.isFinite|== *null|!= *null/.test(linha)) return;
         if (PERMITIDOS_TOFIXED.some((p) => linha.includes(p.trecho))) return;
         achados.push(`${relative(SRC, caminho)}:${i + 1}\n      ${linha.trim()}`);
@@ -256,7 +256,7 @@ describe('varredura: ausência não pode voltar a virar zero', () => {
   const arquivos = [...fontes(join(SRC, 'ui')), ...fontes(join(SRC, 'charts')), ...fontes(join(SRC, 'data'))];
 
   it('encontra os arquivos a varrer (a varredura precisa varrer algo)', () => {
-    // Guarda do próprio varredor: se o glob quebrar, os testes abaixo passam vazios.
+    // The sweeper's own guard: if the glob breaks, the tests below pass empty.
     expect(arquivos.length).toBeGreaterThan(40);
   });
 
@@ -296,21 +296,21 @@ describe('varredura: ausência não pode voltar a virar zero', () => {
   });
 });
 
-// ── A terceira forma: a ausência com SETA e COR ───────────────────────────────
+// ── The third form: absence with ARROW and COLOUR ────────────────────────────
 //
-// O mesmo defeito, uma camada acima do número. `fmtSigned(null)` devolve '—' — uma
-// STRING, não null — então o KpiCardSpark renderiza o bloco da variação; e `null >= 0`
-// é `true` em JS. Resultado: a variação que NÃO EXISTE aparecia com seta para cima e
-// fundo verde, ao lado do próprio travessão que a declara ausente.
+// The same defect, one layer above the number. `fmtSigned(null)` returns '—' — a
+// STRING, not null — so KpiCardSpark renders the change block; and `null >= 0`
+// is `true` in JS. Result: the change that DOES NOT EXIST showed up with an up arrow and
+// a green background, beside the very dash that declares it absent.
 //
-// Havia três respostas diferentes espalhadas por 11 call sites, e as três erravam:
-//   `d >= 0`                        → null vira VERDE
-//   `d != null && d >= 0`           → null vira false, e false é VERMELHO no átomo
-//   `last.q >= prev.q`              → colore a seta a partir de OUTRA grandeza
-// A última é a mais traiçoeira: o número no card vem de uma conta e a seta de outra,
-// e as duas só divergem exatamente onde importa.
+// There were three different answers scattered across 11 call sites, and all three were wrong:
+//   `d >= 0`                        → null becomes GREEN
+//   `d != null && d >= 0`           → null becomes false, and false is RED in the atom
+//   `last.q >= prev.q`              → colours the arrow from ANOTHER quantity
+// The last is the most treacherous: the number on the card comes from one computation and the arrow from another,
+// and the two only diverge exactly where it matters.
 //
-// `window.deltaUp` é a única resposta, e o átomo trata `null` como neutro sem seta.
+// `window.deltaUp` is the only answer, and the atom treats `null` as neutral, no arrow.
 describe('varredura: a variação ausente não pode apontar direção', () => {
   const arquivos = [...fontes(join(SRC, 'ui')), ...fontes(join(SRC, 'charts')), ...fontes(join(SRC, 'data'))];
 
@@ -318,10 +318,10 @@ describe('varredura: a variação ausente não pode apontar direção', () => {
     const total = arquivos
       .map((c) => (readFileSync(c, 'utf-8').match(/deltaPositive=/g) || []).length)
       .reduce((a, b) => a + b, 0);
-    // Âncora externa: 12 call sites, enumerados nas 6 views que mostram variação em
-    // KPI — Produtividade 2, Visão geral 4, Rebanho 1, Perfil do produto 3, multi-fonte
-    // 1, Perfil do território 1. Se este número cair, alguém apagou um card; se subir
-    // sem esta linha mudar, um card novo entrou sem passar pela varredura abaixo.
+    // External anchor: 12 call sites, enumerated in the 6 views that show a change in a
+    // KPI — Produtividade 2, Visão geral 4, Rebanho 1, Perfil do produto 3, multi-source
+    // 1, Perfil do território 1. If this number drops, someone deleted a card; if it rises
+    // without this line changing, a new card came in without going through the sweep below.
     expect(total).toBe(12);
   });
 
@@ -345,14 +345,14 @@ describe('varredura: a variação ausente não pode apontar direção', () => {
   });
 });
 
-// ── A QUARTA FAMÍLIA: coerção da ausência para zero ANTES de qualquer conta ─────
+// ── THE FOURTH FAMILY: coercing absence to zero BEFORE any computation ─────────
 //
-// `Number(x) || 0` e `Number(x || 0)` não dividem, não multiplicam um campo anulável
-// conhecido e não arredondam, então passavam por todas as regex acima. Mas é a mesma
-// ausência virando medida, e na tela ela lê "0": os popups dos dois mapas (v1.93.1), os
-// tooltips do mapa de calor mês × ano e do Sankey, a rota de fluxo sem valor ("US$ 0") e
-// o parceiro de comércio sem peso líquido ("0 t", com 79 mil linhas assim no COMTRADE)
-// (v1.93.3). A metade Python da mesma regra é `float(x or 0)`, em test_absence_guard.py.
+// `Number(x) || 0` and `Number(x || 0)` do not divide, do not multiply a known nullable
+// field and do not round, so they got past all the regexes above. But it is the same
+// absence turning into a measure, and on the screen it reads "0": the popups of the two maps (v1.93.1), the
+// tooltips of the month × year heat map and of the Sankey, the flow route with no value ("US$ 0") and
+// the trade partner with no net weight ("0 t", with 79 mil rows like that in COMTRADE)
+// (v1.93.3). The Python half of the same rule is `float(x or 0)`, in test_absence_guard.py.
 const COERCAO_ZERO = /\bNumber\([^()\n]*\)\s*\|\|\s*0(?![.0-9])|\bNumber\([^()\n]*\|\|\s*0\s*\)/;
 
 const PERMITIDOS_COERCAO = [
@@ -389,11 +389,11 @@ describe('varredura: coerção da ausência para zero', () => {
     ['const n = Number(v) || 0;', true],
     ["`${(Number(v) || 0).toLocaleString('pt-BR')}`", true],
     ['Number(v || 0).toLocaleString()', true],
-    ['const x = Number(v) || 0.5;', false],   // um piso não-zero é outra coisa
+    ['const x = Number(v) || 0.5;', false],   // a non-zero floor is something else
     ['const n = Number(v);', false],
     ['if (!Number.isFinite(n)) return;', false],
   ])('a regex reconhece %s → %s', (linha, pega) => {
-    // Uma regex que não casa nada deixa a varredura passar vazia, sem ninguém notar.
+    // A regex that matches nothing lets the sweep pass empty, with nobody noticing.
     expect(COERCAO_ZERO.test(linha)).toBe(pega);
   });
 
@@ -403,7 +403,7 @@ describe('varredura: coerção da ausência para zero', () => {
       readFileSync(caminho, 'utf-8').split('\n').forEach((linha, i) => {
         const t = linha.trimStart();
         if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return;
-        const codigo = linha.replace(/\/\/.*$/, '');   // um comentário no fim da linha não conta
+        const codigo = linha.replace(/\/\/.*$/, '');   // a trailing comment does not count
         if (!COERCAO_ZERO.test(codigo)) return;
         if (PERMITIDOS_COERCAO.some((p) => linha.includes(p.trecho))) return;
         achados.push(`${relative(SRC, caminho)}:${i + 1}\n      ${linha.trim()}`);
@@ -428,17 +428,17 @@ describe('varredura: coerção da ausência para zero', () => {
   });
 });
 
-// ── A QUINTA FAMÍLIA: campo anulável zerado por `|| 0`, sem Number(…) ────────────
+// ── THE FIFTH FAMILY: nullable field zeroed by `|| 0`, without Number(…) ────────
 //
-// A quarta família só pega a coerção embrulhada em Number(…). A forma nua,
-// `pts[n]?.v || 0`, passou por todas: no Cruzamento de fontes ela zerava o último ponto
-// ausente e a tabela publicava "−100%" de variação e de CAGR (v1.94.1); no Fluxos,
-// "US$ 0" como valor da maior origem; no perfil do território, a trajetória descia a zero
-// nos anos que a correção não alcança (v1.95.1). Foram todas achadas por leitura, uma a
-// uma, que é justamente o que a varredura existe para evitar.
+// The fourth family only catches the coercion wrapped in Number(…). The bare form,
+// `pts[n]?.v || 0`, got past all of them: in Cruzamento de fontes it zeroed the last absent
+// point and the table published "−100%" for change and for CAGR (v1.94.1); in Fluxos,
+// "US$ 0" as the value of the largest origin; in the território profile, the trajectory dropped to zero
+// in the years the correction does not reach (v1.95.1). All were found by reading, one by
+// one, which is precisely what the sweep exists to avoid.
 //
-// Uma linha de ORDENAÇÃO (`.sort(`) é isenta por construção: ali a ausência só decide a
-// posição (vai para o fim), e nenhum número sai para a tela.
+// An ORDERING line (`.sort(`) is exempt by construction: there the absence only decides the
+// position (it goes to the end), and no number reaches the screen.
 const CAMPO_ZERADO = new RegExp(`\\.(?:${_campos})\\s*\\|\\|\\s*0(?![.0-9])`);
 
 const PERMITIDOS_CAMPO_ZERADO = [
@@ -467,8 +467,8 @@ describe('varredura: campo anulável zerado por || 0', () => {
     ['sub={fmt(topOrigin?.value || 0)}', true],
     ['msPct(bottom?.coefPct || 0)', true],
     ['const v0 = pts[0]?.v ?? null;', false],
-    ['const t = d.v || 0.5;', false],            // um piso não-zero é outra coisa
-    ['const n = row.count || 0;', false],        // contagem não é campo anulável
+    ['const t = d.v || 0.5;', false],            // a non-zero floor is something else
+    ['const n = row.count || 0;', false],        // a count is not a nullable field
   ])('a regex reconhece %s → %s', (linha, pega) => {
     expect(CAMPO_ZERADO.test(linha)).toBe(pega);
   });
@@ -481,7 +481,7 @@ describe('varredura: campo anulável zerado por || 0', () => {
         if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return;
         const codigo = linha.replace(/\/\/.*$/, '');
         if (!CAMPO_ZERADO.test(codigo)) return;
-        if (codigo.includes('.sort(')) return;   // ordenação: a ausência só decide a posição
+        if (codigo.includes('.sort(')) return;   // ordering: the absence only decides the position
         if (PERMITIDOS_CAMPO_ZERADO.some((p) => linha.includes(p.trecho))) return;
         achados.push(`${relative(SRC, caminho)}:${i + 1}\n      ${linha.trim()}`);
       });
@@ -505,13 +505,13 @@ describe('varredura: campo anulável zerado por || 0', () => {
   });
 });
 
-// ── A SEXTA FAMÍLIA: cor decidida pelo sinal, fora do deltaColor ──────────────────
+// ── THE SIXTH FAMILY: colour decided by the sign, outside deltaColor ──────────────
 //
-// A terceira família guarda a SETA (deltaPositive → deltaUp). A cor tem a mesma
-// armadilha e passava ao lado: `accum >= 0 ? 'var(--ok)' : 'var(--err)'` pintava de
-// verde o "—" de uma variação que não existe, porque `null >= 0` é true (Cruzamento de
-// fontes, v1.94.1; barras de variação anual, v1.95.1). window.deltaColor é a resposta:
-// neutro para a ausência, verde/vermelho para o que existe.
+// The third family guards the ARROW (deltaPositive → deltaUp). The colour has the same
+// trap and went by unnoticed: `accum >= 0 ? 'var(--ok)' : 'var(--err)'` painted
+// green the "—" of a change that does not exist, because `null >= 0` is true (Cruzamento de
+// fontes, v1.94.1; annual-change bars, v1.95.1). window.deltaColor is the answer:
+// neutral for absence, green/red for what exists.
 const COR_POR_SINAL = /(?:>=|<=|>|<)\s*0\s*\?\s*(?:['"`]var\(--(?:ok|err)\)['"`]|(?:ok|err|pos|neg)\b)/;
 
 const PERMITIDOS_COR = [
@@ -541,7 +541,7 @@ describe('varredura: a cor de uma variação ausente não pode ser verde', () =>
     ['marker: { color: bars.map((d) => (d.pct >= 0 ? ok : err)) }', true],
     ['const c = d.corr >= 0 ? pos : neg;', true],
     ['style={{ color: window.deltaColor(it.accum) }}', false],
-    ["return i < 0 ? 'var(--heat-0)' : STOPS[i];", false],   // índice de faixa, não sinal de medida
+    ["return i < 0 ? 'var(--heat-0)' : STOPS[i];", false],   // band index, not a sign of a measure
   ])('a regex reconhece %s → %s', (linha, pega) => {
     expect(COR_POR_SINAL.test(linha)).toBe(pega);
   });
