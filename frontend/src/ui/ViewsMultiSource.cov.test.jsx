@@ -1168,7 +1168,7 @@ describe('ViewExportCoef', () => {
     // Curadoria hid (carvão vegetal: 2008–2017 in the country, every export under the hidden
     // 44029000). The source registered those operations, and a gap is never silent.
     const codigoIndisponivel = (container) => container.querySelector('.coef-codigo-indisponivel');
-    const NEGARIA = 'que a Curadoria marcou como indisponíveis, e o painel não soma essas '
+    const NEGARIA = 'que a Curadoria ocultou, e o painel não soma essas '
       + 'operações. Um zero as negaria: esses anos ficam como lacuna no gráfico.';
 
     it('in "Brasil" names the years the country exported only under a hidden code', () => {
@@ -1182,7 +1182,7 @@ describe('ViewExportCoef', () => {
       });
       const { container } = render(<ViewExportCoef />);
       expect(codigoIndisponivel(container).textContent).toBe(
-        'Exportação só em código indisponível em 2008–2017: nesses anos o país só exportou '
+        'Exportação só em código oculto em 2008–2017: nesses anos o país só exportou '
         + `códigos do agrupamento ${NEGARIA}`);
     });
 
@@ -1211,11 +1211,11 @@ describe('ViewExportCoef', () => {
     it('in a UF recorte names its own years under a hidden code, and the country\'s', () => {
       const container = noRecorte('AL', carvaoAL());
       expect(codigoIndisponivel(container).textContent).toBe(
-        'Exportação só em código indisponível em 2018–2024: nesses anos esta UF só exportou '
+        'Exportação só em código oculto em 2018–2024: nesses anos esta UF só exportou '
         + `códigos do agrupamento ${NEGARIA}`);
       expect(frase(container).textContent).toBe(
         `A série e o acumulado cobrem ${PAIS}, de 1997 a 2024: ${MESMO}. Em 2008–2017 o país só `
-        + 'exportou códigos do agrupamento que a Curadoria marcou como indisponíveis, e esses '
+        + 'exportou códigos do agrupamento que a Curadoria ocultou, e esses '
         + 'anos ficam fora da série.');
       // The guarded years are not among the years with no operation.
       expect(semOperacao(container).textContent).toMatch(/^Nenhuma operação registrada em 1997–2007:/);
@@ -1224,7 +1224,7 @@ describe('ViewExportCoef', () => {
     it('without guarded years there is no such note, nor the country\'s sentence', () => {
       const container = noRecorte('PB', milhoPB());
       expect(codigoIndisponivel(container)).toBeNull();
-      expect(frase(container).textContent).not.toMatch(/indisponíve/);
+      expect(frase(container).textContent).not.toMatch(/ocultou|indisponíve/);
     });
 
     it('says the series and the cumulative figure are the country\'s, and the coefficient the map\'s', () => {

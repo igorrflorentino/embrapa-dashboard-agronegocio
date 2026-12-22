@@ -38,9 +38,9 @@ function AnosComCodigoIndisponivel({ anos, desenhados, comCesta }) {
   const codigos = comCesta ? 'códigos do agrupamento de um produto da cesta' : 'códigos';
   return (
     <p className="caption season-codigo-indisponivel">
-      <strong>Código indisponível em {window.faixasAnosBR(anos)}</strong>:{' '}
-      {um ? 'nesse ano' : 'nesses anos'} houve operações com {codigos} que a Curadoria marcou como
-      indisponíveis, e o painel não soma essas operações. Um zero as negaria: {efeito}.
+      <strong>Código oculto em {window.faixasAnosBR(anos)}</strong>:{' '}
+      {um ? 'nesse ano' : 'nesses anos'} houve operações com {codigos} que a Curadoria ocultou, e o
+      painel não soma essas operações. Um zero as negaria: {efeito}.
     </p>
   );
 }
@@ -140,7 +140,7 @@ function ViewSeasonality({ summary, conventions, database }) {
         {data.zeroRule && (
           <p className="caption">
             Os meses que a fonte ainda não publicou ficam vazios; um mês sem operação registrada é
-            zero e entra na média{guardados.length ? ', exceto nos anos com código indisponível' : ''}.
+            zero e entra na média{guardados.length ? ', exceto nos anos com código oculto' : ''}.
           </p>
         )}
         <AnosComCodigoIndisponivel anos={guardados} desenhados={years} comCesta={comCesta} />

@@ -40,7 +40,7 @@ function CsvExportModal({ preview, chips, conventions, onClose }) {
       // Uma seleção sem produto (v1.108.31): o mesmo motivo que a perspectiva escreve no lugar dos
       // números (window.emptySelectionText), dito para o arquivo.
       'sem-produto': 'Nenhum produto selecionado nos filtros. Escolha ao menos um produto em "Editar filtros" e tente de novo.',
-      'produtos-de-outro-banco': 'Nenhum produto do filtro existe neste banco: os códigos vêm de outro banco ou de produtos que a Curadoria marcou como indisponíveis. Escolha os produtos deste banco em "Editar filtros" e tente de novo.',
+      'produtos-de-outro-banco': 'Nenhum produto do filtro existe neste banco: os códigos vêm de outro banco ou de produtos que a Curadoria ocultou. Escolha os produtos deste banco em "Editar filtros" e tente de novo.',
       'produtos-fora-da-origem': 'Nenhum dos produtos selecionados é da origem escolhida nos filtros. Escolha um produto dessa origem, ou outra origem, em "Editar filtros" e tente de novo.',
     };
     const msg = MSG[preview.motivo]
