@@ -83,6 +83,10 @@ inteira. A troca também aposenta duas armadilhas:
   reescrito. Contraprova: trocar `desc` por `asc` na ordenação da deduplicação do PEVS faz a
   comparação falhar.
 - **O SQLFluff passa nos sete modelos alterados,** com a configuração do CI (`dbt/.sqlfluff`).
+- **A troca de incremental para tabela funciona no BigQuery.** Em desenvolvimento, a versão do
+  `main` construiu a `silver_ibge_silvicultura` incremental (892.458 linhas, as da produção), e
+  a do ramo a substituiu por uma tabela com a mesma partição, o mesmo agrupamento e o mesmo
+  conteúdo: o MD5 de todas as linhas é igual nos dois lados. Cada build leu 266,1 MiB.
 - **A troca não muda o conteúdo da produção.** O build das 03h27 UTC de 22/12 já rodou as cinco
   com `--full-refresh`, ou seja, exatamente o SQL que passa a rodar sempre.
 - **Os 5 testes unitários do dbt dessas tabelas passam** em desenvolvimento, sem a sobreposição
