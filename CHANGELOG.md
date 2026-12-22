@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.95] - 2026-12-22
+
+**As docstrings em português do servidor e dos scripts passam ao inglês.** Segundo dos dois PRs
+das docstrings (o primeiro, v1.108.94, cobriu os testes), pela regra de idioma do projeto
+(CLAUDE.md, *Code Style → Language*). Em `src/` e `scripts/` eram 402 linhas de docstring
+marcadas em 31 arquivos, a maior parte já em inglês que cita nomes em português; 28 docstrings
+foram reescritas em 13 arquivos. Ficam 220 linhas marcadas: inglês que cita nomes como
+município, carvão vegetal, código e extração. Nenhuma docstring alterada é lida em execução:
+nada muda no painel nem na ajuda dos comandos (sem tag, pela política de release).
+
+### Documentação
+- As docstrings de 9 módulos de `src/embrapa_dashboard/`, entre eles `webapi/measures.py`,
+  `serving/sql.py`, `doctor.py` e `serving/curation.py`, e de 4 scripts, entre eles
+  `audit_nomenclature_seeds.py` e `migrate_catalog_key_add_table.py`.
+- Ficam como estavam o código, os comentários e toda outra string, inclusive as mensagens de log
+  e de erro. O texto de tela que uma docstring cita continua em português, entre aspas ("Sem
+  agrupamento registrado").
+
+### Validação
+- O código não mudou: em cada um dos 13 arquivos, a árvore sintática com as docstrings apagadas
+  é idêntica à do `main`; as docstrings são as mesmas, nos mesmos lugares, com as mesmas aspas;
+  e toda linha fora delas, comentários incluídos, é igual byte a byte.
+- Os fatos ficaram: em cada docstring, os números com a pontuação original, as versões, as
+  referências a PR, os URLs, os trechos entre crases e os nomes de código são os mesmos.
+- Os 8 avisos de citação traduzida são ênfase, paráfrase ou exemplo ("sem preço", "razão zero",
+  "de onde veio esse texto?"). Cada citação foi procurada no código fora de comentário: aparece
+  só em docstrings ou em nomes de teste, e nenhuma é texto de tela.
+- O ponto cego da primeira lista de trabalho, descrito na v1.108.94, deixou para trás aqui uma
+  docstring de uma linha (`serving/curation.py`), e a varredura que dispensa acento achou um
+  "o TRIO" no fim de uma docstring já em inglês (`webapi/seam_curation.py`). As duas foram
+  traduzidas à mão.
+- Depois disso, o detector de prosa lê como português 1 linha de docstring em `src/` e
+  `scripts/`, contra 151 no `main`; são unidades de tela ("mil t", "mi m³", "mi un").
+- Nenhum dos 13 arquivos lê docstrings em execução (`__doc__`, `argparse` com a docstring como
+  descrição, comandos do `typer`), e os comandos do `typer` ficam todos em `cli.py`, que não mudou.
+- pytest: 3.159 aprovados e 32 pulados, cobertura de 99,41% (piso de 98%). `ruff check` e `ruff format --check` limpos.
+
+### Notas
+- O merge dispara os dois deploys, porque o código de `src/` mudou; eles publicam o mesmo
+  comportamento. Não dispara o build de produção do dbt: o `config.py` não mudou.
+
+---
+
 ## [1.108.93] - 2026-12-22
 
 **O `sqlparse` sobe de 0.6.0 para 0.6.1, a atualização de segurança que o Dependabot abriu em
