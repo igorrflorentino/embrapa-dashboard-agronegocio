@@ -54,10 +54,11 @@ with base_pam as (
         -- TRUE when the quantity was CONVERTED from a count (mil frutos / mil cachos, up to
         -- 2000) by IBGE's preliminary weight per fruit — see seed pam_fruit_unit_eras. An
         -- estimate, so anyone filtering or citing it can tell it from a measured quantity.
-        -- coalesce: silver_ibge_pam is incremental with append_new_columns, so the partitions a
-        -- plain (non full-refresh) build does not re-scan keep a NULL in the new column until
-        -- the one-time full refresh. NULL means "not converted", i.e. FALSE — never let it
-        -- through, or a not_null test would skip the serving marts downstream.
+        -- coalesce: written when silver_ibge_pam was incremental (until v1.108.80), and a
+        -- plain build left the new column NULL in the partitions it did not re-scan.
+        -- Silver is now rebuilt whole, so every row carries the column; the coalesce
+        -- stays as the guard it was. NULL means "not converted", i.e. FALSE — never let
+        -- it through, or a not_null test would skip the serving marts downstream.
         logical_or(coalesce(is_unit_estimated, false)
                    and variable_code = '{{ var("pam_variable_quantity") }}')
                                         as qty_is_estimated,

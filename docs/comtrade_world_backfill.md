@@ -75,7 +75,7 @@ Gold.
 
 | Prerequisite | Status |
 |---|---|
-| Cost guard: `silver_comtrade_flows` incremental | ✅ Live in prod (PR #127, `f29e848`). Only this model reads raw `bronze_comtrade`; `gold`/`serving` read the Silver aggregate. |
+| Cost guard: `silver_comtrade_flows` incremental | ⛔ Retired in v1.108.80 (live since PR #127, `f29e848`): it never pruned — the year filter was a join — so each build read the whole Bronze and billed more than a rebuild; see the model's header. Only this model reads raw `bronze_comtrade`; `gold`/`serving` read the Silver aggregate. |
 | Secret `comtrade-un-key` in Secret Manager | ✅ Exists. |
 | IAM grant — Job runtime SA reads the secret | ✅ Done: `sa-data-pipeline-prod` has `roles/secretmanager.secretAccessor` on `comtrade-un-key`. |
 | IAM grant — scheduler SA overrides Job args | ✅ Done: `sa-data-pipeline-prod` has `roles/run.jobsExecutorWithOverrides` (+ `run.invoker`) on job `embrapa-ingest-all`. |
@@ -240,10 +240,10 @@ prereq table; the job currently lacks the all-reporters scope):
 2. **World coverage complete** — every year shows `reporters` ≫ 1 in BOTH `bronze.comtrade_flows_raw` AND `gold.gold_comtrade_flows`.
 3. **Propagate to Silver/Gold/serving** (Bronze-only is refreshed by the ingest):
    ```bash
-   make dbt-build-prod-with-backup    # build + Gold snapshot; no --full-refresh needed (Silver is incremental + year-agnostic)
+   make dbt-build-prod-with-backup    # build + Gold snapshot; no --full-refresh needed (Silver is rebuilt from the whole Bronze)
    ```
 4. **Value conservation** — `cd dbt && uv run dbt test --select gold_comtrade_flows`.
-5. **Confirm the incremental build stayed cheap** — once a couple of backfilled years have landed, check `INFORMATION_SCHEMA.JOBS` for the `silver_comtrade_flows` MERGE's `total_bytes_processed`.
+5. **Confirm the build stayed cheap** — once a couple of backfilled years have landed, check `silver_comtrade_flows`' billed bytes (recipe in `docs/operations_runbook.md` § BigQuery spend). It reads the whole Bronze on every build, so its cost follows Bronze's size (3.17 GiB on 2026-12-22).
 6. **Only then** promote `un_comtrade` from `beta` to `estavel` — gated on (1)+(2) above AND
    the conservation test passing. Two notes, both learned after this line was written:
    - **Where.** Maturity is no longer a literal in `frontend/src/ui/bancos.js`; its single
@@ -259,7 +259,7 @@ prereq table; the job currently lacks the all-reporters scope):
 
 | Risk | Mitigation |
 |---|---|
-| Scheduled dbt build query cost (Silver scanning a growing Bronze) | **Mitigated** — `silver_comtrade_flows` is incremental; each build (twice weekly since 2026-08-26, daily before) scans only the partitions for years with new ingestions. Note: on the LOCAL path many years can land in one quota window, so the next build's `affected_years` may span several years (scan ≈ years-landed × bronze/year) — still bounded and very likely < 1 TB/month, but monitor `INFORMATION_SCHEMA.JOBS`. |
+| Scheduled dbt build query cost (Silver scanning a growing Bronze) | **Measured, not mitigated** — `silver_comtrade_flows` reads the whole Bronze on every build, and so did its incremental version (until v1.108.80): the year filter was a join BigQuery cannot prune on. 2.72 GiB per build on 2026-12-22 (Bronze 3.17 GiB, 30.2M rows). `embrapa doctor` (`bq-spend`) warns at 80% of the free tier. |
 | Quota exhaustion "looks like failure" | Expected; resumable. Read the summary banner, not the exit code (see Path A). |
 | Job deployed without all-reporters scope | Only matters for a FUTURE re-run — the history is already at all-reporters. Since v1.13.0 the config defaults are `reporters=all` / `start_year=2000`, so a Job carrying no `COMTRADE_*` env already pulls that scope; to pin it explicitly, set `COMTRADE_REPORTERS=all` + `COMTRADE_KEY_SECRET` in `.env`, then `make ingest-job-deploy` (scope is baked at deploy). |
 | `gold`/`serving` are `materialized=table` (full rebuild on every build) | Bounded by Silver size (~1–2 GB), not Bronze — cheap today; if Silver grows past several GB, consider making them incremental too. |
@@ -270,4 +270,4 @@ prereq table; the job currently lacks the all-reporters scope):
 - `deploy/ingestion/deploy.sh` — secret wiring (`--set-secrets`), `COMTRADE_*` scope forwarding gated on `COMTRADE_KEY_SECRET`
 - `src/embrapa_dashboard/cli.py` — `ingest comtrade`; COMTRADE is `in_all=False`
 - `src/embrapa_dashboard/comtrade/pipeline.py` — `resolve_reporters` (`all` → `list_reporters()`), `_basename` (content-hash resume), `plan_chunks`, `sync_raw`
-- `dbt/models/silver/silver_comtrade_flows.sql` — the incremental cost guard
+- `dbt/models/silver/silver_comtrade_flows.sql` — the Silver model (a table since v1.108.80; its header has the cost measurement)

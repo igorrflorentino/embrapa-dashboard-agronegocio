@@ -153,6 +153,230 @@ Muda `frontend/` e `src/embrapa_dashboard/`, então leva tag.
 
 ---
 
+## [1.108.81] - 2026-12-22
+
+**Um workflow novo roda o `embrapa doctor` contra a produção toda segunda-feira, com uma identidade
+só de leitura, e mantém uma issue aberta enquanto alguma checagem falhar.** Até aqui o `doctor` só
+rodava à mão, e a v1.108.74 registrou o custo: o faturamento ficou desligado de 19/12 a 20/12 sem
+que nada visse, e a cópia de segurança do Gold chegou a 33 dias, com limite de 14.
+
+**A identidade foi criada em 22/12, antes do merge, com a aprovação do mantenedor.** O workflow
+autentica como `sa-doctor-ci`, uma conta de serviço só de leitura, com os papéis e os comandos de
+`docs/iam_setup.md`, conferidos depois um a um na política de cada recurso, e a variável
+`GCP_DOCTOR_SERVICE_ACCOUNT` também foi criada. Sem ela, cada execução avisa que pulou e termina
+verde. Nada muda em `src/`, `frontend/src/`, `dbt/`
+ou `deploy/`, então a versão não leva tag.
+
+**O que ele não pega, mesmo ligado:**
+- o que começa e termina entre duas segundas. Semanal, ele não teria visto a queda de faturamento
+  de 19/12 a 20/12, que foi de sábado à noite a domingo à noite;
+- avisos. Uma linha ✓ com ⚠ (uma cópia velha, uma fonte atrasada) não reprova o `doctor`, e por isso
+  não abre a issue; o resumo de cada execução lista essas linhas;
+- o ambiente do Job de ingestão. O runner não tem `.env`, então as checagens de configuração provam
+  os padrões do `config.py`, não o que o `deploy/ingestion/deploy.sh` pôs no Job.
+
+### Adicionado
+- **`.github/workflows/doctor-weekly.yml`:**
+  - roda às segundas, às 12h37 UTC, e sob demanda. Fica depois da ingestão semanal (08h00 UTC; em
+    21/12 ela rodou das 08h01 às 08h05) e fora da hora cheia, que a documentação do GitHub aponta
+    como o pico que atrasa execuções agendadas e pode descartá-las;
+  - um primeiro job lê `GCP_DOCTOR_SERVICE_ACCOUNT`. Vazia, ele avisa com um `::notice::`, sai com
+    0, e o job do `doctor` não começa;
+  - `BQ_LOCATION=us-central1`, onde ficam os datasets. O padrão do `config.py` é `US`, onde uma
+    consulta não os acha, e o `doctor` lê esse `NotFound` como um `skipped:` verde: toda checagem
+    que consulta o BigQuery ficaria calada;
+  - permissões mínimas: nenhuma no nível do workflow, e o job do `doctor` pede só `contents: read`,
+    `id-token: write` (para a federação de identidade) e `issues: write`;
+  - nenhum segredo. Sem chave do BLS, a checagem da inflação estrangeira consulta o endpoint sem
+    chave; sem chave do COMTRADE, a checagem avisa;
+  - instala o extra `webapi`, sem o qual a checagem `curation-integrity` não importa o que precisa e
+    fica vermelha.
+- **A issue, uma só** ("🩺 Weekly doctor: checks failing in production"), atribuída ao dono do
+  repositório:
+  - abre quando o `doctor` não sai com 0: uma linha ✗, um `doctor` que quebrou antes da tabela, ou
+    um passo anterior que falhou, como a autenticação. Uma identidade quebrada não pode silenciar;
+  - enquanto ela está aberta, cada execução que falha reescreve o corpo com as linhas que falharam,
+    inteiras, e acrescenta um comentário;
+  - a primeira execução em que o `doctor` sai com 0 a fecha, com um comentário;
+  - avisos nunca a abrem nem a mantêm aberta.
+- **`scripts/doctor_weekly_report.py`:** decide o veredito e escreve o resumo, o corpo e os
+  comentários. O veredito é o código de saída do `doctor`, nunca a leitura da tabela; a tabela só é
+  lida para citar as linhas que falharam. Usa só a biblioteca padrão e roda com o `python3` do
+  runner, para funcionar mesmo quando a instalação falhou.
+- **`docs/iam_setup.md` § `sa-doctor-ci`,** com os comandos e o motivo de cada papel, aplicados
+  em 22/12:
+  - `roles/bigquery.jobUser` no projeto;
+  - `roles/bigquery.dataViewer` em `gold`, `serving` e `research_inputs`;
+  - `roles/bigquery.metadataViewer` nos 7 datasets `bronze_*`;
+  - `roles/storage.objectViewer` no bucket;
+  - `roles/cloudscheduler.viewer` no projeto, para a checagem de faturamento;
+  - `roles/iam.workloadIdentityUser` para este repositório.
+
+  Fica de fora, de propósito, o `bigquery.jobs.listAll`, e a checagem de gasto (`bq-spend`) diz
+  `skipped:`: a view que ela lê traz o SQL e o autor de cada job, e o log de um repositório público
+  é público.
+- **`docs/operations_runbook.md` § Weekly doctor:** o que cada uma das 34 checagens precisa no
+  runner, o que deve dizer lá, e como ler a primeira execução.
+
+### Corrigido
+- **O `ARCHITECTURE.md` passa a citar os dez workflows.** A árvore de pastas e a seção de CI/CD
+  omitiam `geo-mesh-check.yml`, `ingestion-job-deploy.yml` e `webapi-deploy.yml`, e os dois
+  últimos são os que levam à produção o que entra no `main`. Nada reprovava, porque nada comparava
+  as listas com `.github/workflows/`. A lacuna apareceu ao acrescentar o `doctor-weekly.yml` a elas.
+
+### Testes
+- **37 testes novos:**
+  - `tests/test_doctor_weekly_workflow.py`, 20: o agendamento, o `BQ_LOCATION`, o job que pula sem a
+    identidade, as permissões, o comando, a ausência de segredo, e os scripts dos passos rodados no
+    bash com `gh` e `uv` substituídos: abrir a issue, atualizá-la, fechá-la, não abrir por aviso e
+    abrir quando o `doctor` nem rodou. Os 10 que rodam o bash são pulados no Windows, como os de
+    `tests/test_dbt_prod_vars.py`, e rodam no CI;
+  - `tests/test_doctor_weekly_report.py`, 15: a tabela do comando real, renderizada pelo Typer e
+    lida de volta inteira na largura do workflow e em 80 colunas, o veredito pelo código de saída e
+    o corpo abaixo do limite do GitHub;
+  - `tests/test_architecture_workflows.py`, 2: a árvore de pastas e a seção de CI/CD do
+    `ARCHITECTURE.md` contra `.github/workflows/`, nos dois sentidos. Reprovam o workflow que
+    faltar, o nome cujo arquivo não existir e o nome repetido.
+- **Mutações:** 35, uma regra quebrada por vez numa cópia, 28 no workflow e 7 no script, e cada uma
+  derruba ao menos um teste. Para isso os 10 testes de bash rodaram no Git Bash.
+- **Contraprova do teste do `ARCHITECTURE.md`:** o arquivo de antes da correção reprova os dois
+  testes, com os três nomes que faltavam. Um nome inexistente na árvore, um workflow tirado da seção
+  e um repetido nela derrubam cada um o seu teste.
+- **Suíte Python completa:** 3.080 testes passaram e 25 foram pulados, com 243 avisos, contra 3.053,
+  15 e 243 no `main` (medido no `b770b417`). A diferença são os testes novos: 27 rodam no Windows, e
+  os 10 de bash são pulados aqui.
+
+### Validação
+- **As oito checagens de configuração,** rodadas num diretório sem `.env` e só com `GCP_PROJECT_ID`
+  e `BQ_LOCATION`, como no runner: as oito passam.
+- **Uma consulta ao Gold em *dry run*,** sem custo: em `US` ela falha com "Dataset
+  embrapa-dashboard-commodities:gold was not found in location US", e em `us-central1` é validada.
+  Pelo cliente Python, a falha é um `NotFound`, que o `doctor` traduz em `skipped:`, verde.
+- **O resto não foi visto num runner:** a identidade só passou a existir em 22/12, e o workflow
+  só roda depois do merge. O IBGE é a única fonte já
+  alcançada de um runner, pelo `geo-mesh-check.yml`. O BCB, o BLS, o BCE, o MDIC e o COMTRADE nunca
+  foram consultados de lá, e o endpoint do BLS sem chave tem uma cota diária por IP, que num runner
+  compartilhado pode já ter acabado.
+- **Os atrasos de execução agendada,** medidos no lembrete de reconciliação, marcado para 12h00 UTC:
+  6h18, 5h49 e 22h33, de outubro a dezembro de 2026.
+- **O filtro do workflow,** que lê o título de `env.ISSUE_TITLE` dentro do `--jq`, rodado no `gh`
+  2.92.0 desta máquina e listando também as fechadas: achou a issue #624 pelo título dela e devolveu
+  vazio para o título desta issue, que nunca existiu.
+
+### Notas
+- **Para ligar, depois da aprovação:** rodar os comandos de `docs/iam_setup.md`, esperar uns
+  2 minutos e disparar `gh workflow run doctor-weekly.yml --ref main`.
+- **Depois disso, renomear o repositório toca seis lugares no GCP, não cinco:** a conta nova ganha
+  um vínculo `workloadIdentityUser` pelo nome do repositório, como as outras quatro.
+- **Dois comentários do `doctor.py` ainda dizem que ele só roda à mão** (linhas 101 e 1208).
+  Continuam verdadeiros até a identidade existir, e mudá-los levaria tag, então ficaram.
+
+---
+
+## [1.108.80] - 2026-12-22
+
+**As cinco tabelas do Silver que eram incrementais passam a ser reconstruídas inteiras a cada build,
+porque o incremental lia o Bronze inteiro do mesmo jeito.** `silver_ibge_pevs`, `silver_ibge_pam`,
+`silver_ibge_ppm`, `silver_ibge_silvicultura` e `silver_comtrade_flows` reprocessavam só os anos com
+ingestão nova no Bronze. O filtro de ano, porém, era uma junção com a lista desses anos, não uma
+constante, sobre uma coluna que não é a partição do Bronze (o dia da ingestão) nem a primeira do seu
+agrupamento. O BigQuery não descartava nada: cada build incremental lia o Bronze inteiro e ainda
+pagava um segundo job para mesclar as partições. Nos builds de produção de 21 e 22/12, as cinco
+custaram 8,30 GiB por build, contra 7,64 GiB da reconstrução completa do mesmo dia. Muda o `dbt/`,
+então leva tag.
+
+**Fecha a decisão da v1.33.22, por outro caminho.** A v1.33.22 mediu que o incremental
+reprocessava todos os anos, apontou a fronteira `>=` como a causa e a deixou sem correção, de
+propósito. A fronteira não era o que fazia o build ler o Bronze inteiro: em 22/12 ela
+reprocessou 2 dos 40 anos do PEVS e 2 dos 52 da PAM, e a leitura continuou sendo a tabela
+inteira. A troca também aposenta duas armadilhas:
+- uma edição de *seed* (fatores de moeda, conversões de unidade, as frutas contadas da PAM)
+  precisava de `--full-refresh` para chegar aos anos já construídos, e agora chega no build
+  seguinte;
+- uma mudança na deduplicação do COMTRADE precisava de `--full-refresh` para apagar linhas
+  fantasmas, e agora não precisa.
+
+### Alterado
+- **As cinco tabelas do Silver passam a `materialized='table'`,** com a mesma partição por ano e
+  o mesmo agrupamento. Sai o ramo `is_incremental()`, e fica o caminho que o `--full-refresh` já
+  rodava. Bytes por build, medidos nos builds de produção de 21 e 22/12:
+
+  | Tabela | Incremental (leitura + mescla) | Reconstrução completa |
+  |---|---|---|
+  | `silver_ibge_pam` | 2,877 GiB (2,674 + 0,203) | 2,513 GiB |
+  | `silver_comtrade_flows` | 2,780 GiB (2,734 + 0,046) | 2,716 GiB |
+  | `silver_ibge_pevs` | 1,392 GiB (1,337 + 0,055) | 1,314 GiB |
+  | `silver_ibge_ppm` | 0,950 GiB (0,878 + 0,072) | 0,834 GiB |
+  | `silver_ibge_silvicultura` | 0,296 GiB (0,267 + 0,029) | 0,261 GiB |
+  | **Total** | **8,295 GiB** | **7,638 GiB** |
+
+- **O `--full-refresh` da execução manual do build de produção passa a servir só para uma *seed*
+  cujas colunas mudaram:** recria as tabelas das *seeds*. Todo modelo já é tabela, e o
+  `serving_quality_history` segue protegido por `full_refresh=false`.
+- **A descrição de `transport_route_code` no Gold do COMEX** dizia que a coluna alimentava um
+  filtro `via` do painel, que nunca existiu. Agora diz que as tabelas pré-agregadas do painel a
+  somam e que o Looker Studio, que lê o Gold direto, pode usá-la. Era um seguimento registrado na
+  v1.108.71.
+- **Documentação e mensagens que mandavam rodar `--full-refresh` ou descreviam o incremental:**
+  - o runbook: a edição de *seed*, o aviso de permanência do expurgo e a seção de gasto do
+    BigQuery, com a medição de 22/12 e o que ainda reduziria a leitura;
+  - `ARCHITECTURE.md`, o *skill* `dbt-workflow` e `CONTRIBUTING.md`;
+  - o README da ingestão e o agendador do `reconcile`;
+  - o registro do preenchimento mundial do COMTRADE;
+  - o `docs/cost_safety.md`, que dava um `--full-refresh` acidental em produção como exemplo de
+    conta inesperada: agora ele custa o mesmo que um build comum;
+  - os comentários dos workflows de build e de CI;
+  - a ajuda do `embrapa ingest reconcile` e a mensagem que o `embrapa purge-orphan` imprime depois
+    do plano.
+  - o `CLAUDE.md`, que descrevia o `silver_ibge_pevs` como incremental e mandava rodar
+    `--full-refresh` depois de editar uma *seed* da PAM, num commit separado, aprovado pelo
+    mantenedor em 22/12.
+- **O `ARCHITECTURE.md` dizia que o `silver_comtrade_flows` guarda 4 regimes** (exportação,
+  importação, reexportação e reimportação). O modelo guarda só os dois totais, exportação e
+  importação: a reexportação e a reimportação são partes deles, e nem são ingeridas.
+
+### Testes
+- **`tests/test_dbt_incremental_models.py`, novo, com 2 testes:** só o `serving_quality_history`
+  pode ser incremental, e o `dbt_project.yml` não torna uma pasta inteira incremental por padrão.
+  Um modelo só volta a ser incremental com a medição de que o filtro dele descarta partições.
+  Contraprovas: na árvore do `main`, o primeiro teste falha e lista as cinco tabelas; o segundo
+  passa no `main` e falha quando a pasta `silver` do `dbt_project.yml` vira `incremental`.
+- **Suíte Python completa:** 3.055 testes passaram e 15 foram pulados, contra 3.053 e 15 no `main`.
+
+### Validação
+- **O SQL compilado é o mesmo.** As cinco tabelas, compiladas no ramo, foram comparadas com o que
+  o `main` compila em `--full-refresh`, depois de passar os dois pelo normalizador da impressão
+  digital do build (`normalize_sql`, que descarta comentários e espaços): iguais nas cinco. Cru, o
+  texto só difere em linhas em branco e em comentários: o da normalização da unidade, que no PEVS
+  e na silvicultura passou do ramo incremental para o único caminho que restou, e o do COMTRADE,
+  reescrito. Contraprova: trocar `desc` por `asc` na ordenação da deduplicação do PEVS faz a
+  comparação falhar.
+- **O SQLFluff passa nos sete modelos alterados,** com a configuração do CI (`dbt/.sqlfluff`).
+- **A troca de incremental para tabela funciona no BigQuery.** Em desenvolvimento, a versão do
+  `main` construiu a `silver_ibge_silvicultura` incremental (892.458 linhas, as da produção), e
+  a do ramo a substituiu por uma tabela com a mesma partição, o mesmo agrupamento e o mesmo
+  conteúdo: o MD5 de todas as linhas é igual nos dois lados. Cada build leu 266,1 MiB.
+- **A troca não muda o conteúdo da produção.** O build das 03h27 UTC de 22/12 já rodou as cinco
+  com `--full-refresh`, ou seja, exatamente o SQL que passa a rodar sempre.
+- **Os 5 testes unitários do dbt dessas tabelas passam** em desenvolvimento, sem a sobreposição
+  `is_incremental: false` que cada um carregava. As tabelas de entrada, que o dbt consulta só para
+  saber as colunas, vieram da produção (`--defer`).
+- **Os anos reprocessados em 22/12,** numa consulta de leitura ao Bronze e ao Silver de produção:
+  PEVS 2 de 40 e PAM 2 de 52, com 225.204 e 778.960 linhas do Bronze na fronteira.
+- **O gasto do projeto nos 30 dias até 22/12:** 0,647 TiB, 65% da faixa gratuita. O build de
+  produção respondeu por 433,6 GiB, e a PAM, o PEVS e a PPM no Silver, por 116,0 GiB, cerca de
+  18% do projeto.
+
+### Notas
+- **Por que não um incremental de verdade.** O que reduziria a leitura é ler só as partições da
+  ingestão mais nova, com um filtro constante que a partição por dia descarta, e mesclar pela chave
+  natural. Isso precisa reproduzir a deduplicação completa, manter a constante fora do SQL que a
+  impressão digital do build compara e traria de volta a armadilha das *seeds*. Com o projeto em
+  65% da faixa gratuita, não vale o risco: o gatilho fica no aviso de 80% do `doctor` (`bq-spend`),
+  e o runbook registra o caminho.
+
+---
+
 ## [1.108.79] - 2026-12-22
 
 **O SEFAZ NFe deixa de oferecer "Qualidade dos dados", e o registro de bancos perde a lista de

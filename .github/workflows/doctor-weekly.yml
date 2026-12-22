@@ -1,0 +1,224 @@
+# Run `embrapa doctor` against PRODUCTION once a week with a READ-ONLY identity, and keep
+# ONE issue open while any check fails.
+#
+# WHY THIS EXISTS — until it, the doctor only ran by hand (CHANGELOG v1.108.74):
+#   GCP billing went off between 20:05 and 20:25 UTC on 2026-12-19 and was found back on at
+#   22:10 UTC on 2026-12-20, with nothing watching in between. The Gold backup, whose limit
+#   is 14 days, had reached 33 days by the time someone next ran the doctor (2026-12-21).
+#   No workflow or Job called `embrapa doctor`; the ingestion Job runs `embrapa ingest` and
+#   the prod build runs `embrapa mark-orphans`.
+#
+# WHAT IT STILL DOES NOT CATCH, said here so nobody over-trusts a green run:
+#   - anything that starts and ends between two runs. Weekly, it would NOT have seen the
+#     2026-12-19/20 billing outage, which ran from Saturday evening to Sunday night;
+#   - warnings. A ✓ row carrying ⚠ (a stale backup, a lagging source, a quality-tag drift)
+#     does not fail the doctor, so it never opens the issue. Each run's summary lists the
+#     rows marked ⚠ and holds the whole report, where the advisories without ⚠ are;
+#   - the prod Job's environment. The doctor reads THIS job's env plus config.py's
+#     defaults, so the config checks (pinned end years, series and variable codes) prove
+#     the repo's defaults, not what deploy/ingestion/deploy.sh put on the Job;
+#   - a quiet repository. GitHub disables the scheduled workflows of a public repository
+#     after 60 days without activity, and this one would stop with them.
+#   Each check's behaviour here, one by one: docs/operations_runbook.md § Weekly doctor.
+#
+# SCHEDULE — Monday 12:37 UTC:
+#   - after the weekly ingestion (Cloud Scheduler `embrapa-ingest-all-weekly`, Monday 05:00
+#     America/Sao_Paulo = 08:00 UTC; on 2026-12-21 it ran 08:01–08:05 UTC), so the
+#     heartbeat check reads this week's run and not last week's;
+#   - off the hour, because GitHub's docs name the start of every hour as the load peak
+#     that delays scheduled runs, and can drop them. A scheduled run can still start hours
+#     late (this repo's reconcile-reminder, due 12:00 UTC, started 6h18, 5h49 and 22h33
+#     late from 2026-10 to 2026-12) but never early, so "after the ingestion" holds;
+#   - Monday morning in Brasília, so a new issue is waiting at the start of the week.
+#
+# THE ISSUE — exactly one, titled ISSUE_TITLE below and assigned to the repo owner:
+#   - a failing run opens it, or, when it is already open, rewrites its body and adds a
+#     comment. Failing means a ✗ row, a doctor that crashed before its table, or a step
+#     before the doctor that failed (a broken identity must not go quiet either);
+#   - the first run in which every check passes closes it, with a comment;
+#   - a run with warnings only does neither.
+#   The verdict and the text come from scripts/doctor_weekly_report.py.
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# ONE-TIME GCP SETUP — applied on 2026-12-22, with the maintainer's approval.
+#   A dedicated READ-ONLY identity, sa-doctor-ci, per this repo's one-SA-per-purpose
+#   convention (sa-dbt-build-ci / sa-release-ci / sa-ingest-deploy-ci /
+#   sa-webapi-deploy-ci). The exact commands, and the reason for each role, are in
+#   docs/iam_setup.md § "sa-doctor-ci". They end with:
+#
+#     gh variable set GCP_DOCTOR_SERVICE_ACCOUNT \
+#       --body "sa-doctor-ci@embrapa-dashboard-commodities.iam.gserviceaccount.com"
+#
+#   UNTIL that variable is set this workflow runs only its gate job, which says so in a
+#   ::notice:: and exits 0, so it is safe to merge first and create the identity after.
+#   Then prove it once: `gh workflow run doctor-weekly.yml --ref main`.
+
+name: Weekly doctor
+
+on:
+  schedule:
+    - cron: '37 12 * * 1'
+  workflow_dispatch: {}
+
+# One doctor at a time. Never cancel one mid-run: its report step is what keeps the issue
+# true, and a cancelled run leaves it as the previous run wrote it.
+concurrency:
+  group: doctor-weekly
+  cancel-in-progress: false
+
+# Nothing by default; the one job that needs a permission asks for it below.
+permissions: {}
+
+jobs:
+  gate:
+    name: Is the read-only identity configured?
+    # Forks cannot reach the WIF provider.
+    if: github.event.repository.fork == false
+    runs-on: ubuntu-24.04  # pinned, not -latest: see tests/test_workflow_runner_pin.py
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Check GCP_DOCTOR_SERVICE_ACCOUNT
+        id: check
+        env:
+          DOCTOR_SA: ${{ vars.GCP_DOCTOR_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$DOCTOR_SA" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Weekly doctor skipped::GCP_DOCTOR_SERVICE_ACCOUNT is unset, so the doctor did not run. Create the read-only identity first: docs/iam_setup.md, section sa-doctor-ci."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  doctor:
+    name: embrapa doctor (production, read-only)
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
+    runs-on: ubuntu-24.04  # pinned, not -latest: see tests/test_workflow_runner_pin.py
+    timeout-minutes: 30
+    permissions:
+      contents: read   # check out the repo
+      id-token: write  # the OIDC token that Workload Identity Federation exchanges
+      issues: write    # open, update or close the one issue
+    steps:
+      - name: Check out
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Nothing here pushes. Not persisting the token keeps it away from the
+          # doctor and its dependencies; only the report step gets it, as GH_TOKEN.
+          persist-credentials: false
+
+      - name: Set up Python (version from .python-version)
+        id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version-file: .python-version
+
+      - name: Set up uv
+        id: uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      # The `webapi` extra is not optional here: the curation-integrity check imports
+      # serving.agrupamentos and webapi.seam_attribute_engineering, which need
+      # flask-caching. Without it that check reports "CHECK QUEBRADO" (red).
+      - name: Install dependencies
+        id: install
+        run: uv sync --frozen --extra webapi
+
+      - name: Authenticate to Google Cloud (keyless, read-only identity)
+        id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DOCTOR_SERVICE_ACCOUNT }}
+
+      # No secret reaches the doctor, on purpose: without BLS_API_KEY the BLS half of the
+      # foreign-inflation check probes the keyless endpoint, and without COMTRADE_API_KEY
+      # the COMTRADE check warns. GCS_BUCKET is left to its default, <project>-datalake,
+      # which is the prod bucket.
+      - name: Run embrapa doctor against production
+        id: doctor
+        timeout-minutes: 20
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          # Where the datasets live. config.py defaults to the "US" multi-region, and a query
+          # sent there fails with "Dataset ...:gold was not found in location US" (dry run,
+          # 2026-12-22). The doctor reads a NotFound as "nothing to judge", so every check
+          # that queries would turn into a green `skipped:` instead of a verdict.
+          BQ_LOCATION: us-central1
+          # Rich reads the table width from COLUMNS. At its default 80 the Detail column
+          # is too narrow for a BigQuery resource path or a URL, and Rich CUTS a word
+          # that does not fit, with an ellipsis, instead of wrapping it.
+          COLUMNS: "200"
+        run: |
+          set +e
+          uv run --frozen --extra webapi embrapa doctor 2>&1 | tee "$RUNNER_TEMP/doctor.txt"
+          code=${PIPESTATUS[0]}
+          set -e
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+      # Runs after a failure too (a failed step must reach the issue), but not when the
+      # run was cancelled by hand. The runner's own python3: it works even when the
+      # install failed.
+      - name: Summarize, and open, update or close the issue
+        id: report
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE_TITLE: "🩺 Weekly doctor: checks failing in production"
+          DOCTOR_EXIT: ${{ steps.doctor.outputs.exit_code }}
+          STEPS: >-
+            checkout=${{ steps.checkout.outcome }}
+            python=${{ steps.python.outcome }}
+            uv=${{ steps.uv.outcome }}
+            install=${{ steps.install.outcome }}
+            auth=${{ steps.auth.outcome }}
+            doctor=${{ steps.doctor.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/doctor-report"
+          verdict="$(python3 scripts/doctor_weekly_report.py \
+            --output "$RUNNER_TEMP/doctor.txt" --exit-code "$DOCTOR_EXIT" \
+            --steps "$STEPS" --run-url "$RUN_URL" --out-dir "$report")"
+          cat "$report/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          open_issue="$(gh issue list --repo "$REPO" --state open --limit 200 \
+            --json number,title \
+            --jq 'map(select(.title == env.ISSUE_TITLE)) | first | .number // empty')"
+          case "$verdict" in
+            pass)
+              if [ -n "$open_issue" ]; then
+                gh issue close "$open_issue" --repo "$REPO" --comment "$(cat "$report/close.md")"
+                echo "::notice::Every check passed; closed issue #$open_issue."
+              fi
+              ;;
+            fail)
+              if [ -n "$open_issue" ]; then
+                gh issue edit "$open_issue" --repo "$REPO" --body-file "$report/issue.md"
+                gh issue comment "$open_issue" --repo "$REPO" --body-file "$report/comment.md"
+                echo "::notice::Updated issue #$open_issue."
+              else
+                gh issue create --repo "$REPO" --title "$ISSUE_TITLE" --assignee "$OWNER" \
+                  --body-file "$report/issue.md"
+              fi
+              ;;
+            *)
+              echo "::error::unexpected verdict '$verdict' from scripts/doctor_weekly_report.py"
+              exit 1
+              ;;
+          esac
+
+      - name: Fail the run unless the doctor passed
+        if: ${{ !cancelled() && steps.doctor.outputs.exit_code != '0' }}
+        env:
+          DOCTOR_EXIT: ${{ steps.doctor.outputs.exit_code }}
+        run: |
+          echo "::error title=embrapa doctor did not pass::exit code '${DOCTOR_EXIT:-none: it did not finish}'. The summary lists what failed, and the issue has the details."
+          exit 1
