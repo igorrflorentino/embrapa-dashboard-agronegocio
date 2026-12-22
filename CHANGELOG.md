@@ -42,7 +42,8 @@ nada muda no painel nem na ajuda dos comandos (sem tag, pela política de releas
   `scripts/`, contra 151 no `main`; são unidades de tela ("mil t", "mi m³", "mi un").
 - Nenhum dos 13 arquivos lê docstrings em execução (`__doc__`, `argparse` com a docstring como
   descrição, comandos do `typer`), e os comandos do `typer` ficam todos em `cli.py`, que não mudou.
-- pytest: 3.159 aprovados e 32 pulados, cobertura de 99,41% (piso de 98%). `ruff check` e `ruff format --check` limpos.
+- pytest: 3.159 aprovados e 32 pulados, cobertura de 99,41% (piso de 98%). `ruff check` e
+  `ruff format --check` limpos.
 
 ### Notas
 - O merge dispara os dois deploys, porque o código de `src/` mudou; eles publicam o mesmo
