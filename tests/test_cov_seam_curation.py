@@ -254,11 +254,11 @@ def test_catalog_status_empty_when_catalog_df_empty(monkeypatch):
 
 def test_catalog_status_joins_gold_stats_per_code(monkeypatch):
     """The happy path groups cataloged codes by banco, reads ONE Gold aggregate per banco,
-    and keys the result pelo TRIO ``"<banco>:<tabela>:<code>"`` — a code with no Gold rows
+    and keys the result by the TRIO ``"<banco>:<tabela>:<code>"`` — a code with no Gold rows
     reports n_rows=0/has_data=False (a registered-but-empty commodity).
 
-    O fixture traz o MESMO código em duas tabelas (a condição que a chave por par colapsava)
-    e exige que os dois estados sobrevivam separados."""
+    The fixture carries the SAME code in two tables (the condition the pair key collapsed)
+    and requires both states to survive apart."""
 
     def _catalog(banco=None):
         return pd.DataFrame(
