@@ -26,18 +26,18 @@ function FilterTriggerBar({ summary, onOpen, live = true, banco = null, view = n
     );
   }
 
-  // A lista de chips vem do resolvedor compartilhado (scopeChips.js). Ela morava aqui, o
-  // que fazia desta faixa o único lugar capaz de dizer qual é o recorte — e a janela de
-  // confirmação do CSV precisa dizer a MESMA coisa. Duas cópias da regra é como as duas
-  // superfícies passam a descrever uma seleção só de dois jeitos.
+  // The chip list comes from the shared resolver (scopeChips.js). It used to live here, which
+  // made this bar the only place able to say what the recorte is — and the CSV confirmation
+  // window has to say the SAME thing. Two copies of the rule is how the two surfaces end up
+  // describing one selection in two ways.
   const chips = window.activeFilterChips
     ? window.activeFilterChips(summary, banco, { view, territoryCompare }) : [];
 
-  // Duas áreas, não uma fila só: os chips ficam num contêiner que quebra sozinho e a ação
-  // num contêiner que não quebra. Antes tudo era irmão numa `flex-wrap`, então quando os
-  // chips enchiam a linha o botão descia junto com o último chip — a posição do "Editar
-  // filtros" dependia de QUANTOS chips o banco expõe, e mudava de perspectiva para
-  // perspectiva. Agora ele ancora no topo à direita do bloco, em qualquer banco.
+  // Two areas, not a single row: the chips sit in a container that wraps by itself and the action
+  // in a container that does not. Before, everything was a sibling in a `flex-wrap`, so when the
+  // chips filled the line the button dropped down with the last chip — the position of "Editar
+  // filtros" depended on HOW MANY chips the banco exposes, and changed from perspectiva to
+  // perspectiva. Now it anchors at the top right of the block, in any banco.
   return (
     <div className="fm-trigger-bar">
       <div className="fm-tb-chips">
@@ -48,11 +48,11 @@ function FilterTriggerBar({ summary, onOpen, live = true, banco = null, view = n
           </span>
         ))}
       </div>
-      {/* "Exportar CSV" saiu daqui para o topbar (AppShell), junto de Citar/Compartilhar:
-          os três levam o MESMO estado embora — como citação, como URL e como arquivo — e o
-          export é montado de {view, banco, filtros, convenções}, dos quais o filtro é só
-          uma parte. Aqui ele era o único botão sólido de uma faixa que só descreve estado,
-          e sua posição vertical variava com a altura dos chips. */}
+      {/* "Exportar CSV" moved from here to the topbar (AppShell), next to Citar/Compartilhar:
+          the three carry the SAME state away — as a citation, as a URL and as a file — and the
+          export is built from {view, banco, filters, conventions}, of which the filter is only
+          one part. Here it was the only solid button of a bar that only describes state,
+          and its vertical position varied with the height of the chips. */}
       <div className="fm-tb-acoes">
         <button className="fm-edit-btn" onClick={onOpen}>
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
