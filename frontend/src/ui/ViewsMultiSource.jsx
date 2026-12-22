@@ -12,6 +12,9 @@ import './crossAnalysis.js';
 // window.PartialSupportNote — names the years whose price rests on part of the value.
 import './PartialSupportNote.jsx';
 
+// window.sidraTable / window.sidraTablesOf — the names of the halves of the production.
+import './sidraTables.js';
+
 // Shared commodity selector (single-select; null = whole basket).
 // Options come from the CROSSWALK catalog (/api/catalog) — each chip's `code` is
 // the agrupamento_id SLUG the cross/* endpoints expect, NOT a PEVS product code.
@@ -139,10 +142,10 @@ const coefNoMapa = (v, doMapa) => (Number.isFinite(v) && v < 100
 // caption, the KPI's "só …" and what a refused year or UF lacks. None is assumed any more: the
 // PEVS half of carvão vegetal is the extração AND the silvicultura (3433 in the 289, 3455 in
 // the 291), and soja and the other PAM-only agrupamentos have no PEVS half at all — the screen
-// called the PEVS half "extração nativa" everywhere and printed "extração 0,0" for soja. The
-// PEVS tables take the names of the "origem" filter (window.TABELA_OPTIONS.ibge_pevs), one term
-// per concept; the PAM has one table and no such filter, so its name lives here.
-const NOME_DA_PAM = { label: 'Lavoura plantada', short: 'lavoura', real: true };
+// called the PEVS half "extração nativa" everywhere and printed "extração 0,0" for soja. Every
+// table takes its name from the registry of the SIDRA table names (window.SIDRA_TABLES,
+// sidraTables.js), which the "origem" filter reads too: one term per concept. Until v1.108.84
+// the PAM's name was written here.
 // Without the server's tables (an app from before them), the halves the screen always assumed.
 const LADOS_PADRAO = { pevs: ['289'], pam: ['5457'] };
 const METADES = [
@@ -158,10 +161,12 @@ const COR_DA_TABELA = { 289: 'var(--viz-2)', 291: 'var(--viz-3)', 5457: 'var(--v
 // rows in no table: the PAM has one table, so it is that table; the PEVS has two, and only the
 // survey can be named (`real: false` keeps it out of "… na PEVS").
 function nomeDaTabela(t, lado) {
-  const origem = ((window.TABELA_OPTIONS || {}).ibge_pevs || [])
-    .find((o) => o.short && o.value === String(t));
+  const origem = window.sidraTable('ibge_pevs', t);
   if (origem) return { label: origem.label, short: origem.short, real: true };
-  if (t === 'pam' || lado === 'pam') return NOME_DA_PAM;
+  if (t === 'pam' || lado === 'pam') {
+    const [lavoura] = window.sidraTablesOf('ibge_pam');
+    return { label: lavoura.label, short: lavoura.short, real: true };
+  }
   if (t === 'pevs') return { label: 'PEVS', short: 'PEVS', real: false };
   return { label: `Tabela ${t}`, short: `tabela ${t}`, real: true };
 }

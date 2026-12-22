@@ -139,6 +139,10 @@ class Banco:
     scope: str
     source: str
     table: str
+    # The capabilities the banco offers. The SPA gates its perspectives on its own copy
+    # (``bancos.js``), and the seam refuses a read whose capability is missing here, so a
+    # difference between the two is a perspective one side offers and the other refuses.
+    # ``tests/test_filter_schema_columns.py`` holds the two to each other.
     provides: tuple[str, ...]
     base_currency: str = "BRL"
     geo_level: str | None = None
@@ -910,9 +914,12 @@ TIER_LABEL = {
 # source the menu reads; its header documents every field, ``column`` and ``planned``
 # included). Reference data: no route serves it and no production code reads it.
 # ``tests/test_filter_schema_columns.py`` holds its structure to the SPA's (bancos, tables,
-# dims in order; tier, type, requires, backed, column, options) and every column to the dbt
-# YAML. Labels and hints are prose, copied but not pinned. The SPA's wiring (``serverParam``)
-# and its lint configuration (``unfilteredCapabilities``) are not copied.
+# ``unfilteredCapabilities``, dims in order; tier, type, requires, backed, column, options)
+# and every column to the dbt YAML. Labels and hints are prose, copied but not pinned. The
+# SPA's wiring (``serverParam``) is not copied. ``unfilteredCapabilities`` is, since
+# v1.108.84: it is a decision about the banco (a capability it provides with no filter by
+# it), and until then the backend copy had no way to say that COMEX offers no partner
+# filter on purpose.
 #
 # ``num`` is the dim's position in its banco's list, "01".."NN", unique per banco
 # (``test_webapi_registries.py``). It is NOT the section number the menu prints:
@@ -1173,6 +1180,10 @@ FILTER_SCHEMAS: dict[str, dict] = {
     },
     "mdic_comex": {
         "table": "gold_comex_flows",
+        # The partner country has no filter in COMEX, by decision (v1.108.79): the reasons are
+        # in the SPA's schema, beside the same entry, and the partner question has its own
+        # perspective (Parceiros comerciais).
+        "unfilteredCapabilities": ["partner"],
         "dims": [
             {
                 "id": "periodo",

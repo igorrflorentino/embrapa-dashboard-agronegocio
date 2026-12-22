@@ -19,6 +19,10 @@
 // by the NORMALIZED flow token (export/import/…, matching the mart's flow column).
 
 import { ensure, get, invalidate, subscribe as subscribeResource } from './resource';
+// The names of the SIDRA tables (window.SIDRA_TABLES), which the editor groups the IBGE
+// bancos by. Imported here rather than left to the script order in main.jsx, because the
+// tests import this module alone.
+import '../ui/sidraTables.js';
 
 const API = '/api';
 const WL_KEY = 'curation:worklist'; // code-level industrialization worklist
@@ -109,6 +113,63 @@ const FLOW_ORDER = [
   'export-outward-processing',
 ];
 const CUSTOMS_ORDER = Object.keys(CUSTOMS_DESC);
+
+// ── the chapters of the "agrupar por banco" mode ──────────────────────────────
+// The NCM/HS chapters the editor names. Any other chapter reads "Capítulo NN": until
+// v1.108.84 it read "NN · Outros", a group that held nothing else.
+const NCM_CHAPTER_NAMES = {
+  '08': '08 · Frutas e castanhas',
+  20: '20 · Preparações de frutas',
+  44: '44 · Madeira e carvão',
+};
+
+// The chapter one row falls in: `key` groups, `label` is the header, `order` places it.
+function chapterOfRow(source, row) {
+  const tables = window.sidraTablesOf(source);
+  if (!tables) {
+    const ch = String(row.code).slice(0, 2);
+    return { key: `ch:${ch}`, label: NCM_CHAPTER_NAMES[ch] || `Capítulo ${ch}`, order: 0 };
+  }
+  const id = row.tabela == null || row.tabela === '' ? null : String(row.tabela);
+  const named = id === null ? -1 : tables.findIndex((t) => t.value === id);
+  if (named >= 0) return { key: `t:${id}`, label: tables[named].label, order: named };
+  return {
+    key: `t:${id ?? ''}`,
+    label: id === null ? 'Tabela não informada' : `Tabela ${id}`,
+    order: tables.length,
+  };
+}
+
+/**
+ * The chapters of ONE banco's rows, in the order the editor shows them.
+ *
+ * A SIDRA banco (PEVS, PAM, PPM) groups by TABLE, the `tabela` of the produto's identity,
+ * named by window.SIDRA_TABLES and in its order. A table the registry does not name follows,
+ * by its id, and a row with no table goes under "Tabela não informada". Until v1.108.84 the
+ * editor read a chapter from the CODE for every banco: the PEVS one by splitting on '.', the
+ * prototype's code shape, so each SIDRA code made a "Grupo 3403" of its own, and the PAM and
+ * PPM codes by their first two digits, which filed them under NCM chapters 40, 26 and 32
+ * (rubber, ores, tanning).
+ *
+ * An NCM/HS banco (COMEX, COMTRADE) keeps its chapters, the code's first two digits, in the
+ * order the rows first reach each one. Rows keep their order inside a chapter.
+ *
+ * @param {string} source the banco id, e.g. 'ibge_pevs'
+ * @param {Array<{code: string, tabela?: string|null}>} rows the banco's worklist rows
+ * @returns {{key: string, label: string, rows: Array}[]}
+ */
+function chaptersOf(source, rows) {
+  const chapters = new Map();
+  (rows || []).forEach((row) => {
+    const ch = chapterOfRow(source, row);
+    if (!chapters.has(ch.key)) chapters.set(ch.key, { ...ch, rows: [] });
+    chapters.get(ch.key).rows.push(row);
+  });
+  // Array.prototype.sort is stable, so chapters of equal `order` keep the rows' order.
+  return [...chapters.values()]
+    .sort((a, b) => a.order - b.order)
+    .map(({ key, label, rows: inChapter }) => ({ key, label, rows: inChapter }));
+}
 
 // ── USD formatter (compact, for the matrix cell + row hints) ──────────────────
 const fmtUsdShort = (v) => {
@@ -281,18 +342,8 @@ window.enrichment = {
   levelDesc: (id) => (window.ENRICH_LEVELS.find((l) => l.id === id) || {}).description || '',
   groupLabel: (id) => (window.ENRICH_GROUPS.find((g) => g.id === id) || {}).label || id,
 
-  // Chapter derived from the code prefix (NCM/HS by leading 2 digits; PEVS by group).
-  chapterOf(source, code) {
-    if (source === 'ibge_pevs') {
-      const s = String(code).split('.')[0];
-      return { 1: 'Produtos alimentícios', 2: 'Produtos madeireiros' }[s] || `Grupo ${s}`;
-    }
-    const ch = String(code).slice(0, 2);
-    return (
-      { '08': '08 · Frutas e castanhas', 44: '44 · Madeira e carvão', 20: '20 · Preparações de frutas' }[ch] ||
-      `${ch} · Outros`
-    );
-  },
+  // The chapters of one banco's rows in the "agrupar por banco" mode (see chaptersOf).
+  chaptersOf: (source, rows) => chaptersOf(source, rows),
 
   // Stage a level edit relative to the API state (matching the API level unstages).
   setCode(id, patch) {

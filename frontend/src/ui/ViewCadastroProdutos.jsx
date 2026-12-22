@@ -14,6 +14,10 @@
 // Authorization is enforced server-side (403); a 400 = bad key / invalid banco or axis /
 // missing PPM tag / duplicate or non-empty group. We surface both honestly rather than hiding the failure.
 
+// The names of the SIDRA tables (window.sidraTablesOf), imported rather than left to the
+// script order in main.jsx, because the tests import this file alone.
+import './sidraTables.js';
+
 const { useState: useCcState, useEffect: useCcEffect, useMemo: useCcMemo, useRef: useCcRef } = React;
 
 // Ciclo de vida = TWO INDEPENDENT AXES. The stored values are stable machine CODES; these
@@ -37,13 +41,14 @@ const _ccUuid = () =>
   (window.crypto && window.crypto.randomUUID)
     ? window.crypto.randomUUID()
     : 'cid-' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-// Catalog `banco` is the cross-source SOURCE TOKEN; show the friendly banco name.
+// Catalog `banco` is the cross-source SOURCE TOKEN; show the friendly banco name. `id` is the
+// banco's id in the SPA's registries, the key of the SIDRA table names (window.SIDRA_TABLES).
 const _CC_BANCOS = [
-  { v: 'pevs', label: 'IBGE PEVS' },
-  { v: 'pam', label: 'IBGE PAM' },
-  { v: 'ppm', label: 'IBGE PPM' },
-  { v: 'comex', label: 'MDIC COMEX' },
-  { v: 'comtrade', label: 'UN COMTRADE' },
+  { v: 'pevs', label: 'IBGE PEVS', id: 'ibge_pevs' },
+  { v: 'pam', label: 'IBGE PAM', id: 'ibge_pam' },
+  { v: 'ppm', label: 'IBGE PPM', id: 'ibge_ppm' },
+  { v: 'comex', label: 'MDIC COMEX', id: 'mdic_comex' },
+  { v: 'comtrade', label: 'UN COMTRADE', id: 'un_comtrade' },
 ];
 const _CC_BANCO_LABEL = Object.fromEntries(_CC_BANCOS.map((b) => [b.v, b.label]));
 // Dois bancos guardam DUAS tabelas SIDRA sob um mesmo token, e a entrada marca qual —
@@ -52,16 +57,23 @@ const _CC_BANCO_LABEL = Object.fromEntries(_CC_BANCOS.map((b) => [b.v, b.label])
 // (banco, tabela, código): sem ela a entrada não cai em nenhuma das duas metades, cai numa
 // TERCEIRA identidade que não corresponde a dado nenhum. Era opcional no PEVS enquanto a
 // chave a ignorava.
-const _CC_TABELAS = {
-  ppm: {
-    campo: 'Tabela PPM', obrigatorio: true, vazio: 'Escolha rebanho ou produção…',
-    opcoes: [{ v: '3939', label: 'Rebanho (efetivo)' }, { v: '74', label: 'Produção animal' }],
-  },
-  pevs: {
-    campo: 'Metade do PEVS', obrigatorio: true, vazio: 'Escolha extração ou silvicultura…',
-    opcoes: [{ v: '289', label: 'Extração vegetal' }, { v: '291', label: 'Silvicultura' }],
-  },
-};
+//
+// Which bancos ask for the table, and what the options are called, come from the registry of
+// the SIDRA table names (sidraTables.js): a banco with more than one table there asks for it,
+// as the server's writer does (`curation._BANCOS_MULTI_TABELA`, which
+// tests/test_sidra_tables_registry.py holds to the registry). Until v1.108.84 the options were
+// a copy of their own, and the PEVS ones had drifted to "Extração vegetal" and "Silvicultura"
+// while the "Origem da produção" filter wrote "(nativa)" and "(plantada)". Only the field's
+// label is this screen's.
+const _CC_CAMPO_TABELA = { ppm: 'Tabela PPM', pevs: 'Metade do PEVS' };
+const _CC_TABELAS = Object.fromEntries(_CC_BANCOS
+  .map((b) => [b.v, window.sidraTablesOf(b.id)])
+  .filter(([, tabelas]) => tabelas && tabelas.length > 1)
+  .map(([banco, tabelas]) => [banco, {
+    campo: _CC_CAMPO_TABELA[banco], obrigatorio: true,
+    vazio: `Escolha ${tabelas.map((t) => t.short).join(' ou ')}…`,
+    opcoes: tabelas.map((t) => ({ v: t.value, label: t.label })),
+  }]));
 const _CC_SIDRA_LABEL = Object.fromEntries(
   Object.entries(_CC_TABELAS).map(([banco, cfg]) => [
     banco, Object.fromEntries(cfg.opcoes.map((t) => [t.v, t.label])),
