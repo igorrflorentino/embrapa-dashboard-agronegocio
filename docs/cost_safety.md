@@ -24,8 +24,9 @@ architecture is **100% scale-to-zero / pay-per-use** — if nobody uses it, it c
 - Batch via **Cloud Run Jobs + Cloud Scheduler** (run-then-stop; pay-per-invocation).
   GCS lifecycle tiers/deletes cold objects; dev BQ datasets auto-expire (7 days).
 - **Artifact Registry keeps only recent images** (since 2026-12-22). A cleanup rule
-  deletes images older than 7 days, except the 10 newest of each package and the one
-  tagged `latest`, and automatic vulnerability scanning is off. Before that, the two
+  keeps the 20 newest images of each package and deletes the rest (since 2026-12-23;
+  the first rule kept 7 days of images plus the 10 newest, which a busy week took past
+  100), and automatic vulnerability scanning is off. Before that, the two
   image repositories were the project's largest cost, US$ 20–78 a month between 2026-08
   and 2026-12: images were never deleted (~201 GB), and each pushed image, two per merge,
   paid US$ 0.26 for its scan. Turning scanning back on bills every pushed image again, so
@@ -108,9 +109,9 @@ Console needs nothing: **Billing → Reports**, cost-by-SKU chart for the last 3
 
 **What to expect.** This section used to say the project stays under R$ 5 a month. It
 did not: on 2026-12-22 the bill was about R$ 200 a month, almost all of it Artifact
-Registry (§0). After the change of that day, Artifact Registry should cost about
-US$ 1–3 a month and the rest of the project about US$ 1, mostly BigQuery storage and the
-bucket. Queries stayed inside the free 1 TiB from 2026-10 to 2026-12; a month that passes
+Registry (§0). With the 20-image ceiling of 2026-12-23, Artifact Registry should cost
+under US$ 1 a month and the rest of the project about US$ 1, mostly BigQuery storage and
+the bucket. Queries stayed inside the free 1 TiB from 2026-10 to 2026-12; a month that passes
 it pays US$ 6.25 per extra TiB. The breakdown is in the operations runbook,
 § [Artifact Registry spend](operations_runbook.md#artifact-registry-spend--image-cleanup-and-vulnerability-scanning)
 and § [BigQuery spend](operations_runbook.md#bigquery-spend--embrapa-doctor--bq-spend).

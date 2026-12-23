@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.98] - 2026-12-23
+
+**O Artifact Registry passa a guardar no máximo 20 imagens de cada pacote.** A regra de limpeza
+de 2026-12-22 mantinha as imagens dos últimos 7 dias e as 10 mais recentes de cada pacote. Numa
+semana de muitos merges ela chegou a 104 imagens, e, reaplicada ao histórico de envios, teria
+chegado a 218 (setembro de 2026). O mantenedor pediu um teto de 20 imagens por pacote em qualquer
+caso. O Artifact Registry não combina "7 dias" com um teto, porque uma regra de manter não mistura
+condição de idade com contagem. Por isso a regra passou a ser uma só: manter as 20 mais recentes
+de cada pacote e apagar o resto. A mudança é de configuração no Google Cloud, fora do
+repositório; aqui ficam o registro e a correção do que a documentação dizia. Nada muda no painel
+(sem tag, pela política de release).
+
+### Documentação
+- `docs/operations_runbook.md`, seção *Artifact Registry spend*:
+  - a regra nova em JSON e o que ela mantém;
+  - por que um teto só pode ser "as N mais recentes";
+  - a simulação sobre o histórico e a medição de antes de a regra rodar;
+  - que apagar uma imagem não libera o espaço na hora, porque as camadas sem uso saem numa
+    varredura diária.
+- `docs/cost_safety.md`: descreve a regra nova e baixa o custo esperado do Artifact Registry de
+  US$ 1–3 para menos de US$ 1 por mês.
+- O cabeçalho de `release.yml` diz que a imagem de cada release fica enquanto estiver entre as 20
+  mais recentes do pacote. Só o comentário mudou.
+
+### Validação
+- Os dois repositórios, lidos de volta depois da mudança (2026-12-23, 16:30 UTC):
+  - exatamente as duas regras;
+  - a exclusão ativa, sem simulação;
+  - a varredura de vulnerabilidades ainda desligada.
+- Medido antes de a regra rodar: ela apaga 44 das 64 imagens do painel e 20 das 40 do Job, todas
+  enviadas entre 2026-12-19 e 2026-12-22. Ficam entre as 20 mantidas a imagem que o painel e o
+  Job rodam (`652fdff`) e a marcada `latest` (v1.108.97).
+- Simulação dia a dia sobre as 964 imagens enviadas de 2026-06 a 2026-12-23:
+  - a regra nova fica em média em 7,7 GiB (US$ 0,77 por mês);
+  - ela nunca passa de 40 imagens nem de 9,5 GiB (US$ 0,95 por mês);
+  - a regra de 7 dias ficava em média em 8,6 GiB, com pico de 35,8 GiB.
+- O espaço das 860 imagens apagadas em 2026-12-23 só saiu à tarde: *Repository Size* ficou em
+  202,2 GB até as 16:00 UTC e caiu para 26,2 GB às 16:42 UTC, o tamanho das 104 imagens que
+  restavam.
+- pytest: 3.162 aprovados e 32 pulados.
+
+### Notas
+- A imagem marcada `latest` deixa de ter regra própria: sai quando houver 20 imagens do painel
+  mais novas que ela. Voltar a uma versão mais antiga que as 20 continua exigindo reconstruir a
+  partir da tag, com o procedimento do manual.
+- As regras rodam cerca de uma vez por dia. Num dia de muitos merges, um repositório pode passar
+  de 20 imagens até a próxima passada.
+- O merge dispara os dois deploys, porque a versão muda em `pyproject.toml` e `uv.lock`. Eles
+  publicam o mesmo comportamento. Não dispara o build de produção do dbt.
+
+---
+
 ## [1.108.97] - 2026-12-23
 
 **As imagens do painel e do Job de ingestão deixam de levar o `pip`.** A imagem base do Python
