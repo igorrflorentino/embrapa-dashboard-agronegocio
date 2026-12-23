@@ -7,6 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.97] - 2026-12-23
+
+**As imagens do painel e do Job de ingestão deixam de levar o `pip`.** A imagem base do Python
+instala o `pip`, mas nada nas duas imagens o executa: o painel e o Job rodam do ambiente virtual
+que o `uv` monta no build, que não tem `pip`. A última varredura de vulnerabilidades (2026-12-22,
+imagens `70da1f5`, antes de a varredura ser desligada) achou o `pip` 25.0.1 nas duas imagens,
+com seis vulnerabilidades já corrigidas em versões mais novas, e em dois lugares: o `pip`
+instalado e a cópia que o Python guarda para reinstalá-lo (o *wheel* do `ensurepip`). O
+Dependabot não o enxerga, porque ele não está no `uv.lock`. As duas cópias saem: apagar só o
+`pip` instalado deixaria as seis vulnerabilidades no relatório, que aponta os dois caminhos.
+
+### Removido
+- `deploy/webapi/Dockerfile` e `deploy/ingestion/Dockerfile`: o estágio final apaga o `pip`
+  instalado (o pacote, os metadados e os scripts `pip`, `pip3` e `pip3.12`) e o *wheel* que o
+  `ensurepip` guarda. Dentro das imagens, `python -m venv` passa a exigir `--without-pip`, e
+  nada nelas cria um ambiente virtual.
+
+### Testes
+- `tests/test_runtime_images_without_pip.py` exige que o estágio final de cada Dockerfile apague
+  o pacote, os metadados, o *wheel* e o script `pip`. Reprova os Dockerfiles do `main` (nas duas
+  imagens, faltam os quatro) e a correção óbvia, que apaga só o `pip` instalado (falta o
+  *wheel*).
+
+### Documentação
+- `docs/operations_runbook.md`, seção *Artifact Registry spend*: registra o que a última
+  varredura achou. Foram 104 vulnerabilidades no Job e 105 no painel, nenhuma das de pacotes do
+  sistema operacional tinha correção, e as seis que tinham eram todas do `pip`.
+
+### Validação
+- As quatro imagens foram construídas localmente (Podman 5.8.2) a partir da mesma árvore: as
+  duas deste PR e, como controle, as duas com o Dockerfile do `main`. A base `python:3.12-slim`
+  trazia Python 3.12.16 e o `pip` 25.0.1 da varredura.
+- No controle, `import pip` funciona e o `pip` aparece em seis caminhos: o pacote, os metadados,
+  o *wheel* e os scripts `pip`, `pip3` e `pip3.12`. Nas imagens do PR, `import pip` falha e
+  nenhum arquivo se chama `pip`, `pip3*` ou `pip-*`. Em cada par, 547 entradas do sistema de
+  arquivos só existem no controle, todas sob esses caminhos, e nenhuma só no PR.
+- O ambiente virtual é o mesmo nos dois lados (120 pacotes no painel e 113 no Job, com a mesma
+  lista), e `import pip` falha nele também no controle: o app nunca teve `pip` à mão.
+- O painel sobe com o comando da própria imagem, e o gunicorn responde `/healthz`, a página
+  inicial, o JavaScript e o 404 da API como no controle. No Job, `embrapa ingest --help`
+  funciona. Todos os 69 módulos do pacote importam no painel. No Job importam os mesmos 53 do
+  controle, e falham os mesmos 16, os de `serving/` e `webapi/`, que dependem do Flask ou do
+  Flask-Caching, ausentes nessa imagem por desenho.
+- Dentro das imagens do PR, `python -m venv` falha e `python -m venv --without-pip` funciona.
+- pytest: 3.162 aprovados e 32 pulados.
+
+### Notas
+- As imagens não encolhem: ficam ~9 kB maiores, com uma camada a mais. Os arquivos do `pip`
+  continuam na camada da imagem base, e a camada nova os marca como apagados, de modo que o
+  contêiner não os vê. Nenhum scanner leu as imagens novas, porque a varredura está desligada
+  desde 2026-12-22.
+- O merge dispara os dois deploys, porque mudam `deploy/webapi/`, `deploy/ingestion/`,
+  `pyproject.toml` e `uv.lock`, e não dispara o build de produção do dbt. Pela política de
+  release, recebe tag, porque muda `deploy/`.
+
+---
+
 ## [1.108.96] - 2026-12-23
 
 **A documentação registra o corte de custo no Artifact Registry.** A conta do projeto estava

@@ -941,6 +941,8 @@ The rest of the project stayed near US$ 1 a month: BigQuery queries inside the f
      --location=us-central1 --disable-vulnerability-scanning
    ```
    Dependabot still watches the base images in `deploy/*/Dockerfile` and the Python and npm dependencies. What is lost is the scan of the operating-system packages inside each built image. To scan one image on demand, enable `ondemandscanning.googleapis.com` (it is off) and run `gcloud artifacts docker images scan <image> --remote`, also US$ 0.26 a scan. `--allow-vulnerability-scanning` in the command above turns automatic scanning back on, and every pushed image is billed again.
+
+   The last scan, of the `70da1f5` images on 2026-12-22, listed 104 vulnerabilities in the Job image and 105 in the panel image. None of those in operating-system packages had a fix. The six that did were all in pip 25.0.1, which the python base image installs and nothing in either image runs, found in two places: the installed copy and the wheel `ensurepip` keeps to reinstall it. Dependabot never sees that pip, because it is not in `uv.lock`. Since v1.108.97 the runtime stage of both Dockerfiles deletes both copies (`tests/test_runtime_images_without_pip.py`).
 2. **A cleanup rule that deletes tagged images too.** This file replaced the old rules on both repositories:
    ```json
    [

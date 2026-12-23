@@ -31,6 +31,18 @@ RUN uv sync --frozen --no-dev --no-editable
 # ── runtime ──────────────────────────────────────────────────────────────────
 FROM python:3.12-slim AS runtime
 
+# No pip in the runtime image. The base image installs it, but nothing here runs it:
+# the CLI runs from the venv uv built above, which has none. The last vulnerability
+# scan (2026-12-22) found pip 25.0.1 in two places, the installed copy and the wheel
+# ensurepip keeps to reinstall it, with six CVEs fixed in later releases. Dependabot
+# never sees that pip, because it is not in uv.lock. Both copies go, so `python -m venv`
+# needs `--without-pip` here, and nothing in this image creates a venv.
+# (tests/test_runtime_images_without_pip.py)
+RUN rm -rf /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.* \
+        /usr/local/lib/python3.*/site-packages/pip \
+        /usr/local/lib/python3.*/site-packages/pip-*.dist-info \
+        /usr/local/lib/python3.*/ensurepip/_bundled/pip-*.whl
+
 # Run as a non-root user.
 RUN useradd --create-home --uid 1000 appuser
 WORKDIR /app
