@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.96] - 2026-12-23
+
+**A documentação registra o corte de custo no Artifact Registry.** A conta do projeto estava
+em torno de R$ 200 por mês, e quase tudo vinha do Artifact Registry, onde ficam as imagens do
+painel e do Job de ingestão: a varredura automática de vulnerabilidades cobrava US$ 0,26 por
+imagem nova, duas por merge, e nenhuma imagem era apagada (959 imagens, ~201 GB). Em
+2026-12-22, com a aprovação do mantenedor, a varredura foi desligada nos dois repositórios, e
+uma regra de limpeza passou a apagar as imagens com mais de 7 dias, mantendo as 10 mais
+recentes de cada imagem e a marcada `latest`. A mudança é de configuração no Google Cloud,
+fora do repositório; aqui ficam o registro e a correção do que a documentação dizia. Nada muda
+no painel (sem tag, pela política de release).
+
+### Documentação
+- `docs/operations_runbook.md` ganha a seção *Artifact Registry spend*: de onde vêm as imagens,
+  o custo por mês, as duas mudanças com os comandos e a regra em JSON, o que a regra mantém,
+  como reconstruir uma versão mais antiga e como conferir.
+- `docs/cost_safety.md` dizia que o projeto ficava abaixo de R$ 5 por mês, sem custo fixo.
+  Agora descreve a regra de limpeza, o custo que ela evita e o valor esperado depois do corte,
+  e avisa que os dois comandos `gcloud billing` da seção falham neste projeto, cuja API de
+  faturamento está desligada.
+- O cabeçalho de `release.yml` dizia que a imagem de cada release fica pronta para implantar
+  sem reconstruir. Agora diz por quanto tempo ela fica e como reconstruir uma versão mais
+  antiga. Só o comentário mudou.
+
+### Validação
+- Medido antes de a regra rodar (2026-12-23, 03:13 UTC): ela apaga 860 das 959 imagens
+  (522 + 338) e mantém 99, ~24 GB. A imagem que o painel roda, a do Job, a anterior de cada
+  uma e a marcada `latest` (v1.108.85) estão entre as mantidas.
+- Os dois repositórios, lidos de volta depois da mudança: `SCANNING_DISABLED`, exatamente as
+  três regras, e a exclusão ativa, sem simulação.
+- pytest: 3.159 aprovados e 32 pulados.
+
+### Notas
+- O merge dispara os dois deploys, porque a versão muda em `pyproject.toml` e `uv.lock`; eles
+  publicam o mesmo comportamento, e as duas imagens novas já não pagam varredura. Não dispara o
+  build de produção do dbt.
+
+---
+
 ## [1.108.95] - 2026-12-22
 
 **As docstrings em português do servidor e dos scripts passam ao inglês.** Segundo dos dois PRs
