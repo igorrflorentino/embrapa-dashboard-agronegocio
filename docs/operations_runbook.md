@@ -943,34 +943,38 @@ The rest of the project stayed near US$ 1 a month: BigQuery queries inside the f
    Dependabot still watches the base images in `deploy/*/Dockerfile` and the Python and npm dependencies. What is lost is the scan of the operating-system packages inside each built image. To scan one image on demand, enable `ondemandscanning.googleapis.com` (it is off) and run `gcloud artifacts docker images scan <image> --remote`, also US$ 0.26 a scan. `--allow-vulnerability-scanning` in the command above turns automatic scanning back on, and every pushed image is billed again.
 
    The last scan, of the `70da1f5` images on 2026-12-22, listed 104 vulnerabilities in the Job image and 105 in the panel image. None of those in operating-system packages had a fix. The six that did were all in pip 25.0.1, which the python base image installs and nothing in either image runs, found in two places: the installed copy and the wheel `ensurepip` keeps to reinstall it. Dependabot never sees that pip, because it is not in `uv.lock`. Since v1.108.97 the runtime stage of both Dockerfiles deletes both copies (`tests/test_runtime_images_without_pip.py`).
-2. **A cleanup rule that deletes tagged images too.** This file replaced the old rules on both repositories:
+2. **A cleanup rule that deletes tagged images too.** Since 2026-12-23 each repository keeps only the 20 newest images of its package. This file is the rule on both repositories:
    ```json
    [
-     {"name": "delete-older-than-7-days", "action": {"type": "Delete"},
-      "condition": {"tagState": "any", "olderThan": "7d"}},
-     {"name": "keep-last-10-versions", "action": {"type": "Keep"},
-      "mostRecentVersions": {"keepCount": 10}},
-     {"name": "keep-latest-tag", "action": {"type": "Keep"},
-      "condition": {"tagState": "tagged", "tagPrefixes": ["latest"]}}
+     {"name": "delete-any-version", "action": {"type": "Delete"},
+      "condition": {"tagState": "any"}},
+     {"name": "keep-last-20-versions", "action": {"type": "Keep"},
+      "mostRecentVersions": {"keepCount": 20}}
    ]
    ```
    ```bash
    gcloud artifacts repositories set-cleanup-policies <repo> --project=embrapa-dashboard-commodities \
      --location=us-central1 --policy=<file> --no-dry-run
    ```
-   - **The command replaces the repository's whole set of rules**, which Google's page does not say: the old `delete-untagged-older-than-7-days` disappeared. A keep rule beats a delete rule. `keepCount` counts per package, and each repository has one (`embrapa-dashboard`, `embrapa-ingest-all`). `olderThan` counts from the image's creation. A background job applies the rules within about a day.
-   - **What it keeps:** every image pushed in the last 7 days, the 10 newest of each package however old, and the image tagged `latest`, the newest real release (`release.yml` moves it). The images the panel and the Job run, and the previous image of each, which the deploy summaries' *Roll back with* command needs, are among the 10 newest.
-   - **Measured before it ran** (2026-12-23, 03:13 UTC): it deletes 860 of the 959 images (522 + 338) and keeps 99, ~24 GB stored.
-   - **A dry run shows nothing by default.** Its results go only to Artifact Registry's Data Access audit logs (*data write*), which must be enabled first. To preview without them, list the images with `gcloud artifacts docker images list <repository path> --include-tags --format=json` and apply the three rules by hand.
+   - **The command replaces the repository's whole set of rules**, which Google's page does not say: on 2026-12-22 the old `delete-untagged-older-than-7-days` disappeared. A keep rule beats a delete rule. `keepCount` counts per package, and each repository has one (`embrapa-dashboard`, `embrapa-ingest-all`). A background job applies the rules within about a day.
+   - **What it keeps:** the 20 newest images of each package, whatever their age or tags. The images the panel and the Job run, and the previous image of each, which the deploy summaries' *Roll back with* command needs, are among them. No rule protects the image tagged `latest` (the newest real release, which `release.yml` moves) anymore: it goes once 20 newer panel images exist.
+   - **Why a fixed count.** The first rule (2026-12-22) kept every image of the last 7 days plus the 10 newest of each package. It deleted 860 of the 959 images (522 + 338) on 2026-12-23 and kept 104. But a week of merges takes it far past that: replayed over the push history it reached 218 images (2026-09). The maintainer then asked for a ceiling of 20 per package. Artifact Registry cannot keep "7 days, but at most 20": a keep rule cannot mix an age condition with a count ("You can't use conditions and most recent versions in the same keep policy"), and a delete rule has no count condition. So a ceiling can only be "keep the N newest", which is also a floor. The rules run about once a day, so on a day with many merges a repository holds more than 20 images until the next pass.
+   - **Replayed over the 964 images pushed from 2026-06 to 2026-12-23**, one day at a time, with each push uploading ~250 MB of its own layers and reusing a ~44 MB python base:
+     - The 20-newest rule averages 7.7 GiB (US$ 0.77 a month) and never passes 40 images or 9.5 GiB (US$ 0.95 a month).
+     - The 7-day rule it replaced averaged 8.6 GiB and peaked at 35.8 GiB.
+     - The 20th newest panel image was less than a day old on 10 of 180 days. Its median age was 8.7 days.
+   - **Measured before it ran** (2026-12-23, 16:30 UTC): it deletes 44 of the 64 panel images and 20 of the 40 Job images, all pushed between 2026-12-19 and 2026-12-22.
+   - **Deleting an image does not free its storage at once.** Google's page says so: "Deleting images doesn't immediately delete the referenced layers. Unreferenced layers are deleted daily." On 2026-12-23 the 860 images were already gone by 13:24 UTC. Yet *Repository Size* read 202.2 GB at 16:00 UTC, exactly the sum of the files `gcloud artifacts files list` shows: 4,543 layers, most of them left by deleted images, and 104 manifests. The sweep started between 16:00 and 16:30 UTC and was done by 16:42 UTC: 26.2 GB, the layers of the 104 images left (595 files). Read the size a day after a deletion.
+   - **A dry run shows nothing by default.** Its results go only to Artifact Registry's Data Access audit logs (*data write*), which must be enabled first. To preview without them, list the images with `gcloud artifacts docker images list <repository path> --include-tags --format=json` and apply the rules by hand.
 
 **Going back further than that.**
 - An image outside the kept set is gone, and so is the *Deployable image (no rebuild)* that an older GitHub Release names.
 - To run an older version again, rebuild it from its tag. For the panel, `gh workflow run release.yml --ref vX.Y.Z -f version=vX.Y.Z` builds that tag's code and pushes `embrapa-dashboard:vX.Y.Z`, without moving `latest` or creating a Release. Then point the service at it with `gcloud run services update embrapa-dashboard --region us-central1 --image <that image>`. For the Job, `gh workflow run ingestion-job-deploy.yml --ref vX.Y.Z` builds and deploys in one step. Neither has been run from an old tag yet.
 - A rebuild is not the old image byte for byte: the Dockerfiles name `python:3.12-slim` and `node:24-slim` by tag, so the base layers are the current ones.
 
-**What to expect now.** Artifact Registry should cost about US$ 1–3 a month, the storage of the 10 newest images of each package plus the last 7 days of merges, with no scanning charge.
+**What to expect now.** Artifact Registry should cost under US$ 1 a month: at most 20 images per package, ~250 MB each, at about US$ 0.10 per GiB a month, with no scanning charge.
 
-**Levers not pulled.** `release.yml` could retag the image the deploy workflow already built for the tagged commit, and a merge that changes only tests or docs could skip both deploys. With scanning off, an extra image costs only its storage for about a week, so neither change pays for itself now.
+**Levers not pulled.** `release.yml` could retag the image the deploy workflow already built for the tagged commit, and a merge that changes only tests or docs could skip both deploys. With scanning off and a fixed count, an extra image costs nothing more: it only pushes an older one out sooner, so neither change pays for itself now.
 
 **Checking it.**
 - The rules, the scanning state and the size: `gcloud artifacts repositories describe <repo> --project=embrapa-dashboard-commodities --location=us-central1`. The size is its *Repository Size* line.

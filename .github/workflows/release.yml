@@ -5,11 +5,11 @@
 #
 #   WEBAPI_SKIP_BUILD=1 WEBAPI_TAG=v1.2.3 bash deploy/webapi/deploy.sh
 #
-# The image stays in Artifact Registry only while it is `:latest`, among the 10
-# newest images of the package, or pushed in the last 7 days: the repository's
-# cleanup rule deletes the rest (docs/operations_runbook.md § Artifact Registry
-# spend). An older version needs a rebuild, with the workflow_dispatch below run
-# from its tag: `gh workflow run release.yml --ref vX.Y.Z -f version=vX.Y.Z`.
+# The image stays in Artifact Registry only while it is among the 20 newest images
+# of the package, `:latest` included: the repository's cleanup rule deletes the
+# rest (docs/operations_runbook.md § Artifact Registry spend). An older version
+# needs a rebuild, with the workflow_dispatch below run from its tag:
+# `gh workflow run release.yml --ref vX.Y.Z -f version=vX.Y.Z`.
 #
 # WHEN to cut one (policy, CONTRIBUTING.md § Release Policy): a version becomes a tag +
 # Release ONLY when it changes something a user of the DEPLOYED product would experience —
