@@ -219,8 +219,9 @@ Role on sa-secret-reader-prod:
 > the IAP posture below is a **non-negotiable deploy-time requirement** the
 > operator must satisfy on every deploy.
 >
-> **Zero fixed cost (scale-to-zero).** This is an experimental project that must
-> not bill when idle, so auth uses **Cloud Run _direct_ IAP** — which is **free** —
+> **Zero fixed cost (scale-to-zero).** This is an experimental project that must not
+> pay for idle infrastructure (only storage is billed when nobody uses it:
+> [cost_safety.md § 0](cost_safety.md)), so auth uses **Cloud Run _direct_ IAP** — which is **free** —
 > and **NOT** an external HTTPS Load Balancer (an LB carries a fixed ~US$18+/mo
 > charge even at zero traffic). There is currently **no load balancer**. The
 > LB + IAP arrangement is a **future-only expansion**, added solely when the

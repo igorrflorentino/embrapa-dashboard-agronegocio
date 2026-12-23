@@ -1,9 +1,13 @@
 # Release: build + publish the webapi (React SPA + Flask) image to Artifact
 # Registry. This DECOUPLES build from deploy — CI bakes a versioned, immutable
-# image on every release; deploying to Cloud Run later is just pointing the
-# service at that pre-built tag (no rebuild):
+# image on every release, and pointing the service at it later needs no rebuild:
 #
-#   WEBAPI_SKIP_BUILD=1 WEBAPI_TAG=v1.2.3 bash deploy/webapi/deploy.sh
+#   gcloud run services update embrapa-dashboard --region us-central1 \
+#     --image us-central1-docker.pkg.dev/<project>/embrapa-services/embrapa-dashboard:v1.2.3
+#
+# Only the image changes; env, secrets and the IAP settings stay. (`WEBAPI_SKIP_BUILD=1
+# … deploy.sh` deploys it too, but replaces the service's whole env with the one it
+# builds from the local .env and deploy/webapi/.env.prod.)
 #
 # The image stays in Artifact Registry only while it is among the 20 newest images
 # of the package, `:latest` included: the repository's cleanup rule deletes the
@@ -22,7 +26,7 @@
 #     or publishing a GitHub Release, which creates the tag) → builds + pushes
 #     `…/embrapa-dashboard:v1.2.3` AND `:latest`, then creates/updates the GitHub
 #     Release whose body is the curated CHANGELOG.md `## [1.2.3]` section + the
-#     deployable-image ref + an auto-generated PR appendix.
+#     image (how to deploy it, how long it is kept) + an auto-generated PR appendix.
 #   • workflow_dispatch (manual)  → builds + pushes `…/embrapa-dashboard:<version>`
 #     for an ad-hoc version you type (no `:latest`, no GitHub Release).
 #
@@ -194,6 +198,8 @@ jobs:
             echo "image=${BASE}:${VERSION}"
             echo "image_latest=${BASE}:latest"
             echo "is_tag=${IS_TAG}"
+            echo "region=${REGION}"
+            echo "service=${SERVICE_NAME}"
           } >> "$GITHUB_OUTPUT"
           echo "Building ${BASE}:${VERSION} (is_tag=${IS_TAG})"
 
@@ -231,12 +237,13 @@ jobs:
           {
             echo "### Release image published"
             echo ""
-            echo "Pull/deploy this exact tag (no rebuild):"
+            echo "Point the service at it (only the image changes; env, secrets and IAP stay):"
             echo '```bash'
-            echo "WEBAPI_SKIP_BUILD=1 WEBAPI_TAG=${{ steps.vars.outputs.version }} bash deploy/webapi/deploy.sh"
+            echo "gcloud run services update ${{ steps.vars.outputs.service }} --region ${{ steps.vars.outputs.region }} --image ${{ steps.vars.outputs.image }}"
             echo '```'
             echo ""
             echo "- Image: \`${{ steps.vars.outputs.image }}\`"
+            echo "- Artifact Registry keeps it only while it is among the 20 newest images of the package (docs/operations_runbook.md § Artifact Registry spend)."
             # `if`, not `[ … ] && echo`: the step runs under `bash -e`, where a FALSE test
             # returns 1, the `&&` short-circuits and the block's LAST line exits 1 — which
             # fails the whole step. It only happens on the workflow_dispatch path (`is_tag`
@@ -252,16 +259,18 @@ jobs:
 
       # Only for real `v*` tag releases: cut the GitHub Release. CHANGELOG.md is the
       # single source of truth — the body LEADS with the curated `## [X.Y.Z]` section
-      # for this version, then the deployable-image hint, then an auto-generated PR
-      # appendix. So the Release renders the changelog (no double-maintenance) and
-      # still credits the PRs. Falls back to the PR list alone if the version has no
-      # CHANGELOG section yet.
+      # for this version, then the image (how to deploy it, how long it is kept), then
+      # an auto-generated PR appendix. So the Release renders the changelog (no
+      # double-maintenance) and still credits the PRs. Falls back to the PR list alone
+      # if the version has no CHANGELOG section yet.
       - name: Create GitHub Release
         if: steps.vars.outputs.is_tag == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.vars.outputs.version }}
           IMAGE: ${{ steps.vars.outputs.image }}
+          REGION: ${{ steps.vars.outputs.region }}
+          SERVICE: ${{ steps.vars.outputs.service }}
         run: |
           VER_NO_V="${VERSION#v}"
           NOTES="${RUNNER_TEMP}/release_notes.md"
@@ -282,11 +291,18 @@ jobs:
             printf '_No hand-written CHANGELOG entry for %s — see the pull requests below._\n' "$VERSION" > "$NOTES"
           fi
 
-          # 2) Deployable-image hint — operators deploy this exact tag, no rebuild.
+          # 2) The image this release built: how to deploy it, and how long it is kept.
+          #    The Release body is permanent and the image is not, so it says both
+          #    (until v1.108.97 it promised a "Deployable image (no rebuild)").
           {
             printf '\n---\n\n'
-            printf '**Deployable image (no rebuild):** `%s`\n\n' "$IMAGE"
-            printf '```bash\nWEBAPI_SKIP_BUILD=1 WEBAPI_TAG=%s bash deploy/webapi/deploy.sh\n```\n' "$VERSION"
+            printf '**Image built for this version:** `%s`\n\n' "$IMAGE"
+            printf 'Point the service at it (only the image changes; env, secrets and IAP stay):\n\n'
+            printf '```bash\ngcloud run services update %s --region %s --image %s\n```\n\n' \
+              "$SERVICE" "$REGION" "$IMAGE"
+            printf 'Artifact Registry keeps it only while it is among the 20 newest images of the package. '
+            printf 'After that, rebuild it from the tag: `gh workflow run release.yml --ref %s -f version=%s`.\n' \
+              "$VERSION" "$VERSION"
           } >> "$NOTES"
 
           # 3) Append the auto-generated PR list (generate-notes API). Best effort —

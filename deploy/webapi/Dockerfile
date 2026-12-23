@@ -64,6 +64,17 @@ RUN rm -rf /usr/local/bin/pip /usr/local/bin/pip3 /usr/local/bin/pip3.* \
         /usr/local/lib/python3.*/site-packages/pip \
         /usr/local/lib/python3.*/site-packages/pip-*.dist-info \
         /usr/local/lib/python3.*/ensurepip/_bundled/pip-*.whl
+# Then the build fails if any copy is left. `rm -rf` exits 0 when a glob matches
+# nothing, so a base image that kept pip somewhere else would pass the line above, and
+# no scanner has looked at these images since 2026-12-22. `-B` keeps the check from
+# changing the image: the base has no .pyc for the modules the check imports, and
+# without `-B` Python would write 85 of them (2.1 MB).
+RUN python -B -c "import glob, importlib.metadata as md, importlib.util as u, os, sys; \
+        e = u.find_spec('ensurepip'); \
+        left = (glob.glob(os.path.join(os.path.dirname(e.origin), '_bundled', 'pip-*.whl')) if e else []) \
+            + ['pip ' + d.version + ' metadata' for d in md.distributions() if (d.metadata['Name'] or '').lower() == 'pip'] \
+            + (['import pip'] if u.find_spec('pip') else []); \
+        sys.exit('pip is still in this image: %s' % left if left else 0)"
 RUN useradd --create-home --uid 1000 appuser
 WORKDIR /app
 COPY --from=pybuild --chown=appuser:appuser /app /app

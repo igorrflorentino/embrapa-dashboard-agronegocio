@@ -7,6 +7,106 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.99] - 2026-12-23
+
+**A revisão da rodada de custos achou seis problemas, e esta versão corrige os seis.** Quatro
+estavam na documentação: textos que prometiam o que não vale mais, ou nunca valeu, e números do
+manual que não batiam com as medições. Dois eram proteções que faltavam. Com a varredura de
+vulnerabilidades desligada desde 2026-12-22, nada notaria o `pip` voltando às imagens. E um
+repositório recriado pelos `deploy.sh` nasceria com o padrão do Google, varredura ligada e
+nenhuma imagem apagada, o par por trás de quase toda a conta de cerca de R$ 200 por mês. O
+painel e o Job se comportam como antes.
+
+### Corrigido
+- **A imagem de cada versão não fica para sempre.** O cabeçalho de `release.yml`, o resumo da
+  execução, o corpo de cada Release, `deploy/webapi/README.md`, `ARCHITECTURE.md` e um
+  comentário de `ingestion-job-deploy.yml` falavam de uma imagem publicável "sem reconstrução",
+  como se ela existisse para sempre. Ela fica no Artifact Registry só enquanto estiver entre as
+  20 mais recentes do pacote. Agora todos dizem isso e dão o comando de reconstrução a partir da
+  tag.
+- **O comando recomendado para apontar o painel para uma imagem** passou a ser
+  `gcloud run services update --image`, que só troca a imagem e mantém env, segredos e IAP. O
+  anterior, `WEBAPI_SKIP_BUILD=1 … deploy.sh`, substitui o env inteiro do serviço pelo que monta
+  do `.env` local e de `deploy/webapi/.env.prod`; continua documentado, com esse aviso.
+- **"Custo fixo ZERO".** A seção 0 de `docs/cost_safety.md`, e um trecho de
+  `docs/auth_architecture.md`, diziam que o projeto não cobra nada parado. O armazenamento cobra:
+  imagens, tabelas do BigQuery e o bucket, cerca de US$ 2 por mês ao todo. O título, a introdução
+  e a regra da seção agora separam o que é cobrado por hora mesmo sem uso, que continua proibido
+  sem decisão explícita, do armazenamento, que não se evita e se mantém com limite.
+- **Números do manual de operações**, seção *Artifact Registry spend*:
+  - a primeira passada da regra de 7 dias apagou 860 das 959 imagens e manteve 99, não 104; as
+    104 que restaram incluem 5 enviadas depois da contagem;
+  - o pico de 218 imagens da simulação foi de 2026-08-31 a 2026-09-02;
+  - o máximo de 40 imagens vale contando uma vez por dia, e os preços da simulação são de antes
+    da franquia de 0,5 GiB: depois dela, US$ 0,72 e US$ 0,90 por mês;
+  - o repositório `embrapa-jobs` também guarda um pacote vazio, `iam-smoke` (criado em
+    2026-09-24, sem versões; nada deste repositório envia imagens para ele).
+- **Dependabot.** Os comentários de `.github/dependabot.yml` e o manual diziam que o Dependabot
+  vigia as imagens base e que as atualizações de patch continuam chegando. Não chegam: as bases
+  são tags flutuantes (`python:3.12-slim`, `node:24-slim`), as únicas tags mais novas nesse
+  formato são minors do Python e majors do Node, e as duas são ignoradas de propósito. Os únicos
+  PRs dos atualizadores docker (#158–#160, de 2026-06-23) foram fechados. As correções do sistema
+  operacional das imagens chegam só porque todo merge reconstrói as duas imagens a partir da tag
+  atual.
+
+### Adicionado
+- **O build falha se sobrar alguma cópia do `pip`.** Logo depois de apagar o `pip`, o estágio
+  final dos dois Dockerfiles roda `python -B -c "…"`, que procura o *wheel* do `ensurepip`, os
+  metadados de um pacote `pip` e um `import pip`, e encerra o build com a lista do que achou. Até
+  aqui, só a leitura do Dockerfile protegia a remoção, mas `rm -rf` sai com sucesso quando um
+  padrão não casa com nada, e nenhum scanner lê as imagens desde 2026-12-22. O `-B` impede a
+  checagem de mudar a imagem: a base não traz os `.pyc` dos módulos que ela importa, e sem o
+  `-B` o Python gravaria 85 deles (2,06 MB).
+- **Um repositório criado pelos `deploy.sh` nasce como os de produção.** O teto de 20 imagens
+  virou o arquivo `deploy/artifact_registry_cleanup_policy.json`. Ao criar um repositório que não
+  existe, os dois scripts passam `--disable-vulnerability-scanning` e aplicam a regra
+  (`set-cleanup-policies --no-dry-run`). Os repositórios de produção já têm as duas coisas, e
+  nada muda neles.
+
+### Testes
+- `tests/test_runtime_images_without_pip.py`: a checagem existe no estágio final, logo depois da
+  remoção, é a mesma nas duas imagens e roda com `-B`, antes de qualquer `ENV PATH`. Com o
+  ambiente virtual primeiro no PATH, o `python` seria o dele e não veria o `pip` da base. O
+  código da checagem também é executado: falha com um `pip` importável, falha com um *wheel* no
+  `ensurepip` e passa sem nenhum dos dois.
+- `tests/test_artifact_registry_settings.py` (novo):
+  - a forma da regra: uma que apaga tudo e uma que mantém as N mais recentes;
+  - os dois `deploy.sh` criam o repositório sem varredura e aplicam o arquivo, dentro do mesmo
+    `if`;
+  - o JSON do manual é o do arquivo;
+  - todo texto que fala de "the N newest images" diz o N do arquivo: `release.yml`,
+    `ingestion-job-deploy.yml`, `ARCHITECTURE.md`, `deploy/webapi/README.md`,
+    `docs/cost_safety.md` e o manual.
+- Contraprovas: dez alterações feitas de propósito, uma de cada vez, e cada uma reprova ao menos
+  um teste:
+  - um `deploy.sh` cria o repositório com a varredura ligada, e o outro esquece a regra;
+  - a regra guarda 10, o manual mostra outra regra, e o README deixa de dizer o teto;
+  - um Dockerfile perde a checagem, e a checagem deixa de procurar o *wheel*;
+  - um `ENV PATH` antes da checagem, em cada uma das duas imagens;
+  - a checagem sem `-B`.
+
+### Validação
+- Construção local (Podman 5.8.2), sem baixar nada, das duas instruções copiadas byte a byte do
+  Dockerfile, sobre a base `python:3.12-slim` em cache (criada em 2026-12-19, com o `pip`
+  25.0.1):
+  - remoção e checagem: constrói. A camada da checagem tem 1,02 kB e nenhum `.pyc`, e o único
+    arquivo `pip*` da imagem é `pipes.py`, um módulo da biblioteca padrão;
+  - só a checagem: falha e nomeia o *wheel*, os metadados do `pip` 25.0.1 e o `import pip`;
+  - remoção sem o *wheel*: falha e nomeia só o *wheel*;
+  - sem `-B`, a mesma checagem deixava 85 `.pyc` numa camada de 2,14 MB.
+- As imagens completas não foram construídas aqui, porque o `uv sync` e o `npm ci` baixariam
+  pacotes. O primeiro build completo é o dos deploys, depois do merge.
+- pytest: 3.173 aprovados e 32 pulados (os 3.162 de antes e 11 novos).
+
+### Notas
+- O merge dispara os dois deploys, porque mudam os dois Dockerfiles, `pyproject.toml` e
+  `uv.lock`. As imagens ganham a camada da checagem (~1 kB). Não dispara o build de produção do
+  dbt. Pela política de release, recebe tag, porque muda `deploy/`, e o corpo da Release
+  v1.108.99 é o primeiro com o texto novo.
+- Nada mudou no Google Cloud.
+
+---
+
 ## [1.108.98] - 2026-12-23
 
 **O Artifact Registry passa a guardar no máximo 20 imagens de cada pacote.** A regra de limpeza

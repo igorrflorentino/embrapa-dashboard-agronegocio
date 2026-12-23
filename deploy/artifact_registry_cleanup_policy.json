@@ -1,0 +1,6 @@
+[
+  {"name": "delete-any-version", "action": {"type": "Delete"},
+   "condition": {"tagState": "any"}},
+  {"name": "keep-last-20-versions", "action": {"type": "Keep"},
+   "mostRecentVersions": {"keepCount": 20}}
+]

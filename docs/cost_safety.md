@@ -7,11 +7,16 @@ configured **once** in the Cloud Console — they are not code.
 
 ---
 
-## 0. Cost posture — scale to zero, ZERO fixed cost
+## 0. Cost posture — scale to zero; only storage is billed when idle
 
 This is an **experimental** project with no expectation of daily use, so the
-architecture is **100% scale-to-zero / pay-per-use** — if nobody uses it, it costs
-~nothing. There are **no fixed-cost (billed-at-zero-traffic) components**:
+architecture is **scale-to-zero / pay-per-use**: no component is billed by the hour
+whether or not anyone uses it. What a month with no traffic still pays is **storage**,
+in proportion to what is kept: the images in Artifact Registry (under US$ 1 a month
+with the 20-image ceiling), the BigQuery tables (~21 GiB) and the bucket (~21 GiB,
+both measured 2026-12-22), about US$ 2 a month in all (§4). Until v1.108.99 this
+section promised "ZERO fixed cost"; the Artifact Registry storage in the last bullet
+is what that missed. What scales to zero:
 
 - **Cloud Run** runs at **min-instances = 0** (scales to zero) for BOTH the webapi
   Service and the ingestion Job — no warm/provisioned instances, no
@@ -33,9 +38,11 @@ architecture is **100% scale-to-zero / pay-per-use** — if nobody uses it, it c
   do it only on an explicit decision (operations runbook § [Artifact Registry
   spend](operations_runbook.md#artifact-registry-spend--image-cleanup-and-vulnerability-scanning)).
 
-> **Rule:** never add a fixed-cost component (LB, min-instances>0, reserved BQ
-> slots, BI Engine, provisioned concurrency, static IP, Cloud NAT, always-on VM)
-> without an explicit instruction. Fixed-cost infra is a *future* concern.
+> **Rule:** never add a fixed-cost component, one billed by the hour even at zero
+> traffic (LB, min-instances>0, reserved BQ slots, BI Engine, provisioned concurrency,
+> static IP, Cloud NAT, always-on VM), without an explicit instruction. Fixed-cost
+> infra is a *future* concern. Storage cannot be avoided, so keep it bounded: the
+> image cleanup rule, the dev datasets' 7-day expiry, the bucket's lifecycle tiers.
 
 ---
 
