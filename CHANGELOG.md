@@ -7,6 +7,161 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.100] - 2026-12-23
+
+**As três atualizações que o Dependabot abriu em 23/12 entram num PR só, conferidas contra o
+`main`: o maplibre 6.22 → 6.23 (os dois mapas da Geografia), a ação de autenticação no GCP dos
+fluxos do GitHub (3.0.0 → 3.1.0) e o typer 0.29.4 → 0.29.5 (a CLI `embrapa`).** São o #712
+(painel), o #713 (fluxos) e o #714 (Python), e entram inteiros. Chegam à produção o maplibre, no
+painel, e o typer, na imagem do Job de ingestão, que roda pela CLI. O `@babel/parser`, que vem no
+#712, só roda nos testes do painel. O que roda em produção foi conferido pelo que faz, não pelo
+CI: a CLI nas duas versões do typer, o build comparado módulo a módulo com o do `main` e os mapas
+lidos na tela contra o build do `main`. Os três PRs se fecham sozinhos quando o `main` tiver as
+versões.
+
+### Alterado
+- **Painel** (`frontend/`, #712):
+  - `maplibre-gl` 6.22.0 → 6.23.0, os dois mapas da Geografia. As faixas novas dele trazem, no
+    lock, o `@maplibre/mlt` 1.4.0 → 1.6.1, o `@maplibre/vt-pbf` 4.3.3 → 4.3.5 e a
+    `@maplibre/maplibre-gl-style-spec` aninhada 27.1.0 → 27.6.0. Ele deixa de pedir o
+    `quickselect`, que fica no lock (3.0.0) porque as duas cópias da style-spec e o maplibre do
+    plotly o pedem. A cópia que o `plotly.js` aninha continua na 6.20.0.
+  - testes: `@babel/parser` 8.1.8 → 8.1.9, o leitor de código das varreduras do painel.
+- **Fluxos do GitHub** (#713): `google-github-actions/auth` 3.0.0 → 3.1.0, fixada pelo SHA da
+  etiqueta (`7c6bc770` → `9f734086`), nos 7 fluxos que a usam, em 8 linhas (o `ci.yml` tem duas).
+- **Python** (`uv.lock`, #714): `typer` 0.29.4 → 0.29.5, em 3 linhas. Nenhum outro pacote sobe,
+  desce, entra ou sai.
+
+### Validação (antes da mesclagem)
+- **Os arquivos de travamento** foram refeitos do `main` (21a2e1a9) e saíram iguais, byte a byte,
+  aos dos PRs, cujas cabeças são #712 `a7f14f5f`, #713 `71f8f6cd` e #714 `6b8d6791`:
+  - painel: `npm install maplibre-gl@^6.23.0 @babel/parser@^8.1.9 --package-lock-only` com
+    `--before` em 20/12 às 22:03 UTC, 72 h antes da execução do Dependabot, reproduz o
+    `package.json` e o lock do #712. Contra o `main`, 5 pacotes sobem e nenhum desce, entra ou sai
+    (581 entradas dos dois lados). O `npm ci` limpo instala exatamente o que o lock diz;
+  - Python: `uv lock --upgrade-package typer==0.29.5`, no uv 0.13.15, reproduz o lock do #714.
+    `uv lock --check` passa no uv 0.11.14 desta máquina e no 0.13.15.
+- **Auditorias:**
+  - `npm audit`, 0 → 0 (só produção: 0 → 0);
+  - nenhum alerta do Dependabot aberto;
+  - no banco de avisos do GitHub, nenhum para o `typer`, o `@babel/parser` ou a ação `auth`. O
+    único do `maplibre-gl` (GHSA-jrc7-96c5-q579, crítico) vale para as versões de 6.0.0 a 6.4.0 e
+    abaixo de 5.24.1, nenhuma das duas.
+- **O que as notas das versões mudam:**
+  - `maplibre-gl` 6.23.0 não tem mudança incompatível. Três correções tocam o que o painel usa:
+    - o controle de interrupção dos *workers* encerrados é liberado, e um mapa removido pode ser
+      recolhido da memória (#9360);
+    - os recursos da GPU são liberados quando uma camada ou um estilo saem (#9393);
+    - o botão de fechar do balão mantém o rótulo de acessibilidade (#9278). Os balões daqui não
+      têm esse botão (`closeButton: false`).
+
+    Duas otimizações explicam os tamanhos abaixo: uma tira do arquivo principal o código que só o
+    *worker* roda (#9392), a outra tira do *worker* a matemática da câmera (#9398). O filtro novo
+    `distance-from-camera` (#9334) não é usado aqui.
+  - `google-github-actions/auth` 3.1.0 passa a repetir a troca do token do GitHub por um token do
+    Google (STS) quando ela falha de forma passageira:
+    - até 4 tentativas, com esperas de 0,5, 1 e 2 s;
+    - vale para as respostas 408, 429, 500, 502, 503 e 504 e para as falhas de rede
+      (`EAI_AGAIN`, `ECONNRESET`, `ETIMEDOUT` e tempo esgotado);
+    - qualquer outro erro falha na primeira tentativa, como antes.
+
+    O registro de depuração deixa de imprimir os cabeçalhos e os corpos das requisições. O
+    `action.yml`, com as entradas e as saídas, é o mesmo nas duas versões.
+  - `typer` 0.29.5 corrige a validação, pelo Pydantic, de parâmetros declarados com `Annotated`.
+    A CLI declara os seus 54 parâmetros no estilo de valor padrão (`typer.Option(...)`), nenhum
+    com `Annotated`, e não tem pergunta interativa nem *callback* de parâmetro.
+  - `@babel/parser` 8.1.9 corrige a leitura de Flow, de TypeScript e de marcadores de posição. As
+    varreduras leem só JavaScript e JSX.
+- **A CLI nas duas versões do typer**, com saídas idênticas:
+  - os 34 comandos e grupos e os 54 parâmetros:
+    - os 34 textos de ajuda (`--help`), com 60.413 caracteres e todos saindo com 0;
+    - os 1.554 campos dos 54 parâmetros;
+    - a análise sem argumentos dos 22 comandos que a aceitam e a de cada uma das 22 opções
+      booleanas, 84 valores;
+  - as 41 chamadas que o repositório faz de fato: o Job e os seus gatilhos, os fluxos, o
+    Makefile e as receitas da documentação. Cada chamada percorre a mesma cadeia de grupos e
+    subcomandos que o click percorre, sem executar comando nenhum. As 36 válidas chegam à mesma
+    função com os mesmos valores, e as 5 erradas de propósito são recusadas com a mesma mensagem.
+
+  A única diferença nas saídas é o número da versão do typer. A conferência usou o 0.29.4 de uma
+  pasta à parte, sobre o mesmo ambiente, e com ela a saída completa saiu igual, byte a byte, à
+  tirada antes da troca de versão.
+- **A ação `auth` 3.1.0 no CI do #713.** A troca do token (STS) roda em todos os modos da ação.
+  No CI do PR, os testes unitários do dbt e o SQLFluff com o *templater* do dbt se autenticaram
+  com a 3.1.0 no nosso provedor de identidade (`github-provider`), como `sa-dbt-build-ci`, sem
+  erro. O caminho do token de acesso (`token_format: access_token`), que as duas publicações e a
+  Release usam, só roda depois da mesclagem. Nele, a 3.1.0 muda só o registro de depuração.
+- **O build** (vite 8.4.4), arquivo a arquivo contra o do `main`, com os *hashes* dos nomes e o
+  número da versão neutralizados: 65 dos 69 arquivos iguais, 69 dos dois lados. Os 4 que mudam:
+  - o arquivo principal (766.411 → 766.412 B), só no `enrichment.js`, que embute o
+    `package.json`: a versão e as faixas do maplibre e do `@babel/parser`;
+  - o código do mapa, 1.124.945 → 1.035.612 B (−7,9%), e o *worker* dele, 523.149 → 505.184 B
+    (−3,4%), pelas duas otimizações do 6.23;
+  - a folha de estilos do maplibre, 71.243 → 71.222 B. O próprio CSS do 6.23 junta regras de
+    declarações iguais: o `user-select` do balão que segue o mouse e o `display: none` do ponto de
+    localização vencido. Cada seletor fica com as mesmas declarações, e os dois elementos não
+    aparecem no painel. O `index.html` continua ligando a cópia do plotly, igual nos dois builds.
+
+  Sem minificação, módulo a módulo: os mesmos 633 módulos, sem nenhum entrar ou sair, e mudam 3.
+  Dois são os do maplibre, o `maplibre-gl.mjs` (1.383.282 → 1.266.647 caracteres) e o
+  `maplibre-gl-worker.mjs` (673.164 → 649.044); o terceiro é o `enrichment.js`. O `@maplibre/mlt`,
+  o `vt-pbf` e a style-spec que sobem no lock não entram no build: o maplibre chega pronto
+  (`dist/`), com o que usa dentro.
+- **Na tela, maplibre 6.23.** Os builds do `main` e deste PR foram servidos lado a lado pelo mesmo
+  Flask, contra os dados de produção (só leitura). Um Chrome sem janela os leu, com o WebGL do
+  SwiftShader, numa moldura de 1366 × 900. Foram quatro cenas da Geografia, cada uma lida três
+  vezes: no `main`, neste PR e no `main` de novo, o controle de ruído.
+  - As cenas: o mapa por região e o mapa por UF (IBGE PEVS, com as 9 UFs da Amazônia Legal
+    selecionadas), os dois com as 27 UFs; o mapa por município do Pará (PEVS, 144 municípios); e
+    o de Mato Grosso (PAM, 141).
+  - Em cada leitura:
+    - as camadas e os filtros do estilo;
+    - a cor e a opacidade que o maplibre calculou para cada feição desenhada, 339 ao todo;
+    - as feições das camadas de linha;
+    - a câmera, com *zoom* 2,264671 nas duas de UF, 4,450032 no Pará e 4,635549 em Mato Grosso;
+    - a legenda e o texto do cartão;
+    - uma grade de 864 pontos por mapa (48 × 18), com a feição que cada ponto acerta;
+    - seis passagens do mouse escolhidas na grade, com o texto do balão;
+    - a imagem do mapa.
+  - Tudo saiu idêntico nas 12 leituras, e as 4 imagens são iguais byte a byte, também entre duas
+    rodadas. O console só trouxe o aviso de desempenho do driver gráfico do Chrome sem janela
+    (`GPU stall due to ReadPixels`), nos dois lados.
+  - Três passagens ficaram sem balão (o Piauí, nas duas cenas de UF, e um município do Pará), e
+    uma mostrou o município vizinho. Foram iguais nos dois lados, e refeitas uma a uma:
+    - sem balão: o ponto caía sob o balão da passagem anterior, e o mapa só recebeu `mouseout`;
+    - o vizinho: o Chrome entrega o mouse em pixel inteiro, o mapa começa em y = 239,61, e o ponto
+      caiu 0,61 px acima, já do outro lado da fronteira.
+
+    Vêm do método da leitura, não do painel.
+- **Verificações completas neste PR:**
+  - `ruff` 0.17.8 limpo, na verificação e no formato (285 arquivos);
+  - 3.173 testes Python passando, com 32 pulados;
+  - ESLint limpo (`npm run lint`);
+  - 3.501 testes do painel passando, em 131 arquivos;
+  - `npm run build` sem erro;
+  - `uv lock --check` sem divergência.
+
+### Notas
+- **A mesclagem dispara um build de produção do dbt,** além das publicações do painel e do Job. O
+  `dbt-build-prod.yml` muda (o SHA da ação `auth`), e ele está no próprio filtro de disparo e na
+  impressão digital do build (v1.97.0), que lê o fluxo inteiro. Por isso o build roda completo,
+  como um agendado. Os 11 builds completos desde 10/12 faturaram de 22,3 a 23,0 GiB cada.
+  Dezembro está em 0,50 TiB até 23/12, dentro da franquia de 1 TiB do mês.
+- O `tldts` 7.6.10, que a v1.108.63 deixou para o próximo lote, não vem. Ele é indireto (o
+  `tough-cookie` dos testes pede `^7.0.5`), e a versão travada, 7.6.9, cabe na faixa. O
+  Dependabot só move uma dependência indireta quando a faixa obriga.
+- A leitura dos mapas achou um defeito que já existia: o balão de um município sem produção mostra
+  o código do IBGE no lugar do nome («1507755 — sem produção registrada», no Pará). A malha
+  municipal só traz o código, e o mapa tira o nome das linhas de dados. Fica para uma correção à
+  parte.
+- A validação faturou 3.829 MiB no BigQuery (cerca de 3,7 GiB), todos na primeira rodada, do lado
+  do `main`, que abriu o painel com o servidor frio. Desse total, 1.967 MiB foram as 24 consultas
+  à tabela pré-agregada do COMTRADE, e 460 MiB as 5 que leem o catálogo junto das cinco tabelas da
+  base analítica; o resto foram leituras menores. O lado deste PR e as duas rodadas seguintes
+  saíram inteiras do cache.
+
+---
+
 ## [1.108.99] - 2026-12-23
 
 **A revisão da rodada de custos achou seis problemas, e esta versão corrige os seis.** Quatro
