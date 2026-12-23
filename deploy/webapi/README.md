@@ -27,16 +27,19 @@ Builds from source (Cloud Build) and deploys. Prereqs: gcloud authenticated;
 `run`/`cloudbuild`/`artifactregistry` APIs enabled; the runtime SA provisioned
 (`make iam-grant`). The build needs `frontend/package-lock.json` (committed) for `npm ci`.
 
-## Releases — build once (CI), deploy later (no rebuild)
+## Releases — one image per version, kept while it is recent
 
 `.github/workflows/release.yml` decouples **build** from **deploy**: it bakes a
-versioned, immutable image into Artifact Registry on every release, so a later
-deploy is just pointing Cloud Run at that tag — no rebuild.
+versioned, immutable image into Artifact Registry on every release, so deploying
+that version later is just pointing Cloud Run at the image, with no rebuild, while
+the image exists. The repository's cleanup rule keeps only the 20 newest images of
+the package (`:latest` included) and deletes the rest; an older version needs a
+rebuild from its tag (`docs/operations_runbook.md` § Artifact Registry spend).
 
 **Cut a release** (builds + pushes `…/embrapa-dashboard:vX.Y.Z` + `:latest`, then
 creates the GitHub Release whose body is the curated `CHANGELOG.md` `## [vX.Y.Z]`
-section + the deployable-image ref + an auto-generated PR appendix — so add the
-version's CHANGELOG entry before tagging):
+section + the image (how to deploy it, how long it is kept) + an auto-generated PR
+appendix — so add the version's CHANGELOG entry before tagging):
 
 ```bash
 git tag v1.2.3 && git push origin v1.2.3      # or publish a Release in the GitHub UI
@@ -45,10 +48,23 @@ git tag v1.2.3 && git push origin v1.2.3      # or publish a Release in the GitH
 (`workflow_dispatch` on the "Release image" workflow builds an ad-hoc tag too —
 no `:latest`, no Release.)
 
-**Deploy that pre-built image** (skips the build, verifies the tag exists, deploys):
+**Deploy that image** (only the image changes; env, secrets, the runtime SA and the
+IAP settings stay):
 
 ```bash
-WEBAPI_SKIP_BUILD=1 WEBAPI_TAG=v1.2.3 bash deploy/webapi/deploy.sh
+gcloud run services update embrapa-dashboard --region us-central1 \
+  --image us-central1-docker.pkg.dev/<project>/embrapa-services/embrapa-dashboard:v1.2.3
+```
+
+`WEBAPI_SKIP_BUILD=1 WEBAPI_TAG=v1.2.3 bash deploy/webapi/deploy.sh` deploys it too
+(it checks the image exists first), but like every `deploy.sh` run it replaces the
+service's whole env with the one it builds from the local `.env` and
+`deploy/webapi/.env.prod`: use it only when the env must change as well.
+
+**Rebuild an older version** whose image is gone (no `:latest`, no Release):
+
+```bash
+gh workflow run release.yml --ref v1.2.3 -f version=v1.2.3
 ```
 
 One-time GCP setup (a least-privilege release SA with Artifact Registry write,

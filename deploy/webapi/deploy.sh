@@ -77,13 +77,22 @@ echo "Project=$PROJECT  Region=$REGION  Service=$SERVICE_NAME"
 echo "Image=$IMAGE"
 echo "Runtime SA=$WEBAPI_SA"
 
-# 1) Artifact Registry repo (idempotent).
+# 1) Artifact Registry repo (idempotent). A repo created here gets the settings the
+#    live ones have. Google's defaults are vulnerability scanning on (US$ 0.26 per pushed
+#    image) and no cleanup rule (images never deleted), the pair behind almost all of a
+#    bill of about R$ 200 a month until 2026-12-22 (docs/operations_runbook.md
+#    § Artifact Registry spend).
+#    tests/test_artifact_registry_settings.py
 if ! gcloud artifacts repositories describe "$AR_REPO" \
       --location "$REGION" --project "$PROJECT" >/dev/null 2>&1; then
   echo "Creating Artifact Registry repo '$AR_REPO'…"
   gcloud artifacts repositories create "$AR_REPO" --repository-format docker \
     --location "$REGION" --project "$PROJECT" \
-    --description "Embrapa Cloud Run service images"
+    --description "Embrapa Cloud Run service images" \
+    --disable-vulnerability-scanning
+  gcloud artifacts repositories set-cleanup-policies "$AR_REPO" \
+    --location "$REGION" --project "$PROJECT" \
+    --policy "$REPO_ROOT/deploy/artifact_registry_cleanup_policy.json" --no-dry-run
 fi
 
 # 2) Build + push via Cloud Build (no local Docker required) — UNLESS deploying a

@@ -14,7 +14,8 @@
 # WHY NOT A STEP IN release.yml:
 #   That workflow deliberately DECOUPLES build from deploy — it bakes an
 #   immutable versioned image on a `v*` tag and lets an operator point Cloud Run
-#   at it later. Adding a deploy there would contradict its premise, and a `v*`
+#   at it later, while Artifact Registry keeps it (the 20 newest images of the
+#   package). Adding a deploy there would contradict its premise, and a `v*`
 #   tag is not what drifted: main was ahead of the deployed Job, tag or no tag.
 #
 # WHY AUTO-DEPLOY IS SAFE *FOR THIS ARTIFACT*:

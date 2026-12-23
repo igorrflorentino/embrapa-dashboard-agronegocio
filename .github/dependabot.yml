@@ -104,10 +104,14 @@ updates:
         update-types:
           - "version-update:semver-major"
 
-  # Cloud Run image base layers (deploy/*/Dockerfile). Both pin python:3.12-slim /
-  # node:24-slim by floating tag; the docker updater bumps the pinned base (and,
-  # once digest-pinned, the @sha256 digest) so a base-image CVE surfaces as a PR
-  # instead of going stale — the container analogue of the pip/npm updaters above.
+  # Cloud Run image base layers (deploy/*/Dockerfile). Both name python:3.12-slim /
+  # node:24-slim by floating tag, and the only newer tags of that form are Python
+  # minors and Node majors, which the ignores below skip on purpose. So today these
+  # updaters have nothing to propose (their only PRs, #158–#160 on 2026-06-23, were
+  # closed); they would propose @sha256 digest bumps once the bases are pinned by
+  # digest. The base layers' OS fixes arrive another way: every merge rebuilds both
+  # images from the current tag, and nothing scans them since 2026-12-22
+  # (docs/operations_runbook.md § Artifact Registry spend).
   # One updater per Dockerfile directory.
   - package-ecosystem: docker
     directory: /deploy/webapi
@@ -118,8 +122,8 @@ updates:
     ignore:
       # The project is hard-pinned to Python 3.12 (`requires-python == "3.12.*"`,
       # `.python-version` 3.12.11, ruff `target-version = py312`), so a 3.13/3.14
-      # base image would break `uv sync` inside the container. Stay on 3.12 —
-      # patch/digest bumps still flow.
+      # base image would break `uv sync` inside the container. Stay on 3.12 (the
+      # `3.12-slim` tag has no patch to bump).
       - dependency-name: "python"
         update-types:
           - "version-update:semver-major"
@@ -130,7 +134,7 @@ updates:
       # the divergence, not the build succeeding, is the risk (a node-26 PR sat
       # open for ~2 months on exactly this). Moving node majors is a deliberate
       # migration that changes the Dockerfile AND both workflows together, ideally
-      # onto an LTS line. Patch bumps of the pinned major still flow.
+      # onto an LTS line. (The `24-slim` tag has no minor or patch to bump.)
       - dependency-name: "node"
         update-types:
           - "version-update:semver-major"
