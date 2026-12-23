@@ -910,6 +910,70 @@ table. `silver_ibge_pam`, `silver_ibge_pevs` and `silver_ibge_ppm` billed 116.0 
   - **Build only the touched models in dev, deferring the rest to prod:** `dbt parse --target prod --target-path <dir>` writes the prod manifest without querying anything; then `dbt build --target dev --select <models> --defer --favor-state --state <dir>` reads unselected upstream from prod instead of rebuilding it. The full dev build in `docs/testing.md` is for dbt upgrades, where every model must be compared.
   - **Run `--dry_run` before any large ad-hoc query.**
 
+## Artifact Registry spend — image cleanup and vulnerability scanning
+
+**Why this section exists.** On 2026-12-22 the maintainer reported a bill of about R$ 200 a month, and almost all of it came from Artifact Registry, where the panel's and the Job's images live. The repository said otherwise: [`cost_safety.md`](cost_safety.md) promised under R$ 5 a month and no fixed cost. The Cloud Billing API is disabled on the project, so the bill itself was not read. The figures below are usage measured that day, times the list prices: US$ 0.26 per image scanned, and US$ 0.10 per GiB-month stored past the free 0.5 GiB.
+
+**Where the images come from.**
+- `webapi-deploy.yml` and `ingestion-job-deploy.yml` each push one image per merge to `main` that touches their paths. Both path lists include `pyproject.toml` and `uv.lock`, which every version bump changes, so every merge pushes two images, tests-only and docs-only ones included.
+- A real `v*` tag pushes a third: `release.yml` builds the panel's image again instead of retagging it.
+
+**What they cost, by month** (US$; storage at that month's average size, estimated from each image's size):
+
+| Month | New images | Scanning | Storage |
+|---|---|---|---|
+| 2026-08 | 283 | 73.58 | 3.64 |
+| 2026-09 | 266 | 69.16 | 8.57 |
+| 2026-10 | 32 | 8.32 | 11.46 |
+| 2026-11 | 132 | 34.32 | 13.30 |
+| 2026-12 (1–22) | 170 | 44.20 | 16.72 |
+
+The rest of the project stayed near US$ 1 a month: BigQuery queries inside the free 1 TiB since 2026-10 (§ [BigQuery spend](#bigquery-spend--embrapa-doctor--bq-spend)), ~21 GiB of BigQuery storage, ~21 GiB in the bucket, the Cloud Run service at zero instances when idle, the Job at about 1.3 hours of runs in 30 days, and 2.7 GiB of logs against 50 GiB free.
+
+**Why both charges grew.**
+- **Scanning was on by inheritance.** With the Container Scanning API enabled, each repository scanned every new image (`vulnerabilityScanningConfig`: `INHERITED`, `SCANNING_ACTIVE`). Nothing read the results: the project has no Pub/Sub subscription, and no workflow queries them.
+- **No image was ever deleted.** The only delete rule, `delete-untagged-older-than-7-days`, matched untagged images, and every image the workflows push carries a tag (the commit SHA or the version). On 2026-12-22 the two repositories held 959 images, all tagged, ~201 GB (gcloud's *Repository Size*: 123.8 GB in `embrapa-services`, 77.1 GB in `embrapa-jobs`).
+
+**What changed on 2026-12-22**, with the maintainer's approval:
+1. **Automatic vulnerability scanning is off on both repositories** (`SCANNING_DISABLED`):
+   ```bash
+   gcloud artifacts repositories update <repo> --project=embrapa-dashboard-commodities \
+     --location=us-central1 --disable-vulnerability-scanning
+   ```
+   Dependabot still watches the base images in `deploy/*/Dockerfile` and the Python and npm dependencies. What is lost is the scan of the operating-system packages inside each built image. To scan one image on demand, enable `ondemandscanning.googleapis.com` (it is off) and run `gcloud artifacts docker images scan <image> --remote`, also US$ 0.26 a scan. `--allow-vulnerability-scanning` in the command above turns automatic scanning back on, and every pushed image is billed again.
+2. **A cleanup rule that deletes tagged images too.** This file replaced the old rules on both repositories:
+   ```json
+   [
+     {"name": "delete-older-than-7-days", "action": {"type": "Delete"},
+      "condition": {"tagState": "any", "olderThan": "7d"}},
+     {"name": "keep-last-10-versions", "action": {"type": "Keep"},
+      "mostRecentVersions": {"keepCount": 10}},
+     {"name": "keep-latest-tag", "action": {"type": "Keep"},
+      "condition": {"tagState": "tagged", "tagPrefixes": ["latest"]}}
+   ]
+   ```
+   ```bash
+   gcloud artifacts repositories set-cleanup-policies <repo> --project=embrapa-dashboard-commodities \
+     --location=us-central1 --policy=<file> --no-dry-run
+   ```
+   - **The command replaces the repository's whole set of rules**, which Google's page does not say: the old `delete-untagged-older-than-7-days` disappeared. A keep rule beats a delete rule. `keepCount` counts per package, and each repository has one (`embrapa-dashboard`, `embrapa-ingest-all`). `olderThan` counts from the image's creation. A background job applies the rules within about a day.
+   - **What it keeps:** every image pushed in the last 7 days, the 10 newest of each package however old, and the image tagged `latest`, the newest real release (`release.yml` moves it). The images the panel and the Job run, and the previous image of each, which the deploy summaries' *Roll back with* command needs, are among the 10 newest.
+   - **Measured before it ran** (2026-12-23, 03:13 UTC): it deletes 860 of the 959 images (522 + 338) and keeps 99, ~24 GB stored.
+   - **A dry run shows nothing by default.** Its results go only to Artifact Registry's Data Access audit logs (*data write*), which must be enabled first. To preview without them, list the images with `gcloud artifacts docker images list <repository path> --include-tags --format=json` and apply the three rules by hand.
+
+**Going back further than that.**
+- An image outside the kept set is gone, and so is the *Deployable image (no rebuild)* that an older GitHub Release names.
+- To run an older version again, rebuild it from its tag. For the panel, `gh workflow run release.yml --ref vX.Y.Z -f version=vX.Y.Z` builds that tag's code and pushes `embrapa-dashboard:vX.Y.Z`, without moving `latest` or creating a Release. Then point the service at it with `gcloud run services update embrapa-dashboard --region us-central1 --image <that image>`. For the Job, `gh workflow run ingestion-job-deploy.yml --ref vX.Y.Z` builds and deploys in one step. Neither has been run from an old tag yet.
+- A rebuild is not the old image byte for byte: the Dockerfiles name `python:3.12-slim` and `node:24-slim` by tag, so the base layers are the current ones.
+
+**What to expect now.** Artifact Registry should cost about US$ 1–3 a month, the storage of the 10 newest images of each package plus the last 7 days of merges, with no scanning charge.
+
+**Levers not pulled.** `release.yml` could retag the image the deploy workflow already built for the tagged commit, and a merge that changes only tests or docs could skip both deploys. With scanning off, an extra image costs only its storage for about a week, so neither change pays for itself now.
+
+**Checking it.**
+- The rules, the scanning state and the size: `gcloud artifacts repositories describe <repo> --project=embrapa-dashboard-commodities --location=us-central1`. The size is its *Repository Size* line.
+- The bill: Cloud console → Billing → Reports, grouped by SKU. With the Cloud Billing API disabled on the project, `gcloud billing` cannot read it.
+
 ## Destructive-command safety hooks
 
 [`scripts/claude-hooks/block-dangerous-commands.js`](../scripts/claude-hooks/block-dangerous-commands.js)
