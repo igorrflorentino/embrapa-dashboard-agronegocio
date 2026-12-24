@@ -1,7 +1,7 @@
 {
   "name": "embrapa-dashboard-frontend",
   "private": true,
-  "version": "1.108.99",
+  "version": "1.108.100",
   "//engines": "CI and the Dockerfile build stage both read the Node major from /.nvmrc; keep the three in step. A newer local Node is what broke localStorage in the test env (see vitest.setup.js).",
   "engines": {
     "node": "^24"
@@ -18,13 +18,13 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "maplibre-gl": "^6.22.0",
+    "maplibre-gl": "^6.23.0",
     "plotly.js": "^4.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@babel/parser": "^8.1.8",
+    "@babel/parser": "^8.1.9",
     "@eslint/js": "^9.39.4",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
