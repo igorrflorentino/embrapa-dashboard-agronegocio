@@ -63,8 +63,8 @@ mudam.
   - A legenda conta 10 municípios em cinza no PA e 42 no RJ, não 8 e 41: Redenção e Rio Maria (PA)
     e Paraty (RJ) têm linha com valor zero, que a legenda conta em cinza de propósito (um teste fixa
     isso). O balão deles mostra o nome e "0 R$", nos dois lados.
-  - MT tem 142 municípios no cadastro e 141 polígonos: Boa Esperança do Norte aparece só na nota
-    abaixo do mapa, igual nos dois lados.
+  - MT tem 142 municípios no cadastro e 141 polígonos. Boa Esperança do Norte, sem polígono, fica
+    fora do mapa, e a nota abaixo dele diz isso igual nos dois lados.
   - Nenhum erro no console nas 9 leituras.
   - Custo no BigQuery: 3.880 MiB faturados em 288 jobs, 192 deles servidos pelo cache, somando as
     duas execuções da leitura (a primeira, por um erro do roteiro, não fez nenhuma passagem do
