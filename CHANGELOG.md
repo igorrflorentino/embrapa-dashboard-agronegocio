@@ -70,6 +70,9 @@ mudam.
     duas execuções da leitura (a primeira, por um erro do roteiro, não fez nenhuma passagem do
     mouse). O build de produção da madrugada tinha esfriado o cache. A comparação do cadastro custou
     mais 10 MiB, e a medição do custo, 20 MiB.
+- O build do commit é o que a leitura usou: os 69 arquivos de `frontend/dist` são iguais byte a
+  byte (sha256). Contra o build do `main`, mudam só o pacote principal (`index-*.js`) e o
+  `index.html`, que aponta para ele.
 - vitest: 3.506 aprovados em 131 arquivos (os 3.501 do `main` e 5 novos); `npm run lint` limpo.
 - pytest: 3.173 aprovados e 32 pulados, os mesmos do `main` (nenhum teste Python mudou).
 
