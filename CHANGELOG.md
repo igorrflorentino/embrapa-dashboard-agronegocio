@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
-## [1.108.100] - 2026-12-23
+## [1.108.100] - 2026-12-24
 
 **As três atualizações que o Dependabot abriu em 23/12 entram num PR só, conferidas contra o
 `main`: o maplibre 6.22 → 6.23 (os dois mapas da Geografia), a ação de autenticação no GCP dos
