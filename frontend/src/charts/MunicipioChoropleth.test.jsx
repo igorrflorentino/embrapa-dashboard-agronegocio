@@ -464,6 +464,46 @@ describe('MunicipioChoropleth — o popup nomeia o município do próprio políg
     expect(html).toContain('sem produção registrada');
     expect(html).not.toMatch(/\bmi\b|\bbi\b/);   // no number attributed to it
   });
+
+  // The rows name only the municípios that have one, so until v1.108.101 a município with no
+  // row showed its bare 7-digit code: in the PEVS map of PA (2025), 10 of them, one being
+  // "1507755 — sem produção registrada", which is Sapucaia. The IBGE roster names them now.
+  const ROSTER = { '1500107': 'Abaetetuba', '1500131': 'Abel Figueiredo', '1500206': 'Acará' };
+
+  it('um município sem linha é nomeado pelo cadastro do IBGE, não pelo código', async () => {
+    const html = await hover('1500206', { names: ROSTER });
+    expect(html).toContain('Acará');
+    expect(html).not.toContain('1500206');
+    expect(html).toContain('sem produção registrada');
+  });
+
+  it('com o cadastro em mãos, nenhum polígono mostra um código no lugar do nome', async () => {
+    // Swept over every polygon of the mesh, with a row (two) and without (one).
+    const falhas = [];
+    for (const [code, nome] of Object.entries(ROSTER)) {
+      const html = await hover(code, { names: ROSTER });
+      if (!html.includes(nome)) falhas.push(`${code}: não se nomeia`);
+      if (/\b\d{7}\b/.test(html)) falhas.push(`${code}: mostra um código`);
+      cleanup();
+    }
+    expect(falhas).toEqual([]);
+  });
+
+  it('o cadastro que chega depois do mapa vale no balão seguinte', async () => {
+    // The hover handler is registered once, when the map loads. Reading `names` from its
+    // closure would keep the roster of that moment, and one arriving later would never count.
+    const { rerender } = await renderMap();
+    rerender(<MunicipioChoropleth uf="PA" data={DATA} valueKey="value" label="R$" names={ROSTER} />);
+    await fakeMap.fire('mun-fill', 'mousemove',
+      { features: [{ properties: { codarea: '1500206' } }], lngLat: { lng: 0, lat: 0 } });
+    expect(popupHtml).toContain('Acará');
+  });
+
+  it('sem cadastro, o código fica como último recurso', async () => {
+    const html = await hover('1500206');
+    expect(html).toContain('1500206');
+    expect(html).toContain('sem produção registrada');
+  });
 });
 
 // ── Robustness and efficiency (v1.93.1) ──────────────────────────────────────

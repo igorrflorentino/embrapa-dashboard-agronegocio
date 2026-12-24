@@ -344,6 +344,15 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
     () => (mesh ? mesh.filter((m) => m.uf === selectedSingleUf).map((m) => m.cityCode) : null),
     [mesh, selectedSingleUf],
   );
+  // cityCode → name for EVERY município of the mesh, with a row or not (v1.108.101). The map's
+  // balloon names the polygon under the cursor, and the rows name only the municípios that have
+  // one: with no production, the balloon showed the bare 7-digit code.
+  const muniNames = useGeoMemo(() => {
+    if (!mesh) return null;
+    const idx = {};
+    for (const m of mesh) idx[m.cityCode] = m.cityName;
+    return idx;
+  }, [mesh]);
   // Scoped to the researcher's OWN period window rather than the full 1986→ history:
   // the cube feeds the map (one year) and the heatmap (which already discards years
   // outside the window), so anything beyond it is fetched and thrown away. Worst case
@@ -1191,6 +1200,7 @@ function ViewGeography({ families, conventions, summary, database, territoryComp
                 <window.MunicipioChoropleth
                   uf={muniMapUf}
                   data={rows}
+                  names={muniNames}
                   valueKey={valueKey}
                   label={unit}
                   selectedCity={selectedSingleCity}
