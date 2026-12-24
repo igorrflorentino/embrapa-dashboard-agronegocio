@@ -7,6 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/lang/pt-BR/
 
 ---
 
+## [1.108.101] - 2026-12-24
+
+**No mapa por município da Geografia, o balão passa a mostrar o nome do município sem produção
+registrada, e não mais o código do IBGE.** O balão tirava o nome da linha de dados do município, e
+um município sem produção no período não tem linha: sobrava o código, como «1507755 — sem produção
+registrada», que é Sapucaia (PA). No mapa do PEVS do Pará eram 8 dos 144 municípios, e no do Rio
+de Janeiro, 41 dos 92. Agora o nome vem do cadastro de municípios do IBGE que a perspectiva já
+carrega para o filtro de geografia (`GET /api/geo-mesh`). A segunda linha do balão e os números não
+mudam.
+
+### Corrigido
+- `frontend/src/charts/MunicipioChoropleth.jsx`: o mapa recebe `names`, o nome de cada município
+  da malha, com linha ou sem. O balão usa o nome da linha, depois o do cadastro, e o código só
+  quando quem chama não passa o cadastro. Como as linhas, o cadastro é lido por uma ref
+  (`useRef`): o tratador da passagem do mouse é registrado uma vez, quando o mapa carrega, e um
+  cadastro que chegasse depois nunca valeria.
+- `frontend/src/ui/ViewGeography.jsx`: a perspectiva monta o índice código → nome a partir da malha
+  que já lê e o entrega ao mapa.
+
+### Testes
+- `MunicipioChoropleth.test.jsx`, 4 novos: o município sem linha é nomeado pelo cadastro; com o
+  cadastro, nenhum polígono mostra um código; um cadastro que chega depois do mapa vale no balão
+  seguinte; sem cadastro, o código fica como último recurso.
+- `ViewGeography.cov.test.jsx`, 1 novo: a perspectiva entrega ao mapa o nome de todo município da
+  malha, inclusive o que não tem linha.
+- Contraprovas, uma alteração de cada vez: sem o cadastro no balão, reprovam os 3 testes que
+  dependem dele; com `names` lido do fechamento em vez da ref, reprova o do cadastro que chega
+  depois; sem a perspectiva passar os nomes, reprova o teste dela.
+
+### Validação
+- O cadastro nomeia todos os polígonos: os 5.570 das 27 malhas estaduais em
+  `frontend/public/geo/municipios/` têm nome em `gold.dim_geo_municipio` (5.571 linhas, a tabela
+  por trás de `/api/geo-mesh`), cada um na UF do próprio arquivo. A única linha sem polígono é Boa
+  Esperança do Norte (MT), que o IBGE ainda não publicou na malha.
+- Leitura em Chrome sem interface (*headless*), com dois servidores locais lado a lado, o build do
+  `main` e o do ramo, os dois lendo os dados de produção só para consulta. Três cenas da Geografia,
+  como abrem: PEVS no Pará (`?v=geo&b=ibge_pevs&st=PA`), PEVS no Rio de Janeiro e PAM em Mato
+  Grosso. Cada cena foi lida no `main`, no ramo e de novo no `main`, o controle de ruído. Em cada
+  leitura, todo polígono recebeu uma passagem do mouse no seu ponto mais interior, num pixel
+  inteiro, e o balão foi retirado antes da passagem seguinte.
+
+  | Cena | Polígonos | `main`: balões com o código | Ramo: balões com o nome do cadastro |
+  |---|---|---|---|
+  | PEVS · PA | 144 | 8 | 144 |
+  | PEVS · RJ | 92 | 41 | 92 |
+  | PAM · MT | 141 | 0 | 141 |
+
+  - Nos 49 balões sem linha, o `main` mostra o código do próprio polígono e o ramo, o nome dele. A
+    segunda linha continua "sem produção registrada" nos dois.
+  - Nos 328 balões de municípios com linha (136 + 51 + 141), o texto do ramo é igual ao do `main`,
+    nas duas linhas. As duas leituras do `main` deram os mesmos 377 balões.
+  - Cada balão nomeou o polígono sob o ponto: no ramo, os 377 títulos são o nome que o cadastro dá
+    ao código sob o ponto.
+  - A legenda conta 10 municípios em cinza no PA e 42 no RJ, não 8 e 41: Redenção e Rio Maria (PA)
+    e Paraty (RJ) têm linha com valor zero, que a legenda conta em cinza de propósito (um teste fixa
+    isso). O balão deles mostra o nome e "0 R$", nos dois lados.
+  - MT tem 142 municípios no cadastro e 141 polígonos. Boa Esperança do Norte, sem polígono, fica
+    fora do mapa, e a nota abaixo dele diz isso igual nos dois lados.
+  - Nenhum erro no console nas 9 leituras.
+  - Custo no BigQuery: 3.880 MiB faturados em 288 jobs, 192 deles servidos pelo cache, somando as
+    duas execuções da leitura (a primeira, por um erro do roteiro, não fez nenhuma passagem do
+    mouse). O build de produção da madrugada tinha esfriado o cache. A comparação do cadastro custou
+    mais 10 MiB, e a medição do custo, 20 MiB.
+- O build do commit é o que a leitura usou: os 69 arquivos de `frontend/dist` são iguais byte a
+  byte (sha256). Contra o build do `main`, mudam só o pacote principal (`index-*.js`) e o
+  `index.html`, que aponta para ele.
+- vitest: 3.506 aprovados em 131 arquivos (os 3.501 do `main` e 5 novos); `npm run lint` limpo.
+- pytest: 3.173 aprovados e 32 pulados, os mesmos do `main` (nenhum teste Python mudou).
+
+### Notas
+- O merge dispara os dois deploys, porque `pyproject.toml` e `uv.lock` mudam com a versão: o painel
+  ganha a correção, e o Job publica o mesmo comportamento. Não dispara o build de produção do dbt.
+  Pela política de release, recebe tag, porque muda `frontend/`.
+
+---
+
 ## [1.108.100] - 2026-12-24
 
 **As três atualizações que o Dependabot abriu em 23/12 entram num PR só, conferidas contra o

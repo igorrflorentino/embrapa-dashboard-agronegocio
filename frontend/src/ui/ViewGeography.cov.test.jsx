@@ -1361,6 +1361,20 @@ describe('ViewGeography — the município read loading, failed or empty', () =>
     expect(window.geoExportMunis.map((m) => m.city)).toEqual(['Abel Figueiredo', 'Abaetetuba']);
   });
 
+  it('hands the map the name of every município of the mesh, with a row or not (v1.108.101)', () => {
+    // The rows name only the municípios that have one. With nothing else to name a polygon
+    // from, the balloon of a município with no production showed its bare 7-digit code.
+    const mesh = [...MESH_PA, { cityCode: '1500206', cityName: 'Acará', uf: 'PA' }];
+    openPA()(() => {
+      window.geoMeshState = () => ({ municipios: mesh, loading: false, loadError: null });
+      window.municipioYearly = cube({ rows: linhasPA(2020, [10, 40]) });
+    });
+    expect(muniMapProps.data.map((m) => m.cityCode)).not.toContain('1500206');
+    expect(muniMapProps.names).toEqual({
+      '1500107': 'Abaetetuba', '1500131': 'Abel Figueiredo', '1500206': 'Acará',
+    });
+  });
+
   it('hands the município read state to the CSV export, so an empty list is not read as "nada"', () => {
     openPA()(() => { window.geoMeshState = meshOk; window.municipioYearly = cube({ loadError: 'HTTP 503' }); });
     expect(window.geoExportMuniRead).toEqual({ loading: false, loadError: 'HTTP 503' });

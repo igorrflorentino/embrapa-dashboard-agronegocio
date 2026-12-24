@@ -4,8 +4,10 @@
 // mesorregião left BrazilChoropleth shading the whole state, unchanged
 // (PLANS/geo_subregions.md, step 7).
 //
-//   <MunicipioChoropleth uf="PA" data valueKey label onSelect selectedCity/>
-//   data = [{ cityCode, name, [valueKey] }]  (cityCode = the 7-digit IBGE code)
+//   <MunicipioChoropleth uf="PA" data valueKey label onSelect selectedCity names/>
+//   data  = [{ cityCode, name, [valueKey] }]  (cityCode = the 7-digit IBGE code)
+//   names = { cityCode: name } for EVERY município, with a row or not: the IBGE roster
+//           (/api/geo-mesh). The balloon names a município with no row from it.
 //
 // Geometry is a vendored per-UF GeoJSON (frontend/public/geo/municipios/<UF>.json,
 // ~7-69 KB gzipped) fetched on demand and cached per UF for the session. Deliberately
@@ -61,7 +63,7 @@ const fmtCompact = (v) => fmtMapValue(v) ?? '—';
 
 export function MunicipioChoropleth({
   uf, data, valueKey, label, height = 420, onSelect, selectedCity, narrowed = false, onBackground,
-  focusCity = null,
+  focusCity = null, names = null,
 }) {
   const ref = useRef(null);
   const mapRef = useRef(null);
@@ -107,6 +109,10 @@ export function MunicipioChoropleth({
     });
     lookupRef.current = idx;
   }, [data, valueKey, label]);
+  // The roster's names, in a ref for the same reason: the handler registered once must see
+  // a roster that arrives after the map was built.
+  const namesRef = useRef(names);
+  useEffect(() => { namesRef.current = names; }, [names]);
 
   const onSelectRef = useRef(onSelect);
   useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
@@ -216,9 +222,14 @@ export function MunicipioChoropleth({
         if (!f) return;
         const code = f.properties.codarea;
         const hit = lookupRef.current[code];
+        // The row names its município; the IBGE roster names the ones with no row. Until
+        // v1.108.101 only the row did, so a município with no production showed its bare
+        // code: "1507755 — sem produção registrada" for Sapucaia/PA. The code is left only
+        // for a caller that passes no roster.
+        const roster = namesRef.current;
+        const name = (hit && hit.name) || (roster && roster[code]) || code;
         // A município with no row is genuinely "sem produção registrada" — say so,
         // rather than showing a bare dash the reader has to interpret.
-        const name = (hit && hit.name) || code;
         // No row = nothing registered there. A row whose value is ABSENT is different:
         // there is a record and no number, which used to read "0" through `|| 0`.
         const val = hit ? fmtMapValue(hit.value) : null;
